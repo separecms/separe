@@ -1,3 +1,5 @@
+## Automations of people with a narrower role
+
 Summary:
 - Security: An automation pauses when the person who enabled it may no longer reach every dataset or document type that it reaches.
 - Fixed: **Connect a website** keeps the project's preview secret, so draft previews of a website that is already connected keep working.

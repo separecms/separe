@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-22
+updated: 2026-12-23
 ---
 
 # Run Separe locally
@@ -281,7 +281,7 @@ npx separe-server demo            # in an npm project (npm run demo in a checkou
 npx separe-server demo --photos   # or: real photos and videos from Pexels into ~/.cache/separe/demo-media first
 ```
 
-It creates the *Demo site* project, its team and five tokens, and prints them. It also creates a second organization, *Acme Agency*, with one small project. On an instance without an admin, it also creates the admin `demo@example.com` with the password `demo`. Running it again adds another Demo site. What it contains: [The demo project](../getting-started/demo.md).
+It creates the *Demo site* project, its team and five tokens, and prints them. It also creates a second organization, *Acme Agency*, with one small project. On an instance without an admin, it also creates the admin `demo@example.com` with the password `demo`. Running it again keeps the demo projects that are there and adds the missing ones ([Reset the demo](../getting-started/demo.md#reset-the-demo)). What it contains: [The demo project](../getting-started/demo.md).
 
 The demo password and tokens are public. They are for local demos only: change the password before the server is reachable from the internet, and never move an instance with the demo to a server.
 

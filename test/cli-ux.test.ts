@@ -44,10 +44,9 @@ const noStack = (text: string) => assert.doesNotMatch(text, /\n\s+at .+\(?(file:
 // The one full seed takes about as long as everything else here: it runs beside the other tests, which go one at a time
 // (some of them replace the console of this process).
 describe('the CLIs at a terminal', { concurrency: 2 }, () => {
-test('demo twice: the second run says another Demo site was added, and keeps the existing admin', { timeout: 180_000 }, async () => {
-  // The note looks for a project named Demo site, and the seed reuses an existing instance admin: the first "seed" is
-  // that admin and that project alone (a full seed costs seconds; the seed itself: demo-docs, demo-showcase). The run
-  // below is the one spawned seed of the suite (the wiring).
+test('demo: a project someone named Demo site is not the demo; the existing admin is kept; a second run adds nothing', { timeout: 180_000 }, async () => {
+  // An admin and a project of their own that has the demo's name (TES-922: the demo is known by what the seed recorded,
+  // never by a name). The run below is the one spawned seed of the suite (the wiring); the runs after it add nothing.
   const dir = join(tmp, 'seed-data')
   let app = new App(loadConfig({ dataDir: dir }))
   const owner = app.admin.createUser({ email: 'owner@seed.test', name: 'Owner', isInstanceAdmin: true })
@@ -58,7 +57,8 @@ test('demo twice: the second run says another Demo site was added, and keeps the
   const second = await serverAsync(['demo', '--json'], { SEPARE_DATA_DIR: dir, SEPARE_IMAGE_CACHE_MB: '2', XDG_CACHE_HOME: join(tmp, 'no-cache') }) // TES-550: never this machine's demo media cache
   assert.equal(second.code, 0, second.all)
   const j = JSON.parse(second.out)
-  assert.deepEqual(Object.keys(j), ['project', 'database', 'organization', 'admin', 'organizations', 'useCases', 'tokens', 'urls', 'images', 'earlier'])
+  assert.deepEqual(Object.keys(j), ['project', 'database', 'organization', 'admin', 'organizations', 'useCases', 'tokens', 'urls', 'images', 'earlier', 'kept'])
+  assert.deepEqual(j.kept, [])
   assert.equal(j.project.name, 'Demo site')
   assert.match(j.project.id, /^\w+$/)
   assert.ok(['sqlite', 'postgres'].includes(j.database), j.database)
@@ -69,13 +69,29 @@ test('demo twice: the second run says another Demo site was added, and keeps the
   assert.ok(j.urls.api.endsWith(`/p/${j.project.id}/v1`))
   assert.deepEqual(Object.keys(j.images), ['webp', 'avifPending', 'seconds'])
   assert.ok(j.images.webp > 0, 'the first WebP sizes are made')
-  // The earlier Demo site of this data directory (the text output's "Note: … already had a Demo site").
+  // The project that only has the name (the text output says it is left as it is).
   assert.deepEqual(j.earlier, [id])
   // A second seed creates no demo admin and prints no login (was demo-docs "a second seed keeps the existing admin").
   assert.equal(j.admin, null)
   assert.doesNotMatch(second.err, /Seeding|✓/, 'no progress lines in piped output')
   app = new App(loadConfig({ dataDir: dir }))
   assert.deepEqual(app.admin.listUsers().filter((u) => u.isInstanceAdmin).map((u) => u.email), ['owner@seed.test'])
+  const projects = app.admin.listProjects().map((p) => p.id)
+  app.admin.db.close()
+  // TES-922: once more: the Demo site and the use-case projects are kept, nothing is made, no token is printed.
+  const third = await serverAsync(['demo', '--json'], { SEPARE_DATA_DIR: dir, XDG_CACHE_HOME: join(tmp, 'no-cache') })
+  assert.equal(third.code, 0, third.all)
+  const k = JSON.parse(third.out)
+  assert.deepEqual(Object.keys(k), Object.keys(j))
+  assert.deepEqual([k.project, k.tokens, k.admin, k.useCases, k.earlier, k.images.webp], [j.project, null, null, [], [], 0])
+  assert.deepEqual(k.kept.map((p: { projectId: string }) => p.projectId).sort(), [j.project.id, ...j.useCases.map((u: { projectId: string }) => u.projectId)].sort())
+  const text = await serverAsync(['demo'], { SEPARE_DATA_DIR: dir, XDG_CACHE_HOME: join(tmp, 'no-cache') })
+  assert.equal(text.code, 0, text.all)
+  assert.match(text.out, /The demo is here already\. Nothing was added or changed\./)
+  assert.match(text.out.replace(/\s+/g, ' '), /Kept: Demo site \(\w+\), .*Nothing in them was changed\. .*Start over: stop the server, move .* away and run separe demo again/)
+  assert.doesNotMatch(text.all, /tsk_/)
+  app = new App(loadConfig({ dataDir: dir }))
+  assert.deepEqual(app.admin.listProjects().map((p) => p.id), projects)
   app.admin.db.close()
 })
 

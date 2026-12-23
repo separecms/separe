@@ -1,16 +1,18 @@
 // TES-891: "Copy to a page": the author's note as a new draft of a page type (POST …/notes/<dataset>/<id>/copy). The
 // dialog asks the server first (a dry run) and says plainly who will be able to read the copy and what of the note the
-// page type does not take. A personal note is copied only after its author ticks that others will read it.
-import { useId, useState } from 'react'
+// page type does not take. In a page tree the author picks the parent page, with the picker of "Move to…". A personal
+// note is copied only after its author ticks that others will read it.
+import { useId, useMemo, useState } from 'react'
 import { useNavigate } from 'react-router'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { Loader2, TriangleAlert } from 'lucide-react'
+import { ChevronsUpDown, FileText, Home, Loader2, TriangleAlert } from 'lucide-react'
 import { toast } from 'sonner'
 import { useProject } from '@/lib/project'
 import { isDocumentMode } from '@/fields/properties/model'
 import { invalidateNotes, noteKeys, notesApi, type CopyPlan, type Note } from '@/lib/notes'
 import { isPageType } from '@/lib/pages'
-import { invalidatePageTree, treeSite } from '@/components/tree/api'
+import { indexPages, invalidatePageTree, treeApi, treeSite, usePageNodes } from '@/components/tree/api'
+import { MoveToDialog } from '@/components/tree/MoveToDialog'
 import { toastError } from '@/lib/toast'
 import type { TypeDef } from '@/lib/types'
 import { ErrorState } from '@/components/app/common'
@@ -44,19 +46,30 @@ export function CopyToPageDialog({ note, onClose }: { note: Pick<Note, 'id' | 't
   const id = useId()
   const targets = useCopyTargets()
   const [type, setType] = useState(targets[0]?.name ?? '')
+  /** The parent page, null for the top level of the tree. */
+  const [parent, setParent] = useState<string | null>(null)
+  const [picking, setPicking] = useState(false)
   const [agreed, setAgreed] = useState(false)
   const [busy, setBusy] = useState(false)
   const def = targets.find((t) => t.name === type)
   const site = treeSite(def, p.site) ?? undefined
   const api = notesApi(p.pid, p.ds)
-  const check = useQuery({ queryKey: [...noteKeys.note(p.pid, p.ds, note.id), 'copy', type, site ?? '', note.rev], queryFn: () => api.checkCopy(note.id, { type, site }), enabled: !!def, staleTime: 0, retry: false })
+  const place = { type, site, ...(parent ? { parent } : {}) }
+  const check = useQuery({ queryKey: [...noteKeys.note(p.pid, p.ds, note.id), 'copy', type, site ?? '', parent ?? '', note.rev], queryFn: () => api.checkCopy(note.id, place), enabled: !!def, staleTime: 0, retry: false })
   const plan = check.data?.page
   const personal = note.visibility === 'personal'
+  // The copy of a translatable type is made in the default language, so its parent is a page of that language's tree.
+  const lang = def?.i18n === 'document' ? p.defaultLocale : undefined
+  const tree = usePageNodes(p, def?.name, { lang, site, ids: parent ? [parent] : [], enabled: !!def?.tree })
+  const pages = tree.data?.nodes ?? []
+  const idx = useMemo(() => indexPages(pages), [pages])
+  const parentTitle = parent ? tree.byId.get(parent)?.title || plan?.parent?.title || 'Untitled' : 'Top level'
+  const parentPath = (parent ? tree.byId.get(parent)?.path ?? [] : []).map((a) => tree.byId.get(a)?.title || 'Untitled').join(' › ')
   const copy = async () => {
     if (!plan) return
     setBusy(true)
     try {
-      const page = await api.copy(note.id, { type, site, ...(personal ? { personal: agreed } : {}), ...(plan.leftOut.length ? { leaveOut: true } : {}) })
+      const page = await api.copy(note.id, { ...place, ...(personal ? { personal: agreed } : {}), ...(plan.leftOut.length ? { leaveOut: true } : {}) })
       void invalidateNotes(qc, p.pid, p.ds)
       void qc.invalidateQueries({ queryKey: ['docs', p.pid, p.ds] })
       if (def?.tree) void invalidatePageTree(qc, p.pid, p.ds, type)
@@ -75,12 +88,25 @@ export function CopyToPageDialog({ note, onClose }: { note: Pick<Note, 'id' | 't
         <div className="space-y-4 text-sm">
           <div className="space-y-2">
             <Label htmlFor={`${id}-type`}>Where</Label>
-            <Select value={type} onValueChange={(v) => { setType(v); setAgreed(false) }} disabled={busy}>
+            <Select value={type} onValueChange={(v) => { setType(v); setParent(null); setAgreed(false) }} disabled={busy}>
               <SelectTrigger id={`${id}-type`} className="w-full" data-testid="note-copy-type"><SelectValue /></SelectTrigger>
               <SelectContent>{targets.map((t) => <SelectItem key={t.name} value={t.name}>{t.title ?? t.name}</SelectItem>)}</SelectContent>
             </Select>
-            {def?.tree && <p className="text-xs text-muted-foreground">It goes last at the top level. Move it to its place in the page tree afterwards.</p>}
           </div>
+          {def?.tree && (
+            <div className="space-y-2">
+              <Label id={`${id}-parent`} htmlFor={`${id}-parent-button`}>Parent page</Label>
+              <Button id={`${id}-parent-button`} type="button" variant="outline" className="w-full min-w-0 justify-start font-normal" disabled={busy || tree.isLoading} aria-haspopup="dialog"
+                aria-labelledby={`${id}-parent ${id}-parent-value`} aria-describedby={`${id}-parent-hint`} onClick={() => setPicking(true)} data-testid="note-copy-parent">
+                {tree.isLoading ? <Loader2 className="animate-spin" /> : parent ? <FileText className="text-muted-foreground" /> : <Home className="text-muted-foreground" />}
+                <span id={`${id}-parent-value`} className="min-w-0 truncate">{parentTitle}</span>
+                {parentPath && <span className="min-w-0 flex-1 truncate text-left text-xs text-muted-foreground">{parentPath}</span>}
+                <ChevronsUpDown className="ml-auto opacity-50" />
+              </Button>
+              <p id={`${id}-parent-hint`} className="text-xs text-muted-foreground">{parent ? 'The copy goes last among its child pages.' : 'The copy goes last at the top level.'}</p>
+              {!!tree.error && <ErrorState size="compact" title="The pages could not be loaded" error={tree.error} onRetry={() => tree.refetch()} />}
+            </div>
+          )}
           {check.error ? <ErrorState size="compact" title="The copy could not be checked" error={check.error} onRetry={() => check.refetch()} />
             : !plan ? <div className="space-y-2" aria-busy="true" aria-label="Checking the copy"><Skeleton className="h-4 w-40" /><Skeleton className="h-10" /></div> : (
               <>
@@ -115,6 +141,12 @@ export function CopyToPageDialog({ note, onClose }: { note: Pick<Note, 'id' | 't
           <Button variant="outline" onClick={onClose} disabled={busy}>Cancel</Button>
           <Button onClick={() => void copy()} disabled={busy || !plan || (personal && !agreed)} data-testid="note-copy-submit">{busy && <Loader2 className="animate-spin" />}{plan?.leftOut.length ? 'Copy without these' : 'Copy to a page'}</Button>
         </DialogFooter>
+        {def?.tree && (
+          <MoveToDialog page={picking ? { id: '', title: note.title || 'Untitled note', parent, order: null, depth: 0, path: [], children: 0 } : null} nodes={pages} idx={idx} maxDepth={tree.data?.type.maxDepth ?? null}
+            remote={tree.partial ? { tapi: treeApi(p.papi, p.ds, type), lang, site, known: tree.byId } : undefined}
+            words={{ title: 'Parent page of the copy', description: 'Pick the page the copy goes under, or the top level.', heading: 'Put it under', placeholder: 'Find a page…' }}
+            onOpenChange={(o) => { if (!o) setPicking(false) }} onMove={(to) => { setPicking(false); setParent(to); setAgreed(false) }} />
+        )}
       </DialogContent>
     </Dialog>
   )

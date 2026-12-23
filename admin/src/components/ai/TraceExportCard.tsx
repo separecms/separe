@@ -1,5 +1,5 @@
 // TES-551 (M5): Server admin › AI › Trace export (instance admins; TES-825: a summary on the page, the form in a sheet). The AI log as OpenTelemetry traces over OTLP/HTTP:
-// on or off, the collector's traces URL, the service name and headers (a header's value is write-only: existing ones
+// on or off, the collector's traces URL and headers (a header's value is write-only: existing ones
 // show as set, with Remove). Save checks with a dry run first, so a refused URL (a private address, credentials in it)
 // shows its message and hint without changing anything. "Send a test span" sends one span now and shows the answer.
 // The state: the last export, OK or the error, and how many spans went out or were dropped.
@@ -23,6 +23,8 @@ import { ActionError, ErrorState, SectionCard } from '@/components/app/common'
 import { cn } from '@/lib/utils'
 
 const KEY = ['ai-telemetry'] as const
+/** The server's default (src/ai/evals/otel.ts). */
+const DEFAULT_SERVICE = 'separe'
 
 /** TES-825: on the Providers page a summary row (state, URL, last export) with Set up / Change; the form opens in a
  *  sheet, so the page keeps one Save, for the models. */
@@ -73,7 +75,6 @@ function Form({ view: v }: { view: TelemetryView }) {
   const s = v.settings
   const [enabled, setEnabled] = useState(s.enabled)
   const [endpoint, setEndpoint] = useState(s.endpoint ?? '')
-  const [serviceName, setServiceName] = useState(s.serviceName)
   const [removed, setRemoved] = useState<string[]>([])
   const [added, setAdded] = useState<NewHeader[]>([])
   const [saving, setSaving] = useState(false)
@@ -85,10 +86,10 @@ function Form({ view: v }: { view: TelemetryView }) {
   for (const n of removed) headers[n] = null
   for (const h of added) if (h.name.trim()) headers[h.name.trim()] = h.value
   const input: TelemetryInput = {
-    enabled, endpoint: endpoint.trim() || null, serviceName: serviceName.trim(),
+    enabled, endpoint: endpoint.trim() || null,
     ...(Object.keys(headers).length ? { headers } : {}),
   }
-  const dirty = enabled !== s.enabled || (endpoint.trim() || null) !== s.endpoint || serviceName.trim() !== s.serviceName || Object.keys(headers).length > 0
+  const dirty = enabled !== s.enabled || (endpoint.trim() || null) !== s.endpoint || Object.keys(headers).length > 0
   const incomplete = added.some((h) => !h.name.trim() !== !h.value)
 
   const save = async () => {
@@ -113,16 +114,14 @@ function Form({ view: v }: { view: TelemetryView }) {
         <Switch id="otel-enabled" checked={enabled} onCheckedChange={setEnabled} className="mt-0.5" data-testid="otel-enabled" />
         <span className="space-y-0.5"><span className="block text-sm font-medium">Export AI traces</span><span className="block text-xs text-muted-foreground">Each AI call becomes a span; the calls of one agent run share a trace. Turning it on starts now: older calls are not sent.</span></span>
       </label>
-      <div className="grid gap-4 sm:grid-cols-[minmax(0,1fr)_14rem]">
+      <div className="grid gap-4">
         <div className="grid min-w-0 gap-1.5">
           <Label htmlFor="otel-endpoint">Traces URL</Label>
           <Input id="otel-endpoint" type="url" inputMode="url" value={endpoint} onChange={(e) => setEndpoint(e.target.value)} placeholder="https://otel.example.com/v1/traces" className="font-mono text-xs" spellCheck={false} autoCapitalize="off" data-testid="otel-endpoint" />
           <p className="text-xs text-muted-foreground">The OTLP/HTTP traces receiver of your collector, usually ending in /v1/traces.</p>
         </div>
-        <div className="grid min-w-0 gap-1.5">
-          <Label htmlFor="otel-service">Service name</Label>
-          <Input id="otel-service" value={serviceName} maxLength={100} onChange={(e) => setServiceName(e.target.value)} className="font-mono text-xs" spellCheck={false} data-testid="otel-service" />
-        </div>
+        {/* TES-967: a name set over the API is in force, so it is said; the default is not a decision. */}
+        {s.serviceName !== DEFAULT_SERVICE && <p className="text-sm" data-testid="otel-service"><span className="text-muted-foreground">Service name: </span><span className="font-mono text-xs break-all">{s.serviceName}</span> <span className="text-xs text-muted-foreground">(set over the API)</span></p>}
       </div>
 
       <div className="grid gap-2" data-testid="otel-headers">

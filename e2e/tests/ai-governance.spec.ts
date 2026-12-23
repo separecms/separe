@@ -209,25 +209,40 @@ test.beforeAll(async () => {
 })
 test.afterAll(() => new Promise<void>((r) => mock.close(() => r())))
 
+test('knowledge sources: the types in force are said; the list opens on Choose (TES-967; nothing is saved)', async ({ page }) => {
+  await page.goto(studio('/settings/ai'))
+  const row = page.getByTestId('ai-knowledge-dataset').first()
+  const types = row.getByTestId('ai-knowledge-types')
+  await expect(row).toBeVisible()
+  if (await types.count()) await row.getByRole('checkbox').first().click()
+  await row.getByRole('checkbox').first().click() // a source without limits
+  await expect(types).toContainText('Every type')
+  await expect(row.getByRole('group')).toHaveCount(0)
+  await row.getByTestId('ai-knowledge-choose').focus()
+  await page.keyboard.press('Enter')
+  await expect(row.getByTestId('ai-knowledge-choose')).toHaveAttribute('aria-expanded', 'true')
+  await row.getByRole('group').getByRole('checkbox').first().click()
+  await expect(types).toContainText(/^Only /)
+  await row.getByTestId('ai-knowledge-choose').click()
+  await expect(row.getByRole('group')).toHaveCount(0)
+  await expect(types).toContainText(/^Only .*Change$/)
+})
+
 test('round trip: Server admin › AI › Projects, Settings › AI, an editor without AI, the log of a real call', async ({ page, api, browser }, info) => { test.setTimeout(150_000); await withInstanceLlm(async () => { // 0.37: one Server admin › AI test at a time
   test.skip(info.project.name !== 'desktop', 'changes the whole server: from one project only')
   const llm = await (await api.get('/v1/instance/ai')).json()
   test.skip(llm.source === 'stored', 'a saved setting decides')
   const before = (await (await api.get(`/v1/projects/${PID}/ai`)).json()).settings
-  // TES-551: the assistant agent and its persona instruction are put back afterwards.
+  // TES-551: the assistant agent is put back afterwards.
   const helperAtStart = (await (await api.get(`/v1/projects/${PID}/ai/agents/assistant`)).json()).agent
-  const personaAtStart = ((await (await api.get(`/v1/projects/${PID}/ai/instructions?agent=assistant`)).json()).instructions as { id: string; slug: string; level: string; body: string }[]).find((i) => i.level === 'agent' && i.slug === 'persona')
   const restoreHelper = async () => {
     await api.put(`/v1/projects/${PID}/ai/agents/assistant`, { data: { enabled: helperAtStart.enabled, name: helperAtStart.name } })
-    const now = ((await (await api.get(`/v1/projects/${PID}/ai/instructions?agent=assistant`)).json()).instructions as { id: string; slug: string; level: string }[]).find((i) => i.level === 'agent' && i.slug === 'persona')
-    if (personaAtStart && now) await api.put(`/v1/projects/${PID}/ai/instructions/${now.id}`, { data: { body: personaAtStart.body } })
-    else if (!personaAtStart && now) await api.delete(`/v1/projects/${PID}/ai/instructions/${now.id}`)
   }
   const email = `${uid('ai-editor-')}@example.com`
   let editorId: string | null = null
   try {
     const put = await api.patch('/v1/instance/ai', { data: {
-      providers: [{ id: 'mock', kind: 'openai-compatible', label: 'E2E mock', baseUrl: base, effort: null, referer: null, title: null, headers: [] }],
+      providers: [{ id: 'mock', kind: 'openai-compatible', label: 'E2E mock', baseUrl: base, effort: null, headers: [] }],
       models: [{ provider: 'mock', model: 'e2e-gov-main', vision: false, priceInput: 3, priceOutput: 15 }, { provider: 'mock', model: 'e2e-gov-small', vision: false, priceInput: 0.2, priceOutput: 0.6 }],
       secrets: { mock: { apiKey: 'sk-e2e-gov-0123456789' } },
     } })

@@ -1,8 +1,8 @@
 // TES-773: autonomous work. Trust per action (propose, act and notify, act silently) under the fixed floor and the
 // ask-first list; escalation to a person (escalate_to_person: a held question, ai.agent.escalated, the answer back);
 // quiet hours (runs nobody started by hand wait); goal modes (propose, act) that start the fixes after an automatic
-// check, with ai.goal.issues_found and the goal.issues_found / form.submitted events; the project's suggestion rules
-// (show, hide, apply). Denial paths for each setting. Scripted stand-in model only.
+// check, with ai.goal.issues_found and the goal.issues_found / form.submitted events; stored suggestion rules
+// decide nothing (TES-965). Denial paths for each setting. Scripted stand-in model only.
 import './all-modules.ts'
 import { test, after, before } from 'node:test'
 import assert from 'node:assert/strict'
@@ -188,50 +188,33 @@ test('quiet hours on an agent: an automation\'s run waits with a note; a person\
   await runner.runToEnd(byHand.json.run.id)
 })
 
-test('suggestion rules: apply writes a proposed edit into the draft, hide drops it; only admins set them', async () => {
+test('TES-965: a stored suggestion rule never applies or hides an edit: every proposal waits for a person', async () => {
   const AI = `/v1/projects/${pid}/ai`
-  assert.equal((await call('PATCH', AI, { body: { suggestions: [{ type: 'post', field: 'title', mode: 'apply' }] }, ...as(editor) })).status, 403)
-  assert.equal((await call('PATCH', AI, { body: { suggestions: [{ type: 'nope', field: 'title', mode: 'apply' }] } })).status, 400)
-  assert.equal((await call('PATCH', AI, { body: { suggestions: [{ type: 'post', field: 'title', mode: 'apply' }, { type: '*', field: 'summary', mode: 'hide' }] } })).status, 200)
+  // What a project saved before the rules were removed.
+  const settings = app.admin.project(pid)!.settings as { ai?: Record<string, unknown> }
+  app.admin.updateProject(pid, { settings: { ...settings, ai: { ...settings.ai, suggestions: [{ type: 'post', field: 'title', mode: 'apply', agent: '*' }, { type: '*', field: 'summary', mode: 'hide', agent: 'suggester' }] } } as never })
+  const before = await doc('drafts.p2')
   await agent('suggester', { autonomy: 'suggest', requireApproval: [] })
   fake.script = [() => ({ calls: [
     { name: 'propose_edit', args: { documentId: 'p2', set: { title: 'Applied title' }, summary: 'Better title' } },
     { name: 'propose_edit', args: { documentId: 'p2', set: { summary: 'Hidden' }, summary: 'A summary' } },
   ] })]
   const d = await run('suggester', 'Improve p2')
-  const now = await doc('drafts.p2')
-  assert.equal(now.title, 'Applied title', 'apply wrote it')
-  assert.notEqual(now.summary, 'Hidden')
-  assert.equal(d.run.result.proposals.length, 0, 'nothing waits in Tasks')
-  assert.ok(d.writes.some((w: { documentId: string }) => w.documentId === 'drafts.p2'), 'the run can revert what it applied')
-  await call('PATCH', AI, { body: { suggestions: [] } })
-})
-
-test('TES-844: a suggestion rule names the custom agent it is for ("*" every one); other agents\' proposals wait', async () => {
-  const AI = `/v1/projects/${pid}/ai`
-  await agent('scoped-a', { autonomy: 'suggest', requireApproval: [] })
-  await agent('scoped-b', { autonomy: 'suggest', requireApproval: [] })
-  const bad = await call('PATCH', AI, { body: { suggestions: [{ type: 'post', field: 'title', mode: 'apply', agent: 'assistant' }] } })
-  assert.equal(bad.status, 400, 'only a custom agent or "*"')
-  assert.match(bad.json.error.hint ?? '', /scoped-a/)
-  const set = await call('PATCH', AI, { body: { suggestions: [{ type: 'post', field: 'title', mode: 'apply', agent: 'scoped-a' }] } })
-  assert.equal(set.status, 200, set.text)
+  assert.equal(d.run.result.proposals.length, 2, 'both wait')
+  assert.deepEqual(await doc('drafts.p2'), before, 'nothing was written')
+  assert.equal(d.writes.length, 0)
   const read = (await call('GET', AI)).json
-  const rules = (read.settings ?? read).suggestions
-  assert.deepEqual(rules, [{ type: 'post', field: 'title', mode: 'apply', agent: 'scoped-a' }])
-  // An unscoped rule reads back for every custom agent.
-  await call('PATCH', AI, { body: { suggestions: [{ type: 'post', field: 'title', mode: 'show' }, { type: 'post', field: 'title', mode: 'apply', agent: 'scoped-a' }] } })
-  const both = (await call('GET', AI)).json
-  assert.deepEqual((both.settings ?? both).suggestions.map((r: { agent: string }) => r.agent), ['*', 'scoped-a'])
-  fake.script = [() => ({ calls: [{ name: 'propose_edit', args: { documentId: 'p2', set: { title: 'From A' }, summary: 'A' } }] })]
-  const a = await run('scoped-a', 'Improve p2')
-  assert.equal(a.run.result.proposals.length, 0, 'applied for scoped-a')
-  assert.equal((await doc('drafts.p2')).title, 'From A')
-  fake.script = [() => ({ calls: [{ name: 'propose_edit', args: { documentId: 'p2', set: { title: 'From B' }, summary: 'B' } }] })]
-  const b = await run('scoped-b', 'Improve p2')
-  assert.equal(b.run.result.proposals.length, 1, 'the "*" rule shows it: a proposal waits for scoped-b')
-  assert.equal((await doc('drafts.p2')).title, 'From A')
-  await call('PATCH', AI, { body: { suggestions: [] } })
+  assert.equal('suggestions' in read.settings, false)
+  // The key is refused like any unknown one, and says what decides instead.
+  const r = await call('PATCH', AI, { body: { suggestions: [] } })
+  assert.equal(r.status, 400)
+  assert.equal(r.json.error.code, 'invalid_ai_settings')
+  assert.equal(r.json.error.details.field, 'suggestions')
+  assert.match(r.json.error.hint, /All tasks/)
+  // The next save drops the stored rules.
+  assert.equal((await call('PATCH', AI, { body: { privateMedia: true } })).status, 200)
+  assert.equal('suggestions' in (app.admin.project(pid)!.settings as { ai: object }).ai, false)
+  assert.equal((await call('PATCH', AI, { body: { privateMedia: false } })).status, 200)
 })
 
 test('TES-844: trust that a wider ask-first entry overrides is refused with ai_trust_overridden', async () => {

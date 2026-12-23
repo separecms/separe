@@ -6,7 +6,7 @@
 //     platform   Separe's rules for this surface (src/ai/platform.ts) or a plugin's own system prompt     stable
 //     style      Write like a person, Separe's default for text (TES-944, src/ai/writing-style.ts), where it is on   stable
 //     locked     locked instance and organization instructions: binding policy                           stable
-//     agent      the agent's own instructions (the assistant's persona, the actions agent's rules)       stable
+//     agent      the agent's own instructions (the actions agent's rules, ones the assistant has from before)       stable
 //     inherited  always-on instructions: instance → organization → project → dataset                     stable
 //     catalog    on-request instructions: slug, title and description (bodies via read_instruction)      stable
 //     model      the content model summary (the assistant)                                               stable

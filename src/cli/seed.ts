@@ -90,6 +90,7 @@ import { AUTHOR_SEO, CATEGORY_SEO, PAGE_SEO, POST_SEO, TOPIC_SEO } from './seed/
 import { agents } from '../agent/index.ts' // TES-694: the demo's call waiting at the organization
 import { DEMO_CROSS_ORG, DEMO_OAUTH_GRANT, DEMO_PERSONAL_TOKENS, seedConnections } from './seed/connections.ts' // TES-861
 import { seedOrganizationBackups } from './seed/backups.ts' // TES-925
+import { DEMO_SITE, recordDemoProject } from './seed/made.ts' // TES-922
 import { seedUseCases, type SeededUseCase } from './seed/use-cases/index.ts' // the use-case projects next to the Demo site
 
 // ------------------------------------------------------------------------------------------------ L2 field showcase
@@ -890,6 +891,19 @@ export async function seed(app: App, opts: Parameters<typeof seedDemo>[1] = {}) 
   } finally { mail.quiet = was }
 }
 
+/**
+ * TES-922: the use-case projects a demo lacks, next to the Demo site that is here (`separe demo` again). Quiet, as the
+ * seed is; the projects that exist are not opened.
+ */
+export async function seedMissingUseCases(app: App, opts: { demoSiteId: string; only: readonly string[] }): Promise<SeededUseCase[]> {
+  const owner = app.admin.listUsers().find((u) => u.isInstanceAdmin)
+  if (!owner) throw new SepareError(409, 'conflict', 'This instance has no admin', { hint: 'Set the instance up first (the setup link, or separe-server init)' })
+  const mail = emailService(app)
+  const was = mail.quiet
+  mail.quiet = true
+  try { return await seedUseCases(app, { organizationId: app.project(opts.demoSiteId).organizationId!, owner, only: opts.only, record: true }) } finally { mail.quiet = was }
+}
+
 /** Removes what the seed's writes queued for accounts that are not demo people: bell items and digest lines of the demo project. */
 function forgetNotifications(app: App, projectId: string, userIds: string[]) {
   const marks = userIds.map(() => '?').join(', ')
@@ -917,9 +931,10 @@ async function seedDemo(app: App, opts: { quiet?: boolean; previewSecret?: strin
   /**
    * The use-case projects of the demo organization (src/cli/seed/use-cases/): a company website, a magazine, product
    * docs, a team wiki, an agent knowledge base, a careers site, shop content and real estate, next to the Demo site.
-   * Default true; tests that need only the Demo site leave them out (they add about a second).
+   * Default true; tests that need only the Demo site leave them out (they add about a second). A list of keys: only
+   * these (TES-922: `separe demo` on a server that has the others).
    */
-  useCases?: boolean } = {}) { // WS-O: quiet = no tokens in the log (Studio wizard, separe init --json)
+  useCases?: boolean | readonly string[] } = {}) { // WS-O: quiet = no tokens in the log (Studio wizard, separe init --json)
   let owner = app.admin.listUsers().find((u) => u.isInstanceAdmin)
   const own = opts.organization?.trim()
   let ownOrg: { id: string } | null = null
@@ -1324,7 +1339,7 @@ async function seedDemo(app: App, opts: { quiet?: boolean; previewSecret?: strin
   if (showcase && moduleEnabled(app, 'notifications', project.id)) await seedChat(app, { projectId: project.id, owner })
   seedCorrections(app, ctx) // TES-567: a correction on Hello world (English and German) and an update on the video post (src/cli/seed/corrections.ts)
   seedGoals(app, project.id, owner) // TES-773: a standing goal of the SEO reviewer, checked once over the posts above (a stored report)
-  seedAgentWork(app, { projectId: project.id, owner }) // TES-772, TES-773: trust, quiet hours, a goal that proposes fixes, a replay, a suggestion rule (src/cli/seed/agent-work.ts)
+  seedAgentWork(app, { projectId: project.id, owner }) // TES-772, TES-773: trust, quiet hours, a goal that proposes fixes, a replay (src/cli/seed/agent-work.ts)
   if (showcase) seedAiHistory(app, { ctx, owner, byKey: showcase.byKey, releaseId: showcase.releases.scheduled }) // TES-828 (src/cli/seed/ai-history.ts)
   // TES-771: demo@example.com's Inbox (updates of every kind, one snoozed), a followed view and an approval rule (src/cli/seed/inbox.ts).
   if (showcase) seedInbox(app, { projectId: project.id, dataset: ctx.ds.name, owner, people: showcase.people, policyType: POLICY_TYPE.name, reviewType: PROJECT_TYPE.name })
@@ -1398,7 +1413,8 @@ async function seedDemo(app: App, opts: { quiet?: boolean; previewSecret?: strin
   // The use-case projects, in the demo organization (or the organization of `--organization`), after the team exists:
   // their members and their content's authors are the demo people.
   const useCaseOrg = ownOrg ?? demoOrg
-  const useCases: SeededUseCase[] = opts.useCases !== false && useCaseOrg && showcase ? await seedUseCases(app, { organizationId: useCaseOrg.id, owner }) : []
+  if (!ownOrg) recordDemoProject(app, project.id, DEMO_SITE) // TES-922: the Demo site is whole; a second run keeps it
+  const useCases: SeededUseCase[] = opts.useCases !== false && useCaseOrg && showcase ? await seedUseCases(app, { organizationId: useCaseOrg.id, owner, record: !ownOrg, ...(Array.isArray(opts.useCases) ? { only: opts.useCases } : {}) }) : []
   if (useCaseOrg && useCases.length) await seedOrganizationBackups(app, { organizationId: useCaseOrg.id, demoProjectId: project.id, ownerId: owner.id }) // TES-925: one policy backs them up
   // TES-941: a week of messages of several projects and both organizations (Server admin › Message log).
   if (showcase && demoOrg && useCases.length && moduleEnabled(app, 'notifications')) seedMessageLog(app, { owner, demoOrganizationId: demoOrg.id, shop: useCases.find((u) => u.key === 'shop')?.projectId,
@@ -1679,7 +1695,7 @@ export function seedProposal(app: App, projectId: string, token: ApiToken) {
 
 /**
  * TES-551: the demo's layered instructions: an instance default (it reaches every project of the demo server), the
- * project's voice, a rule for the staging dataset, the assistant's persona, an auto instruction for blog posts and an
+ * project's voice, a rule for the staging dataset, one for the assistant only, an auto instruction for blog posts and an
  * on-request one (a skill the assistant and MCP agents read when they write a press release). TES-777: the persona
  * SEO writer with an instruction limited to it. Existing ones (a seed run on a server that has them) are left as they are.
  */
@@ -1706,7 +1722,8 @@ export function seedInstructions(app: App, projectId: string, owner: User, opts:
   // TES-782: "persona-<id>" is the persona's own instruction (How it answers, in the persona editor).
   add({ level: 'project', projectId }, { slug: 'persona-seo-writer', title: 'How SEO writer answers', appliesTo: { personas: ['seo-writer'] },
     body: 'Start from a brief: the reader, the focus keyword and the one thing to remember. Use the focus keyword in the title, the first paragraph and the SEO description. Fill the SEO title (at most 60 characters) and the SEO description (120 to 158 characters).' })
-  add({ level: 'agent', projectId, agentId: builtinAgent(app, projectId, 'assistant').id }, { slug: 'persona', title: 'Persona',
+  // TES-966: the assistant takes no instructions of its own; one of the project limited to it says what holds in every persona.
+  add({ level: 'project', projectId }, { slug: 'assistant-answers', title: 'How the assistant answers', appliesTo: { surfaces: ['assistant'] },
     body: 'You help the editors of the Demo site (its blog posts, pages and media). Answer briefly and in plain English. Follow the editorial handbook (search the knowledge base) for style, SEO fields and publishing rules, and cite its pages. Suggest changes as drafts; never invent facts, prices or dates.' })
 }
 

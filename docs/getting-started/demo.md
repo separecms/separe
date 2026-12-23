@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-22
+updated: 2026-12-23
 ---
 
 # The demo project
@@ -423,7 +423,11 @@ More: [AI assistant](../guides/ai-assistant.md), [Knowledge base](../guides/know
 
 ## Reset the demo
 
-Running `separe demo` again adds another Demo site and keeps everything else. The team's logins and Acme Agency are reused. To start over, stop the server, move the data directory away and create the demo again:
+Running `separe demo` again keeps the demo projects that are there, with everything you changed in them, and adds the ones that are missing. It prints which projects it kept. The demo knows its projects by their ids: a project of your own with the same name is left alone and does not count.
+
+Tokens are shown only when they are made. For new ones, use **Settings › API › Tokens**.
+
+To start over, stop the server, move the data directory away and create the demo again:
 
 ```bash
 mv data data.old

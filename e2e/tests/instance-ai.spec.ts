@@ -66,13 +66,11 @@ test('Server admin › AI: provider switch, model list, custom headers, fallback
   await expect(card.getByTestId('instance-ai-effort')).toHaveCount(0)
   await expect(card).toHaveAttribute('data-id', 'openrouter')
   await card.locator('input[data-secret="openrouter.apiKey"]').fill('sk-or-e2e-0123456789')
-  await card.getByTestId('instance-ai-referer').fill('https://www.example.com')
-  await card.getByTestId('instance-ai-title').fill('Example CMS')
 
   // Check key: the model list; then pick the main model from it.
   await card.getByTestId('instance-ai-check-provider').click()
   await expect(card.getByTestId('instance-ai-check-result')).toContainText('Key accepted. 2 models available')
-  expect(listBodies[0]).toMatchObject({ provider: { kind: 'openrouter', referer: 'https://www.example.com', title: 'Example CMS' }, secrets: { apiKey: 'sk-or-e2e-0123456789' } })
+  expect(listBodies[0]).toMatchObject({ provider: { kind: 'openrouter' }, secrets: { apiKey: 'sk-or-e2e-0123456789' } })
   const main = page.getByTestId('instance-ai-model-row').first()
   await main.getByTestId('instance-ai-model-pick').click()
   await page.getByTestId('instance-ai-model-option').filter({ hasText: 'anthropic/claude-sonnet-5-5' }).click()
@@ -113,8 +111,9 @@ test('Server admin › AI: provider switch, model list, custom headers, fallback
   await expect(assistant).toHaveAttribute('data-source', 'default')
   await expect(assistant).toContainText('Uses the main model')
   await assistant.getByTestId('instance-ai-purpose-select-assistant').click()
-  await page.getByRole('option', { name: 'Its own models' }).click()
+  await page.getByRole('option', { name: 'Its own model' }).click()
   await expect(assistant).toHaveAttribute('data-source', 'purpose')
+  await expect(assistant.getByRole('button', { name: 'Add fallback' })).toHaveCount(0) // TES-967: one model per purpose
   await assistant.getByTestId('instance-ai-model').fill('anthropic/claude-haiku-4-5')
   await expect(page.getByTestId('instance-ai-purpose-translation')).toHaveAttribute('data-source', 'default')
   await noOverflow(page)
@@ -129,7 +128,7 @@ test('Server admin › AI: provider switch, model list, custom headers, fallback
   await expect(result.getByTestId('instance-ai-result-row').nth(1)).toHaveAttribute('data-ok', 'false')
   expect(putBody).toMatchObject({
     dryRun: true, verify: true,
-    providers: [{ id: 'openrouter', kind: 'openrouter', referer: 'https://www.example.com', title: 'Example CMS' }, { id: 'custom', kind: 'openai-compatible', baseUrl: 'http://localhost:1234/v1', headers: ['X-Gateway-Key'] }],
+    providers: [{ id: 'openrouter', kind: 'openrouter' }, { id: 'custom', kind: 'openai-compatible', baseUrl: 'http://localhost:1234/v1', headers: ['X-Gateway-Key'] }],
     models: [{ provider: 'openrouter', model: 'anthropic/claude-sonnet-5-5', vision: null }, { provider: 'custom', model: 'llama3.3:70b', vision: false }],
     secrets: { openrouter: { apiKey: 'sk-or-e2e-0123456789' }, custom: { headers: { 'X-Gateway-Key': 'gw-e2e-secret' } } },
     purposes: { assistant: [{ provider: 'openrouter', model: 'anthropic/claude-haiku-4-5' }], translation: null },
@@ -160,7 +159,7 @@ test('Server admin › AI: test against a mock, save, in effect at once, turn of
   const translation = page.getByTestId('instance-ai-purpose-translation')
   await page.getByTestId('instance-ai-use-for-toggle').click()
   await translation.getByTestId('instance-ai-purpose-select-translation').click()
-  await page.getByRole('option', { name: 'Its own models' }).click()
+  await page.getByRole('option', { name: 'Its own model' }).click()
   await translation.getByTestId('instance-ai-model').fill('e2e-translate-1')
 
   try {
@@ -178,7 +177,7 @@ test('Server admin › AI: test against a mock, save, in effect at once, turn of
     await expect(page.getByTestId('plugin-details-page')).toBeVisible()
     await expect(page.getByTestId('plugin-llm-missing')).toHaveCount(0)
     await page.goto('/admin/instance/ai')
-    await page.getByTestId('instance-ai-test-current').click()
+    await page.getByTestId('instance-ai-verify').click()
     await expect(page.getByTestId('instance-ai-result')).toContainText('Hello from e2e-llm-1')
     await expect(page.getByTestId('instance-ai-result-purpose')).toHaveAttribute('data-purpose', 'translation')
     await expect(page.getByTestId('instance-ai-purpose-translation')).toHaveAttribute('data-source', 'purpose')

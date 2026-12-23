@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-22
+updated: 2026-12-23
 ---
 
 # Error codes: agents, AI and MCP
@@ -65,7 +65,7 @@ AI actions (`POST /p/:projectId/v1/agent/action/:dataset`, the `run_agent_action
 | 422, 400 | `unknown_toolset` | A custom agent's `tools.toolsets` (`POST`/`PUT …/ai/agents`, `422`) or the MCP URL's `?toolsets=` (`400`, in a JSON-RPC error `-32602` whose `data` carries the fields) names something that is not a toolset: a policy group, a module or a typo. `details.unknown` and `details.valid` list the names; the hint names the closest one ([Toolsets](../../mcp-tools.md#toolsets)). |
 | 404, 403 | `ai_agent_not_found` | No agent with that id or slug in the project. The built-in ones are `assistant` and `actions`. `403` for a token whose linked agent is gone. |
 | 403 | `ai_agent_disabled` | The project's `actions` agent is turned off: AI actions, saved AI actions, bulk `runAction` and the `ai.saved_action` step refuse before any model call. |
-| 422 | `ai_agent_setting_unavailable` | A change to a built-in agent's tools, autonomy, models, budget or limits. They change `name`, `description` and `enabled`; custom agents come with the agents module. |
+| 422 | `ai_agent_setting_unavailable` | A change to a built-in agent's tools, autonomy, models, budget or limits, a new name for `actions` or `digest`, or a new instruction of the `assistant` agent. Built-in agents change `description` and `enabled`, and the assistant its `name`; how the assistant answers is a persona. |
 | 404 | `ai_run_not_found` | No run with that id that you may read (your own, or any as a project admin). |
 | 403 | `ai_agents_paused` | A kill switch pauses every agent run of the server, the organization or the project (`details.level`). Runs end; no run starts. |
 | 403 | `ai_agent_exceeds_owner` | A custom agent's role or scope would reach more than your own access (`details.beyond`). |
