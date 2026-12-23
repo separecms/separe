@@ -4,7 +4,7 @@
 // Pipeline: resolve target fields → JSON Schema from the content model → LLM (structured output) → convert →
 // dry-run edit through the normal write pipeline (schema engine validation) → one retry with the validation errors →
 // apply as `create`/`edit` actions. Results only ever land in drafts; dryRun returns the proposed patch.
-import { assertFieldsInScope, assertWholeDocument } from '../content/write-scope.ts' // TES-583
+import { assertFieldsInScope, assertInWriteScope, assertWholeDocument, startValues } from '../content/write-scope.ts' // TES-583
 import { randomUUID } from 'node:crypto'
 import { runApprovedBy, isPerson } from '../ai/provenance.ts' // TES-560
 import sharp from 'sharp'
@@ -316,7 +316,7 @@ export class AgentActions {
         const id = type.singleton ? type.name : randomUUID()
         const targets = req.paths?.length ? this.#targets(ctx, type, req.paths, locale) : this.#autoTargets(ctx, type, locale, null, false)
         if (!targets.length) throw new SepareError(422, 'nothing_to_generate', `Type ${type.name} has no fields an agent can write`)
-        return [this.#build(ctx, { docId: id, type, created: true, current: null, targets, attributes: {} }, `Write a new ${type.title ?? type.name}. Instruction: ${instruction}`, locale)]
+        return [this.#build(ctx, { docId: id, type, created: true, current: null, targets, attributes: startValues(ctx.access.writeScopes, type.name) ?? {} }, `Write a new ${type.title ?? type.name}. Instruction: ${instruction}`, locale)]
       }
       case 'transform': {
         if (!req.documentId || !req.paths?.length || !instruction) throw new SepareError(400, 'bad_request', 'transform needs documentId, paths and instruction')
@@ -623,7 +623,10 @@ export class AgentActions {
 
   /** TES-583: a write limit that refuses the result says so before the model call is paid for. */
   #assertWritable(ctx: Ctx, plan: Plan) {
-    if (plan.created) return assertWholeDocument(ctx, plan.docId, plan.type.name, 'create')
+    if (plan.created) {
+      assertWholeDocument(ctx, plan.docId, plan.type.name, 'create')
+      return assertInWriteScope(ctx, plan.docId, [{ ...plan.attributes, _id: plan.docId, _type: plan.type.name } as never], { when: 'after', isNew: true })
+    }
     assertFieldsInScope(this.app.content, ctx, plan.docId, plan.type.name, plan.targets.flatMap((t) => (t.path ? [t.path] : [])))
   }
 
