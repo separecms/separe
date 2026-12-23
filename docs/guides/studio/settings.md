@@ -102,8 +102,10 @@ The sections:
   - **Delete project** (project owners and admins, the organization's administrators and the instance admin): turns off its website and API at once and removes it for everyone. Type the project ID to confirm. It can be restored for 90 days ([Deleted projects](../projects.md#deleted-projects)).
 - **Websites**: the one place to connect a website.
   - **Connect a website** asks for the address and framework. It allows the address (CORS), sets the draft preview URL, makes a preview secret when the project has none, creates a read token, and shows the values for the site's env file.
-  - **Draft preview**: the preview URL, secret and extra preview origins, with **Test preview URL** ([Visual editing](../visual-editing.md#security)).
-  - **Sites**: the websites served from the project, with URLs, preview URLs and locales ([Multisite](../multisite.md)).
+  - **Draft preview**: the preview URL and the preview secret, with **Test preview URL** ([Visual editing](../visual-editing.md#set-up-a-site)).
+  - **Add website** publishes the same content to several websites ([Multisite](../multisite.md)). **Your websites** then lists them. Open one to change its name, address, preview URL and languages. The arrows change the order, and the first website is the one links use when a document is on several.
+  - **Advanced**: other addresses that Presentation may show ([Preview origins](../visual-editing.md#security)). With several websites, also **Shared preview URL**, for those without their own.
+  - One **Save websites** saves the whole page.
 - **Languages & URLs**: two tabs.
   - **Languages & URLs**: languages, default language, fallback chains, URL structure, permalinks, app routes and a coverage report ([URLs and routing](../urls-and-routing.md#10-the-studio)).
   - **Redirects**: managed redirects with CSV import and export ([Redirect manager](../urls-and-routing.md#redirect-manager)).
