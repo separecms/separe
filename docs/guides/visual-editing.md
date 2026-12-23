@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-19
+updated: 2026-12-23
 ---
 
 # Visual editing
@@ -266,7 +266,7 @@ The overlay and the Studio talk over `postMessage`. Both sides accept only messa
 - **Preview origins.** The Studio frames, and accepts messages from, only the project's preview origins. They are:
   - the origin of the preview URL;
   - every site's URL and preview URL;
-  - `settings.preview.origins` (**Settings › Websites › Draft preview**, one per line, scheme + host + port).
+  - `settings.preview.origins` (**Settings › Websites › Advanced › Other preview addresses**, one per line, scheme + host + port).
 
   The Studio's `Content-Security-Policy` adds them to `frame-src` and `form-action` per project. It does so only for signed-in users of that project, capped at 2 KB per project. Reload the Studio after changing the origins. The CMS's own origin is never a preview origin, and a custom `SEPARE_STUDIO_CSP` gets none.
 - **The secret stays secret.** Only project admins can read `settings.preview.secret`. Editors and API tokens get it redacted.

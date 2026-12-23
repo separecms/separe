@@ -710,10 +710,10 @@ The firewall complements a CDN or WAF. It does not replace one.
 
 ## Sign-ins and live traffic
 
-The **security log** records who tries to get in, and what the firewall does about it. Instance admins read it in **Server admin › Security**:
+The **security log** records who tries to get in, and what the firewall does about it. Instance admins read it in **Server admin › Live traffic**, in two tabs:
 
 - **Sign-ins** (always there): every sign-in attempt on this server.
-- **Live traffic** (the [firewall](firewall.md#live-traffic) module): firewall decisions, probes of secret paths, refused requests and bans, as they happen.
+- **Traffic** (the [firewall](firewall.md#live-traffic) module): firewall decisions, probes of secret paths, refused requests and bans, as they happen.
 
 ### What is recorded
 
@@ -750,10 +750,10 @@ The log keeps full client addresses. That is the point of it, so keep it short:
 
 ### Read it
 
-Both screens work the same way:
+Both tabs work the same way:
 
 - **Period, search and filters,** all in the URL: result, method, account or address, user, IP address or range (`203.0.113.0/24`, `203.0.113.*`), country, client type (browser, bot, AI, tool), user agent, status, path, rule. Click a value in a top list to filter by it; Alt-click to leave it out.
-- **Summary:** totals, a chart over the period, and the top addresses, countries, accounts and user agents (Sign-ins) or addresses, paths, rules and user agents (Live traffic).
+- **Summary:** totals, a chart over the period, and the top addresses, countries, accounts and user agents (Sign-ins) or addresses, paths, rules and user agents (Traffic).
 - **Events:** a paged list, or **Live**. On a phone, rows become cards.
 - **An event's details:** what happened in one sentence, the session (with **Revoke**), the firewall's decision, and the address's counts: events in the last hour and 24 hours, accounts it tried, other addresses that tried the account, first and last seen, banned now.
 - **Export:** CSV or JSON of exactly the view.

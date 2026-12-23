@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-13
+updated: 2026-12-23
 ---
 
 # Multisite
@@ -42,7 +42,7 @@ If every site has completely separate content and editors, use separate [project
 
 ## 1. Configure sites
 
-In the Studio, open **Settings › Websites**. Over the API:
+In the Studio, open **Settings › Websites** and choose **Add website**. The Studio calls a site a website. Over the API:
 
 ```bash
 curl -X PUT "http://localhost:4400/v1/projects/$PID/sites" \
