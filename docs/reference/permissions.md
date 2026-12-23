@@ -191,11 +191,12 @@ Roles, API tokens, personal agent tokens, OAuth connections and instance tokens 
 
 - **`read`**: `null` reads every type, private content included. A list reads the named types, all of their documents (private ones too).
 - **`"*"` in `read`**: adds every other type, without its private content. Private content is a document of a [private type](../guides/access-control/private-content.md#private-types), a [private document](../guides/access-control/private-content.md#private-documents) or a page under a private page.
+- **`separe.privateMedia` in `read`**: adds the [private files of the media library](../guides/images-and-media/private-files.md#who-opens-a-private-file). It is no document type, and only tokens need it: members with `content:read` see those files.
 - **`write`**: `null` writes every type, or a list of types. Writes to other types return `403 type_not_allowed`.
 - **`write` stays within `read`.** On save, types in `write` are added to a `read` list without `"*"`, and a `write` of `null` with such a list becomes that list. A save is never refused for it.
 - **A key you leave out keeps its value** on `PATCH` (role, token or agent token).
 - **Defaults.** Roles: `{ "read": null, "write": null }`. Tokens and agent credentials: `{ "read": ["*"], "write": null }`, so they never read private content unless a type is named. `admin` tokens read every type: their `"*"` includes private content.
-- **Names** must be document types of the project (`400 bad_request` lists the known ones). `"*"` is only for `read`.
+- **Names** must be document types of the project or `separe.privateMedia` (`400 bad_request` lists the known ones). `"*"` is only for `read`.
 - **No escalation.** A token is never created or changed to reach a type or private content the caller cannot (`403 type_not_allowed`).
 - **Agents acting for a person** (a personal agent token, an OAuth connection) are held to their own scope and to their person's role scope at once.
 
@@ -322,6 +323,7 @@ What a credential may do is its role or permissions and its scopes. Every agent 
 ```
 
 - Entries are tool names, tool groups, `writes` (every tool that changes something) or `*`.
+- One thing waits without an entry: making private media public (`media.public`). The entry `!media.public` turns that off.
 - A call to a covered tool becomes a request in [Tasks](../guides/ai-agents.md#tasks). It runs once a person approves it.
 - `call_api` is judged by the policy group of the route it calls. So a policy also covers the HTTP routes an agent reaches through `call_api`.
 - A token that carries a policy (project or organization token) writes only over MCP. Over the HTTP API it may read (`GET`, and the query and validation `POST`s); its other requests get `403 agent_policy_requires_mcp`. An OAuth grant for the HTTP API with a policy is refused on every route.

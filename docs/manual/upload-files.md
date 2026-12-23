@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-22
+updated: 2026-12-23
 ---
 
 # Upload and organize files
@@ -27,9 +27,24 @@ You can also upload right in a post. The file is then in the library too.
 
 Moving a file is safe. The posts that use it do not change.
 
+## Keep a file private
+
+Everybody on the internet can open a public file. Close a contract or a draft:
+
+1. Open the file.
+2. Under **Visibility**, click **Make private** and confirm.
+
+A lock marks a private file. Your team still sees it, the website does not.
+
+To close many files, tick them and click **Make private** in the bar. For a whole folder, open its **⋯** menu and choose **Make private**: every file in it is private, also the ones you add later.
+
+To upload a private file, click the arrow next to **Upload**.
+
+**Make public** opens the file again. You need the permission to publish.
+
 ## Find a file
 
-Search by name, title, alt text or tag. **Filter** shows, for example, only videos, only files without alt text, or only files that nothing uses.
+Search by name, title, alt text or tag. **Filter** shows, for example, only videos, only files without alt text, only private files, or only files that nothing uses.
 
 ## Replace a file
 
@@ -49,8 +64,10 @@ The files go to the Trash. Open **More**, **Trash** to restore them.
 
 ## Common questions
 
+**Why can I not make this file public?** It is in a private folder: move it to another one. Or you may not publish: ask an editor.
+
 **Where is this file used?** Open it and click **Usage**.
 
 **My file is too big or its kind is not allowed.** The server has limits. Ask an admin.
 
-For developers and admins: [The library and uploads](../guides/images-and-media/library.md), [Files, video and audio](../guides/images-and-media/video-and-audio.md).
+For developers and admins: [The library and uploads](../guides/images-and-media/library.md), [Private files and folders](../guides/images-and-media/private-files.md), [Files, video and audio](../guides/images-and-media/video-and-audio.md).

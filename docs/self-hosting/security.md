@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-22
+updated: 2026-12-23
 ---
 
 # Security
@@ -496,7 +496,19 @@ https://cms.example.com/files/<projectId>/<dataset>/<sha1>.<ext>
 
 ### Public datasets
 
-Their asset URLs are public and unguessable, because they contain the SHA-1 of the file. They are not access-controlled. CDNs cache them with `Cache-Control: public, immutable`.
+Their asset URLs are public. Anyone with the address opens the file, and CDNs cache it with `Cache-Control: public, immutable`.
+
+The address contains the SHA-1 of the file, but that keeps nothing secret: a public query lists the files of the dataset with their URLs. Do not treat an address as a password. To close a file, make it private.
+
+### Private files and folders of the library
+
+A file that is [private](../guides/images-and-media/private-files.md), itself or because of a folder above it, is protected like a file of a private dataset, on every route: originals, transforms, `/thumbs` and earlier versions.
+
+- **Members** with `content:read` open it.
+- **A token** needs the grant `separe.privateMedia` in `types.read`. `content:read` alone is not enough.
+- **Anonymous queries** do not list, count or dereference it.
+- **Making it private** purges the CDN by the file's tag. Copies that browsers cached while it was public can live on.
+- **A public copy wins.** The same bytes as a public file in another public dataset keep the address open. The Studio and the API name those datasets.
 
 ### Private datasets
 

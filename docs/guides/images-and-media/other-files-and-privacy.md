@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-22
+updated: 2026-12-23
 ---
 
 # Media library: other files and privacy
@@ -181,6 +181,8 @@ Every route and its body is in the [HTTP API](../../reference/http-api/assets.md
 
 ## Privacy
 
+A file or a folder of the library can be private by itself: [Private files and folders](private-files.md).
+
 ### Photo metadata
 
 Uploaded images are cleaned before they are stored, because the original file is publicly downloadable. Removed:
@@ -203,7 +205,7 @@ The pixels are not re-encoded for JPEG, PNG and WebP, so quality does not change
 
 ### Private datasets
 
-Assets of a **private dataset** are not public. Assets of public datasets are unchanged: public, cached by CDNs forever.
+Assets of a **private dataset** are not public. Assets of public datasets are public and cached by CDNs, unless they are [private files](private-files.md).
 
 A reader's query returns signed URLs. Add transform parameters, and keep `exp` and `sig`:
 
@@ -223,7 +225,7 @@ The answer:
   - Its `/images/…`, `/files/…` and `/thumbs/…` URLs answer only to a **signed URL**, or to a request that can read that dataset. That is the Studio's session on the CMS address, or a token with `content:read` on it.
   - Anyone else gets `403 invalid_signature`. A signed URL past its expiry gets `410 url_expired`.
   - The asset under another dataset's path is a `404`.
-- **Shared with a public dataset.** An asset that a public dataset also holds stays public on every URL. That happens after `promote` or a dataset copy, or when the same file is uploaded there. So promoting staging into production never breaks images.
+- **Shared with a public dataset.** An asset that a public dataset also holds as a public file stays public on every URL. That happens after `promote` or a dataset copy, or when the same file is uploaded there. So promoting staging into production never breaks images.
 - **API responses sign for you.** Every asset URL of a private dataset in a JSON response gets `exp` and `sig` parameters when the caller can read the dataset. That covers queries, `separe::imageUrl()`, documents, the media library and MCP results.
   - Callers that cannot read it get the plain URL, which stays refused.
   - Stored documents keep the plain URL.
@@ -245,7 +247,7 @@ The answer:
 
 #### Private datasets and AI
 
-Every AI feature that sends a file sends a private dataset's file only when the project allows it: [alt text, tags and focal points](library.md#ai-for-images), [AI image edits](../../extending/ai-assets.md#edit-an-image) and [transcripts](video-and-audio.md#transcripts).
+Every AI feature that sends a file sends a file of a private dataset, or a [private file of the library](private-files.md), only when the project allows it: [alt text, tags and focal points](library.md#ai-for-images), [AI image edits](../../extending/ai-assets.md#edit-an-image) and [transcripts](video-and-audio.md#transcripts).
 
 - **The switch:** **Settings › AI › Advanced › AI may send files of private datasets**. Project admins set it. It is off by default.
 - **Over the API:**
@@ -257,11 +259,13 @@ Every AI feature that sends a file sends a private dataset's file only when the 
   ```
 
 - **While it is off:** they answer `403 ai_private_media` before anything is sent. The Studio does not offer them in that dataset and says why.
-- **Private files** (form uploads, files of private documents) are never sent, whatever the switch says.
+- **Files in private storage** (form uploads, files of private documents) are never sent, whatever the switch says.
 
 Form uploads are private files of their own kind, served through short-lived signed URLs on the CMS address only (see [Private files](#private-files) and [Forms](../forms.md)). Everything else about asset URL privacy is in [Security](../../self-hosting/security.md#asset-url-privacy).
 
 ### Private files
+
+This section is about files that follow a private document. For a file or folder of the library you close yourself, see [Private files and folders](private-files.md).
 
 Files uploaded into a private document are private files: form uploads, and what the Studio uploads into a document of a [private type](../access-control/private-content.md#private-types) or a [private document](../access-control/private-content.md#private-documents). The demo's editorial handbook keeps its covers and images this way.
 

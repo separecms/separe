@@ -122,6 +122,16 @@ The library has virtual, nested folders (up to 8 levels), one per file, per data
 - `update_asset_folder { action: "delete", folder, moveTo? }` needs `confirm: true`. A folder that holds files or folders answers `asset_folder_not_empty` (`details.assets`, `details.folders`): ask the user where they should go, then pass `moveTo` (a folder or `"root"`). Files are never deleted with a folder.
 - Sort by what the user asks (campaign, brand, client). Do not reorganize a library on your own initiative.
 
+## Private files and folders
+
+A library file is private when it is private itself or a folder above it is ([Private files and folders](../../docs/guides/images-and-media/private-files.md)). The website, public queries and tokens without the grant (`separe.privateMedia` in `types.read`) do not get it.
+
+- Upload a contract, a draft or anything the user does not want on the internet with `upload_asset { visibility: "private" }`, or into a private folder. Read `visibilityHint`: the same bytes may already be here as a public file.
+- Close files with `update_assets { ids, visibility: "private" }`, a folder with `update_asset_folder { action: "visibility", folder, visibility: "private" }`. Run `dryRun: true` first and show `effect`: `toPrivate`, and `documents`, the published pages that lose the file.
+- Making files public (`visibility: "public"`, a move out of a private folder, deleting one) needs `content:publish` and waits for a person (`approval_required`). Do it only when the user asks. `effect.stayPrivate.byFolder` counts files a private folder keeps closed: move them out.
+- `effect.publicCopies` names datasets where the same file is still public. Tell the user its address stays open.
+- The validation warning `asset_private` means a page uses a private file. Ask the user: make it public, or use another file.
+
 ## Replace or delete
 
 - Replace a file everywhere (new logo, corrected PDF): `replace_asset` with `source: { url }` or `source: { base64, filename }`. Ids are content hashes, so it creates a new asset that inherits the metadata and repoints every reference in one transaction. `scope: "drafts"` changes only drafts (live on publish); the default `all` also changes published documents and needs `content:publish`. A dry run with `allowed: false` and `required: "human_review"` means published documents of a type that needs a person's review use the file: use `scope: "drafts"`. Run `dryRun: true` first, show the affected documents, then `confirm: true`. Leave `from.deleteOld` off unless the user asks: the old file then stays as an earlier version that can be restored.

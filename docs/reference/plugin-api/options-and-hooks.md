@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-22
+updated: 2026-12-23
 ---
 
 # Plugin API: options, hooks and schema
@@ -343,7 +343,7 @@ When each hook runs:
 
 - **`beforeWrite`**: inside the write pipeline, for every document a transaction creates, updates or deletes, after normalization and before validation. Drafts are included and assets excluded. It also runs on dry runs.
 - **`onPublish`**: after a successful commit (not dry runs), for the documents written under their published id.
-- **`onAssetUpload`**: after files are added to the media library, for the new asset documents (`separe.imageAsset`, `separe.fileAsset`). Uploads in the Studio, `upload_asset`, URL imports and the new file of a replace count; metadata edits do not. Its `ctx` acts as the uploader. Declare `hooks.onAssetUpload` in the manifest's `extensionPoints`.
+- **`onAssetUpload`**: after files are added to the media library (a [private file](../../guides/images-and-media/private-files.md) only with `includePrivate`), for the new asset documents (`separe.imageAsset`, `separe.fileAsset`). Uploads in the Studio, `upload_asset`, URL imports and the new file of a replace count; metadata edits do not. Its `ctx` acts as the uploader. Declare `hooks.onAssetUpload` in the manifest's `extensionPoints`.
 
 ```js
 hooks: {

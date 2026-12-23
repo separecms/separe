@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-22
+updated: 2026-12-23
 ---
 
 # MCP: credentials, projects and policies
@@ -107,6 +107,7 @@ The [agent boundaries](../permissions.md#agent-boundaries) come first, whatever 
 | A group (`content.write`) | The group's tools, and its sub-groups. |
 | `writes` | Every tool not annotated `readOnlyHint: true`. |
 | `*` | Every tool. |
+| `!media.public` | Turns off the question before media becomes public. |
 
 - `admin` is every `admin.*` group, and `plugins` is `plugins.config` and `plugins.tools`.
 - `call_api` is judged by the group of the route it calls. So `requireApproval: ["admin.datasets"]` also holds a `call_api` `POST` to `/datasets` for a person.
@@ -119,13 +120,17 @@ The [agent boundaries](../permissions.md#agent-boundaries) come first, whatever 
   - `…/calendar/:dataset/reschedule` (`reschedule_calendar_entry`): `content.publish` for `schedule:` and `release:` entries;
   - `PATCH …/profiles/:uid` (`update_profile`): `content.write`.
 - `update_assets` and `PATCH …/assets/:dataset/:id` through `call_api` are in `media` and also count as `content.publish`, for every caller: asset metadata has no draft and is live at once. A dry run is a read and never waits.
+- **`media.public` asks by default.** A call that makes private files public waits for a person, whatever the policy says: `update_assets`, `update_asset_folder`, a delete of a private folder, `upload_asset` with `visibility: "public"` in a project whose new files are private, and their routes through `call_api`. The effect counts, not the arguments. Policies stored before this group existed ask too.
+  - `!media.public` in `requireApproval` turns it off, unless another entry covers the call (`media`, `writes`).
+  - When several lists apply (a token that acts as an agent, an agent and whoever starts its run), each of them needs the entry.
+  - A role without `content:publish` cannot make media public at all.
 - Plugin tools that may write (a `permission` other than a read permission) are in `plugins.tools` and also count as `content.write`, and as `content.publish` for callers that may publish. See [Plugin tools](plugins.md#plugin-tools).
 - A token that carries a policy writes over MCP only. Its HTTP writes get `403 agent_policy_requires_mcp` ([Permissions: agent policies](../permissions.md#agent-policies)).
 
 The groups:
 
 - `context` (never waits), `api`;
-- `content.read`, `content.write`, `content.publish`, `media`, `media.files` (Other files), `forms`, `schema`, `structure`, `settings`;
+- `content.read`, `content.write`, `content.publish`, `media`, `media.public` (making private media public), `media.files` (Other files), `forms`, `schema`, `structure`, `settings`;
 - `plugins.config`, `plugins.tools`;
 - `admin.schema`, `admin.datasets`, `admin.members`, `admin.tokens`, `admin.integrations`, `admin.audit`, `admin.firewall`;
 - `admin.agents`: the project's AI agents (`list_ai_agents`, and `set_ai_agents_paused` with `paused: true`);

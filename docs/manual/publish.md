@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-22
+updated: 2026-12-23
 ---
 
 # Publish, unpublish and take back changes
@@ -42,6 +42,8 @@ The draft is again the same as the published post. The history keeps a copy of w
 Restore the version from before, then publish it. See [See what changed and restore an older version](history.md).
 
 ## Common questions
+
+**The Studio says that a file is private.** The page uses a file that only your team sees. **Make public and publish** opens it for everybody. **Publish anyway** publishes the page without it. See [Keep a file private](upload-files.md#keep-a-file-private).
 
 **The Publish button is grey.** Point at it to read why. Often a field is missing or nothing changed.
 

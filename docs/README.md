@@ -121,6 +121,7 @@ For the people who write, check and publish. Short pages, one task each, no code
 | [Media library: images](guides/images-and-media/images.md) | Galleries, alt text, image transforms, animated images, presets, hotspot and crop, the URL builder. |
 | [Media library: image delivery](guides/images-and-media/delivery.md) | The media host, the width ladder, Next.js images, warming sizes, image optimization and CDNs. |
 | [Media library: files, video and audio](guides/images-and-media/video-and-audio.md) | Files and PDFs, video and audio fields, transcripts. |
+| [Media library: private files and folders](guides/images-and-media/private-files.md) | Close a file or a folder: who opens it, permissions, agents, and what leaves it out. |
 | [Media library: other files and privacy](guides/images-and-media/other-files-and-privacy.md) | Attachments, form uploads and private files; photo metadata and private datasets. |
 | [Project settings as code](guides/settings-as-code.md) | One reviewable file with a project's settings, plugin options, roles and webhooks (never a secret): `separe pull settings` and `separe deploy`, and applying one project's setup to another. |
 | [Datasets](guides/datasets.md) | Creating datasets, public and private, the default dataset, and the dataset detail page: statistics, API endpoints, access and operations. |

@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-17
+updated: 2026-12-23
 ---
 
 # MCP: media tools
@@ -20,11 +20,12 @@ This page lists the MCP tools of the `media` toolset (the `media` and `media.fil
 | `delete_assets` (confirm) | `assets:write` | Delete many assets, with the reference checks. |
 | `update_asset_folder` | `assets:write` | Create, rename, move or delete a media folder (`delete` needs confirm). |
 
-- **`update_assets`** `{ ids, set?, addTags?, removeTags?, folder?, dryRun?, dataset? }`: one asset or up to 500 ([Bulk edits](../../guides/images-and-media/library.md#bulk-edits)). Asset metadata is live at once, so it is annotated destructive and counts as `content.publish` in agent policies ("Ask before publishing" holds it; a dry run runs at once).
+- **`update_assets`** `{ ids, set?, addTags?, removeTags?, folder?, visibility?, dryRun?, dataset? }`: one asset or up to 500 ([Bulk edits](../../guides/images-and-media/library.md#bulk-edits)). Asset metadata is live at once, so it is annotated destructive and counts as `content.publish` in agent policies ("Ask before publishing" holds it; a dry run runs at once).
   - `set`: the fields to change. `null` or `""` clears one.
     - `title`, `altText`, `altTextI18n` (`{ locale: text }`), `description`, `tags` (replaces the list), and for images `hotspot` (`{ x, y, width, height }`) and `crop` (`{ top, bottom, left, right }`) describe one file: they need exactly one id (`400 invalid_asset_field` otherwise).
     - `creditLine`, `license` and `source` (`{ name, url, id, prompt, model }`) apply to every id.
   - `addTags` and `removeTags` change each tag list (case-insensitive; other tags stay). `folder` moves the files (an id, a path or `root`).
+  - `visibility`: `public` or `private` ([Private files and folders](../../guides/images-and-media/private-files.md)). Together with a move, `effect` in the answer says what becomes private or public, what stays, and which published documents lose a file. A call that makes a file public needs `content:publish` and waits for a person ([`media.public`](policies.md#agent-policies)).
   - Returns `{ updated, unchanged, changes: [{ id, fields }], versions?, transactionId, dryRun }`, and `asset` (the summary) for one id. Unchanged assets are not written; a dry run has `transactionId: null`.
 - **`delete_assets`** `{ ids, force?, dryRun?, dataset? }`: up to 500 assets go to the Trash. Returns `{ deleted, deletedVersions, blocked: [{ id, referencedBy, versions?, outsideScope?, notWritable? }], dryRun }`.
   - The file in use goes with its earlier versions (`deletedVersions`; the checks below cover them too). An earlier version goes alone, and the chain closes over it.
@@ -44,8 +45,9 @@ This page lists the MCP tools of the `media` toolset (the `media` and `media.fil
   - The server already warms on upload and publish. Use it after an import or a restore, or before a launch.
 - **Image optimization** of an image stored before upload optimization existed (`canOptimize` in `get_asset`) is the Studio's **Optimize** button. Agents call its route with `call_api` (`POST …/assets/:dataset/:assetId/optimize`, with `dryRun`).
 - **Folders**: virtual and nested (8 levels), one per file, per dataset ([Folders](../../guides/images-and-media/library.md#folders)). Folder arguments take an id (`fld_…`), a path of names (`Brand/Spring 2026`, case-insensitive) or `root`.
-  - **`update_asset_folder`** `{ action, folder?, name?, parent?, moveTo?, dryRun?, dataset? }`. Annotated destructive; `action: "delete"` needs `confirm: true` (or `dryRun`).
-    - `create`: `name` and `parent` (default the top level) → `{ folder }`. `409 asset_folder_exists` for a sibling of the same name, `422 asset_folder_too_deep` past the limit.
+  - **`update_asset_folder`** `{ action, folder?, name?, parent?, moveTo?, visibility?, dryRun?, dataset? }`. Annotated destructive; `action: "delete"` needs `confirm: true` (or `dryRun`).
+    - `visibility`: `folder` and `visibility` (`public` or `private`) → `{ folder, changed, effect }`. A private folder closes the files in it and below it.
+    - `create`: `name`, `parent` (default the top level) and `visibility` → `{ folder }`. `409 asset_folder_exists` for a sibling of the same name, `422 asset_folder_too_deep` past the limit.
     - `rename`: `folder` and `name`; `move`: `folder` and `parent` (`root` is the top level) → `{ folder, previous, changed }`. Its files and subfolders stay inside. `422 asset_folder_cycle` for a move into itself.
     - `delete`: `folder`, and `moveTo` for a folder with files or folders (`409 asset_folder_not_empty` without it) → `{ deleted, moveTo, movedAssets, movedFolders }`. Files are never deleted.
   - **Moving files**: `update_assets { ids, folder, dryRun? }`, alone or together with other fields in one transaction. Only the `folder` field of each asset changes (with history); ids, URLs and references stay. The earlier versions of a file in use move with it. Files already there are listed in `unchanged`. Webhooks hear one `asset.updated` with `changed: ["folder"]`.

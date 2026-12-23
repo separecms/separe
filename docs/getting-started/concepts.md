@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-08
+updated: 2026-12-23
 ---
 
 # Concepts
@@ -57,9 +57,10 @@ A named partition of a project's content, for example `production` and `staging`
 | `public` | Readable without a token | Token with `content:read` |
 | `private` | Token with `content:read` | Token with `content:read` |
 
-Asset files of a public dataset are served from public, unguessable URLs, named by the file's hash. Other files need a signed, expiring URL or a request that may read them:
+Asset files of a public dataset are served from public URLs, named by the file's hash, and public queries list them. Other files need a signed, expiring URL or a request that may read them:
 
 - files that only a private dataset holds;
+- [files and folders of the media library that are private](../guides/images-and-media/private-files.md);
 - [private files](../guides/images-and-media/other-files-and-privacy.md#private-files) of private documents, such as form uploads ([Forms](../guides/forms.md)) and the images of a private page;
 - attachments of comments and discussions ([Other files](../guides/images-and-media/other-files-and-privacy.md#other-files)).
 

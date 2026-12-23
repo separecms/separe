@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-22
+updated: 2026-12-23
 ---
 
 # Media library: the library and uploads
@@ -45,16 +45,17 @@ The library has the Studio's [list header](../studio/lists-and-views.md#the-list
   - **Uploaded**: one choice of **Any time**, **Today**, **Last 7 days**, **Last 30 days**, **This year** or **Custom range…** (a from and a to day), as in the Content lists;
   - **Tag**, **Uploaded by** and **File type** (the exact MIME type);
   - **Usage**: used in documents, or not used anywhere;
+  - **Visibility**: public or [private](private-files.md) files;
   - **Alt text**: images without alt text;
   - **Suggested tags**: images with [AI tags](#tags-for-new-images) that wait for a review;
   - **Look-alikes**: [near-duplicates](#near-duplicates).
-- **Display:** the sort (upload date, name or size, either way) and the layout (**Grid**, **List** or the [Storage overview](#storage-overview)). In the **List** layout, **Group by** puts the loaded files under a heading per kind, usage or month uploaded, and **Properties** picks the columns: kind, size, dimensions, upload date and usage.
+- **Display:** the sort (upload date, name or size, either way) and the layout (**Grid**, **List** or the [Storage overview](#storage-overview)). In the **List** layout, **Group by** puts the loaded files under a heading per kind, usage or month uploaded, and **Properties** picks the columns: kind, size, dimensions, upload date, visibility and usage.
 - **The count** of matching files, and **Copy link to this view**.
 - **One entry per file.** The earlier [versions](#versions) of a replaced file are in its **Versions** tab. Over the API, `versions=all` (MCP `versions: "all"`) lists them too.
 - **Shareable views.** Filters, sort and view live in the URL, such as `/media?kind=pdf&date=30d&sort=size`.
 - **Paging.** Filtering and paging run on the server. More files load as you scroll.
 - **Select** with the checkbox on a tile, Ctrl/⌘-click or Space. Shift-click or Shift+arrow selects a range. Ctrl/⌘+A selects everything loaded. Esc clears.
-- **The selection bar** takes the place of the header while files are selected. It adds or removes tags, sets the credit and licence (**Credits**), fills empty metadata with [AI](#for-a-selection), downloads the originals as one ZIP, and deletes. Files still in use are listed and kept unless you choose **Delete anyway**. See [Bulk edits](#bulk-edits).
+- **The selection bar** takes the place of the header while files are selected. It adds or removes tags, sets the credit and licence (**Credits**), makes files [private or public](private-files.md), fills empty metadata with [AI](#for-a-selection), downloads the originals as one ZIP, and deletes. Files still in use are listed and kept unless you choose **Delete anyway**. See [Bulk edits](#bulk-edits).
 - **Keyboard and drop.** Arrow keys move between tiles, and Enter opens the detail. Drag files anywhere on the page to upload them.
 - **Live.** Files that another tab, another person or an agent uploads, edits or deletes appear without a reload: in the library, the file page, the pickers and image fields.
   - Unsaved edits in the open detail are kept, and a note says the asset changed elsewhere.
@@ -68,6 +69,7 @@ Folders sort the library by campaign, brand or client. They are virtual: moving 
 - **One folder per file.** A file without a folder is at the top level.
 - **Per dataset.** Each dataset has its own tree. Copying a dataset copies its folders.
 - **Names** are 1 to 120 characters, without `/`. Two folders with the same parent cannot share a name: case, Unicode normalization (NFC) and invisible characters such as zero-width spaces do not count. `root` and names that look like an id (`fld_…`) are reserved.
+- **Public or private.** A private folder closes every file in it and below it ([Private folders](private-files.md#private-folders)).
 - **Data operations carry them.** Copying a dataset, a promote, an export and its import, a snapshot and its restore, and a copy to another server all bring the folders along, with the same ids.
   - A promote or an import adds the folders the target lacks. A file the target already sorted into one of its own folders stays there. A new folder named like one the target has gets `(2)`.
   - A promote with mode `all` makes the target's tree the source's.
@@ -103,12 +105,14 @@ The tree works with the keyboard:
 - **New folder inside** creates a subfolder.
 - **Rename** keeps the files and subfolders inside.
 - **Move to…** moves the folder, with everything in it, under another folder or to the top level.
+- **Make private** and **Make public** change who opens the files in it.
 - **Delete** removes an empty folder at once. A folder that still holds files or folders asks where they go: its parent or the top level. Files are never deleted with a folder.
 
 ### Move files
 
 - **Drag** files onto a folder in the tree, or onto a subfolder tile. Dragging a selected file moves the whole selection.
 - **Move to…** in the selection bar moves the selection. It opens a searchable list of folders. More than 500 files move in batches, with progress.
+- A move in or out of a private folder says which files become private or public, and asks.
 - The earlier [versions](#versions) of a file move with it.
 - A move reaches [webhooks](../webhooks.md) as one `asset.updated` whose assets have `changed: ["folder"]`. Deleting a folder with `moveTo` is one delivery too.
 - **M** on a focused file opens **Move to…** for that file, or for the selection.
@@ -152,7 +156,7 @@ Reading, renaming and deleting folders: [HTTP API: Media folders](../../referenc
 - **Uploads:** `?folder=<folder>` on an upload, or `folder` in the body of a URL import, puts the new file into a folder.
 - **Deleting** a folder that is not empty answers `409 asset_folder_not_empty` until `moveTo` says where its contents go.
 - **Dry runs:** every write takes `dryRun`.
-- **Permissions:** reading the tree needs `content:read`. Changing it and moving files needs `assets:write`.
+- **Permissions:** reading the tree needs `content:read`. Changing it and moving files needs `assets:write`. A change that makes private files public also needs `content:publish`.
 
 Each file's folder is the `folder` field of its [asset document](#the-asset-document), so GROQ can read it:
 
@@ -375,6 +379,7 @@ What the server checks and does:
 - **Duplicates.** Uploading the same bytes again returns the existing asset with `"deduplicated": true`, and status `200` instead of `201`.
   - A `title` or `altText` sent with it fills the asset's when it has none.
   - Existing values are never overwritten. Change them with `PATCH`.
+- **Visibility.** `?visibility=private` stores the file as a [private file](private-files.md). A file uploaded into a private folder is private anyway.
 - **Near-duplicates.** An image that only looks like one in the library is stored, and the response names the look-alikes in `similar`. See [Near-duplicates](#near-duplicates).
 - **URL imports** follow up to 3 redirects and time out after 30 seconds. They refuse private, loopback and link-local addresses with `400 invalid_url`.
 - **`?accept=`** checks the detected type against a field's accept list, such as `image/*,.pdf`. Other types are refused with `415 asset_type_not_accepted`. The Studio sends it for uploads from a field's picker.
@@ -561,6 +566,7 @@ What an update takes:
 - `addTags` and `removeTags`: change each file's tag list. Case does not matter, and other tags stay.
 - `creditLine`, `license` and `source`: replace the value on every file. `null` or `""` clears it.
 - `folder`: moves every file into a [folder](#folders) (an id, a path or `root`), like **Move to…**. The earlier versions of a file in use come along (`versions` in the answer).
+- `visibility`: `public` or `private` ([Private files and folders](private-files.md#over-the-api)).
 - `dryRun: true`: returns `changes` (the fields per file) and writes nothing.
 
 The answer lists `updated` and `unchanged`. Files the change would not alter are not written. All changes are one transaction. Title, alt text and description describe one file, so they are edited one file at a time.

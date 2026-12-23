@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-22
+updated: 2026-12-23
 ---
 
 # MCP: core tools
@@ -218,6 +218,7 @@ These tools are not in the core set. Call them by name, or load their toolset:
   - `kind`: an array of `image`, `vector`, `pdf`, `document`, `video`, `audio`, `archive` and `other`;
   - `mime`, `tags`, `uploader`, `q` (search text), `accept`;
   - `usage`: `used`, `unused` or `all`;
+  - `visibility`: `public` or `private`. A token finds private files only with the [grant](../../guides/images-and-media/private-files.md#who-opens-a-private-file);
   - `alt`: `missing`, `present` or `all`, for images with or without alt text in the default language;
   - `from`, `to`: the upload date, `YYYY-MM-DD` (the whole UTC day) or ISO;
   - `suggested: true`: images with [AI tags](../../guides/images-and-media/library.md#tags-for-new-images) waiting, each with `suggestedTags`;
@@ -241,12 +242,13 @@ These tools are not in the core set. Call them by name, or load their toolset:
   - `exif` (GPS only with `assets:write`) and `history`;
   - `versions`: the files it replaced and that replaced it, newest first (`current`, `deleted`, file facts, `replacedAt`). `replace_asset { source: { version } }` makes an earlier one current again ([Versions](../../guides/images-and-media/library.md#versions)).
   - For a private file (`private-image-…`, `private-file-…`: form uploads and files of private documents), `{ asset, private: true, url, expiresAt }` instead: a signed URL valid 5 minutes, which takes image transform parameters such as `&w=800&auto=format`. Callers who cannot read a document that uses the file get `not_found`.
-- **`upload_asset`** `{ url? | dataUrl? | base64?, filename?, kind?, altText?, title?, folder?, private?, dataset? }` (`private: true`: a private file for a private document or a note, never in the media library): returns `{ asset, deduplicated, imageValue | fileValue, videoValue?, audioValue?, similar?, similarHint? }`. `asset` is the summary `list_assets` gives (id, kind, MIME type, file name, title, alt text, size, URL, dimensions; `private: true` for a private file); `get_asset` has the rest.
+- **`upload_asset`** `{ url? | dataUrl? | base64?, filename?, kind?, altText?, title?, folder?, visibility?, private?, dataset? }` (`private: true`: a private file for a private document or a note, never in the media library): returns `{ asset, deduplicated, imageValue | fileValue, videoValue?, audioValue?, similar?, similarHint? }`. `asset` is the summary `list_assets` gives (id, kind, MIME type, file name, title, alt text, size, URL, dimensions; `private: true` for a private file); `get_asset` has the rest.
   - `similar`: up to 5 library images that look like the upload, as a warning. The upload is stored either way.
   - From a public `url` (fetched by the server, with the SSRF guard), or bytes you have (`dataUrl`, or `base64` with `filename`).
   - `kind`: `image` or `file`. Without it, the file's content decides (a PNG without a file name is an image). The same checks as Studio uploads.
   - `dataUrl` may be base64 (`data:image/png;base64,…`) or percent-encoded text (`data:image/svg+xml,%3Csvg…`).
   - The value is ready to put into an image or file field. A video also returns `videoValue`, with duration, size and codec, for a [video field](../schema/media-and-rich-text.md#video). An audio file also returns `audioValue`, with `mimeType`, duration and codec, for an [audio field](../schema/media-and-rich-text.md#audio): put it into the field with `create_document` or `edit_document`.
+  - `visibility`: `private` keeps a new file of the library [private](../../guides/images-and-media/private-files.md). A file that is already here keeps its state; `visibilityHint` says when it is public.
   - `altText` and `title` go to the asset, also when the file was already there without them. `imageValue` has no `alt`, so it inherits the asset's ([Alt text](../../guides/images-and-media/images.md#alt-text)).
   - `folder` puts a new file into a [folder](../../guides/images-and-media/library.md#folders) (an id, a path or `root`). A file already in the library moves only when it is in no folder.
 - **`update_assets`**: the metadata of one asset or of many, live at once ([MCP media tools](media.md#media)). Write alt text once with `update_assets { ids: [id], set: { altText } }`; image fields with an empty `alt` inherit it.

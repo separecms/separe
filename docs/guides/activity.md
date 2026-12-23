@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-22
+updated: 2026-12-23
 ---
 
 # Activity log
@@ -100,7 +100,7 @@ Each event has a category:
   - `document.bulk`: a write over several documents with different actions;
   - `document.purged`: deleted permanently from the [Trash](drafts-and-publishing/trash.md).
 - **`media`**: `asset.uploaded`, `asset.replaced`, `asset.deleted`, `asset.restored`, `asset.updated` (alt text, title, tags, other metadata, the folder a file moved to) and `asset.purged` (from the Trash). Also:
-  - the [media folders](images-and-media/library.md#folders): `media.folder_created`, `media.folder_renamed`, `media.folder_moved` and `media.folder_deleted` (with the number of files and folders it held and where they went);
+  - the [media folders](images-and-media/library.md#folders): `media.folder_created`, `media.folder_renamed`, `media.folder_moved`, `media.folder_visibility` (made private or public) and `media.folder_deleted` (with the number of files and folders it held and where they went);
   - `visibility.files_failed` and `visibility.files_retried`: files that could not [follow their document's visibility](access-control/private-content.md#files-follow-the-document).
 - **`schema`**: `schema.saved`, `schema.rename_field`, `schema.owner_changed`, and `type.locked` and `type.unlocked` ([Locked types](content-modeling/deploying.md#locked-types)).
 - **`access`**: `member.*`, `invite.*`, `role.*`, `token.*`, `agent_token.*`, `instance_token.*`, `oauth.request_approved` and `oauth.request_denied` (a person allowed or refused an agent's connection), `oauth.grant_revoked`, `oauth.grant_replaced` (a new connection of the same app replaced it), `user.*`, `profile.*`, `cors.*`, `organization.member.*`, `organization.invite.*` (created, resent, revoked) and `organization.token.*`.

@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-20
+updated: 2026-12-23
 ---
 
 # Error codes: media, files and forms
@@ -101,6 +101,10 @@ GET /p/<project>/v1/transcripts/<dataset>/<documentId>.vtt?field=<path>
 | 503 | `overloaded` | An image transform was not ready within 20 seconds, or its queue was full (`Retry-After`). Image URLs, public and private, answer with a fallback image instead. |
 | 422 | `private_asset` | Setting a thumbnail on a private file (a form upload). Private files are only shown through signed URLs. |
 | 409 | `private_file_exists` | A private upload (`?private=true`, `upload_asset { private: true }`) has the same bytes as another person's private file that you may not read, or that nothing uses yet. |
+| 403 | `media_publish_required` | A change would make private files public (also a move or a folder), and the caller has no `content:publish`. |
+| 403 | `media_private_hidden` | A token without `separe.privateMedia` in `types.read` would make files public that it cannot see. |
+| 409 | `media_visibility_api_only` | A plain mutation would make a private file public. Use the bulk route or `update_assets`. |
+| 409 | `private_asset_exists` | The uploaded bytes are in the library as a private file the token may not see. |
 | 409 | `transcription_unavailable` | None of the project's models can transcribe: Anthropic and OpenRouter have no `/audio/transcriptions`. Add an OpenAI or OpenAI-compatible model under Server admin › AI › Use for › Transcription. |
 | 413 | `transcription_too_large` | The file is over 200 MB, or over 24 MB in a format that is not split (M4A, Ogg, WebM, FLAC, video). Convert it to MP3, or upload shorter parts. |
 | 422 | `transcription_unsupported_asset` | Transcribe was asked for a file that is not audio or video, or in a format the endpoint does not take. |

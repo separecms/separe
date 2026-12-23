@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-20
+updated: 2026-12-23
 ---
 
 # Plugin API: errors, skills, manifest and setup
@@ -131,7 +131,7 @@ Otherwise the plugin shows the default icon and lists why as a warning. The Stud
 | `plugin_host_not_allowed` | 403 | `ctx.fetch` to a host the manifest does not declare |
 | `plugin_fetch_timeout` | 504 | `ctx.fetch` ran out of time |
 | `plugin_fetch_failed` | 502 | `ctx.fetch` could not reach the host |
-| `plugin_private_asset` | 403 | `ctx.assets.read` of a private asset without `includePrivate` |
+| `plugin_private_asset` | 403 | `ctx.assets.read` of a private asset without `includePrivate`, or of a private library file without `allowPrivate` |
 | `plugin_no_principal` | 403 | `ctx.llm`, `ctx.configure` or `ctx.plugins.call` in a context without a caller (a schema-change hook) |
 | `plugin_call_not_declared` | 403 | `ctx.plugins.call` to a plugin the caller does not list in `calls` |
 | `plugin_call_loop` | 508 | Plugins call each other in a circle through `ctx.plugins.call` |

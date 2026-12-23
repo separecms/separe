@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-22
+updated: 2026-12-23
 ---
 
 # Plugin API: the plugin context, jobs and widgets
@@ -99,13 +99,14 @@ upload(bytes | url | { url }, { kind?, filename?, title?, altText? })
 - Bytes are a `Uint8Array`, `Buffer` or `ArrayBuffer`.
 - A URL is imported like `POST …/assets/import`, and the core SSRF guard applies.
 
-**`get(id)`** returns the asset document with the caller's read rules, or `null`. It also returns `null` for documents that are not assets.
+**`get(id)`** returns the asset document with the caller's read rules, or `null`. A [private file](../../guides/images-and-media/private-files.md) of the library has `visibility: "private"`: check it before you use a file in something public. It also returns `null` for documents that are not assets.
 
 **`update(id, set)`** patches editable metadata through `ContentService`, with history and webhooks. The keys are `title`, `altText`, `altTextI18n`, `description`, `tags`, `creditLine`, `source`, `license`, `hotspot`, `crop` and `folder`. Other keys fail with `400 bad_request`.
 
-**`read(id, { maxBytes? })`** returns `{ bytes, mimeType, document }`, the original file.
+**`read(id, { maxBytes?, allowPrivate? })`** returns `{ bytes, mimeType, document }`, the original file.
 
 - Private assets are readable only for plugins with [`includePrivate`](options-and-hooks.md#private-documents-in-hooks). Otherwise it fails with `403 plugin_private_asset`.
+- A private file of the library also needs `allowPrivate: true` (or `includePrivate`). It says that the plugin checked `visibility` and does not make the file public. The caller's read rules still apply.
 - A file larger than `maxBytes` (default 100 MB) fails with `413 too_large`.
 
 **`replace(id, bytes, { scope?, dryRun?, filename? })`** saves bytes as the next version of a library file, like [Replacing a file](../../guides/images-and-media/library.md#replacing-a-file).
