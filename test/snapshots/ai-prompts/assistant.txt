@@ -326,13 +326,13 @@ Document types:
  },
  {
   "name": "get_asset",
-  "description": "One asset with everything an editor sees: metadata (EXIF, colours, duration, pages), the documents that use it, ready-made URLs (optimized, original, download, presets), optimization (canOptimize), history and versions (newest first; replace_asset { source: { version } } restores one). A private file (private-image-…, private-file-…) returns { asset, private: true, url, expiresAt }: a signed URL valid 5 minutes (images take transform parameters such as &w=800&auto=format).",
+  "description": "One asset with everything an editor sees: metadata (EXIF, colours, duration, pages), the documents that use it, ready-made URLs (optimized, original, download, presets), optimization (canOptimize), traffic (90 days, with analytics:read), history and versions (newest first; replace_asset { source: { version } } restores one). A private file (private-image-…, private-file-…) returns { asset, private: true, url, expiresAt }: a signed URL valid 5 minutes (images take transform parameters such as &w=800&auto=format).",
   "parameters": {
    "type": "object",
    "properties": {
     "id": {
      "type": "string",
-     "description": "Asset id (image-…, file-…, or a private file's private-image-… / private-file-…); find ids with list_assets or in the documents that use them"
+     "description": "Asset id (image-…, file-…, private-image-… or private-file-…), from list_assets or a document that uses it"
     },
     "delivery": {
      "type": "boolean",
@@ -510,7 +510,7 @@ Document types:
  },
  {
   "name": "list_assets",
-  "description": "Search and filter the media library (images, SVGs, PDFs, documents, video, audio, archives). Filters combine with AND; list values with OR. from/to filter the upload time (a YYYY-MM-DD date is the whole UTC day). Returns { assets, page, pageSize, total, pages, sort, order, facets }: one page (page from 1, pageSize default 20, max 200), sorted by created (upload time, the default), name or size. Use usage: \"unused\" to find files no document references. Put an image into a field as { \"_type\": \"image\", \"asset\": { \"_type\": \"reference\", \"_ref\": \"<id>\" } }.",
+  "description": "Search and filter the media library. Filters combine with AND; list values with OR. from/to: the upload time (UTC days). Returns { assets, page, pageSize, total, pages, sort, order, facets }: one page. usage: \"unused\" finds files no document references, \"unrequested\" used files nobody asked for in 90 days (traffic.coveredDays: how many the data covers); that and sort requests (90 days, without the Studio's) take analytics:read. Put an image into a field as { \"_type\": \"image\", \"asset\": { \"_type\": \"reference\", \"_ref\": \"<id>\" } }.",
   "parameters": {
    "type": "object",
    "properties": {
@@ -536,7 +536,7 @@ Document types:
        "type": "string"
       }
      ],
-     "description": "image (raster), vector (SVG), pdf, document (office, text), video, audio, archive, other. The string \"image\" matches both image and vector."
+     "description": "image (raster), vector (SVG), pdf, document (office, text), video, audio, archive, other. The string \"image\" matches image and vector."
     },
     "mime": {
      "type": "array",
@@ -564,6 +564,7 @@ Document types:
      "enum": [
       "used",
       "unused",
+      "unrequested",
       "all"
      ]
     },
@@ -574,7 +575,7 @@ Document types:
       "present",
       "all"
      ],
-     "description": "Images with or without alt text in the default language (other kinds never match)"
+     "description": "Images with or without alt text in the default language"
     },
     "from": {
      "type": "string",
@@ -632,7 +633,8 @@ Document types:
      "enum": [
       "created",
       "name",
-      "size"
+      "size",
+      "requests"
      ]
     },
     "order": {

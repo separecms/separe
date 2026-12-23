@@ -783,6 +783,7 @@ GET /v1/projects/:pid/analytics/explore  module=analytics tier=open anonymous=40
 GET /v1/projects/:pid/analytics/export  module=analytics tier=open anonymous=401:unauthorized reader=403:forbidden
 GET /v1/projects/:pid/analytics/facets  module=analytics tier=open anonymous=401:unauthorized reader=403:forbidden
 GET /v1/projects/:pid/analytics/live  module=analytics tier=open anonymous=401:unauthorized reader=403:forbidden
+GET /v1/projects/:pid/analytics/media  module=analytics tier=open anonymous=401:unauthorized reader=403:forbidden
 GET /v1/projects/:pid/analytics/overview  module=analytics tier=open anonymous=401:unauthorized reader=403:forbidden
 GET /v1/projects/:pid/analytics/queries  module=analytics tier=open anonymous=401:unauthorized reader=403:forbidden
 GET /v1/projects/:pid/analytics/queries/:fingerprint  module=analytics tier=open anonymous=401:unauthorized reader=403:forbidden

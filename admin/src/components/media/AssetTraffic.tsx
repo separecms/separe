@@ -52,7 +52,7 @@ export function AssetTraffic({ traffic: t, createdAt }: { traffic: FileTraffic; 
       </dl>
       {t.large && (
         <Notice size="sm" title={`${fmtCount(t.large.requests)} ${t.large.requests === 1 ? 'request' : 'requests'} got the large image without a size (${fmtBytes(t.large.bytes)})`}>
-          Ask for the width the page shows, for example <code className="font-mono">?w=1200&amp;auto=format</code>. URLs and sizes has ready addresses.
+          Change the page to ask for the width it shows. The tab URLs and sizes has ready addresses.
         </Notice>
       )}
       <TimeChart label="Requests per day" data={days.map((d) => ({ t: d.t, ok: d.requests - d.errors, errors: d.errors }))} interval={86400} kind="bar" stacked height={150} timeFormat={utcDay}

@@ -138,10 +138,10 @@ test('analytics: export downloads every row of exactly the view', async ({ page 
   expect(body.items.every((r: { method: string; status: number }) => r.method === 'GET' && r.status < 300)).toBe(true)
 })
 
-test('analytics: the tab bar is Overview, Requests, Queries, Usage and Settings; removed tabs open the overview', async ({ page }) => {
+test('analytics: the tab bar is Overview, Requests, Queries, Media, Usage and Settings; removed tabs open the overview', async ({ page }) => {
   await page.goto(studio('/analytics?range=7d'))
   const tabs = page.getByRole('tablist', { name: 'Analytics views' }).getByRole('tab')
-  await expect(tabs).toHaveText(['Overview', 'Requests', 'Queries', 'Usage', 'Settings']) // TES-824: Settings is the last tab
+  await expect(tabs).toHaveText(['Overview', 'Requests', 'Queries', 'Media', 'Usage', 'Settings']) // TES-824: Settings is the last tab
   for (const old of ['live', 'explore', 'endpoints', 'sources', 'agents', 'alerts']) {
     await page.goto(studio(`/analytics/${old}?range=7d`))
     await expect(page).toHaveURL(/\/analytics\/overview\?range=7d$/)
