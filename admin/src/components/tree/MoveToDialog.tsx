@@ -12,10 +12,12 @@ export function subtreeHeight(nodes: PageNode[], id: string, depth: number): num
   return nodes.reduce((h, n) => (n.path.includes(id) ? Math.max(h, n.depth - depth + 1) : h), 1)
 }
 
-export function MoveToDialog({ page, nodes, idx, maxDepth, remote, onOpenChange, onMove }: {
+export function MoveToDialog({ page, nodes, idx, maxDepth, remote, words, onOpenChange, onMove }: {
   page: PageNode | null; nodes: PageNode[]; idx: PageIndex; maxDepth: number | null
   /** Large trees: search on the server (in this language), resolving crumbs with every page the client knows. */
   remote?: { tapi: ReturnType<typeof treeApi>; lang?: string; site?: string | null; known: Map<string, PageNode> }
+  /** Other words than "Move …": the dialog's title and description, and the heading above the pages. */
+  words?: { title: string; description: string; heading: string; placeholder: string }
   onOpenChange: (open: boolean) => void; onMove: (parent: string | null) => void
 }) {
   const [query, setQuery] = useState('')
@@ -37,14 +39,14 @@ export function MoveToDialog({ page, nodes, idx, maxDepth, remote, onOpenChange,
   const title = (id: string) => idx.byId.get(id)?.title ?? remote?.known.get(id)?.title ?? found.data?.nodes.find((n) => n.id === id)?.title ?? id
   const crumb = (n: PageNode) => n.path.map(title).join(' › ')
   return (
-    <CommandDialog open={!!page} onOpenChange={onOpenChange} title={`Move “${page?.title ?? ''}”`} description="Pick the page to move it under, or the top level. Its child pages move with it."
+    <CommandDialog open={!!page} onOpenChange={onOpenChange} title={words?.title ?? `Move “${page?.title ?? ''}”`} description={words?.description ?? 'Pick the page to move it under, or the top level. Its child pages move with it.'}
       className="top-2 max-w-[calc(100%-1rem)] gap-0 sm:top-[12vh] sm:max-w-[560px]">
       <Command loop shouldFilter={!remote} className="rounded-xl!">
-        <CommandInput placeholder={`Move “${page?.title ?? ''}” under…`} aria-label="Find a page" value={query} onValueChange={setQuery} />
+        <CommandInput placeholder={words?.placeholder ?? `Move “${page?.title ?? ''}” under…`} aria-label="Find a page" value={query} onValueChange={setQuery} />
         <CommandList>
           {remote && found.isFetching ? <div className="flex justify-center p-4"><Loader2 className="size-4 animate-spin text-muted-foreground" /><span className="sr-only">Searching…</span></div>
             : <CommandEmpty>{remote && !debounced ? 'Type to search all pages.' : 'No page matches.'}</CommandEmpty>}
-          <CommandGroup heading={remote && !debounced ? 'Loaded pages · type to search all' : 'Move to'}>
+          <CommandGroup heading={remote && !debounced ? 'Loaded pages · type to search all' : words?.heading ?? 'Move to'}>
             {page && (page.parent || page.depth > 0) && (
               <CommandItem value="__top__ top level" onSelect={() => onMove(null)} data-testid="move-to-top"><Home />Top level</CommandItem>
             )}

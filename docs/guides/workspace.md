@@ -48,13 +48,14 @@ The **Notes** screen lists your notes, the shared notes and the pages you work w
 When a note turns into something the team looks up, its author copies it:
 
 1. On the note's card or page, open **⋯** and pick **Copy to a page…**.
-2. Choose the type of page.
-3. Read who will be able to read the copy, and what of the note does not fit.
-4. Click **Copy to a page**.
+2. Choose the type of page under **Where**.
+3. In a page tree, choose the **Parent page**, or leave the copy at the top level. It goes last there.
+4. Read who will be able to read the copy, and what of the note does not fit.
+5. Click **Copy to a page**.
 
 The copy is a new draft with the title, the text and what the type takes of the icon, the cover and the properties. The note stays as it is, with its comments, reminders, followers and linked documents.
 
-- **More people may read the page than the note.** A page follows the roles of the project. For a personal note, you confirm that others will read the copy.
+- **More people may read the page than the note.** A page follows the roles of the project. Under a restricted parent page, only the people that page is shared with read it. For a personal note, you confirm that others will read the copy.
 - **Nothing is dropped silently.** Blocks the page type does not take are listed first, and the copy is made only when you agree to leave them out.
 - **Files of a note are private.** A page the website can show does not take them. Add them again on the page.
 
