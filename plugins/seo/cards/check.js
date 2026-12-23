@@ -3,6 +3,8 @@
 // (sdk/og.js), at deploy.
 import { DEFAULT_THEME, formatOf, onAccent, sizeOf } from './config.js'
 import { parseColour } from './colour.js'
+import { inTurn } from './draw.js'
+import { PREVIEW } from './queue.js'
 import { renderCard } from './render.js'
 import { BUNDLED_FONTS } from './typefaces.js'
 
@@ -42,16 +44,16 @@ const SAMPLE = {
 const TRIALS = new Map()
 
 /** Draws the template once with sample values: what the renderer says about its styles, and why it cannot draw it. */
-async function trial(template) {
+async function trial(ctx, template) {
   if (TRIALS.has(template.version)) return TRIALS.get(template.version)
   const said = new Set()
   let failure = null
   const theme = { ...DEFAULT_THEME, ...template.def.theme, headingFont: 'Inter', bodyFont: 'Inter' }
   const values = { ...SAMPLE, ...Object.fromEntries(Object.entries(theme).filter(([k]) => k !== 'logo' && k !== 'fallbackImage').map(([k, v]) => [`theme.${k}`, v])), 'theme.onAccent': onAccent(theme) }
   try {
-    await renderCard({ template, values, size: sizeOf(template), format: formatOf(template), onStyle: (m) => said.add(String(m).split('\n')[0]) })
+    await inTurn(ctx, PREVIEW, () => renderCard({ template, values, size: sizeOf(template), format: formatOf(template), onStyle: (m) => said.add(String(m).split('\n')[0]) }))
   } catch (e) {
-    if (e?.code === 'seo_renderer_missing') return { said: [], failure: null }
+    if (e?.code === 'seo_renderer_missing' || e?.code === 'seo_card_busy') return { said: [], failure: null }
     if (e?.code !== 'seo_card_empty') failure = e.message
   }
   const out = { said: [...said], failure }
@@ -61,7 +63,7 @@ async function trial(template) {
 }
 
 /** Warnings about a template from the schema: `[{ path, message, hint }]`. Each version of a template is drawn once for it. */
-export async function templateWarnings(template) {
+export async function templateWarnings(ctx, template) {
   const out = []
   const where = `${template.type}.options.og.template`
   walk(template.def.root, 'root', (style, path) => {
@@ -76,7 +78,7 @@ export async function templateWarnings(template) {
       }
     }
   })
-  const { said, failure } = await trial(template)
+  const { said, failure } = await trial(ctx, template)
   if (failure) out.push({ path: where, message: failure, hint: 'Cards of this template answer 422 until it is fixed' })
   for (const m of said) out.push({ path: where, message: `${m} Cards are drawn without this style.`, hint: 'The supported CSS: https://github.com/vercel/satori#css' })
   return out

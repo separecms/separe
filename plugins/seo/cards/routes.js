@@ -21,12 +21,20 @@ const website = (api, c, dataset) => api.context(c, { permission: 'public', ...(
  */
 const tagsOf = (plan) => ['separe:seo-cards', `type:${plan.type}`, `doc:${plan.id}`]
 
+/** A route that draws: "too many cards" (503) says in a header too when to come back. */
+const drawing = (handler) => async (c) => {
+  try { return await handler(c) } catch (e) {
+    if (e?.code === 'seo_card_busy') c.header('retry-after', String(e.details.retryAfter))
+    throw e
+  }
+}
+
 const bool = (v) => v === '1' || v === 'true'
 
 export function routes(router, api) {
   // The card itself: GET /plugins/seo/:pid/card/:dataset/:id.jpg?v=<hash>. Rendered on the first request, then read from
   // the disk cache. With the current ?v= the answer is immutable for a year; otherwise the project's cache settings apply.
-  router.get('/:pid/card/:dataset/:file', async (c) => {
+  router.get('/:pid/card/:dataset/:file', drawing(async (c) => {
     const m = FILE.exec(c.req.param('file') ?? '')
     if (!m) throw new SeoError(404, 'not_found', 'Card URLs end in .jpg or .png', 'GET /plugins/seo/<project>/cards/info?id=<document> returns the URL')
     const ctx = website(api, c, c.req.param('dataset'))
@@ -41,7 +49,7 @@ export function routes(router, api) {
     if (incomplete) { c.header('cache-control', 'no-store'); c.header('etag', undefined) }
     else if (c.req.query('v') === plan.key && ctx.actor.kind === 'anonymous') c.header('cache-control', 'public, max-age=31536000, immutable')
     return c.body(bytes)
-  })
+  }))
 
   // What a website's <head> needs: url, width, height, mimeType and alt, or covered: false.
   router.get('/:pid/cards/info', (c) => {
@@ -53,7 +61,7 @@ export function routes(router, api) {
   })
 
   // A preview as an image (drafts by default, unsaved settings with ?template=, ?theme=<json> and ?siteName=). Never cached on disk.
-  router.get('/:pid/cards/preview', async (c) => {
+  router.get('/:pid/cards/preview', drawing(async (c) => {
     const ctx = api.context(c, { permission: 'content:read' })
     const q = c.req.query()
     const plan = cardPlan(ctx, { id: q.id, perspective: q.perspective === 'published' ? 'published' : 'drafts', site: q.site || undefined, lang: q.lang || undefined, template: q.template || undefined, theme: themeOverride(q.theme), siteName: q.siteName ? String(q.siteName).slice(0, 200) : undefined })
@@ -63,7 +71,7 @@ export function routes(router, api) {
     c.header('content-type', plan.format === 'png' ? 'image/png' : 'image/jpeg')
     c.header('cache-control', 'private, no-store')
     return c.body(bytes)
-  })
+  }))
 
   router.get('/:pid/cards/templates', async (c) => c.json(await overview(api.context(c, { permission: 'content:read' }))))
 

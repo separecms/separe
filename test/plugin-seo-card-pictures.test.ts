@@ -199,7 +199,7 @@ test('the logo for dark backgrounds is chosen by what is behind the logo', () =>
 // ---------------------------------------------------------------- what a template cannot do
 
 test('template warnings: unknown properties, fonts and colours are named with their path; the card is still drawn', async () => {
-  const warn = async (style: any) => { const def = defineOgTemplate({ name: 'w', root: h('div', { style: { display: 'flex', width: 1200, height: 630, ...style } }, '{{title}}') }); return { def, list: await templateWarnings({ name: 'w', type: 'post', def, version: templateVersion(def) }) } }
+  const warn = async (style: any) => { const def = defineOgTemplate({ name: 'w', root: h('div', { style: { display: 'flex', width: 1200, height: 630, ...style } }, '{{title}}') }); return { def, list: await templateWarnings({ project: { id: 'p' } }, { name: 'w', type: 'post', def, version: templateVersion(def) }) } }
   assert.deepEqual((await warn({ fontFamily: '{{theme.headingFont}}', color: '{{theme.text}}', zIndex: 2 })).list, [])
   const { def, list } = await warn({ scrollBehavior: 'smooth', fontFamily: 'Papyrus, sans-serif', color: 'notacolour', width: '12zz' })
   assert.deepEqual(list.map((w: any) => w.path), ['scrollBehavior', 'fontFamily', 'color', ''].map((k) => `post.options.og.template${k && `.root.props.style.${k}`}`))

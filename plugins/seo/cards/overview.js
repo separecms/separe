@@ -57,7 +57,7 @@ export async function overview(ctx) {
   }
   const themeIssues = checkOgTheme(Object.fromEntries(['background', 'text', 'muted', 'accent', 'fallbackBackground', 'headingFont', 'bodyFont'].filter((k) => typeof options[k] === 'string' && options[k]).map((k) => [k, options[k]])))
   issues.push(...themeIssues)
-  for (const t of all) if (t.source === 'code') issues.push(...await templateWarnings(t))
+  for (const t of all) if (t.source === 'code') issues.push(...await templateWarnings(ctx, t))
   const installed = fontList(ctx)
   const siteRows = Array.isArray(options.sites) ? options.sites.map((s, i) => [s, `sites[${i}].`]) : []
   for (const [o, prefix] of [[options, ''], ...siteRows]) {

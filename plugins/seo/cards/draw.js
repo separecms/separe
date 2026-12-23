@@ -8,7 +8,7 @@ import { googleFiles } from './fonts.js'
 import { byteCache } from './memory.js'
 import { FALLBACK_PICTURE, PICTURE, imageDataUrl } from './pictures.js'
 import { ext } from './plan.js'
-import { limiter } from './queue.js'
+import { BACKGROUND, PREVIEW, WEBSITE, renderQueue } from './queue.js'
 import { renderCard } from './render.js'
 import { BUNDLED_FONTS, fontKind, uploadedFamily } from './typefaces.js'
 
@@ -81,14 +81,17 @@ export async function cardFonts(ctx, plan) {
   return { heading, body, uploads }
 }
 
-// Drawing a card is the expensive part (fonts and images are read, Satori lays out, sharp encodes): a few at a time,
-// a short line behind them, and beyond that a request is told to come back instead of piling up in memory.
-const MAX_RENDERS = 2
-const MAX_WAITING = 40
-const renderSlot = limiter(MAX_RENDERS, MAX_WAITING, () => new SeoError(503, 'seo_card_busy', 'Too many share cards are being rendered right now', 'Try again in a few seconds; a card that was rendered once is served from the cache'))
-
-/** Render a plan to image bytes (images and fonts loaded as the caller). At most MAX_RENDERS run at once. */
-export const renderPlan = (ctx, plan) => renderSlot(() => drawPlan(ctx, plan))
+// Drawing a card is the expensive part (fonts and images are read, Satori lays out, sharp encodes): two at a time,
+// a line behind them, and beyond that a request is told to come back instead of piling up in memory. Two, also with many
+// cores: every encoder takes one of the four threads Node reads files with. While two draw, a small file is read in 1 to
+// 3 ms, with three in 5 to 6 ms, with four in 20 ms and more.
+export const RENDER_LIMITS = { atOnce: 2, waiting: 64, waitMs: 8000, retryAfter: 2 }
+const queue = renderQueue({
+  max: RENDER_LIMITS.atOnce, maxWaiting: RENDER_LIMITS.waiting, maxWaitMs: RENDER_LIMITS.waitMs,
+  busy: () => new SeoError(503, 'seo_card_busy', 'Too many share cards are being rendered right now', `Try again in ${RENDER_LIMITS.retryAfter} seconds; a card that was rendered once is served from the cache`, { retryAfter: RENDER_LIMITS.retryAfter }),
+})
+/** Run a piece of rendering in its turn: `lane` is PREVIEW, WEBSITE or BACKGROUND (queue.js). */
+export const inTurn = (ctx, lane, fn, key = null) => queue(fn, { lane, group: ctx.project.id, key })
 
 async function drawPlan(ctx, plan) {
   const { heading, body, uploads } = await cardFonts(ctx, plan)
@@ -123,13 +126,14 @@ export const resetIncompleteCards = () => INCOMPLETE.clear()
 /**
  * A published card's bytes, from the disk cache or rendered once into it. A card drawn without one of its images is
  * not written to the disk cache: it is kept in memory for INCOMPLETE_RETRY_MS (so a burst of requests does not redraw
- * it each time) and drawn again after that. `{ bytes, cached, incomplete }`.
+ * it each time) and drawn again after that. `ahead`: nobody waits for it, so it is drawn after everything else.
+ * `{ bytes, cached, incomplete }`.
  */
-export async function publishedCard(ctx, plan, { now = Date.now() } = {}) {
+export async function publishedCard(ctx, plan, { now = Date.now(), ahead = false } = {}) {
   const k = `${ctx.cacheDir}\u0000${plan.key}`
   const held = INCOMPLETE.get(k)
   if (held && now - held.at < INCOMPLETE_RETRY_MS && !readCached(ctx.cacheDir, plan.key, ext(plan))) return { bytes: held.bytes, cached: true, incomplete: true }
-  const r = await cached(ctx.cacheDir, plan.key, ext(plan), () => renderPlan(ctx, plan))
+  const r = await cached(ctx.cacheDir, plan.key, ext(plan), (id) => inTurn(ctx, ahead ? BACKGROUND : WEBSITE, () => drawPlan(ctx, plan), id), (id) => { if (!ahead) queue.hurry(id, WEBSITE) })
   if (r.incomplete) {
     INCOMPLETE.set(k, { bytes: r.bytes, at: now })
     if (INCOMPLETE.size > 50) INCOMPLETE.delete(INCOMPLETE.keys().next().value)
@@ -137,16 +141,15 @@ export async function publishedCard(ctx, plan, { now = Date.now() } = {}) {
   return r
 }
 
-const PREVIEWS = new Map()
-/** A preview (drafts, unsaved settings): rendered in memory, never written to disk; a small LRU absorbs repeats. */
+const PREVIEWS = byteCache(8 * 1024 * 1024)
+/** A preview (drafts, unsaved settings): rendered in memory, never written to disk; the last ones absorb repeats. */
 export async function previewCard(ctx, plan) {
   const disk = plan.perspective === 'published' ? readCached(ctx.cacheDir, plan.key, ext(plan)) : null
   if (disk) return disk
   const k = `${ctx.project.id}\u0000${plan.key}`
-  if (PREVIEWS.has(k)) return PREVIEWS.get(k)
-  const { bytes, incomplete } = await renderPlan(ctx, plan)
-  if (incomplete) return bytes // TES-471: drawn again next time, when the image may be readable
-  PREVIEWS.set(k, bytes)
-  if (PREVIEWS.size > 24) PREVIEWS.delete(PREVIEWS.keys().next().value)
+  const known = PREVIEWS.get(k)
+  if (known) return known
+  const { bytes, incomplete } = await inTurn(ctx, PREVIEW, () => drawPlan(ctx, plan))
+  if (!incomplete) PREVIEWS.set(k, bytes) // TES-471: else drawn again next time, when the image may be readable
   return bytes
 }

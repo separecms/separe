@@ -26,7 +26,7 @@ export async function regenerate(ctx, { ids, type, all = false, dryRun = false, 
   const cleared = clear(ctx.cacheDir, all ? undefined : new Set(plans.map((p) => p.key)))
   const rendered = []
   for (const p of plans) {
-    const { bytes } = await publishedCard(ctx, p)
+    const { bytes } = await publishedCard(ctx, p, { ahead: true })
     rendered.push({ id: p.id, template: p.template.name, bytes: bytes.length, url: cardUrl(ctx, p) })
   }
   ctx.audit('regenerate', { cleared, rendered: rendered.length, all })
@@ -42,7 +42,7 @@ export async function warm(ctx, docs, { max = 20 } = {}) {
     try {
       const p = cardPlan(ctx, { id: d._id, perspective: 'published' })
       if (!p.covered) continue
-      await publishedCard(ctx, p)
+      await publishedCard(ctx, p, { ahead: true })
       n++
     } catch (e) {
       if (e?.code === 'seo_renderer_missing') return n

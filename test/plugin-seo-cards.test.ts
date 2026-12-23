@@ -722,7 +722,6 @@ test('google fonts: install into the media library, use on cards, errors with hi
 // ---------------------------------------------------------------- 0.55 review
 
 test('card URLs carry the site and the language of the card they were planned for', async () => {
-  const { limiter } = await import('../plugins/seo/cards/queue.js' as string)
   assert.equal((await call('PUT', `/v1/projects/${pid}/sites`, { body: {
     sites: [{ id: 'main', name: 'Coffee Co', url: 'https://coffee.test' }, { id: 'shop', name: 'Bean Shop', url: 'https://shop.test' }],
   } })).status, 200)
@@ -757,23 +756,6 @@ test('card URLs carry the site and the language of the card they were planned fo
   const odd = await call('GET', `/plugins/seo/${pid}/card/production/%25zz.jpg`, { token: null })
   assert.equal(odd.status, 404, odd.text)
   assert.equal(app.plugins.plugins.get('seo')!.health.failures, failures)
-
-  // Rendering is limited: two at a time, a short line, and beyond it "busy" at once.
-  const busy = Object.assign(new Error('busy'), { code: 'seo_card_busy' })
-  const run = limiter(2, 1, () => busy)
-  const gates: (() => void)[] = []
-  const task = () => run(() => new Promise<void>((r) => gates.push(r)))
-  const [a, b, c] = [task(), task(), task()]
-  await new Promise((r) => setImmediate(r))
-  assert.deepEqual(run.state(), { running: 2, waiting: 1 })
-  await assert.rejects(task(), (e: any) => e.code === 'seo_card_busy')
-  gates[0](); await a
-  await new Promise((r) => setImmediate(r))
-  assert.deepEqual(run.state(), { running: 2, waiting: 0 }) // the waiting one took the slot
-  gates[1](); gates[2](); await Promise.all([b, c])
-  assert.deepEqual(run.state(), { running: 0, waiting: 0 })
-  await assert.rejects(run(() => Promise.reject(new Error('boom'))), /boom/)
-  assert.deepEqual(run.state(), { running: 0, waiting: 0 }) // a failing render frees its slot
 })
 
 test('TES-471: a card drawn while its image is unreadable is not cached; it is drawn again once the image is readable', async () => {
