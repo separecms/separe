@@ -237,7 +237,7 @@ The tools are in the toolset `seo`, while Share images is on:
 ## Errors
 
 - **`plugin_disabled`** (404): Share images, or the whole SEO plugin, is off in the project.
-- **`seo_renderer_missing`** (503): Satori is not installed. Hint: `npm install satori`.
+- **`seo_renderer_missing`** (503): Satori is not installed. Hint: `npm install satori@0.67.1`.
 - **`seo_card_busy`** (503): too many cards are being rendered at once. Two render at a time and up to 40 wait. Try again in a few seconds; a card that was rendered once is served from the cache.
 - **`seo_no_card`** (404): the document's type gets no card.
 - **`seo_private_type`** (422): a private type's document has no card, not even a preview; or `seo_card_types` tried to turn a private type on.

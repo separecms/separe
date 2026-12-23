@@ -75,7 +75,7 @@ npm install @separecms/server
 To use [Share images](../guides/share-images.md), add its renderer next to the server:
 
 ```bash
-npm install satori@0.33.5
+npm install satori@0.67.1
 ```
 
 **A checkout of the repository** runs as well. It is meant for contributors. In the unit below, use `src/cli.ts serve` in place of `node_modules/@separecms/server/src/cli.js serve`.

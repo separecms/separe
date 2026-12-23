@@ -3,6 +3,7 @@
 // options are the settings pages (update_plugin_settings).
 import { SeoError } from '../server/error.js'
 import { previewCard } from './draw.js'
+import { cardNotes } from './notes.js'
 import { overview } from './overview.js'
 import { cardInfo, cardPlan, themeOverride } from './plan.js'
 import { regenerate } from './redraw.js'
@@ -39,7 +40,7 @@ export function mcpTools() {
       name: 'seo_card_preview',
       egress: false,
       title: 'Preview a share card',
-      description: 'Render the share card of one document and return its values, sources and URL. perspective "drafts" (default) shows unpublished edits; "published" what websites get. `template`, `theme` and `siteName` try another template, theme tokens or site name without saving. includeImage returns the JPEG as base64 so you can look at it. The `url` (published) is the og:image websites use; it changes when the card changes.',
+      description: 'Render the share card of one document and return its values, sources and URL. perspective "drafts" (default) shows unpublished edits; "published" what websites get. `template`, `theme` and `siteName` try another template, theme tokens or site name without saving. `notes` say what the card leaves out or replaces: emoji, characters its fonts lack (with the font to install), a missing title. includeImage returns the JPEG as base64 so you can look at it. The `url` (published) is the og:image websites use; it changes when the card changes.',
       inputSchema: props({
         id: S('Document id'), perspective: S('drafts (default) or published', { enum: ['drafts', 'published'] }),
         template: S('A template name to try (seo_card_templates lists them)'), theme: THEME,
@@ -51,7 +52,7 @@ export function mcpTools() {
       run: async ({ id, perspective = 'drafts', template, theme, siteName, site, lang, includeImage }, ctx) => {
         const plan = cardPlan(ctx, { id, perspective, template, site, lang, theme: themeOverride(theme), siteName: typeof siteName === 'string' ? siteName.slice(0, 200) : undefined })
         noPrivate(plan)
-        const out = { ...cardInfo(ctx, plan), perspective, plan: planView(plan) }
+        const out = { ...cardInfo(ctx, plan), perspective, plan: planView(plan), notes: await cardNotes(ctx, plan) }
         if (out.reason === 'private_dataset') out.hint = 'This dataset is private, so page metadata names no picture (a network could not fetch it). The card is drawn here for you only.'
         else if (!plan.covered) out.hint = 'This type gets no generated card; seo_card_templates says why (turn it on with seo_card_types { "types": { "<type>": true } }). seo_card_preview still renders it so you can try templates.'
         const bytes = await previewCard(ctx, plan)

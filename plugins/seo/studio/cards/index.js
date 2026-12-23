@@ -151,7 +151,7 @@ function RendererAlert({ renderer }) {
   return h(Alert, { variant: 'destructive' },
     h(icons.AlertTriangle, { className: 'size-4' }),
     h(AlertTitle, null, 'The card renderer is not installed'),
-    h(AlertDescription, { className: 'space-y-2' }, h('p', null, renderer.hint ?? renderer.message), h(CodeBlock, { code: 'npm install satori', label: 'Terminal' })))
+    h(AlertDescription, { className: 'space-y-2' }, h('p', null, renderer.hint ?? renderer.message), h(CodeBlock, { code: 'npm install satori@0.67.1', label: 'Terminal' })))
 }
 
 // ------------------------------------------------------------------ settings pickers (2026-11-17)
@@ -310,7 +310,15 @@ function ShareImageView({ id, document, locale }) {
         h('span', { className: 'flex-1' }),
         d.covered && d.url ? h(CopyButton, { text: d.url, label: 'Copy card URL' }) : null,
         d.covered && can('content:publish') ? h(Button, { size: 'sm', variant: 'outline', onClick: regenerate, disabled: busy }, h(icons.RefreshCw, { className: cn('size-4', busy && 'animate-spin') }), 'Render again') : null),
+      h(CardNotes, { notes: d.notes ?? [] }),
       h(CardValues, { plan })))
+}
+
+/** What the card leaves out or puts in place of something: emoji, letters its fonts lack, a missing title. */
+function CardNotes({ notes }) {
+  if (!notes.length) return null
+  return h(Alert, { 'data-testid': 'og-notes' }, h(icons.Info, { className: 'size-4' }), h(AlertTitle, null, 'The card differs from the text of the document'),
+    h(AlertDescription, { className: 'space-y-2' }, ...notes.map((n) => h('p', { key: `${n.path}-${n.code}` }, n.message, n.hint ? ` ${n.hint}.` : ''))))
 }
 
 // ------------------------------------------------------------------ the tool page: building blocks

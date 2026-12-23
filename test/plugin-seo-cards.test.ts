@@ -94,7 +94,8 @@ test('TES-605: a bound value cannot bring url() into a style, so the renderer ne
     for (const k of keys(b.root, new Set(), true)) assert.ok(bound.includes(k.split(':')[0]), `${b.name}: ${k}`)
   }
   // End to end: Satori renders the hostile card without any request.
-  const { renderCard, fontsFor, loadSatori } = await import('../plugins/seo/cards/render.js' as string)
+  const { renderCard, loadSatori } = await import('../plugins/seo/cards/render.js' as string)
+  const { fontsFor } = await import('../plugins/seo/cards/typefaces.js' as string)
   const realFetch = globalThis.fetch
   const fetched: string[] = []
   globalThis.fetch = (async (u: unknown, init?: RequestInit) => {
@@ -102,7 +103,7 @@ test('TES-605: a bound value cannot bring url() into a style, so the renderer ne
     fetched.push(String(u)); throw new Error('no network in tests')
   }) as typeof fetch
   try {
-    const out = await renderCard({ template: { name: 'hostile', def: t }, values: { title: 'Hi', eyebrow: 'url(http://203.0.113.9/x.png)', 'theme.accent': '#2b3fd8', 'theme.headingFont': 'Inter' }, fonts: fontsFor(['Inter', 'Inter'], []), size: { width: 300, height: 160 }, format: 'png' })
+    const out = await renderCard({ template: { name: 'hostile', def: t }, values: { title: 'Hi', eyebrow: 'url(http://203.0.113.9/x.png)', 'theme.accent': '#2b3fd8', 'theme.headingFont': 'Inter' }, size: { width: 300, height: 160 }, format: 'png' })
     assert.ok(out.bytes.length > 100)
     assert.deepEqual(fetched, [])
     // Control: the same style handed to Satori without the binding is fetched (what the check prevents).

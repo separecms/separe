@@ -5,25 +5,26 @@ import { SeoError } from '../server/error.js'
 import { OG_THEME_KEYS, checkOgTheme } from '../../../sdk/og.js'
 import { allTemplates, assetIdOf, brandSlot, formatOf, hash, mappingOf, resolveTheme, sizeOf, typeConfig } from './config.js'
 import { googleFiles } from './fonts.js'
+import { frameOf } from './pictures.js'
 import { dateOf, textOf } from './text.js'
 
 const isObj = (v) => !!v && typeof v === 'object' && !Array.isArray(v)
 
-/** An image value (an image object, an asset id or a list of them) as an asset id. */
-export function imageRefOf(v) {
-  if (Array.isArray(v)) { for (const x of v) { const r = imageRefOf(x); if (r) return r } return '' }
+/** The first image of a value (an image object, an asset id or a list of them): `{ id, value }`, or null. */
+export function imageIn(v) {
+  if (Array.isArray(v)) { for (const x of v) { const hit = imageIn(x); if (hit) return hit } return null }
   const id = assetIdOf(v)
-  return id.startsWith('image-') ? id : ''
+  return id.startsWith('image-') ? { id, value: v } : null
 }
 
 /**
- * An asset id a public card may draw: files in private storage (`private-image-…`) and private files of the media
+ * The file of an asset id a public card may draw, or null: files in private storage (`private-image-…`) and private files of the media
  * library never are, whoever asks (an anonymous caller does not find the file, a signed-in one sees its visibility).
  */
 const publicImage = (ctx, id) => {
-  if (typeof id !== 'string' || !id || id.startsWith('private-')) return ''
+  if (typeof id !== 'string' || !id || id.startsWith('private-')) return null
   const asset = ctx.assets.get(id)
-  return asset && asset.visibility !== 'private' ? id : ''
+  return asset && asset.visibility !== 'private' ? asset : null
 }
 
 const hostOf = (u) => { try { return new URL(u).host } catch { return '' } }
@@ -95,11 +96,14 @@ export function cardPlan(ctx, { id, perspective = 'published', site, lang, templ
   const so = typeof ctx.siteOptions === 'function' ? ctx.siteOptions(s.id) : ctx.options ?? {}
   // An unsaved site name from the Studio's settings page (or seo_card_preview) wins over the saved one.
   const siteName = (typeof siteNameOverride === 'string' && siteNameOverride.trim()) || (typeof so.cardSiteName === 'string' && so.cardSiteName.trim()) || s.name || ctx.brand?.name || ctx.project.name || ''
-  const title = textOf(read.title, docLang, ctx.project.defaultLocale) || base
+  // A document without a title: the site's name, else what kind of page it is. Never its id.
+  const ownTitle = textOf(read.title, docLang, ctx.project.defaultLocale)
+  const title = ownTitle || siteName || cfg.title || doc._type
   const resolved = resolveTheme({ siteOptions: so, template, typeOverrides: cfg.themeOverrides ?? {}, override })
   // TES-532: a private file (`private-image-…`: a form upload, a file of a private document) is never drawn on a card,
   // which is public: the card is drawn as if the document (or the setting) had no image. /info and the card agree.
-  const imageRef = publicImage(ctx, imageRefOf(read.image))
+  const own = imageIn(read.image)
+  const ownFile = publicImage(ctx, own?.id)
   const values = {
     title,
     subtitle: textOf(read.subtitle, docLang, ctx.project.defaultLocale),
@@ -112,17 +116,21 @@ export function cardPlan(ctx, { id, perspective = 'published', site, lang, templ
   }
   const size = sizeOf(template)
   const format = formatOf(template)
-  const logo = publicImage(ctx, resolved.theme.logo), fallbackImage = publicImage(ctx, resolved.theme.fallbackImage)
+  const logo = publicImage(ctx, resolved.theme.logo) ? resolved.theme.logo : ''
+  const fallbackFile = publicImage(ctx, resolved.theme.fallbackImage), fallbackImage = fallbackFile ? resolved.theme.fallbackImage : ''
   // TES-959: without a logo of its own the card has the project's Brand logo. Its file name changes with the image, so a
   // new logo is a new card. Brand images are public files; the organization's never comes here (ctx.brand).
-  const slot = logo ? '' : brandSlot(ctx.brand, resolved.theme, template)
-  const images = { image: imageRef || fallbackImage, logo: slot ? `brand:${slot}:${ctx.brand[slot].url.split('/').pop()}` : logo, fallbackImage }
+  const slot = logo ? '' : brandSlot(ctx.brand, resolved.theme, template, !!(ownFile || fallbackFile))
+  const images = { image: ownFile ? own.id : fallbackImage, logo: slot ? `brand:${slot}:${ctx.brand[slot].url.split('/').pop()}` : logo, fallbackImage }
+  // The crop and the hotspot of the pictures: part of the hash, so a new crop is a new card.
+  const fallbackFrame = fallbackFile ? frameOf(null, fallbackFile) : null
+  const frames = { image: ownFile ? frameOf(own.value, ownFile) : fallbackFrame, fallbackImage: fallbackFrame }
   // Installed Google fonts are named by family in the theme; their files are part of the hash (a reinstall is a new card).
   const fonts = Object.fromEntries([resolved.theme.headingFont, resolved.theme.bodyFont].map((f) => [f, googleFiles(ctx, f)]).filter(([, files]) => files).map(([f, files]) => [f, files.map((x) => x.asset)]))
-  const key = hash({ t: template.version, size, format, values, images, theme: resolved.theme, ...(Object.keys(fonts).length ? { fonts } : {}) })
+  const key = hash({ t: template.version, size, format, values, images, frames, theme: resolved.theme, ...(Object.keys(fonts).length ? { fonts } : {}) })
   return {
     id: base, type: doc._type, perspective, lang: docLang, site: s.id, covered: cfg.covered, reason: cfg.reason, prefer: cfg.prefer ?? 'card',
-    config: cfg, template, size, format, values, images, imageFrom: imageRef ? 'document' : images.image ? 'fallbackImage' : null,
+    config: cfg, template, size, format, values, hasTitle: !!ownTitle, images, frames, imageFrom: ownFile ? 'document' : images.image ? 'fallbackImage' : null,
     problem: templateName ? null : cfg.problem ?? null, theme: resolved.theme, themeSources: slot ? { ...resolved.sources, logo: 'brand' } : resolved.sources, locked: resolved.locked, key, urlParams,
   }
 }

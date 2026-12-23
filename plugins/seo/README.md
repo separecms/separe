@@ -21,7 +21,7 @@ One robots.txt serves Search and AI visibility: `server/robots.js` builds it fro
 Share cards are drawn with [Satori](https://github.com/vercel/satori), this plugin's only dependency. It loads on the first card, never while Share images is off. The Docker image includes it. Next to an npm install of `@separecms/server`:
 
 ```bash
-npm install satori@0.33.5
+npm install satori@0.67.1
 ```
 
 In a Separe checkout:

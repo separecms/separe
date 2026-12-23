@@ -3,29 +3,46 @@
 import { SeoError } from '../server/error.js'
 import { OG_THEME_KEYS } from '../../../sdk/og.js'
 import { cached, readCached } from './cache.js'
+import { onAccent } from './config.js'
 import { googleFiles } from './fonts.js'
+import { byteCache } from './memory.js'
+import { FALLBACK_PICTURE, PICTURE, imageDataUrl } from './pictures.js'
 import { ext } from './plan.js'
 import { limiter } from './queue.js'
-import { BUNDLED_FONTS, fontKind, fontsFor, imageDataUrl, renderCard, uploadedFamily } from './render.js'
+import { renderCard } from './render.js'
+import { BUNDLED_FONTS, fontKind, uploadedFamily } from './typefaces.js'
 
-const IMAGE_CACHE = new Map()
+/** Pictures cut for a card, and the files of uploaded and installed fonts, kept between cards. */
+const PICTURES = byteCache(32 * 1024 * 1024)
+const FONT_FILES = byteCache(24 * 1024 * 1024)
 
-async function readAsset(ctx, id, { max }) {
-  const k = `${ctx.project.id}\u0000${id}\u0000${max}`
-  if (IMAGE_CACHE.has(k)) return IMAGE_CACHE.get(k)
-  let url = ''
+/** A picture the plan names as a data URL, cut to `box` around the hotspot in `frame`; '' when its file cannot be read. */
+async function readPicture(ctx, id, { max, box = null, frame = null }) {
+  const k = JSON.stringify([ctx.project.id, id, max, box, frame])
+  const known = PICTURES.get(k)
+  if (known) return known
   try {
     const bytes = id.startsWith('brand:') ? await ctx.brand.read(id.split(':')[1]) : (await ctx.assets.read(id, { maxBytes: 40 * 1024 * 1024 })).bytes
     if (!bytes) throw new Error('the file is missing')
-    url = await imageDataUrl(bytes, { max })
+    const url = await imageDataUrl(bytes, { max, box, frame })
+    PICTURES.set(k, url)
+    return url
   } catch (e) {
     if (e?.status === 401 || e?.status === 403) throw e
     ctx.log.warn(`image ${id} could not be read for a share card: ${e.message}`)
     return '' // not remembered: a file that is missing for a moment must not blank the next cards too
   }
-  IMAGE_CACHE.set(k, url)
-  if (IMAGE_CACHE.size > 60) IMAGE_CACHE.delete(IMAGE_CACHE.keys().next().value)
-  return url
+}
+
+/** The bytes of a font file. The same buffer each time while it is remembered: the renderer keeps what it parsed by it. */
+async function readFont(ctx, id, maxBytes) {
+  const k = `${ctx.project.id}\u0000${ctx.dataset?.name ?? ''}\u0000${id}`
+  const asset = ctx.assets.get(id)
+  const known = asset && asset.visibility !== 'private' ? FONT_FILES.get(k) : undefined
+  if (known) return known
+  const bytes = Buffer.from((await ctx.assets.read(id, { maxBytes })).bytes)
+  FONT_FILES.set(k, bytes)
+  return bytes
 }
 
 async function fontFamily(ctx, value, uploads) {
@@ -35,10 +52,10 @@ async function fontFamily(ctx, value, uploads) {
     try {
       const files = []
       for (const f of google) {
-        const { bytes } = await ctx.assets.read(f.asset, { maxBytes: 12 * 1024 * 1024 })
-        const kind = fontKind(bytes)
+        const data = await readFont(ctx, f.asset, 12 * 1024 * 1024)
+        const kind = fontKind(data)
         if (!kind || kind === 'woff2') throw new Error(`${f.asset} is not a TTF, OTF or WOFF file`)
-        files.push({ name: value, data: Buffer.from(bytes), weight: f.weight })
+        files.push({ name: value, data, weight: f.weight })
       }
       uploads.push(...files)
       return value
@@ -47,13 +64,21 @@ async function fontFamily(ctx, value, uploads) {
   }
   if (typeof value === 'string' && /^file-/.test(value)) {
     try {
-      const { bytes } = await ctx.assets.read(value, { maxBytes: 5 * 1024 * 1024 })
-      const kind = fontKind(bytes)
-      if (kind && kind !== 'woff2') { const name = uploadedFamily(value); uploads.push({ name, data: Buffer.from(bytes) }); return name }
+      const data = await readFont(ctx, value, 5 * 1024 * 1024)
+      const kind = fontKind(data)
+      if (kind && kind !== 'woff2') { const name = uploadedFamily(value); uploads.push({ name, data }); return name }
       ctx.log.warn(`font ${value} is ${kind === 'woff2' ? 'WOFF2' : 'not a font'}; share cards need TTF, OTF or WOFF. Using Inter`)
     } catch (e) { ctx.log.warn(`font ${value} could not be read: ${e.message}. Using Inter`) }
   } else if (typeof value === 'string' && value) ctx.log.warn(`font ${value} is not installed; share cards use Inter. Install it with seo_card_font`)
   return 'Inter'
+}
+
+/** The fonts of a plan: the family names a template uses, and the files that do not ship with the plugin. */
+export async function cardFonts(ctx, plan) {
+  const uploads = []
+  const heading = await fontFamily(ctx, plan.theme.headingFont, uploads)
+  const body = await fontFamily(ctx, plan.theme.bodyFont, uploads)
+  return { heading, body, uploads }
 }
 
 // Drawing a card is the expensive part (fonts and images are read, Satori lays out, sharp encodes): a few at a time,
@@ -66,22 +91,27 @@ const renderSlot = limiter(MAX_RENDERS, MAX_WAITING, () => new SeoError(503, 'se
 export const renderPlan = (ctx, plan) => renderSlot(() => drawPlan(ctx, plan))
 
 async function drawPlan(ctx, plan) {
-  const uploads = []
-  const heading = await fontFamily(ctx, plan.theme.headingFont, uploads)
-  const body = await fontFamily(ctx, plan.theme.bodyFont, uploads)
-  const [image, logo, fallbackImage] = await Promise.all([
-    plan.images.image ? readAsset(ctx, plan.images.image, { max: Math.max(plan.size.width, plan.size.height) }) : '',
-    plan.images.logo ? readAsset(ctx, plan.images.logo, { max: 400 }) : '',
-    plan.images.fallbackImage ? readAsset(ctx, plan.images.fallbackImage, { max: Math.max(plan.size.width, plan.size.height) }) : '',
-  ])
-  const values = { ...plan.values, image, logo }
+  const { heading, body, uploads } = await cardFonts(ctx, plan)
+  const { images, frames, size } = plan
+  const logo = images.logo ? await readPicture(ctx, images.logo, { max: 400 }) : ''
+  const values = { ...plan.values, logo, image: images.image ? PICTURE : '' }
   for (const k of OG_THEME_KEYS) values[`theme.${k}`] = plan.theme[k]
-  Object.assign(values, { 'theme.headingFont': heading, 'theme.bodyFont': body, 'theme.logo': logo, 'theme.fallbackImage': fallbackImage })
-  const out = await renderCard({ template: plan.template, values, fonts: fontsFor([heading, body], uploads), size: plan.size, format: plan.format })
+  Object.assign(values, { 'theme.headingFont': heading, 'theme.bodyFont': body, 'theme.logo': logo, 'theme.fallbackImage': images.fallbackImage ? FALLBACK_PICTURE : '', 'theme.onAccent': onAccent(plan.theme) })
+  // The template decides which pictures it shows and how large, so they are read while it is drawn. One that cannot be
+  // read counts as no picture: the card is laid out again as a document without one.
+  const unreadable = new Set()
+  const framed = { [PICTURE]: frames.image, [FALLBACK_PICTURE]: frames.fallbackImage }
+  const picture = async (which, box) => {
+    const url = await readPicture(ctx, which === PICTURE ? images.image : images.fallbackImage, { max: Math.max(size.width, size.height), box, frame: framed[which] })
+    if (!url) unreadable.add(which === PICTURE ? 'image' : 'theme.fallbackImage')
+    return url
+  }
+  const draw = () => renderCard({ template: plan.template, values, uploads, size, format: plan.format, picture, frames: framed })
+  let out = await draw()
+  if (!out) { for (const k of unreadable) values[k] = ''; out = await draw() }
   // TES-471: an image the card names that could not be read (a file not stored yet, a storage hiccup) makes the card
   // incomplete: it is served, but not cached on disk, so the card is drawn again once the image is readable.
-  const incomplete = (!!plan.images.image && !image) || (!!plan.images.logo && !logo) || (!!plan.images.fallbackImage && !fallbackImage)
-  return { ...out, incomplete }
+  return { ...out, incomplete: unreadable.size > 0 || (!!images.logo && !logo) }
 }
 
 /** How long an incomplete card is served from memory before it is drawn again (its image may be readable by then). */

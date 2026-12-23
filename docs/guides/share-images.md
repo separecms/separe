@@ -397,7 +397,7 @@ Cards are drawn with [Satori](https://github.com/vercel/satori) and encoded as J
 - **npm install of `@separecms/server`**: add it next to the server:
 
   ```bash
-  npm install satori@0.33.5
+  npm install satori@0.67.1
   ```
 
 - **A Separe checkout** (`scripts/gates.sh` does it for you):

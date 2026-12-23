@@ -84,14 +84,16 @@ RUN node scripts/pack.mjs --out /pack
 # ---- Server: @separecms/server and separe from those tarballs, production dependencies only (hono, @hono/node-server,
 # sharp with its prebuilt libvips for this platform), plus the optional Postgres driver `pg` (not a dependency of the
 # package; loaded only with SEPARE_DATABASE_URL, docs/self-hosting/storage.md) and the share card renderer `satori`
-# (a dependency of the built-in SEO plugin, plugins/seo/package.json; imported on the first share image only)
+# (a dependency of the built-in SEO plugin, plugins/seo/package.json; imported on the first share image only; its source maps, 20 MB, stay out)
 FROM ${NODE_IMAGE} AS deps
 ARG PG_VERSION=8.16.3
-ARG SATORI_VERSION=0.33.5
+# The version plugins/seo/cards/render.js names (SATORI_VERSION), exactly
+ARG SATORI_VERSION=0.67.1
 WORKDIR /app
 COPY --from=pack /pack/*.tgz /pack/
 RUN echo '{ "name": "separe-image", "private": true, "type": "module" }' > package.json \
  && npm install --omit=dev --no-audit --no-fund /pack/separe-[0-9]*.tgz /pack/separe-server-*.tgz pg@${PG_VERSION} satori@${SATORI_VERSION} \
+ && find node_modules/satori -name '*.map' -delete \
  && node -e "require('sharp'); require('pg'); require('satori')" \
  && test -f node_modules/@separecms/server/src/cli.js # fail the build if sharp has no binary for this platform or pg is missing
 

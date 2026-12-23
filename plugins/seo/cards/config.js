@@ -5,9 +5,10 @@ import { createHash } from 'node:crypto'
 import { OG_SIZE, OG_THEME_KEYS, checkOgTypeOptions } from '../../../sdk/og.js'
 import { BUILTIN_TEMPLATES } from './templates.js'
 import { cardApplies, isPrivateType } from '../studio/lib/applies.js'
+import { isDark, parseColour, readableOn } from './colour.js'
 
 /** Bump when the renderer's output changes for the same template and data: every cached card renders again. */
-export const RENDER_VERSION = '1'
+export const RENDER_VERSION = '2'
 
 /** The theme when nothing sets a token. */
 export const DEFAULT_THEME = {
@@ -146,21 +147,33 @@ export function mappingOf(typeDef, o = {}) {
   }
 }
 
+const LOGO_SRC = /^\{\{\s*(logo|theme\.logo)\s*\}\}$/
+
 /**
- * Which image of the project's Brand (ctx.brand) a card without a logo of its own draws: the logo, on a dark surface
- * the logo for dark backgrounds, else the mark. The logo stands on the background colour, in Split on the accent.
+ * The colour a template puts behind its logo: the nearest element around it with a background colour, as this card
+ * shows it (`hasImage`: elements that depend on the picture). null when the template has no logo.
  */
-export function brandSlot(brand, theme, template) {
-  if (!brand) return ''
-  const order = isDark(template?.name === 'split' ? theme.accent : theme.background) ? ['logoDark', 'logo', 'mark'] : ['logo', 'mark']
-  return order.find((k) => brand[k]) ?? ''
+export function logoGround(def, theme, hasImage) {
+  const shown = (p) => !(p.$if === 'image' && !hasImage) && !(p.$unless === 'image' && hasImage)
+  const find = (node, ground) => {
+    if (!isObj(node) || !shown(node.props ?? {})) return null
+    const { style, src, children } = node.props ?? {}
+    if (node.type === 'img') return LOGO_SRC.test(src) ? ground : null
+    const own = [style?.backgroundColor, style?.background].map((v) => (typeof v === 'string' ? v.replace(/\{\{\s*theme\.(\w+)\s*\}\}/g, (_, k) => theme[k] ?? '') : '')).find((v) => parseColour(v))
+    for (const kid of [children].flat()) { const hit = find(kid, own ?? ground); if (hit) return hit }
+    return null
+  }
+  return find(def?.root, theme.background)
 }
-/** A hex or rgb() colour that needs light text on it (any other notation counts as light). */
-function isDark(color) {
-  const c = String(color ?? '').trim()
-  const hex = /^#([0-9a-f]{3}|[0-9a-f]{6})$/i.exec(c)?.[1]
-  const rgb = hex ? (hex.length === 3 ? [...hex].map((x) => x + x) : hex.match(/../g)).map((x) => parseInt(x, 16)) : /^rgba?\(\s*(\d+)[\s,]+(\d+)[\s,]+(\d+)/i.exec(c)?.slice(1).map(Number)
-  return !!rgb && 0.299 * rgb[0] + 0.587 * rgb[1] + 0.114 * rgb[2] < 128
+
+/**
+ * Which image of the project's Brand (ctx.brand) a card without a logo of its own draws: the logo, on a dark ground
+ * the logo for dark backgrounds, else the mark.
+ */
+export function brandSlot(brand, theme, template, hasImage = true) {
+  if (!brand) return ''
+  const order = isDark(logoGround(template?.def, theme, hasImage) ?? theme.background) ? ['logoDark', 'logo', 'mark'] : ['logo', 'mark']
+  return order.find((k) => brand[k]) ?? ''
 }
 
 /**
@@ -183,6 +196,9 @@ export function resolveTheme({ siteOptions = {}, template, typeOverrides = {}, o
   }
   return { theme, sources, locked: OG_THEME_KEYS.filter((k) => sources[k] === 'type' || sources[k] === 'template') }
 }
+
+/** The text colour on the accent colour (`{{theme.onAccent}}`): the background colour, else the text colour, else white or black, whichever can be read. */
+export const onAccent = (theme) => readableOn(theme.accent, [theme.background, theme.text])
 
 export const sizeOf = (template) => template?.def?.size ?? OG_SIZE
 export const formatOf = (template) => (template?.def?.format === 'png' ? 'png' : 'jpeg')

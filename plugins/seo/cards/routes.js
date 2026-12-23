@@ -3,6 +3,7 @@
 // session or token: previews and the overview content:read, regenerating content:publish, settings and fonts admin.
 import { SeoError } from '../server/error.js'
 import { previewCard, publishedCard } from './draw.js'
+import { cardNotes } from './notes.js'
 import { overview } from './overview.js'
 import { cardInfo, cardPlan, themeOverride } from './plan.js'
 import { regenerate } from './redraw.js'
@@ -57,7 +58,7 @@ export function routes(router, api) {
     const q = c.req.query()
     const plan = cardPlan(ctx, { id: q.id, perspective: q.perspective === 'published' ? 'published' : 'drafts', site: q.site || undefined, lang: q.lang || undefined, template: q.template || undefined, theme: themeOverride(q.theme), siteName: q.siteName ? String(q.siteName).slice(0, 200) : undefined })
     noPrivate(plan)
-    if (bool(q.json)) return c.json({ ...cardInfo(ctx, plan), plan: planView(plan) })
+    if (bool(q.json)) return c.json({ ...cardInfo(ctx, plan), plan: planView(plan), notes: await cardNotes(ctx, plan) })
     const bytes = await previewCard(ctx, plan)
     c.header('content-type', plan.format === 'png' ? 'image/png' : 'image/jpeg')
     c.header('cache-control', 'private, no-store')

@@ -16,7 +16,7 @@ Check one page with `seo_meta { id, explain: true }`. `sources.ogImage.level` is
 
 `seo_card_templates` returns:
 
-- `renderer.available`: when false, the server lacks the renderer. Tell the operator to run `npm install satori` next to the server. The Docker image has it.
+- `renderer.available`: when false, the server lacks the renderer. Tell the operator to run `npm install satori@0.67.1` next to the server. The Docker image has it.
 - `types[]`: each document type with `covered`, `source` (`private`, `code`, `settings`, `default`), `reason` and its `template`. The `mapping` lists the GROQ-lite expressions that fill title, subtitle, eyebrow, image and alt. `source: "type"` means the schema sets it (`options.og`); `default` means convention. `locked` lists the theme tokens the code owns.
 - `templates[]`: built in (`standard`, `split`, `banner`, `minimal`) and the ones the schema defines.
 - `issues[]`: problems in the settings.

@@ -2,9 +2,12 @@
 import { checkOgTheme } from '../../../sdk/og.js'
 import { cardApplies } from '../studio/lib/applies.js'
 import { stats } from './cache.js'
+import { templateWarnings } from './check.js'
+import { isColour } from './colour.js'
 import { DEFAULT_THEME, allTemplates, resolveTheme, typeConfig } from './config.js'
 import { SUGGESTED_FONTS, fontList } from './fonts.js'
-import { BUNDLED_FONTS, rendererStatus } from './render.js'
+import { rendererStatus } from './render.js'
+import { BUNDLED_FONTS } from './typefaces.js'
 
 const isObj = (v) => !!v && typeof v === 'object' && !Array.isArray(v)
 
@@ -13,7 +16,8 @@ export async function overview(ctx) {
   const types = ctx.schema?.types?.() ?? []
   const options = ctx.options ?? {}
   const docTypes = types.filter((t) => t.type === 'document' && !t.plugin)
-  const templates = allTemplates(types).map(({ def, ...t }) => ({ ...t, size: def.size ?? { width: 1200, height: 630 }, format: def.format ?? 'jpeg', theme: def.theme ?? {} }))
+  const all = allTemplates(types)
+  const templates = all.map(({ def, ...t }) => ({ ...t, size: def.size ?? { width: 1200, height: 630 }, format: def.format ?? 'jpeg', theme: def.theme ?? {} }))
   const rows = docTypes.map((t) => {
     const c = typeConfig({ typeDef: t, types, options, settings: ctx.project.settings ?? {} })
     const th = c.template ? resolveTheme({ siteOptions: options, template: c.template, typeOverrides: c.themeOverrides ?? {} }) : null
@@ -35,6 +39,12 @@ export async function overview(ctx) {
     if (owned) issues.push({ path: `typeTemplates[${i}]`, message: `The schema sets the template of ${r.type} (options.og.template); this setting has no effect` })
   }
   for (const r of rows) if (r.problem?.path === 'options.og.template') issues.push({ path: `${r.type}.options.og.template`, message: r.problem.message, hint: r.problem.hint })
+  // The settings take hex colours only; code may name any, and a name CSS does not have is drawn black.
+  for (const r of rows) {
+    for (const k of ['background', 'text', 'muted', 'accent', 'fallbackBackground']) {
+      if (r.theme && !isColour(r.theme[k])) issues.push({ path: `${r.type}.options.og.${r.themeSources[k] === 'template' ? 'template.' : ''}theme.${k}`, message: `"${r.theme[k]}" is no colour, so cards draw it black`, hint: 'Use a CSS colour, e.g. "#2b3fd8"' })
+    }
+  }
   // The applies-to list: unknown types, private types and types the schema decides have no effect there.
   const list = cardApplies.appliesOption(options)
   for (const k of ['on', 'off']) {
@@ -47,6 +57,7 @@ export async function overview(ctx) {
   }
   const themeIssues = checkOgTheme(Object.fromEntries(['background', 'text', 'muted', 'accent', 'fallbackBackground', 'headingFont', 'bodyFont'].filter((k) => typeof options[k] === 'string' && options[k]).map((k) => [k, options[k]])))
   issues.push(...themeIssues)
+  for (const t of all) if (t.source === 'code') issues.push(...await templateWarnings(t))
   const installed = fontList(ctx)
   const siteRows = Array.isArray(options.sites) ? options.sites.map((s, i) => [s, `sites[${i}].`]) : []
   for (const [o, prefix] of [[options, ''], ...siteRows]) {
