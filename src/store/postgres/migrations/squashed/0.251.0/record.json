@@ -1,0 +1,309 @@
+{
+  "version": "0.251.0",
+  "squashedAt": "2026-12-23",
+  "squashed": [
+    "000_baseline.sql",
+    "043_preview_links.sql",
+    "044_documents_warned.sql",
+    "045_security_events.sql",
+    "046_ai_message_location.sql",
+    "047_assistant_instance_scope.sql",
+    "048_assistant_personas.sql",
+    "049_assistant_attachments.sql",
+    "050_release_summary.sql",
+    "051_ai_run_documents.sql",
+    "052_pins.sql",
+    "053_assistant_title.sql",
+    "054_review_decisions.sql",
+    "056_ai_run_step_detail.sql",
+    "058_ai_agent_goals.sql",
+    "059_passages.sql",
+    "060_two_factor_prompts.sql",
+    "062_inbox.sql",
+    "063_task_approvals.sql",
+    "064_view_subscriptions.sql",
+    "065_ai_run_replay_steps.sql",
+    "066_ai_agent_trust.sql",
+    "067_ai_goal_modes.sql",
+    "068_automation_step_detail.sql",
+    "069_automation_version_note.sql",
+    "072_notification_channels.sql",
+    "080_document_access.sql",
+    "081_document_lock.sql",
+    "086_two_factor_role_since.sql",
+    "087_chat.sql",
+    "088_chat_kinds.sql",
+    "090_digests.sql",
+    "093_knowledge_builds.sql",
+    "096_removed_agent_tools.sql",
+    "097_old_editor_tokens.sql",
+    "100_digest_targets.sql",
+    "101_modules_trim.sql",
+    "102_knowledge_build_removed.sql",
+    "103_organization_backups.sql",
+    "104_project_trash.sql",
+    "105_agent_proposal_change.sql",
+    "106_ai_agent_default_limits.sql",
+    "107_organization_ai.sql",
+    "110_agent_call_approvals.sql",
+    "113_one_notifications_module.sql",
+    "114_channel_kinds.sql",
+    "115_digest_channels.sql",
+    "117_one_seo_plugin.sql",
+    "118_ai_tags_in_core.sql",
+    "120_one_workspace_module.sql",
+    "123_document_reviews.sql",
+    "125_organization_ai_budget.sql",
+    "126_content_reviews.sql",
+    "128_message_log.sql",
+    "131_kept_snapshots.sql",
+    "133_google_chat_links.sql",
+    "138_assistant_mode.sql",
+    "143_one_brand.sql",
+    "147_document_review_action.sql",
+    "149_private_media.sql"
+  ],
+  "steps": [
+    {
+      "name": "000_baseline.sql",
+      "schema": "sha256:9a42b0b42488d9555b38cc13db6c3d8863594bd4e7a5bd5b2943db10bee41a00"
+    },
+    {
+      "name": "043_preview_links.sql",
+      "schema": "sha256:0d8040e4899efe4f9c13542991a211c2de482dd552fc1848149a068cc6ac42da"
+    },
+    {
+      "name": "044_documents_warned.sql",
+      "schema": "sha256:8ae9be3463f91475817b05f5e4a00ec3065d7a5739bee18df1b11d8ee3d08099"
+    },
+    {
+      "name": "045_security_events.sql",
+      "schema": "sha256:c498cc88e53aeaaa3d39c82d168896a1b2c9cc73a23d40c58f6f474e4548a17f"
+    },
+    {
+      "name": "046_ai_message_location.sql",
+      "schema": "sha256:a5b2471dc7ed6c0f74d44e8357770c53c43f35e8c210b5ca22f5a690969ac6be"
+    },
+    {
+      "name": "047_assistant_instance_scope.sql",
+      "schema": "sha256:b01338d5ec2e3826524a15226fb2889e2424d9a426c8e5debcfa55523a3ea9b5"
+    },
+    {
+      "name": "048_assistant_personas.sql",
+      "schema": "sha256:454908893624ec2bff27524501e64387cf8f2c574af8b983190c2a9294b78a57"
+    },
+    {
+      "name": "049_assistant_attachments.sql",
+      "schema": "sha256:d1b945f81f83ae3f0fefaa88073ee6386dc4da57de22d02e00d45ee51ccba4f2"
+    },
+    {
+      "name": "050_release_summary.sql",
+      "schema": "sha256:ff6dc0af79c45006e1de7df7f6a016be9278b54f300319ab439e51e1980636a8"
+    },
+    {
+      "name": "051_ai_run_documents.sql",
+      "schema": "sha256:04695f20f26e7814fe3c712e2b2d21898378513e41b9958c5ba588a59d282c3e"
+    },
+    {
+      "name": "052_pins.sql",
+      "schema": "sha256:dd4034fcd7bc37af7a1f9386b8aef73c04ce4737f7c99090cb14e9f1e708abfa"
+    },
+    {
+      "name": "053_assistant_title.sql",
+      "schema": "sha256:b1be52ab597fed340f4fea0fc3652e8e2469d3c7cfc44e1c6b297e00a8bb0789"
+    },
+    {
+      "name": "054_review_decisions.sql",
+      "schema": "sha256:a0789ecf4a05cee512e145ec1c75128245716ddb7eecaa7c80978f3727c63b21"
+    },
+    {
+      "name": "056_ai_run_step_detail.sql",
+      "schema": "sha256:933536964d7875e8b5d776c87395253012958561a51f656dcb8bb1c35249fab2"
+    },
+    {
+      "name": "058_ai_agent_goals.sql",
+      "schema": "sha256:32db356e1ee1e7ab98c28c13b4d6c4a81aba19868544b5d6a2d7e377ba2acbd4"
+    },
+    {
+      "name": "059_passages.sql",
+      "schema": "sha256:9964ad4890954510231f40b56efcf318c3b6d34e00c0c599e20070b865308570"
+    },
+    {
+      "name": "060_two_factor_prompts.sql",
+      "schema": "sha256:a11561ee5c7e5ca8b5ee1d7e7f882f9bdc51008ccf30f86f89a87676b4c792fe"
+    },
+    {
+      "name": "062_inbox.sql",
+      "schema": "sha256:0d9cac0a5b4afdaf0438c169211bd6c595e760da795ea85d39203447ccb79266"
+    },
+    {
+      "name": "063_task_approvals.sql",
+      "schema": "sha256:40be95d85f43170e12daaf5b52dba7e14d0f780ac4b8c14313c561f4b8116d52"
+    },
+    {
+      "name": "064_view_subscriptions.sql",
+      "schema": "sha256:5acf5b9968aecceec2c80997bd1fa72e55cdf86c4b84c9840b208073302109c7"
+    },
+    {
+      "name": "065_ai_run_replay_steps.sql",
+      "schema": "sha256:9cda59a3597ac0e8978420572b4b96b2b1b5019787c37a267bcdadfaee09460f"
+    },
+    {
+      "name": "066_ai_agent_trust.sql",
+      "schema": "sha256:9ab772575eb64344a9e1e7f0ebdc41e560c6690e755c4d705d015a9bc27a8a9d"
+    },
+    {
+      "name": "067_ai_goal_modes.sql",
+      "schema": "sha256:2d75cddf57104ca9f6f521a9465d809caae0689ba56d23889abec858952d4709"
+    },
+    {
+      "name": "068_automation_step_detail.sql",
+      "schema": "sha256:0628d8db619a4922ddda1b3ab5f8cdb2ba9f54925bd42817f2a464b0adb5fc70"
+    },
+    {
+      "name": "069_automation_version_note.sql",
+      "schema": "sha256:93d2e067eaa9979adb8f9ec77c04dc588f4b88453418e875f210142b9f55ce12"
+    },
+    {
+      "name": "072_notification_channels.sql",
+      "schema": "sha256:d3f4c983824c1cb477a8ee2de9f7592e57fb9301fa3cbed32fce9bcbb8755520"
+    },
+    {
+      "name": "080_document_access.sql",
+      "schema": "sha256:793d105cd6361b1868d155d1f9e760008852231538a76d79a0bb13cb6f7389f0"
+    },
+    {
+      "name": "081_document_lock.sql",
+      "schema": "sha256:d7c1f34e7ed847f991c26383f519061ae5a412e0235be5cf37e8168d2c70174b"
+    },
+    {
+      "name": "086_two_factor_role_since.sql",
+      "schema": "sha256:fba093b4d3bf334014476e9ea340a693fa94f037ffd11ceca7ea07729acafde0"
+    },
+    {
+      "name": "087_chat.sql",
+      "schema": "sha256:362acc3f3f6c534c05d75c5c595d6ff90a22a52c50358c84694cd0a0a45836eb"
+    },
+    {
+      "name": "088_chat_kinds.sql",
+      "schema": "sha256:ac8b39a1f38fc134937817d3d2119cd9f8bcf57fb11377429c49beb69596f34d"
+    },
+    {
+      "name": "090_digests.sql",
+      "schema": "sha256:a85b0cb3c15d3b03549096147fd5bf562125ba5384c3e387b5fa0ba86e438944"
+    },
+    {
+      "name": "093_knowledge_builds.sql",
+      "schema": "sha256:28e184f17e1fd8a4c75a824adeb1a6da6c45c4cb11d7a629578bdbb1a2c2f369"
+    },
+    {
+      "name": "096_removed_agent_tools.sql",
+      "schema": "sha256:28e184f17e1fd8a4c75a824adeb1a6da6c45c4cb11d7a629578bdbb1a2c2f369"
+    },
+    {
+      "name": "097_old_editor_tokens.sql",
+      "schema": "sha256:28e184f17e1fd8a4c75a824adeb1a6da6c45c4cb11d7a629578bdbb1a2c2f369"
+    },
+    {
+      "name": "100_digest_targets.sql",
+      "schema": "sha256:b950bd6383fa37e01ad41edddb75876f3d41b5290979c451afb88c196e394fee"
+    },
+    {
+      "name": "101_modules_trim.sql",
+      "schema": "sha256:b950bd6383fa37e01ad41edddb75876f3d41b5290979c451afb88c196e394fee"
+    },
+    {
+      "name": "102_knowledge_build_removed.sql",
+      "schema": "sha256:9a89fbc2ebfd4e15f1ff264c25ee4f91d5e1a974df35f4593b6084b054a9dd5b"
+    },
+    {
+      "name": "103_organization_backups.sql",
+      "schema": "sha256:e0f4af7c1c5f26522c805c9b1047af0e29343265e0bd3b55ef48715f2f61d966"
+    },
+    {
+      "name": "104_project_trash.sql",
+      "schema": "sha256:8679593921f63bed483abf0c84d20b194e50b9ed480545983932187781b10e8b"
+    },
+    {
+      "name": "105_agent_proposal_change.sql",
+      "schema": "sha256:a38ee06abe6dfeb44ee308bdd74109d3a794509fc6201faf44ffeec687abc359"
+    },
+    {
+      "name": "106_ai_agent_default_limits.sql",
+      "schema": "sha256:a38ee06abe6dfeb44ee308bdd74109d3a794509fc6201faf44ffeec687abc359"
+    },
+    {
+      "name": "107_organization_ai.sql",
+      "schema": "sha256:a0bfd8f136161a71932f974d3477f3813b01f809f735720c737ff74234651613"
+    },
+    {
+      "name": "110_agent_call_approvals.sql",
+      "schema": "sha256:c21dd2971f4c933458a1880a0bab3cb5fbdf4f1500484c9bfb06727771ad8bc5"
+    },
+    {
+      "name": "113_one_notifications_module.sql",
+      "schema": "sha256:c21dd2971f4c933458a1880a0bab3cb5fbdf4f1500484c9bfb06727771ad8bc5"
+    },
+    {
+      "name": "114_channel_kinds.sql",
+      "schema": "sha256:5e9390de4f94301982ee2d3219825fd82412f60419ae1e2b8328a57816fe5f3e"
+    },
+    {
+      "name": "115_digest_channels.sql",
+      "schema": "sha256:5e9390de4f94301982ee2d3219825fd82412f60419ae1e2b8328a57816fe5f3e"
+    },
+    {
+      "name": "117_one_seo_plugin.sql",
+      "schema": "sha256:5e9390de4f94301982ee2d3219825fd82412f60419ae1e2b8328a57816fe5f3e"
+    },
+    {
+      "name": "118_ai_tags_in_core.sql",
+      "schema": "sha256:b6a669448a2dfbe5ed4c130bcb460ca4e9fadd2698bad33dcc7a5a34e2fb7730"
+    },
+    {
+      "name": "120_one_workspace_module.sql",
+      "schema": "sha256:b6a669448a2dfbe5ed4c130bcb460ca4e9fadd2698bad33dcc7a5a34e2fb7730"
+    },
+    {
+      "name": "123_document_reviews.sql",
+      "schema": "sha256:d95346eee9cc93ae7d847bc717042d46d06c573abcbc0b0b0cfe994ea3c639e0"
+    },
+    {
+      "name": "125_organization_ai_budget.sql",
+      "schema": "sha256:ce3a6d17fb48a230afd79d4dc08a09781ee583f847845d6b2dd4be41656ed223"
+    },
+    {
+      "name": "126_content_reviews.sql",
+      "schema": "sha256:d6add54cd07fc345aa03eacc4ba8c73bc60206716dece8268c42e8ced89b1dbe"
+    },
+    {
+      "name": "128_message_log.sql",
+      "schema": "sha256:01e342f6f1c6b4d4226b2b041a6156620a6ef5d8dd557d2f79157fb5074435c2"
+    },
+    {
+      "name": "131_kept_snapshots.sql",
+      "schema": "sha256:41916dcba5675696a14aae29358fcd48621caa4a2a1c3b03e2f352ac0bdfaea8"
+    },
+    {
+      "name": "133_google_chat_links.sql",
+      "schema": "sha256:41916dcba5675696a14aae29358fcd48621caa4a2a1c3b03e2f352ac0bdfaea8"
+    },
+    {
+      "name": "138_assistant_mode.sql",
+      "schema": "sha256:1f3218126edf6988f88e3bf66104ff976570c3b2b9a0eaa0236969c149446c7d"
+    },
+    {
+      "name": "143_one_brand.sql",
+      "schema": "sha256:1f3218126edf6988f88e3bf66104ff976570c3b2b9a0eaa0236969c149446c7d"
+    },
+    {
+      "name": "147_document_review_action.sql",
+      "schema": "sha256:cd35a271222644ee01dfabeba9dfe5d2b027c3d282e24d4ed21f52554a283ef2"
+    },
+    {
+      "name": "149_private_media.sql",
+      "schema": "sha256:07be72f350888a3d00e1d8b1c4675742b837a0f1b8f4dc6e686d6ef6d9a00240"
+    }
+  ],
+  "schema": "sha256:07be72f350888a3d00e1d8b1c4675742b837a0f1b8f4dc6e686d6ef6d9a00240"
+}

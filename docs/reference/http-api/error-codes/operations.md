@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-22
+updated: 2026-12-23
 ---
 
 # Error codes: operations
@@ -57,7 +57,7 @@ Export, import, snapshots, backup targets, promotion and migrations. See [Backup
 | 500 | `migration_failed` | At start: a schema migration failed (`details.migration`, `details.applied`). |
 | 500 | `migration_mismatch` | `separe instance move`: row counts differ after the copy; nothing was committed. Run it again; report it if it repeats. |
 
-- **`database_schema_unknown`**: The database records migrations this version does not have (`details.unknown`), its schema matches no step of a squash record (`details.squash`), or it has applied only the baseline but has another schema (`details.expected`: not made by a release, or changed outside the migrations). It was made by a newer release (upgrade Separe), or changed by hand (restore a backup made by a release). Nothing was changed. `separe-server database status` shows what it records.
+- **`database_schema_unknown`**: The database records migrations this version does not have (`details.unknown`), its schema matches no step of a squash record (`details.squash`), or it has applied only the baseline but has another schema (`details.expected`: not made by a release, or changed outside the migrations). It was made by a newer release (upgrade Separe), or changed by hand (restore a backup made by a release), or made by a release older than 0.140.0 (start 0.250.0 on it once, then this version). Nothing was changed. `separe-server database status` shows what it records.
 - **`migration_failed`**: It was rolled back, the ones before it stay applied, and the server does not start. Fix the cause in the message and start again, or restore the backup taken before the upgrade ([Database migrations](../../../self-hosting/deployment.md#database-migrations)).
 
 - **`unsupported_archive`**: Upgrade the server, or export with a matching version.

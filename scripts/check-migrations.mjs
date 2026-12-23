@@ -9,7 +9,7 @@
 //  - the two engines' migration files differ (names, squash records, the files each record lists);
 //  - a squash record does not match its files (record.json lists other names, steps, or a schema that is not the last
 //    step's), or a migration reuses the name of a squashed one;
-//  - a squash record is new while squashes are closed (SQUASHES_ALLOWED is false after the public launch);
+//  - a squash record is newer than the last one (LAST_SQUASH) while squashes are closed (SQUASHES_ALLOWED is false);
 //  - TES-555: a released step of a side database (analytics.db, the firewall's shared state; SIDE_MIGRATION_DIRS) is
 //    changed or removed, or its folder does not start at 001_baseline.sql, numbered without gaps.
 //
@@ -18,7 +18,7 @@ import { spawnSync } from 'node:child_process'
 import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs'
 import { join, relative } from 'node:path'
 import { pathToFileURL } from 'node:url'
-import { BASELINE, FROZEN_SINCE, SQUASHES_ALLOWED, migrationNames } from '../src/store/migrations.ts'
+import { BASELINE, FROZEN_SINCE, LAST_SQUASH, SQUASHES_ALLOWED, migrationNames } from '../src/store/migrations.ts'
 import { SIDE_MIGRATION_DIRS } from '../src/store/side-migrations.ts'
 import { compareVersions, parseVersion } from '../src/lib/semver.ts'
 
@@ -80,9 +80,9 @@ export function missingReleaseTags({ root = ROOT, frozenSince = FROZEN_SINCE, en
 
 /**
  * The problems of the migration files of the checkout at `root` (empty when it follows the rule). `frozenSince` and
- * `squashesAllowed` default to the constants of src/store/migrations.ts (tests pass their own).
+ * `squashesAllowed` and `lastSquash` default to the constants of src/store/migrations.ts (tests pass their own).
  */
-export function checkMigrations({ root = ROOT, frozenSince = FROZEN_SINCE, squashesAllowed = SQUASHES_ALLOWED, env = process.env } = {}) {
+export function checkMigrations({ root = ROOT, frozenSince = FROZEN_SINCE, squashesAllowed = SQUASHES_ALLOWED, lastSquash = LAST_SQUASH, env = process.env } = {}) {
   const problems = []
   const git = (...args) => spawnSync('git', args, { cwd: root, encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 })
 
@@ -143,6 +143,8 @@ export function checkMigrations({ root = ROOT, frozenSince = FROZEN_SINCE, squas
       const m =/^src\/store\/(sqlite|postgres)\/migrations\/squashed\/([^/]+)\//.exec(path)
       if (m) released.add(`${m[1]}/${m[2]}`)
       if (current.get(path) === blob) continue
+      // The record of a squash up to `frozenSince` may go: a later squash starts from its baseline, and no older database upgrades.
+      if (m && compareVersions(m[2], frozenSince) <= 0 && !existsSync(join(root, m[0]))) continue
       // A squash: the released file moved, unchanged, into the record of a later version.
       const top = /^(src\/store\/(?:sqlite|postgres)\/migrations)\/([^/]+\.sql)$/.exec(path)
       const moved = top && [...records(join(root, top[1])).keys()].some((v) => {
@@ -182,7 +184,7 @@ export function checkMigrations({ root = ROOT, frozenSince = FROZEN_SINCE, squas
   }
   if (!squashesAllowed) {
     for (const e of ENGINES) for (const v of state[e].records.keys()) {
-      if (!released.has(`${e}/${v}`)) problems.push(`${dirOf(e)}/squashed/${v} is a new squash, but squashing closed at the public launch (SQUASHES_ALLOWED in src/store/migrations.ts). Restore the files and add a migration instead`)
+      if (!released.has(`${e}/${v}`) && compareVersions(v, lastSquash) !== 0) problems.push(`${dirOf(e)}/squashed/${v} is a new squash, but squashing is closed (SQUASHES_ALLOWED and LAST_SQUASH in src/store/migrations.ts). Restore the files and add a migration instead`)
     }
   }
   return { problems, tags, files }

@@ -464,12 +464,12 @@ Write down what you found and fixed in the report. Anything you leave is a `qual
 
 ## Database migrations
 
-**Migrations are append-only from 0.84.0**. Servers keep their data across upgrades, so a schema change never edits a released file. Each engine has the same files:
+**Migrations are append-only.** Servers keep their data across upgrades, so a schema change never edits a released file. Each engine has the same files:
 
 ```text
-src/store/sqlite/migrations/000_baseline.sql      the schema of 0.140.0 (the migrations up to 042, squashed), frozen
-src/store/sqlite/migrations/043_<topic>.sql       the next schema change
-src/store/sqlite/migrations/squashed/0.140.0/     the files the baseline folds in, with a record.json
+src/store/sqlite/migrations/000_baseline.sql      the schema of 0.251.0 (the migrations up to 149, squashed), frozen
+src/store/sqlite/migrations/150_<topic>.sql       the next schema change
+src/store/sqlite/migrations/squashed/0.251.0/     the files the baseline replaces, with a record.json
 src/store/postgres/migrations/…                   the same names, in the Postgres dialect
 ```
 
@@ -496,7 +496,7 @@ Rules for the SQL:
 
 ### What checks it
 
-- **`scripts/check-migrations.mjs`** (a gate) compares the migration files with every release tag since 0.84.0, with `git`. It fails when:
+- **`scripts/check-migrations.mjs`** (a gate) compares the migration files with every release tag since 0.140.0 (`FROZEN_SINCE`), with `git`. It fails when:
   - a released file changed or was removed;
   - the two engines have different files;
   - a new file's number is not above every released one, two files share a number, or a number does not have three digits;
@@ -505,7 +505,7 @@ Rules for the SQL:
   - with the demo: this version's seed, copied into the old tables and columns;
   - with one synthetic row in every table the demo leaves empty, built from the schema (types, `NOT NULL`, `CHECK` lists, foreign keys, parents first). A new table is covered without a change to the test.
 
-  Then it runs this version's migrations. Every row must keep the values of every column both versions have, and the normalized schema (`src/store/schema-dump.ts`) must equal a fresh install's. This catches a baseline edited without a migration, and a migration that loses data. `SEPARE_UPGRADE_FROM=v0.84.0` picks another tag.
+  Then it runs this version's migrations. Every row must keep the values of every column both versions have, and the normalized schema (`src/store/schema-dump.ts`) must equal a fresh install's. This catches a baseline edited without a migration, and a migration that loses data. `SEPARE_UPGRADE_FROM=v0.142.1` picks another tag.
 - **Tags are required.** Both checks fail when this checkout lacks the tag of a release it knows of (the `package.json` version, or a `chore(release): <version>` commit), with the fix:
 
   ```bash
@@ -513,8 +513,8 @@ Rules for the SQL:
   ```
 
   The release commit itself is exempt while it waits for its tag. For a local copy without the history, `SEPARE_MIGRATIONS_WITHOUT_TAGS=1` skips the requirement. It is the only way around it; never set it in the gates of a release.
-- **`test/migrations.test.ts`** covers the runner on both engines: a sample migration, a failing one (`migration_failed`, rolled back), refused databases (unknown files, a 0.82 database), processes that start at once on a new database, and the squash path, also with `pg_trgm` in the `public` schema.
-- **`BASELINE_SCHEMA`** in `src/store/migrations.ts` is the schema checksum of the frozen baseline of each engine; a test compares it with a fresh install. It never changes: a change of it means the baseline changed.
+- **`test/migrations.test.ts`** covers the runner on both engines: a sample migration, a failing one (`migration_failed`, rolled back), refused databases (unknown files, another baseline), processes that start at once on a new database, and the squash path, also with `pg_trgm` in the `public` schema.
+- **`BASELINE_SCHEMA`** in `src/store/migrations.ts` is the schema checksum of the 0.140.0 baseline of each engine (the first file of the squash record); a test compares it with a fresh install. The checksum of the current baseline is in `record.json`. Neither changes: a change means that a frozen file changed.
 - **Postgres versions.** The normalized dump leaves out what differs between Postgres versions (the `NOT NULL` constraints that Postgres 18 keeps in `pg_constraint`) and objects of extensions. The dump of the baseline and of a sample migration was compared on Postgres 14, 15, 16, 17 and 18 in throwaway containers (2026-11-22), with the same checksum on each. When a new Postgres major version comes out, compare it the same way:
 
   ```bash
@@ -525,7 +525,7 @@ Rules for the SQL:
 ### What the server does at start
 
 - It applies the files the database has not recorded, in numeric order, each in its own transaction under a lock, so two processes never run the same file. Creating the Postgres schema and `_migrations_applied` is safe when several processes start at once on a new database. The runner is `src/store/migrations.ts`, with `src/store/sqlite/db.ts` and `src/store/postgres/db.ts`.
-- **A database that has applied only the baseline** must have the baseline's schema (`BASELINE_SCHEMA`, or the last squash record's). A database made by 0.82 or older records the same file name for another schema, and the start stops with `database_schema_unknown` before anything runs. The same holds for a database changed outside the migrations, so a test that needs extra rows uses tables of the schema, never a table of its own.
+- **A database that has applied only the baseline** must have the baseline's schema (`BASELINE_SCHEMA`, or the last squash record's). A database older than 0.140.0 records the same file name for another schema, and the start stops with `database_schema_unknown` before anything runs. The same holds for a database changed outside the migrations, so a test that needs extra rows uses tables of the schema, never a table of its own.
 - **A failing migration** is rolled back, and the start stops with `migration_failed` and a hint. The files before it stay applied. The server never runs half-migrated.
 - **A database with migrations this version does not know** stops the start with `database_schema_unknown`. Such a database was made by a newer release, by 0.68 or older, or by a build that is not a release.
 - `separe-server database status` and `separe-server doctor` show what is applied and what is pending.
@@ -546,13 +546,13 @@ src/firewall/migrations/001_baseline.sql
 
 ### The squashed baseline
 
-Squashing is closed. Before the public launch the maintainers folded the migrations up to `042` into the baseline of 0.140.0; `SQUASHES_ALLOWED` in `src/store/migrations.ts` is `false` since the launch, so `scripts/squash-migrations.mjs` and the check refuse every new squash. Migrations are append-only for good.
+Squashing is closed. The baseline is the final schema of the migrations up to `149`, squashed for 0.251.0 and written without the steps that led to it. `SQUASHES_ALLOWED` in `src/store/migrations.ts` is `false`, so `scripts/squash-migrations.mjs` and the check refuse every record after `LAST_SQUASH`. Migrations are append-only for good.
 
-The squashed files stay in `squashed/0.140.0/` with a `record.json`: the squashed names and the schema checksum after each one. A server older than 0.140.0 needs them to upgrade.
+The replaced files stay in `squashed/0.251.0/` with a `record.json`: their names and the schema checksum after each one. A database of 0.140.0 to 0.250.0 needs them to upgrade. An older database starts once on 0.250.0 first.
 
 What a server does with the record on its next start:
 
-- **Its schema matches the record:** the database has applied all the squashed files. It is stamped to the new baseline: its rows in `_migrations_applied` become `000_baseline.sql` and `squash:<version>`. Nothing runs again, and no data changes.
+- **Its schema matches the record:** the database has applied all the squashed files. It is stamped to the new baseline: its rows in `_migrations_applied` become `000_baseline.sql` and `squash:<version>`. The stamp of an earlier squash goes. Nothing runs again, and no data changes.
 - **It is behind:** it has applied only the first squashed files. The server first runs the missing files from the record, then stamps it.
 - **Its schema is unknown:** its schema matches no step of the record. The server refuses to start with `database_schema_unknown`, and changes nothing.
 

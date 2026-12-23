@@ -468,6 +468,8 @@ What the `migrations` check says:
 
 **A database not made by a release is refused:** the server does not start (`database_schema_unknown`) and changes nothing. `separe-server database status` and `doctor` report it before you start.
 
+**A database older than 0.140.0** is refused the same way. Start Separe 0.250.0 on it once, then upgrade to this version.
+
 **Postgres versions:** Separe needs Postgres 14 or newer ([Storage](storage.md)). The schema checks were compared on Postgres 14, 15, 16, 17 and 18 and give the same result on each. Objects of extensions, such as `pg_trgm` in the `public` schema, are not part of the comparison.
 
 A release may fold the migrations into a new baseline (a squash). Upgrades keep working across one: the server recognizes a database made before it, applies what it lacks, and records the new baseline, with no data lost. When its schema matches nothing the release knows, the server refuses to start and changes nothing.

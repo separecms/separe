@@ -1,3 +1,12 @@
+-- The schema of the admin database on SQLite: the migrations up to 0.140.0, squashed on 2026-12-08
+-- by scripts/squash-migrations.mjs. The files it folds in, with the schema checksum after each, are in
+-- squashed/0.140.0/. Frozen once released: never edit this file. A schema change is the next free NNN_<topic>.sql
+-- with the same name in both directories (AGENTS.md hard rule 6, CONTRIBUTING § Database migrations).
+
+-- ====================================================================================================================
+-- 000_baseline.sql
+-- ====================================================================================================================
+
 -- The schema of the admin database on SQLite, in one file (TES-517 C9). Its twin in the Postgres dialect is
 -- src/store/postgres/migrations/000_baseline.sql: the same tables, columns and indexes, in the same order.
 --
@@ -2023,3 +2032,1022 @@ CREATE TABLE plugin_jobs (
 CREATE UNIQUE INDEX plugin_jobs_key ON plugin_jobs (project_id, plugin, job_key) WHERE job_key IS NOT NULL;
 CREATE INDEX plugin_jobs_due ON plugin_jobs (status, next_attempt_at);
 CREATE INDEX plugin_jobs_plugin ON plugin_jobs (project_id, plugin, created_at);
+
+-- ====================================================================================================================
+-- 001_org_roles.sql
+-- ====================================================================================================================
+
+-- Organization roles (feat/org-roles, 2026-11-22): custom roles an organization defines once for all its projects
+-- (src/auth/permissions.ts CustomRole with source "organization"; docs/guides/access-control.md#organization-custom-roles).
+-- Twin: src/store/postgres/migrations/001_org_roles.sql.
+--
+-- A role has a name, a description, a permission list (never "admin") and a type scope (TypeScope JSON). It has no
+-- dataset scope: datasets differ from project to project.
+CREATE TABLE organization_roles (
+  id TEXT PRIMARY KEY,
+  organization_id TEXT NOT NULL REFERENCES organizations(id) ON DELETE CASCADE,
+  name TEXT NOT NULL COLLATE NOCASE,
+  description TEXT NOT NULL DEFAULT '',
+  permissions TEXT NOT NULL,
+  types TEXT NOT NULL DEFAULT '{"read":null,"write":null}',
+  created_at TEXT NOT NULL,
+  updated_at TEXT NOT NULL,
+  UNIQUE (organization_id, name)
+);
+
+-- A membership or a project invitation holds at most one custom role: role_id (the project's own) or org_role_id (an
+-- organization role). With either, `role` is the fallback ("viewer"). An organization role applies only while the
+-- project belongs to that organization (the store joins on it), so a transferred project never keeps it.
+ALTER TABLE memberships ADD COLUMN org_role_id TEXT REFERENCES organization_roles(id) ON DELETE SET NULL;
+CREATE INDEX memberships_org_role ON memberships(org_role_id);
+ALTER TABLE invitations ADD COLUMN org_role_id TEXT REFERENCES organization_roles(id) ON DELETE SET NULL;
+-- An organization invitation may also give roles in some of its projects: JSON [{ "projectId", "role", "roleId", "orgRoleId" }].
+ALTER TABLE invitations ADD COLUMN project_grants TEXT;
+
+-- ====================================================================================================================
+-- 002_mention_notifications.sql
+-- ====================================================================================================================
+
+-- Mentions of people in page text (feat/person-mentions, TES-482 N3, 2026-11-23): a person's in-app notifications of a
+-- mention { _type: "mention", user } that a saved document added (src/comments/mentions.ts; docs/guides/notion-style-pages.md#mentions-of-people).
+-- Twin: src/store/postgres/migrations/002_mention_notifications.sql.
+--
+-- One row per person, document and mention (`mention_key`, the mention's _key): a retried or racing save never
+-- notifies twice. No text is stored: the excerpt is read from the document when the notifications are listed, and only
+-- while the person may still read it. `document_created_at` tells this document from an earlier one with the same id.
+-- `block`: the _key of the block the mention is in (the Studio opens the page there). `emailed_at`: when an email went
+-- out for it (at most one per person and document in 15 minutes).
+CREATE TABLE mention_notifications (
+  id TEXT PRIMARY KEY,
+  user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  project_id TEXT NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+  dataset_id TEXT NOT NULL REFERENCES datasets(id) ON DELETE CASCADE,
+  document_id TEXT NOT NULL,
+  document_type TEXT NOT NULL,
+  document_created_at TEXT NOT NULL,
+  mention_key TEXT NOT NULL,
+  field TEXT NOT NULL,
+  block TEXT,
+  author_kind TEXT NOT NULL,
+  author_id TEXT NOT NULL,
+  agent TEXT,
+  created_at TEXT NOT NULL,
+  read_at TEXT,
+  emailed_at TEXT
+);
+CREATE UNIQUE INDEX mention_notifications_one ON mention_notifications (user_id, dataset_id, document_id, mention_key);
+CREATE INDEX mention_notifications_user ON mention_notifications (user_id, project_id, created_at);
+CREATE INDEX mention_notifications_document ON mention_notifications (dataset_id, document_id);
+
+-- ====================================================================================================================
+-- 003_ai_agents.sql
+-- ====================================================================================================================
+
+-- AI agents and background runs (feat/ai-agents, TES-551 M2, 2026-11-23): custom agents with their own credential,
+-- background runs that resume after a restart, approvals of held tool calls and the writes a run made (for revert).
+-- src/ai/agents.ts, src/ai/runtime/; docs/guides/ai-agents.md. Twin: src/store/postgres/migrations/003_ai_agents.sql.
+
+-- The agent a project token belongs to: a custom agent's own credential (its role, datasets and type scope). Such a
+-- token has no usable secret; it is created, changed and deleted with its agent, never on its own.
+ALTER TABLE api_tokens ADD COLUMN agent_id TEXT REFERENCES ai_agents(id) ON DELETE CASCADE;
+CREATE INDEX api_tokens_agent ON api_tokens(agent_id);
+
+-- role: the custom agent's role (viewer, contributor or editor; its credential's role). owner_id: the person who last
+-- set the role (the agent never acts beyond what that person may do; a demoted or removed owner pauses it).
+-- paused: JSON { code, message, at } when the server turned the agent off (its owner lost access).
+ALTER TABLE ai_agents ADD COLUMN role TEXT;
+ALTER TABLE ai_agents ADD COLUMN owner_id TEXT;
+ALTER TABLE ai_agents ADD COLUMN paused TEXT;
+
+-- Background runs. state: JSON of the loop (the transcript after the task, the tool calls not answered yet, counts),
+-- saved after every step, so another process resumes the run where it stopped. starter_as: JSON of who started it
+-- ({ kind: user | token | personal, id }), checked again before every step. reserved_usd: the budget the run holds
+-- against its agent's period budget while it is not finished. writes: content writes so far. active_ms: working time
+-- (waits for a person do not count).
+ALTER TABLE ai_runs ADD COLUMN state TEXT;
+ALTER TABLE ai_runs ADD COLUMN starter_as TEXT;
+ALTER TABLE ai_runs ADD COLUMN reserved_usd REAL NOT NULL DEFAULT 0;
+ALTER TABLE ai_runs ADD COLUMN writes INTEGER NOT NULL DEFAULT 0;
+ALTER TABLE ai_runs ADD COLUMN active_ms INTEGER NOT NULL DEFAULT 0;
+CREATE INDEX ai_runs_agent ON ai_runs (agent_id, created_at);
+
+-- A tool call of a background run that waits for a person (the fixed floor or the agent's requireApproval), shown in
+-- Tasks as kind ai_call. Bound to the exact call: args_hash is the SHA-256 of the canonical arguments and call_key the
+-- call's place in the run; an approval is used once (status used) by the run itself when it resumes.
+CREATE TABLE ai_run_approvals (
+  id TEXT PRIMARY KEY,
+  project_id TEXT NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+  run_id TEXT NOT NULL REFERENCES ai_runs(id) ON DELETE CASCADE,
+  agent_id TEXT,
+  dataset TEXT NOT NULL,
+  tool TEXT NOT NULL,
+  args TEXT NOT NULL,
+  args_hash TEXT NOT NULL,
+  call_key TEXT NOT NULL,
+  summary TEXT NOT NULL DEFAULT '',
+  reason TEXT NOT NULL,
+  status TEXT NOT NULL CHECK (status IN ('pending','approved','rejected','used','expired','cancelled')),
+  comment TEXT,
+  decided_by TEXT,
+  decided_at TEXT,
+  used_at TEXT,
+  created_at TEXT NOT NULL,
+  expires_at TEXT NOT NULL,
+  UNIQUE (run_id, call_key)
+);
+CREATE INDEX ai_run_approvals_project ON ai_run_approvals (project_id, status, created_at);
+
+-- The documents a run wrote, each with its state before the run's first write to it (before: the document as JSON,
+-- null when it did not exist) and the revision of the run's last write. Revert restores `before` when the document is
+-- still at last_rev (else a person changed it since, and it is a conflict).
+CREATE TABLE ai_run_writes (
+  run_id TEXT NOT NULL REFERENCES ai_runs(id) ON DELETE CASCADE,
+  project_id TEXT NOT NULL,
+  dataset TEXT NOT NULL,
+  document_id TEXT NOT NULL,
+  doc_type TEXT,
+  before TEXT,
+  last_rev TEXT,
+  first_tx TEXT NOT NULL,
+  last_tx TEXT NOT NULL,
+  writes INTEGER NOT NULL DEFAULT 1,
+  created_at TEXT NOT NULL,
+  updated_at TEXT NOT NULL,
+  PRIMARY KEY (run_id, dataset, document_id)
+);
+
+-- ====================================================================================================================
+-- 004_comment_attachments.sql
+-- ====================================================================================================================
+
+-- Comment attachments and reactions (feat/comment-attachments, TES-521, 2026-11-23): files attached to a comment and
+-- emoji reactions on it (src/comments/attachments.ts, src/comments/reactions.ts; docs/guides/comments.md#attachments).
+-- Twin: src/store/postgres/migrations/004_comment_attachments.sql.
+--
+-- comment_attachments: one row per file of a comment, in order (`position`). The bytes are a private blob
+-- (private/<project>/comments/<file>, content-addressed: `file` is <sha1>[-<w>x<h>].<ext>), never a media library asset:
+-- no dataset document, GROQ, export, sitemap or public URL ever sees them. `comment_id` is null while the file is
+-- uploaded and not yet sent with a comment (a pending upload, kept a day); the row goes with its comment.
+-- `uploaded_by`: the person, or the project token without a person. `mime` comes from the bytes, never the name.
+CREATE TABLE comment_attachments (
+  id TEXT PRIMARY KEY,
+  project_id TEXT NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+  dataset_id TEXT NOT NULL REFERENCES datasets(id) ON DELETE CASCADE,
+  comment_id TEXT REFERENCES comments(id) ON DELETE CASCADE,
+  position INTEGER NOT NULL DEFAULT 0,
+  file TEXT NOT NULL,
+  name TEXT NOT NULL,
+  mime TEXT NOT NULL,
+  size INTEGER NOT NULL,
+  width INTEGER,
+  height INTEGER,
+  pages INTEGER,
+  uploaded_by TEXT NOT NULL,
+  created_at TEXT NOT NULL
+);
+CREATE INDEX comment_attachments_comment ON comment_attachments (comment_id, position);
+CREATE INDEX comment_attachments_pending ON comment_attachments (project_id, uploaded_by, created_at);
+CREATE INDEX comment_attachments_file ON comment_attachments (project_id, file);
+
+-- comment_uploads: one row per upload, for the upload rate limit (src/comments/attachments.ts ATTACHMENT_LIMITS.perWindow).
+-- Kept apart from comment_attachments, so removing an upload does not give its place back. Rows older than the window
+-- are pruned on the next upload.
+CREATE TABLE comment_uploads (
+  project_id TEXT NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+  uploaded_by TEXT NOT NULL,
+  created_at TEXT NOT NULL
+);
+CREATE INDEX comment_uploads_who ON comment_uploads (project_id, uploaded_by, created_at);
+
+-- comment_reactions: one row per comment, person and emoji (a person reacts with each emoji once). Reactions belong
+-- to people (deleting the account deletes them) and go with their comment.
+CREATE TABLE comment_reactions (
+  comment_id TEXT NOT NULL REFERENCES comments(id) ON DELETE CASCADE,
+  user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  emoji TEXT NOT NULL,
+  project_id TEXT NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+  created_at TEXT NOT NULL,
+  PRIMARY KEY (comment_id, user_id, emoji)
+);
+CREATE INDEX comment_reactions_user ON comment_reactions (user_id, project_id, created_at);
+
+-- ====================================================================================================================
+-- 005_file_orphans.sql
+-- ====================================================================================================================
+
+-- Other files (TES-587, 2026-11-23): the orphans report of each project (src/files/orphans.ts;
+-- docs/guides/images-and-media.md#orphaned-files). Twin: src/store/postgres/migrations/005_file_orphans.sql.
+--
+-- An orphan is a private blob of the project (private/<project>/…) that no file source references any more: no comment
+-- attachment, no private asset document (live or in the Trash), no plugin source. The scan runs as a background job
+-- (app.jobs `file-orphans`, daily, and on request) and stores its last result here: `status` is running, done or
+-- failed; `report` is the JSON list of orphans found (key, size, modified time) with the totals. A cleanup re-checks
+-- every file before it deletes it, so a stale report never removes a file that is used again. The row goes with its
+-- project.
+CREATE TABLE file_orphan_reports (
+  project_id TEXT PRIMARY KEY REFERENCES projects(id) ON DELETE CASCADE,
+  status TEXT NOT NULL,
+  requested_at TEXT,
+  started_at TEXT,
+  finished_at TEXT,
+  error TEXT,
+  report TEXT
+);
+
+-- ====================================================================================================================
+-- 006_discussions.sql
+-- ====================================================================================================================
+
+-- Project discussions (feat/discussions, TES-585, 2026-11-23): a forum per project, the `discussions` module
+-- (src/discussions/service.ts; docs/guides/discussions.md). Twin: src/store/postgres/migrations/006_discussions.sql.
+--
+-- A discussion is a thread of the comments engine anchored to the project instead of a document: its posts are rows of
+-- `comments` (and their files, reactions and notifications the rows of comment_attachments, comment_reactions and
+-- comment_notifications), with dataset_id NULL, document_type '~discussion' (never a type name) and document_id the
+-- discussion's id. `discussions` holds what a thread on a document does not have: the title, the category, pinned,
+-- locked and the answer. No second message or attachment store.
+--
+-- SQLite cannot drop a NOT NULL constraint: comments and comment_attachments are rebuilt (SQLite's procedure, with
+-- foreign keys off while migrations run: src/store/sqlite/db.ts), every row and index kept.
+CREATE TABLE comments_rebuilt (
+  id TEXT PRIMARY KEY,
+  project_id TEXT NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+  dataset_id TEXT REFERENCES datasets(id) ON DELETE CASCADE,
+  document_id TEXT NOT NULL,
+  document_type TEXT NOT NULL,
+  document_created_at TEXT NOT NULL,
+  thread_id TEXT NOT NULL,
+  anchor TEXT,
+  body TEXT NOT NULL,
+  mentions TEXT NOT NULL DEFAULT '[]',
+  author_kind TEXT NOT NULL,
+  author_id TEXT NOT NULL,
+  agent TEXT,
+  created_at TEXT NOT NULL,
+  edited_at TEXT,
+  resolved_at TEXT,
+  resolved_by TEXT,
+  deleted_at TEXT,
+  deleted_by TEXT,
+  purged_at TEXT
+);
+INSERT INTO comments_rebuilt (id, project_id, dataset_id, document_id, document_type, document_created_at, thread_id, anchor, body, mentions, author_kind, author_id, agent,
+  created_at, edited_at, resolved_at, resolved_by, deleted_at, deleted_by, purged_at)
+  SELECT id, project_id, dataset_id, document_id, document_type, document_created_at, thread_id, anchor, body, mentions, author_kind, author_id, agent,
+  created_at, edited_at, resolved_at, resolved_by, deleted_at, deleted_by, purged_at FROM comments;
+DROP TABLE comments;
+ALTER TABLE comments_rebuilt RENAME TO comments;
+CREATE INDEX comments_document ON comments (dataset_id, document_id, created_at);
+CREATE INDEX comments_project ON comments (project_id, author_id, created_at);
+CREATE INDEX comments_thread ON comments (thread_id, created_at);
+CREATE INDEX comments_deleted ON comments (dataset_id, deleted_at);
+
+CREATE TABLE comment_attachments_rebuilt (
+  id TEXT PRIMARY KEY,
+  project_id TEXT NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+  dataset_id TEXT REFERENCES datasets(id) ON DELETE CASCADE,
+  comment_id TEXT REFERENCES comments(id) ON DELETE CASCADE,
+  position INTEGER NOT NULL DEFAULT 0,
+  file TEXT NOT NULL,
+  name TEXT NOT NULL,
+  mime TEXT NOT NULL,
+  size INTEGER NOT NULL,
+  width INTEGER,
+  height INTEGER,
+  pages INTEGER,
+  uploaded_by TEXT NOT NULL,
+  created_at TEXT NOT NULL
+);
+INSERT INTO comment_attachments_rebuilt (id, project_id, dataset_id, comment_id, position, file, name, mime, size, width, height, pages, uploaded_by, created_at)
+  SELECT id, project_id, dataset_id, comment_id, position, file, name, mime, size, width, height, pages, uploaded_by, created_at FROM comment_attachments;
+DROP TABLE comment_attachments;
+ALTER TABLE comment_attachments_rebuilt RENAME TO comment_attachments;
+CREATE INDEX comment_attachments_comment ON comment_attachments (comment_id, position);
+CREATE INDEX comment_attachments_pending ON comment_attachments (project_id, uploaded_by, created_at);
+CREATE INDEX comment_attachments_file ON comment_attachments (project_id, file);
+
+-- The posts of a discussion, in order.
+CREATE INDEX comments_discussion ON comments (project_id, document_id, created_at);
+
+-- discussion_categories: optional, per project, managed by project admins. `color`: a name from the Studio's palette.
+CREATE TABLE discussion_categories (
+  id TEXT PRIMARY KEY,
+  project_id TEXT NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+  name TEXT NOT NULL,
+  description TEXT NOT NULL DEFAULT '',
+  color TEXT NOT NULL DEFAULT 'gray',
+  position INTEGER NOT NULL DEFAULT 0,
+  created_at TEXT NOT NULL,
+  updated_at TEXT NOT NULL
+);
+CREATE INDEX discussion_categories_project ON discussion_categories (project_id, position);
+
+-- discussions: one row per thread. `thread_id`: its first post (comments.id, the post that holds the opening text).
+-- `last_activity_at`: the newest live post. Pinned and locked by project admins; `answer_id`: the reply marked as the
+-- answer (the author or an admin). The Trash is `deleted_at` (the posts stay as they are; the retention job deletes the
+-- discussion with its posts after the Trash days). `author_id`: the person, or the project token without a person.
+CREATE TABLE discussions (
+  id TEXT PRIMARY KEY,
+  project_id TEXT NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+  thread_id TEXT NOT NULL,
+  title TEXT NOT NULL,
+  category_id TEXT REFERENCES discussion_categories(id) ON DELETE SET NULL,
+  author_kind TEXT NOT NULL,
+  author_id TEXT NOT NULL,
+  agent TEXT,
+  created_at TEXT NOT NULL,
+  edited_at TEXT,
+  last_activity_at TEXT NOT NULL,
+  pinned_at TEXT,
+  pinned_by TEXT,
+  locked_at TEXT,
+  locked_by TEXT,
+  answer_id TEXT,
+  answered_at TEXT,
+  answered_by TEXT,
+  deleted_at TEXT,
+  deleted_by TEXT
+);
+CREATE INDEX discussions_project ON discussions (project_id, last_activity_at);
+
+-- discussion_people: a person and a discussion. `following` 1: they get a notification (and an email, by their
+-- switches) for every new reply; the author and everyone who replies follow on their own, unless they unfollowed
+-- (`following` 0 is kept, so a later reply does not follow them again). `read_at`: when they last read it (unread:
+-- a live post by someone else after it). `posted_at`: when they last wrote in it (the "Mine" filter, and "Waiting for
+-- me": a mention or, in a discussion they started, a reply after it).
+CREATE TABLE discussion_people (
+  discussion_id TEXT NOT NULL REFERENCES discussions(id) ON DELETE CASCADE,
+  user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  project_id TEXT NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+  following INTEGER NOT NULL DEFAULT 0,
+  followed_at TEXT,
+  read_at TEXT,
+  posted_at TEXT,
+  PRIMARY KEY (discussion_id, user_id)
+);
+CREATE INDEX discussion_people_user ON discussion_people (user_id, project_id);
+
+-- ====================================================================================================================
+-- 007_notes.sql
+-- ====================================================================================================================
+
+-- Project notes (TES-586, 2026-11-23): who follows a note, its reminders and the notifications of the notes module
+-- (src/notes/service.ts; docs/guides/notes.md). The notes and notebooks themselves are documents of the built-in
+-- private types separe.note and separe.notebook (src/notes/model.ts); these tables hold the per-person state around them.
+-- Twin: src/store/postgres/migrations/007_notes.sql.
+--
+-- note_subscribers: one row per note and person who hears about its changes, comments and reminders (the author from
+-- the start). Kept while the note is in the Trash; removed with the note when it is deleted for good.
+CREATE TABLE note_subscribers (
+  project_id TEXT NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+  dataset_id TEXT NOT NULL REFERENCES datasets(id) ON DELETE CASCADE,
+  note_id TEXT NOT NULL,
+  user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  added_by TEXT,
+  created_at TEXT NOT NULL,
+  PRIMARY KEY (dataset_id, note_id, user_id)
+);
+CREATE INDEX note_subscribers_user ON note_subscribers (user_id, project_id);
+
+-- note_reminders: a date and time at which a note notifies its subscribers once (`sent_at`). The reminder job reads
+-- the due rows (src/notes/reminders.ts), so a reminder survives a restart. Deleting the note cancels its reminders.
+CREATE TABLE note_reminders (
+  id TEXT PRIMARY KEY,
+  project_id TEXT NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+  dataset_id TEXT NOT NULL REFERENCES datasets(id) ON DELETE CASCADE,
+  note_id TEXT NOT NULL,
+  at TEXT NOT NULL,
+  text TEXT,
+  created_by TEXT NOT NULL,
+  created_at TEXT NOT NULL,
+  sent_at TEXT
+);
+CREATE INDEX note_reminders_due ON note_reminders (sent_at, at);
+CREATE INDEX note_reminders_note ON note_reminders (dataset_id, note_id);
+
+-- note_notifications: a person's notices about notes they follow, in the Studio's bell: `reason` updated (rapid edits
+-- coalesce into one unread row: `count`), comment (`comment_id`) or reminder (`reminder_id`). No text is stored; the
+-- excerpt is read from the note when the notices are listed, and only while the person may still read it.
+-- `note_created_at` tells this note from an earlier one with the same id. `emailed_at`: when an email went out for it.
+CREATE TABLE note_notifications (
+  id TEXT PRIMARY KEY,
+  user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  project_id TEXT NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+  dataset_id TEXT NOT NULL REFERENCES datasets(id) ON DELETE CASCADE,
+  note_id TEXT NOT NULL,
+  note_created_at TEXT NOT NULL,
+  reason TEXT NOT NULL,
+  comment_id TEXT,
+  reminder_id TEXT,
+  actor_kind TEXT,
+  actor_id TEXT,
+  agent TEXT,
+  count INTEGER NOT NULL DEFAULT 1,
+  created_at TEXT NOT NULL,
+  read_at TEXT,
+  emailed_at TEXT
+);
+CREATE INDEX note_notifications_user ON note_notifications (user_id, project_id, created_at);
+CREATE INDEX note_notifications_note ON note_notifications (dataset_id, note_id);
+
+-- ====================================================================================================================
+-- 008_ai_safety_context.sql
+-- ====================================================================================================================
+
+-- AI safety and context (TES-551 M3, 2026-11-25): result artifacts, cleared tool results of long conversations and
+-- external credentials linked to a custom agent. src/ai/runtime/, src/ai/assistant/, src/ai/agent-link.ts;
+-- docs/guides/ai-agents.md. Twin: src/store/postgres/migrations/008_ai_safety_context.sql.
+
+-- A tool result longer than its tool's limit, stored whole for the run that made it (the model got its head and reads
+-- the rest with read_result { ref, offset }). Deleted with its run (retention, GDPR erasure).
+CREATE TABLE ai_run_artifacts (
+  id TEXT PRIMARY KEY,
+  run_id TEXT NOT NULL REFERENCES ai_runs(id) ON DELETE CASCADE,
+  project_id TEXT NOT NULL,
+  seq INTEGER NOT NULL,
+  tool TEXT NOT NULL,
+  content TEXT NOT NULL,
+  chars INTEGER NOT NULL,
+  -- What made the result untrusted (a private type, an untrusted tool), or null: read_result taints its reader too.
+  taint TEXT,
+  created_at TEXT NOT NULL
+);
+CREATE INDEX ai_run_artifacts_run ON ai_run_artifacts (run_id);
+
+-- Compaction of an assistant thread: tool results of the turns through message cleared_seq are replayed as a short
+-- placeholder ("call the tool again if needed"), so the history stays the same between compactions (prompt cache).
+ALTER TABLE ai_threads ADD COLUMN cleared_seq INTEGER;
+-- The thread read untrusted input in some turn: its later turns start tainted (kept when old runs are pruned).
+ALTER TABLE ai_threads ADD COLUMN tainted INTEGER NOT NULL DEFAULT 0;
+
+-- An external credential (a project API token, or the token behind a one-project OAuth grant) linked to a custom
+-- agent: it acts as that agent (its writes carry the agent), its access is the token's and the agent's together
+-- (the intersection), the agent's kill switches and tool selection apply. Not the agent's own credential (agent_id).
+-- No foreign key: when the agent is deleted the link stays, and the token fails closed (ai_agent_not_found) instead of
+-- getting its own wider access back.
+ALTER TABLE api_tokens ADD COLUMN acts_as_agent_id TEXT;
+CREATE INDEX api_tokens_acts_as_agent ON api_tokens(acts_as_agent_id);
+
+-- ====================================================================================================================
+-- 010_ai_memory.sql
+-- ====================================================================================================================
+
+-- AI memory and user preferences (TES-551 M4, 2026-11-25): instructions a person accepted are the only memory
+-- (internal/ai-foundation-design.md §7). src/ai/memory.ts; docs/guides/ai-instructions.md#proposed-instructions and
+-- docs/guides/ai-assistant.md#your-preferences. Twin: src/store/postgres/migrations/010_ai_memory.sql.
+--
+-- User-level rows (level user) hold a person's own preferences: scope_id and user_id are the person's id, project_id
+-- is null (they apply in every project the person works in). They go with the person (src/ai/memory.ts on account
+-- deletion). Pending rows (status pending) are proposals an agent or the assistant made: never in a prompt until a
+-- person with the right to edit that level accepts them.
+--
+-- last_used_at: when the instruction was last part of a compiled prompt or read with read_instruction (written at
+-- most every ten minutes per instruction and process). expires_at: after it the instruction is in no prompt; a pending
+-- proposal nobody decided is deleted at that time (30 days after it was proposed). proposal: JSON of the proposal
+-- { by, byLabel, via, agent?, runId?, threadId?, projectId?, reason?, at, warnings? } (kept after the accept, for the
+-- history of where the instruction came from).
+ALTER TABLE ai_instructions ADD COLUMN last_used_at TEXT;
+ALTER TABLE ai_instructions ADD COLUMN expires_at TEXT;
+ALTER TABLE ai_instructions ADD COLUMN proposal TEXT;
+CREATE INDEX ai_instructions_user ON ai_instructions (user_id);
+CREATE INDEX ai_instructions_status ON ai_instructions (status, expires_at);
+
+-- ====================================================================================================================
+-- 011_ai_feedback.sql
+-- ====================================================================================================================
+
+-- Feedback on AI answers (TES-551 M5, 2026-11-25): thumbs up or down with an optional note on an assistant answer
+-- (target message:<id>) or an agent run (target run:<id>). One row per person (or credential) and target; a new rating
+-- replaces the old one. src/ai/evals/feedback.ts; docs/guides/ai-evals.md#feedback.
+-- Twin: src/store/postgres/migrations/011_ai_feedback.sql.
+CREATE TABLE ai_feedback (
+  id TEXT PRIMARY KEY,
+  project_id TEXT NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+  target TEXT NOT NULL,
+  run_id TEXT,
+  message_id TEXT,
+  thread_id TEXT,
+  agent_id TEXT,
+  principal TEXT NOT NULL,
+  user_id TEXT,
+  rating TEXT NOT NULL CHECK (rating IN ('up','down')),
+  comment TEXT,
+  created_at TEXT NOT NULL,
+  updated_at TEXT NOT NULL,
+  UNIQUE (project_id, target, principal)
+);
+CREATE INDEX ai_feedback_project ON ai_feedback (project_id, created_at);
+CREATE INDEX ai_feedback_user ON ai_feedback (user_id);
+
+-- ====================================================================================================================
+-- 012_ai_evals.sql
+-- ====================================================================================================================
+
+-- AI evals (TES-551 M5, 2026-11-25): small test cases of a custom agent that run as dry runs on the real model, with
+-- deterministic checks first and an opt-in LLM judge. src/ai/evals/; docs/guides/ai-evals.md.
+-- Twin: src/store/postgres/migrations/012_ai_evals.sql.
+--
+-- ai_eval_cases: input JSON { task, input?, dataset? }; checks JSON [{ kind, … }] (src/ai/evals/model.ts).
+-- source_run_id: the run it was made from ("Turn into an eval case").
+CREATE TABLE ai_eval_cases (
+  id TEXT PRIMARY KEY,
+  project_id TEXT NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+  agent_id TEXT NOT NULL REFERENCES ai_agents(id) ON DELETE CASCADE,
+  title TEXT NOT NULL,
+  input TEXT NOT NULL,
+  checks TEXT NOT NULL,
+  enabled INTEGER NOT NULL DEFAULT 1,
+  source_run_id TEXT,
+  created_by TEXT,
+  updated_by TEXT,
+  created_at TEXT NOT NULL,
+  updated_at TEXT NOT NULL
+);
+CREATE INDEX ai_eval_cases_project ON ai_eval_cases (project_id, agent_id);
+
+-- ai_eval_runs: one run of a set of cases. variants JSON ["current"] or ["current", "draft"] (the instruction editor
+-- compares the saved instruction with an edited draft; draft JSON { instructionId, level, slug, chars, hash }, never
+-- the text). results JSON [{ caseId, variant, runId, status, pass, checks: [{ kind, pass, detail }], costUsd }].
+-- status: running (a process works on it; lease_until), succeeded, failed, cancelled. A run whose lease ran out while
+-- running (a crashed process) is marked failed.
+CREATE TABLE ai_eval_runs (
+  id TEXT PRIMARY KEY,
+  project_id TEXT NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+  agent_id TEXT,
+  status TEXT NOT NULL CHECK (status IN ('running','succeeded','failed','cancelled')),
+  variants TEXT NOT NULL,
+  draft TEXT,
+  judge INTEGER NOT NULL DEFAULT 0,
+  case_ids TEXT NOT NULL,
+  results TEXT,
+  summary TEXT,
+  prefix_version TEXT,
+  model TEXT,
+  estimate_usd REAL,
+  cost_usd REAL NOT NULL DEFAULT 0,
+  started_by TEXT NOT NULL,
+  lease_until TEXT,
+  error TEXT,
+  created_at TEXT NOT NULL,
+  finished_at TEXT
+);
+CREATE INDEX ai_eval_runs_project ON ai_eval_runs (project_id, created_at);
+
+-- ====================================================================================================================
+-- 013_mention_excerpts.sql
+-- ====================================================================================================================
+
+-- The text of a page mention at the time of the mention (TES-482, 0.93): the block a mention of a person is in, as the
+-- save that notified wrote it (src/comments/mentions.ts). Twin: src/store/postgres/migrations/013_mention_excerpts.sql.
+--
+-- `excerpt` is a JSON list of the block's parts: text, and person mentions as { "user": "<id>" } (never a name or an
+-- email: names are read by the profile rules when the notifications are listed). At most a few hundred characters.
+-- The notification shows it only while the person may still read the page, and the row goes with the document when it
+-- is deleted for good. Rows from before have none and show the block's current text, as before.
+ALTER TABLE mention_notifications ADD COLUMN excerpt TEXT;
+
+-- ====================================================================================================================
+-- 015_hook_signatures.sql
+-- ====================================================================================================================
+
+-- Incoming hook signatures (TES-589, 2026-11-25): the shared secret an incoming webhook trigger verifies its sender's
+-- HMAC-SHA256 signature with (src/automations/signature.ts; docs/self-hosting/automations.md#signed-incoming-hooks).
+-- Twin: src/store/postgres/migrations/015_hook_signatures.sql.
+--
+-- The value is encrypted with SEPARE_SECRET_KEY (src/lib/secrets.ts encryptSecret), set or generated by
+-- POST /v1/projects/:pid/automations/:id/hook-secret and shown once; no API reads it back. NULL: the automation has no
+-- signing secret, and a trigger that asks for a signature refuses every request until one is set.
+ALTER TABLE automations ADD COLUMN hook_signing_secret TEXT;
+
+-- The signed requests an incoming hook has accepted, by the digest the server computed (hashed), so a captured request
+-- never counts twice: also after its run is pruned, and also when the trigger filter refused it (it may still have
+-- woken waiting runs). Rows are kept 90 days and go when the signing secret changes (old signatures stop matching then)
+-- or with the automation; `run_id` is the run the request started, if any.
+CREATE TABLE automation_hook_seen (
+  project_id TEXT NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+  automation_id TEXT NOT NULL,
+  digest TEXT NOT NULL,
+  run_id TEXT,
+  seen_at TEXT NOT NULL,
+  PRIMARY KEY (project_id, automation_id, digest)
+);
+CREATE INDEX automation_hook_seen_age ON automation_hook_seen (project_id, automation_id, seen_at);
+
+-- ====================================================================================================================
+-- 016_presence.sql
+-- ====================================================================================================================
+
+-- Real-time collaboration (TES-434, 2026-11-25): who has a document open, and in which field (src/live/presence.ts;
+-- docs/guides/collaboration.md; internal/realtime-design.md#presence). Twin: src/store/postgres/migrations/016_presence.sql.
+--
+-- One row per document and session: a Studio tab (its random session id) of a principal (`user:<id>`, `token:<id>`, …;
+-- the session is scoped to it, so a guessed session id never touches someone else's row), or an agent that just wrote
+-- (`kind` agent, a short expiry). `author` is the user or token id the name is read from when the list is shown;
+-- `label` the agent's name. Rows past `expires_at` are ignored and swept; a closed live stream removes its session's
+-- rows. Presence is ephemeral: nothing here is history, and the rows go with their project and dataset.
+CREATE TABLE presence (
+  project_id TEXT NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+  dataset_id TEXT NOT NULL REFERENCES datasets(id) ON DELETE CASCADE,
+  document_id TEXT NOT NULL,
+  principal TEXT NOT NULL,
+  session TEXT NOT NULL,
+  document_type TEXT NOT NULL,
+  path TEXT,
+  state TEXT NOT NULL,
+  kind TEXT NOT NULL,
+  author TEXT NOT NULL,
+  label TEXT,
+  updated_at TEXT NOT NULL,
+  expires_at TEXT NOT NULL,
+  PRIMARY KEY (project_id, dataset_id, document_id, principal, session)
+);
+CREATE INDEX presence_dataset ON presence (dataset_id, expires_at);
+CREATE INDEX presence_principal ON presence (principal, session);
+
+-- ====================================================================================================================
+-- 017_presence_selection.sql
+-- ====================================================================================================================
+
+-- Remote carets and selections (TES-434 leftovers, 2026-11-25): where a person's caret or selection is inside a
+-- Portable Text field, so the others see it in their editor (src/live/presence.ts; docs/guides/collaboration.md).
+-- Twin: src/store/postgres/migrations/017_presence_selection.sql.
+--
+-- JSON text { "anchor": { "block", "child"?, "offset" }, "focus": { … } }: block and span keys and an offset, so it
+-- survives edits elsewhere in the text. Set only with a path (the Portable Text field); NULL otherwise. Validated and
+-- capped by the heartbeat; never history, gone with the row.
+ALTER TABLE presence ADD COLUMN selection TEXT;
+
+-- ====================================================================================================================
+-- 018_collaboration_settings.sql
+-- ====================================================================================================================
+
+-- TES-633 (0.101): the collaboration settings are fixed defaults now (src/comments/attachments.ts ATTACHMENT_LIMITS:
+-- 25 MB and 10 files of the safe kinds; reactions always on; email delivery is each person's choice in Account ›
+-- Notifications; anyone with discussions:write starts discussions; a new note is personal; a reminder for a day alone is
+-- at 09:00). Server admin › Collaboration and Settings › Collaboration are gone, and so are their stored values.
+-- Twin: src/store/postgres/migrations/018_collaboration_settings.sql.
+DELETE FROM meta WHERE key = 'instance.collaboration';
+UPDATE projects SET settings = json_remove(settings, '$.collaboration') WHERE json_extract(settings, '$.collaboration') IS NOT NULL;
+
+-- ====================================================================================================================
+-- 019_comments_option.sql
+-- ====================================================================================================================
+
+-- TES-623 (0.101): the editor's side panel is the only place of comments. `options.comments` of a document type is true
+-- or false now: the Discussion tab and the Comments section below the content are gone, and with them the object form
+-- { discussion?, tab? } (src/schema/dates.ts). Every object form meant "comments on", so it becomes true. Schemas are
+-- stored as compact JSON (JSON.stringify), every version of them, so the text replacement finds each written form.
+-- Twin: src/store/postgres/migrations/019_comments_option.sql.
+UPDATE schema_versions SET definition = REPLACE(definition, '"comments":{}', '"comments":true') WHERE definition LIKE '%"comments":{}%';
+UPDATE schema_versions SET definition = REPLACE(definition, '"comments":{"discussion":true}', '"comments":true') WHERE definition LIKE '%"comments":{"discussion":true}%';
+UPDATE schema_versions SET definition = REPLACE(definition, '"comments":{"discussion":false}', '"comments":true') WHERE definition LIKE '%"comments":{"discussion":false}%';
+UPDATE schema_versions SET definition = REPLACE(definition, '"comments":{"tab":true}', '"comments":true') WHERE definition LIKE '%"comments":{"tab":true}%';
+UPDATE schema_versions SET definition = REPLACE(definition, '"comments":{"tab":false}', '"comments":true') WHERE definition LIKE '%"comments":{"tab":false}%';
+UPDATE schema_versions SET definition = REPLACE(definition, '"comments":{"discussion":true,"tab":true}', '"comments":true') WHERE definition LIKE '%"comments":{"discussion":true,"tab":true}%';
+UPDATE schema_versions SET definition = REPLACE(definition, '"comments":{"tab":true,"discussion":true}', '"comments":true') WHERE definition LIKE '%"comments":{"tab":true,"discussion":true}%';
+UPDATE schema_versions SET definition = REPLACE(definition, '"comments":{"discussion":true,"tab":false}', '"comments":true') WHERE definition LIKE '%"comments":{"discussion":true,"tab":false}%';
+UPDATE schema_versions SET definition = REPLACE(definition, '"comments":{"tab":false,"discussion":true}', '"comments":true') WHERE definition LIKE '%"comments":{"tab":false,"discussion":true}%';
+UPDATE schema_versions SET definition = REPLACE(definition, '"comments":{"discussion":false,"tab":true}', '"comments":true') WHERE definition LIKE '%"comments":{"discussion":false,"tab":true}%';
+UPDATE schema_versions SET definition = REPLACE(definition, '"comments":{"tab":true,"discussion":false}', '"comments":true') WHERE definition LIKE '%"comments":{"tab":true,"discussion":false}%';
+UPDATE schema_versions SET definition = REPLACE(definition, '"comments":{"discussion":false,"tab":false}', '"comments":true') WHERE definition LIKE '%"comments":{"discussion":false,"tab":false}%';
+UPDATE schema_versions SET definition = REPLACE(definition, '"comments":{"tab":false,"discussion":false}', '"comments":true') WHERE definition LIKE '%"comments":{"tab":false,"discussion":false}%';
+
+-- ====================================================================================================================
+-- 020_fixed_dashboards.sql
+-- ====================================================================================================================
+
+-- Fixed dashboards (TES-640, 2026-11-27): dashboards are fixed, role-aware sets of widgets, so the layouts people
+-- arranged and the defaults admins set are gone with their table. The project's Quick links are project settings
+-- (settings.dashboard.quickLinks, src/dashboards/settings.ts).
+-- Twin: src/store/postgres/migrations/020_fixed_dashboards.sql.
+DROP TABLE dashboard_layouts;
+
+-- ====================================================================================================================
+-- 021_record_layout.sql
+-- ====================================================================================================================
+
+-- The record layout (TES-636, 2026-11-27): the view layout that is a form creating one document is called "record",
+-- so it does not read like the website forms of the forms module. Saved database views keep their layout under the
+-- new key.
+-- Twin: src/store/postgres/migrations/021_record_layout.sql.
+UPDATE saved_views SET layout = 'record' WHERE kind = 'documents' AND layout = 'form';
+
+-- ====================================================================================================================
+-- 022_submissions_names.sql
+-- ====================================================================================================================
+
+-- Submissions (TES-659, 2026-11-28): the forms screen is Submissions, so its identifiers say so. The automation triggers
+-- inbox.status and inbox.assigned are submission.status and submission.assigned, the step inbox.update is
+-- submission.update, the notification kind and email tag inbox.assigned is submissions.assigned, and an erasure from
+-- the Submissions routes is recorded with the reason "api". Saved automations (every version, their trigger type),
+-- runs, steps, durable waits, people's notification switches, held digest items and the email log move to the new
+-- names. Dashboards keep no stored widget ids (020) and no webhook event names the forms.
+-- Twin: src/store/postgres/migrations/022_submissions_names.sql.
+UPDATE automation_versions SET definition = replace(replace(replace(definition, 'inbox.status', 'submission.status'), 'inbox.assigned', 'submission.assigned'), 'inbox.update', 'submission.update')
+  WHERE definition LIKE '%inbox.%';
+UPDATE automations SET trigger_type = 'submission.status' WHERE trigger_type = 'inbox.status';
+UPDATE automations SET trigger_type = 'submission.assigned' WHERE trigger_type = 'inbox.assigned';
+UPDATE automation_runs SET trigger_type = 'submission.status' WHERE trigger_type = 'inbox.status';
+UPDATE automation_runs SET trigger_type = 'submission.assigned' WHERE trigger_type = 'inbox.assigned';
+UPDATE automation_runs SET scope = replace(replace(scope, '"inbox.status"', '"submission.status"'), '"inbox.assigned"', '"submission.assigned"')
+  WHERE scope LIKE '%"inbox.%';
+UPDATE automation_steps SET type = 'submission.update' WHERE type = 'inbox.update';
+UPDATE automation_waits SET event_type = 'submission.status' WHERE event_type = 'inbox.status';
+UPDATE automation_waits SET spec = replace(spec, 'inbox.status', 'submission.status') WHERE spec LIKE '%inbox.status%';
+UPDATE meta SET value = replace(value, '"inbox.assigned"', '"submissions.assigned"') WHERE key LIKE 'notify:%' AND value LIKE '%"inbox.assigned"%';
+UPDATE notification_digest SET kind = 'submissions.assigned' WHERE kind = 'inbox.assigned';
+UPDATE email_messages SET tag = 'submissions.assigned' WHERE tag = 'inbox.assigned';
+UPDATE audit_log SET details = replace(details, '"reason":"inbox"', '"reason":"api"') WHERE action = 'submissions.erased' AND details LIKE '%"reason":"inbox"%';
+
+-- ====================================================================================================================
+-- 025_backup_schedule_macros.sql
+-- ====================================================================================================================
+
+-- One cron parser (TES-678, 2026-11-30): @daily, @weekly and @monthly mean standard cron everywhere (00:00 UTC), where
+-- project backup schedules read them as 03:00 UTC. Stored schedules that use them are written out as the 03:00
+-- expressions they meant, so they keep their time. @hourly and @every mean what they did. Server backups store a
+-- frequency and a time (the instance setting 'instance.backups'), never a macro; automations keep the standard meaning.
+-- Twin: src/store/postgres/migrations/025_backup_schedule_macros.sql.
+UPDATE backup_schedules SET cron = '0 3 * * *' WHERE lower(trim(cron)) = '@daily';
+UPDATE backup_schedules SET cron = '0 3 * * 0' WHERE lower(trim(cron)) = '@weekly';
+UPDATE backup_schedules SET cron = '0 3 1 * *' WHERE lower(trim(cron)) = '@monthly';
+
+-- ====================================================================================================================
+-- 028_token_usage_stamps.sql
+-- ====================================================================================================================
+
+-- Token usage stamps do not drop the read cache (TES-680, 2026-11-30): a token's last_used_at changes once a minute per
+-- token in use, and emptied the whole admin read cache (src/store/read-cache.ts). On SQLite the change triggers are
+-- temporary triggers the server creates on every start from TRACKED_COLUMNS in src/store/read-cache.ts, which now lists
+-- every column of the token tables but last_used_at: nothing in this database changes.
+-- Twin: src/store/postgres/migrations/028_token_usage_stamps.sql (the triggers there are part of the schema).
+SELECT 1;
+
+-- ====================================================================================================================
+-- 029_session_activity_stamps.sql
+-- ====================================================================================================================
+
+-- Session activity stamps do not drop the read cache (TES-687, 2026-11-30): activity moves a session's last_seen_at and
+-- expires_at once per touch interval, and emptied the whole admin read cache (src/store/read-cache.ts). On SQLite the
+-- change triggers are temporary triggers the server creates on every start from TRACKED_COLUMNS in
+-- src/store/read-cache.ts, which now lists every column of sessions but last_seen_at and expires_at: nothing in this
+-- database changes.
+-- Twin: src/store/postgres/migrations/029_session_activity_stamps.sql (the trigger there is part of the schema).
+SELECT 1;
+
+-- ====================================================================================================================
+-- 030_sign_in_devices.sql
+-- ====================================================================================================================
+
+-- New sign-in notices (2026-12-01): the devices and networks each account has signed in from, so a sign-in from a new
+-- one sends the person a security notice (src/auth/new-sign-in.ts; docs/reference/emails.md § New sign-in).
+-- Twin: src/store/postgres/migrations/030_sign_in_devices.sql.
+--
+-- One row per account and device (browser family and operating system) or network (an IPv4 /24, an IPv6 /48). The
+-- key is an HMAC of that value with a key of this server, never the address itself. notified_at (device rows): the
+-- last notice for that device, so one device mails at most once a day. Rows not seen for 400 days are deleted by the
+-- session cleanup job; the rows go with their account.
+CREATE TABLE sign_in_devices (
+  user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  kind TEXT NOT NULL CHECK (kind IN ('device','network')),
+  key_hash TEXT NOT NULL,
+  first_seen_at TEXT NOT NULL,
+  last_seen_at TEXT NOT NULL,
+  notified_at TEXT,
+  PRIMARY KEY (user_id, kind, key_hash)
+);
+CREATE INDEX sign_in_devices_seen ON sign_in_devices(last_seen_at);
+
+-- ====================================================================================================================
+-- 031_step_up_remember.sql
+-- ====================================================================================================================
+
+-- A remembered confirmation (TES-693, 2026-12-01): "Don't ask again for 1 hour" in the step-up dialog ("Confirm it's
+-- you", src/auth/step-up.ts). step_up_until is the end of the window in which this session's sensitive changes need no
+-- new password or code (NULL: none). It belongs to the session row, so it ends with the session (sign-out, expiry,
+-- revocation), and the server clears it on a password change, a two-factor change, "Sign out everywhere", "Ask me
+-- again" and when the instance admin turns the choice off. The column is cached with the session
+-- (src/store/read-cache.ts TRACKED_COLUMNS); on SQLite the change triggers are created by the server on every start.
+-- Twin: src/store/postgres/migrations/031_step_up_remember.sql.
+ALTER TABLE sessions ADD COLUMN step_up_until TEXT;
+
+-- ====================================================================================================================
+-- 032_mirror_foreign_writes.sql
+-- ====================================================================================================================
+
+-- Document mirrors follow other processes' writes (2026-12-02). On SQLite nothing in this database changes: the server
+-- reads `PRAGMA data_version` once per event-loop turn (it moves only when another connection commits) and then the
+-- rows of `transactions` after the last one it saw, which name the datasets to reload (src/store/document-changes.ts).
+-- A commit compares the revisions it expects with the stored rows inside its own transaction, in process
+-- (src/store/sqlite/content-store.ts). The Postgres twin adds the NOTIFY triggers and the revision check function.
+-- Twin: src/store/postgres/migrations/032_mirror_foreign_writes.sql.
+SELECT 1;
+
+-- ====================================================================================================================
+-- 033_client_details.sql
+-- ====================================================================================================================
+
+-- Client details (TES-700, 2026-12-02): what the optional client_details module records about the client of a form
+-- submission, an activity entry made in a request, a session or the last use of a token (src/client-details/).
+-- Twin: src/store/postgres/migrations/033_client_details.sql.
+--
+-- One row per record: kind submission (ref "<dataset id>:<document id>"), activity (ref the event id), session (ref
+-- the session's public id) or token (ref "api:<token id>" or "personal:<credential id>"). ip is never the full
+-- address: a keyed hash or the address without its last IPv4 octet or last 80 IPv6 bits, as the settings say.
+-- browser, os and device come from the user agent, country from a trusted proxy's geo header or SEPARE_GEOIP_DB,
+-- screen ("<width>x<height>") from the website. expires_at: the retention job deletes the row after it; rows go with
+-- their project, organization or account.
+CREATE TABLE client_details (
+  kind TEXT NOT NULL CHECK (kind IN ('submission','activity','session','token')),
+  ref TEXT NOT NULL,
+  project_id TEXT REFERENCES projects(id) ON DELETE CASCADE,
+  organization_id TEXT REFERENCES organizations(id) ON DELETE CASCADE,
+  user_id TEXT REFERENCES users(id) ON DELETE CASCADE,
+  ip TEXT,
+  browser TEXT,
+  os TEXT,
+  device TEXT,
+  country TEXT,
+  screen TEXT,
+  created_at TEXT NOT NULL,
+  updated_at TEXT NOT NULL,
+  expires_at TEXT NOT NULL,
+  PRIMARY KEY (kind, ref)
+);
+CREATE INDEX client_details_expires ON client_details(expires_at);
+CREATE INDEX client_details_project ON client_details(project_id);
+CREATE INDEX client_details_user ON client_details(user_id);
+
+-- ====================================================================================================================
+-- 034_activity_on_behalf.sql
+-- ====================================================================================================================
+
+-- The person an agent acted for (0.121, workstream H, 2026-12-02): an event made through a personal agent credential
+-- (a personal access token or an OAuth connection, ids pat_…) or a one-project OAuth grant names the person whose
+-- connection it is (behalf_user_id; src/activity/log.ts actorOf). The actor filter matches it too, so "everything done
+-- for this person" is one filter (src/activity/filters.ts). Events of personal credentials recorded before this step
+-- get the credential's person while the credential exists. request_id is indexed for the grouping of the events of one
+-- request (GET …/activity?group=request).
+-- Twin: src/store/postgres/migrations/034_activity_on_behalf.sql.
+ALTER TABLE audit_log ADD COLUMN behalf_user_id TEXT;
+UPDATE audit_log SET behalf_user_id = (SELECT p.user_id FROM personal_tokens p WHERE p.id = audit_log.actor_id)
+  WHERE actor_id LIKE 'pat\_%' ESCAPE '\' AND actor_kind IN ('agent', 'token');
+CREATE INDEX audit_behalf ON audit_log(behalf_user_id, ts DESC) WHERE behalf_user_id IS NOT NULL;
+CREATE INDEX audit_request ON audit_log(request_id) WHERE request_id IS NOT NULL;
+
+-- ====================================================================================================================
+-- 035_approvals_outside_projects.sql
+-- ====================================================================================================================
+
+-- Approvals without a project (TES-694, 0.122, workstream D, 2026-12-03): an agent call that a policy holds and that acts
+-- outside every project (create_project, organization and instance tools) waits at the organization it belongs to, or
+-- at the instance, instead of in a project's Tasks. One table for every level: `scope` says where a request waits
+-- (project, organization, instance); project requests keep project_id, organization requests have organization_id and
+-- no project, instance requests have neither (src/agent/credentials.ts, src/agent/approvals.ts).
+-- Twin: src/store/postgres/migrations/035_approvals_outside_projects.sql.
+--
+-- SQLite cannot drop a NOT NULL constraint: agent_approvals is rebuilt (SQLite's procedure, with foreign keys off while
+-- migrations run: src/store/sqlite/db.ts), every row and index kept; every existing row is a project request.
+CREATE TABLE agent_approvals_rebuilt (
+  id TEXT PRIMARY KEY,
+  project_id TEXT REFERENCES projects(id) ON DELETE CASCADE,
+  credential_kind TEXT NOT NULL CHECK (credential_kind IN ('token','personal')),
+  credential_id TEXT NOT NULL,
+  credential_label TEXT NOT NULL DEFAULT '',
+  user_id TEXT,
+  tool TEXT NOT NULL,
+  args TEXT NOT NULL,
+  summary TEXT NOT NULL DEFAULT '',
+  status TEXT NOT NULL CHECK (status IN ('pending','approved','rejected','failed','cancelled','expired')),
+  result TEXT,
+  decided_by TEXT,
+  decided_at TEXT,
+  created_at TEXT NOT NULL,
+  expires_at TEXT NOT NULL,
+  scope TEXT NOT NULL DEFAULT 'project' CHECK (scope IN ('project','organization','instance')),
+  organization_id TEXT REFERENCES organizations(id) ON DELETE CASCADE,
+  CONSTRAINT agent_approvals_scope_home CHECK ((scope = 'project' AND project_id IS NOT NULL) OR (scope = 'organization' AND project_id IS NULL AND organization_id IS NOT NULL)
+    OR (scope = 'instance' AND project_id IS NULL AND organization_id IS NULL))
+);
+INSERT INTO agent_approvals_rebuilt (id, project_id, credential_kind, credential_id, credential_label, user_id, tool, args, summary, status, result, decided_by, decided_at, created_at, expires_at)
+  SELECT id, project_id, credential_kind, credential_id, credential_label, user_id, tool, args, summary, status, result, decided_by, decided_at, created_at, expires_at FROM agent_approvals;
+DROP TABLE agent_approvals;
+ALTER TABLE agent_approvals_rebuilt RENAME TO agent_approvals;
+CREATE INDEX agent_approvals_project ON agent_approvals(project_id, status, created_at DESC);
+-- The queue of one organization or of the instance (Organization settings › Approvals, Server admin › Approvals).
+CREATE INDEX agent_approvals_scope ON agent_approvals(scope, organization_id, status, created_at DESC) WHERE project_id IS NULL;
+
+-- ====================================================================================================================
+-- 036_toolset_names.sql
+-- ====================================================================================================================
+
+-- One axis of toolsets (TES-713, 0.123, 2026-12-03): a toolset name selects the tools of that toolset only (content,
+-- pages, data, releases, media, schema, i18n, collaboration, forms, automations, email, analytics, ai, admin,
+-- instance, organizations, a plugin's name, core, all; src/mcp/toolsets.ts TOOLSETS). Policy groups and module names
+-- are not toolset names. The custom agents' stored `tools.toolsets` (ai_agents.tools, JSON) are rewritten to the
+-- toolsets that hold their tools: each policy group, parent group or module name becomes the toolsets of its tools
+-- (the content groups and "content" become content, pages and data), in the order the agent listed them, without
+-- duplicates. "plugins" and "plugins.tools" (every plugin's tools) are dropped: name each plugin instead. Every other
+-- name (core, all, the toolsets, plugin names, the built-in assistant's "assistant") is kept as it is; an unknown one
+-- is reported by the Studio and refused on the next save (422 unknown_toolset). Only agents that hold an old name
+-- change. Saved versions (ai_agent_versions) are the history and stay as they were saved.
+-- Twin: src/store/postgres/migrations/036_toolset_names.sql.
+WITH names(old, new, rank) AS (VALUES
+  ('content', 'content', 0), ('content', 'pages', 1), ('content', 'data', 2),
+  ('content.read', 'content', 0), ('content.read', 'pages', 1), ('content.read', 'data', 2),
+  ('content.write', 'content', 0), ('content.write', 'pages', 1), ('content.write', 'data', 2),
+  ('content.publish', 'content', 0), ('content.publish', 'pages', 1), ('content.publish', 'data', 2),
+  ('context', 'content', 0), ('api', 'content', 0), ('profiles', 'content', 0), ('calendar', 'content', 0),
+  ('knowledge', 'pages', 0), ('views', 'pages', 0),
+  ('media.files', 'media', 0),
+  ('structure', 'schema', 0), ('admin.schema', 'schema', 0), ('type_locks', 'schema', 0),
+  ('translation', 'i18n', 0),
+  ('comments', 'collaboration', 0), ('discussions', 'collaboration', 0), ('notes', 'collaboration', 0), ('reviews', 'collaboration', 0),
+  ('admin.discussions', 'collaboration', 0),
+  ('automations.read', 'automations', 0), ('automations.write', 'automations', 0), ('automations.manage', 'automations', 0),
+  ('automations.run', 'automations', 0),
+  ('email.read', 'email', 0), ('email.manage', 'email', 0),
+  ('dashboards', 'analytics', 0),
+  ('ai.runs', 'ai', 0), ('evals', 'ai', 0), ('admin.agents', 'ai', 0), ('agents', 'ai', 0),
+  ('admin.members', 'admin', 0), ('admin.tokens', 'admin', 0), ('admin.datasets', 'admin', 0), ('admin.audit', 'admin', 0),
+  ('admin.firewall', 'admin', 0), ('admin.integrations', 'admin', 0), ('firewall', 'admin', 0), ('settings', 'admin', 0),
+  ('ops', 'admin', 0), ('ops.backups', 'admin', 0), ('ops.copy', 'admin', 0), ('plugins.config', 'admin', 0),
+  ('instance.firewall', 'instance', 0),
+  ('plugins', NULL, 0), ('plugins.tools', NULL, 0)
+)
+UPDATE ai_agents SET tools = json_set(tools, '$.toolsets', json((
+  SELECT json_group_array(name) FROM (
+    SELECT CASE WHEN n.old IS NULL THEN e.value ELSE n.new END AS name, MIN(e.key * 10 + COALESCE(n.rank, 0)) AS pos
+    FROM json_each(ai_agents.tools, '$.toolsets') AS e LEFT JOIN names AS n ON n.old = e.value
+    GROUP BY 1 HAVING name IS NOT NULL ORDER BY pos
+  )
+)))
+WHERE json_valid(tools) AND json_type(tools, '$.toolsets') = 'array'
+  AND EXISTS (SELECT 1 FROM json_each(ai_agents.tools, '$.toolsets') AS o JOIN names AS n ON n.old = o.value);
+
+-- ====================================================================================================================
+-- 037_change_trigger_name.sql
+-- ====================================================================================================================
+
+-- The read cache's change trigger carries the product's name (TES-720, 0.128, 2026-12-04): on Postgres the trigger,
+-- its function and the NOTIFY channel tessera_changes become separe_changes. SQLite has no such trigger in the schema
+-- (the server creates temporary triggers on every start, src/store/read-cache.ts): nothing in this database changes.
+-- Twin: src/store/postgres/migrations/037_change_trigger_name.sql.
+SELECT 1;
+
+-- ====================================================================================================================
+-- 038_user_name_parts.sql
+-- ====================================================================================================================
+
+-- Names like WordPress's user edit (owner, 2026-12-04): an account may store its name in parts. name_parts is JSON
+-- (src/identity/names.ts NameParts): { firstName?, middleName?, lastName?, nickname?, display }, where display is how
+-- the name is shown (firstLast, lastFirst, firstMiddleLast, lastFirstMiddle, first, last, nickname). users.name stays the
+-- display name everything reads; the server derives it from the parts when they are saved. NULL: the account has a
+-- single name only (every account before this migration), and nothing is derived or split.
+-- Twin: src/store/postgres/migrations/038_user_name_parts.sql.
+ALTER TABLE users ADD COLUMN name_parts TEXT;
+
+-- ====================================================================================================================
+-- 041_ai_delegation.sql
+-- ====================================================================================================================
+
+-- Multi-agent runs (TES-551 M6, 0.132, workstream E, 2026-12-04): an agent run hands a bounded task to another custom
+-- agent with delegate_to_agent (src/ai/runtime/delegate.ts). The child is a run of its own, linked to the run that
+-- started it (parent_run_id, in the baseline). root_run_id: the run at the top of the tree (NULL for a run that was not
+-- delegated). depth: 0 for a top-level run, 1 for its children, 2 for theirs. delegation_key: the parent's tool call
+-- that started the child, unique per parent, so a parent that resumes after a restart finds its child instead of
+-- starting a second one. Twin: src/store/postgres/migrations/041_ai_delegation.sql.
+ALTER TABLE ai_runs ADD COLUMN root_run_id TEXT;
+ALTER TABLE ai_runs ADD COLUMN depth INTEGER NOT NULL DEFAULT 0;
+ALTER TABLE ai_runs ADD COLUMN delegation_key TEXT;
+CREATE INDEX ai_runs_parent ON ai_runs (parent_run_id);
+CREATE INDEX ai_runs_root ON ai_runs (root_run_id);
+CREATE UNIQUE INDEX ai_runs_delegation ON ai_runs (parent_run_id, delegation_key);
+
+-- ====================================================================================================================
+-- 042_ai_agent_templates.sql
+-- ====================================================================================================================
+
+-- Organization agent templates (TES-551 M6, 0.132, workstream E, 2026-12-04; design §5.3: "as copies, not links"). An
+-- organization's administrators define custom agents its projects can copy (src/ai/agent-templates.ts). data: the agent
+-- fields a copy takes (JSON: icon, role, tools, autonomy, requireApproval, budget, limits, instructions).
+-- instructions_locked: the copies' instructions are binding (the M1 lock rule): a project cannot change, replace or
+-- delete them while the template exists and stays locked; it takes the template's newer text with "update from
+-- template". ai_agents.template: where a copy came from (JSON: templateId, organizationId, slug, version), NULL for an
+-- agent made in the project. Twin: src/store/postgres/migrations/042_ai_agent_templates.sql.
+CREATE TABLE ai_agent_templates (
+  id TEXT PRIMARY KEY,
+  organization_id TEXT NOT NULL REFERENCES organizations(id) ON DELETE CASCADE,
+  slug TEXT NOT NULL,
+  name TEXT NOT NULL,
+  description TEXT NOT NULL DEFAULT '',
+  data TEXT NOT NULL,
+  instructions_locked INTEGER NOT NULL DEFAULT 0,
+  version INTEGER NOT NULL DEFAULT 1,
+  created_by TEXT,
+  updated_by TEXT,
+  created_at TEXT NOT NULL,
+  updated_at TEXT NOT NULL,
+  UNIQUE (organization_id, slug)
+);
+ALTER TABLE ai_agents ADD COLUMN template TEXT;

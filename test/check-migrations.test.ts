@@ -13,7 +13,7 @@ const git = (...args: string[]) => { const r = spawnSync('git', ['-c', 'user.ema
 const write = (path: string, text: string) => { mkdirSync(dirname(join(root, path)), { recursive: true }); writeFileSync(join(root, path), text) }
 const both = (name: string, text: string) => { for (const e of ['sqlite', 'postgres']) write(`src/store/${e}/migrations/${name}`, text) }
 const release = (tag: string) => { git('add', '-A'); git('commit', '-q', '-m', tag, '--allow-empty'); git('tag', tag) }
-const check = (opts: { squashesAllowed?: boolean } = {}) => checkMigrations({ root, frozenSince: '0.84.0', env: {}, squashesAllowed: true, ...opts })
+const check = (opts: { squashesAllowed?: boolean; lastSquash?: string; frozenSince?: string } = {}) => checkMigrations({ root, frozenSince: '0.84.0', env: {}, squashesAllowed: true, ...opts })
 
 test('released migration files are append-only, the engines match, and a squash moves files into its record only', () => {
   git('init', '-q')
@@ -57,7 +57,8 @@ test('released migration files are append-only, the engines match, and a squash 
   }
   squash('0.86.0')
   assert.deepEqual(check().problems, [])
-  assert.match(check({ squashesAllowed: false }).problems.join('\n'), /squashed\/0\.86\.0 is a new squash, but squashing closed at the public launch/)
+  assert.match(check({ squashesAllowed: false }).problems.join('\n'), /squashed\/0\.86\.0 is a new squash, but squashing is closed/)
+  assert.deepEqual(check({ squashesAllowed: false, lastSquash: '0.86.0' }).problems, [], 'the last squash is allowed before its release')
 
   // A squashed file changed on the way, and a name of a squashed migration used again.
   write('src/store/postgres/migrations/squashed/0.86.0/001_x.sql', 'ALTER TABLE a ADD COLUMN y TEXT;\n')
@@ -82,6 +83,15 @@ test('released migration files are append-only, the engines match, and a squash 
   assert.match(q, /record\.json lists 000_baseline\.sql, the folder has 000_baseline\.sql, 001_x\.sql/)
   assert.match(q, /a step per squashed file/)
   assert.match(q, /the engines' records list different files/)
+
+  // A released record may go only when no release since `frozenSince` needs it: a later squash starts from its baseline.
+  git('checkout', '--', '.')
+  git('clean', '-fdq')
+  squash('0.86.0')
+  release('v0.86.0')
+  for (const e of ['sqlite', 'postgres']) rmSync(join(root, `src/store/${e}/migrations/squashed`), { recursive: true })
+  assert.match(check().problems.join('\n'), /squashed\/0\.86\.0\/001_x\.sql is released in v0\.86\.0 and has been removed/)
+  assert.deepEqual(check({ frozenSince: '0.86.0' }).problems, [])
 })
 
 /** A new throwaway repository: `run` runs git in it, `put` writes a file of both engines, `rel` commits and tags. */

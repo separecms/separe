@@ -2,11 +2,11 @@
 //
 // Files: src/store/<engine>/migrations/000_baseline.sql, then 001_<topic>.sql, 002_<topic>.sql, … with the same names
 // for both engines. They are append-only from 0.84.0: a file that a release shipped is never edited, the baseline
-// included. scripts/check-migrations.mjs enforces it against the release tags. The baseline of 0.84.0 has the schema
-// of 0.83.0 (test/upgrade.test.ts checks every upgrade from the latest release against a fresh install).
+// included. scripts/check-migrations.mjs enforces it against the release tags since FROZEN_SINCE, the oldest release
+// whose databases upgrade (test/upgrade.test.ts checks the upgrade from the latest release against a fresh install).
 //
-// Squashes (closed since the public launch; the record of 0.140.0 stays): scripts/squash-migrations.mjs folds the baseline and
-// every migration into a new 000_baseline.sql and moves the old files into a squash record,
+// Squashes (closed; the record of 0.251.0 stays): scripts/squash-migrations.mjs folds the baseline and every migration
+// into a new 000_baseline.sql and moves the old files into a squash record,
 // src/store/<engine>/migrations/squashed/<version>/ (the files and record.json: their names and the schema checksum after
 // each one). A database made before the squash is brought to the new baseline on its next start (resolveSquash below):
 // it runs the squashed migrations it lacks, checks that its schema equals the record's, and is stamped, with no data
@@ -24,23 +24,24 @@ export interface Migration { level: number; name: string; sql: string }
 export type MigrationEngine = 'sqlite' | 'postgres'
 
 /** The first release whose migration files are frozen: its files and every later release's. */
-export const FROZEN_SINCE = '0.84.0'
+export const FROZEN_SINCE = '0.140.0'
 /**
- * Squashing the migrations into a new baseline was allowed until the public launch. It is closed now:
- * scripts/squash-migrations.mjs and scripts/check-migrations.mjs refuse every new squash record, and migrations are
- * append-only for good. The squash record of 0.140.0 stays, so older databases still upgrade.
+ * Squashing the migrations into a new baseline is closed: scripts/squash-migrations.mjs refuses to run, and
+ * scripts/check-migrations.mjs refuses every record newer than LAST_SQUASH. Migrations are append-only for good. The
+ * record of LAST_SQUASH stays, so a database of FROZEN_SINCE or later still upgrades.
  */
 export const SQUASHES_ALLOWED = false
+export const LAST_SQUASH = '0.251.0'
 export const BASELINE = '000_baseline.sql'
 /**
- * The schema checksum (./schema-dump.ts) of the frozen 000_baseline.sql of each engine, the same on Postgres 14 to 18.
- * A database whose only migration is the baseline must have it: one made before 0.83 recorded the same file name for
- * another schema (the baseline was edited in place until then), and is refused instead of being taken as current.
- * test/migrations.test.ts checks these against a fresh install. After a squash, the record's schema is the reference.
+ * The schema checksum (./schema-dump.ts) of the 000_baseline.sql of FROZEN_SINCE for each engine, the same on Postgres
+ * 14 to 18. A database whose only migration is the baseline must have it: an older one records the same file name for
+ * another schema, and is refused instead of being taken as current. test/migrations.test.ts checks these against a
+ * fresh install. After a squash, the record's schema is the reference.
  */
 export const BASELINE_SCHEMA: Record<MigrationEngine, string> = {
-  sqlite: 'sha256:d5c29e894b50076187570354b8e640e9e543af92c56285c399db168cdd7abdcd',
-  postgres: 'sha256:5b0042897b59109afed8ac201ba5a5fccd0129e19018d64afb580cb16f1264b6',
+  sqlite: 'sha256:a7d0f7d72cb220af0818e61673f92b08074db58ed9b1b7c7bc03e1d36ac6f2d2',
+  postgres: 'sha256:9a42b0b42488d9555b38cc13db6c3d8863594bd4e7a5bd5b2943db10bee41a00',
 }
 
 /** The schema a database whose only applied file is the baseline must have: the frozen one, or the last squash's. */
@@ -113,7 +114,7 @@ export interface MigrationStatus {
   /** Names this version does not know: the server refuses the database (`database_schema_unknown`). */
   unknown: string[]
   /**
-   * A database whose only migration is the baseline: whether its schema is the baseline's (`differs`: made before 0.83,
+   * A database whose only migration is the baseline: whether its schema is the baseline's (`differs`: made before FROZEN_SINCE,
    * or changed outside the migrations; the server refuses it). `unchecked` without a checksum, null when not asked.
    */
   baseline: 'matches' | 'differs' | 'unchecked' | null
@@ -142,7 +143,8 @@ export function migrationStatus(rows: { name: string; applied_at?: string | null
     let schema: 'matches' | 'differs' | 'unchecked' = 'unchecked'
     if (checksum && !out.length) schema = checksum() === s.steps[k - 1]?.schema ? 'matches' : 'differs' // only the first stamp can be checked now
     out.push({ version: s.version, run: s.squashed.slice(k), schema })
-    names = [...names.filter(isSquashMarker), BASELINE, squashMarker(s.version)]
+    const gone = droppedMarkers(names, s, squashes)
+    names = [...names.filter((n) => isSquashMarker(n) && !gone.includes(n)), BASELINE, squashMarker(s.version)]
   }
   const known = new Set([...files, ...squashes.map((s) => squashMarker(s.version))])
   if (!unknown.length) unknown.push(...names.filter((n) => !known.has(n)))
@@ -156,6 +158,13 @@ export function migrationStatus(rows: { name: string; applied_at?: string | null
 
 /** The applied files are the baseline alone (squash markers aside). */
 const onlyBaseline = (names: string[]) => { const files = names.filter((n) => !isSquashMarker(n)); return files.length === 1 && files[0] === BASELINE }
+
+/**
+ * The stamps of earlier squashes whose record this version does not carry: the stamp of the later squash `s` replaces
+ * them, because its files start with their baseline.
+ */
+const droppedMarkers = (applied: string[], s: SquashRecord, squashes: SquashRecord[]): string[] =>
+  applied.filter((n) => isSquashMarker(n) && compareVersions(n.slice(MARKER.length), s.version) < 0 && !squashes.some((x) => squashMarker(x.version) === n))
 
 /** How many of a record's squashed files `era` covers (it must be their first k), or -1 when it is not such a prefix. */
 function coveredSteps(era: string[], s: SquashRecord): number {
@@ -218,21 +227,21 @@ export function runMigrations(t: MigrationTarget, dir: string, log: (line: strin
   if (!fresh) {
     for (const s of squashes) {
       if (applied.includes(squashMarker(s.version))) continue
-      const stamped = resolveSquash(t, s)
+      const stamped = resolveSquash(t, s, squashes)
       if (stamped) log(stampLine(t.label, s, stamped.latest, stamped.ran))
       done.push(squashMarker(s.version))
       applied = t.applied()
     }
   }
   assertKnownMigrations(applied, [...migrations, ...squashes.map((s) => ({ level: 0, name: squashMarker(s.version), sql: '' }))], t.label)
-  // A database that has applied the baseline alone must have its schema. Before 0.83 the baseline was edited in place,
-  // so a database of 0.82 or older records the same name for another schema: refused before anything runs on it.
+  // A database that has applied the baseline alone must have its schema. An older
+  // database records the same name for another schema: refused before anything runs on it.
   // Another process may commit a migration between the read of `applied` and the checksum (several processes starting
   // on a new database): a migration and its record commit together, so a second read tells such a schema apart.
   if (!fresh && onlyBaseline(applied) && t.checksum() !== baselineSchema(t.engine, squashes) && onlyBaseline(t.applied())) {
-    throw new SepareError(500, 'database_schema_unknown', `${t.label} records only ${BASELINE}, but its schema is not that baseline's: it was made by Separe 0.82 or older, or changed outside the migrations. Nothing was changed`, {
+    throw new SepareError(500, 'database_schema_unknown', `${t.label} records only ${BASELINE}, but its schema is not that baseline's: it was made by a release older than ${FROZEN_SINCE}, or changed outside the migrations. Nothing was changed`, {
       details: { applied, expected: baselineSchema(t.engine, squashes) },
-      hint: 'Separe upgrades databases made by 0.83.0 or later. Keep this database as it is, start this version on a new database (another data directory or Postgres schema), and import your content into it: export each dataset with the version that made the database (`separe-server dataset export`), or restore a server backup of 0.83.0 or later. `separe-server database status` shows what the database records',
+      hint: `This version upgrades databases of ${FROZEN_SINCE} or later. For a database of 0.83.0 or later, start Separe 0.250.0 on it once, then this version. For an older one, keep it as it is, start this version on a new database (another data directory or Postgres schema), and import your content into it: export each dataset with the version that made the database (\`separe-server dataset export\`), or restore a server backup of 0.83.0 or later. \`separe-server database status\` shows what the database records`,
     })
   }
   for (const m of migrations) {
@@ -259,7 +268,7 @@ export function runMigrations(t: MigrationTarget, dir: string, log: (line: strin
  * A database made before squash `s`: run the squashed files it lacks, check its schema against the record, and stamp
  * it (its squashed rows become the new baseline and the marker). One transaction: all of it, or nothing.
  */
-function resolveSquash(t: MigrationTarget, s: LoadedSquash): { latest: string; ran: number } | null {
+function resolveSquash(t: MigrationTarget, s: LoadedSquash, squashes: SquashRecord[]): { latest: string; ran: number } | null {
   let current = ''
   let stamped: { latest: string; ran: number } | null = null
   try {
@@ -277,7 +286,7 @@ function resolveSquash(t: MigrationTarget, s: LoadedSquash): { latest: string; r
       }
       current = ''
       if (t.checksum() !== s.schema) throw unknownSchema(t, s, 'its schema after the squashed migrations is not the schema of the squashed baseline', { applied: era })
-      t.forget(era)
+      t.forget([...era, ...droppedMarkers(applied, s, squashes)])
       t.record([BASELINE, squashMarker(s.version)])
       stamped = { latest: era[era.length - 1], ran: s.squashed.length - k }
     })
@@ -289,7 +298,7 @@ function resolveSquash(t: MigrationTarget, s: LoadedSquash): { latest: string; r
 }
 
 /**
- * TES-745: what a database has applied, in words: "the baseline of 0.140.0", "the baseline of 0.140.0 and 2 later
+ * TES-745: what a database has applied, in words: "the baseline of 0.251.0", "the baseline of 0.251.0 and 2 later
  * migrations (latest 002_x.sql)", or the files without a squash ("12 migrations (latest 011_x.sql)"). Doctor and
  * `separe-server database status` say it the same way.
  */
@@ -309,7 +318,7 @@ export function describeApplied(applied: string[]): string {
 function unknownSchema(t: MigrationTarget, s: LoadedSquash, why: string, details: Record<string, unknown>) {
   return new SepareError(500, 'database_schema_unknown', `${t.label} cannot be brought to the squashed baseline of ${s.version}: ${why}. Nothing was changed`, {
     details: { ...details, squash: s.version, squashed: s.squashed },
-    hint: 'The database was changed outside the migrations, or made by a build that is not a release. Restore a backup made by a release, or start this version on a new database and import your content from an export. `separe-server database status` shows what the database records',
+    hint: `The database was made by a release older than ${FROZEN_SINCE}, changed outside the migrations, or made by a build that is not a release. For an older release: start Separe 0.250.0 on it once, then this version. Otherwise restore a backup made by a release, or start this version on a new database and import your content from an export. \`separe-server database status\` shows what the database records`,
   })
 }
 

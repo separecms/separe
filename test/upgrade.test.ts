@@ -26,7 +26,7 @@ import { openDatabase } from '../src/store/sqlite/db.ts'
 import { openPostgres, PgDatabase } from '../src/store/postgres/db.ts'
 import { pgTables } from '../src/store/migrate.ts'
 import { isDerivedTable } from '../src/store/derived-tables.ts'
-import { migrationNames, migrationsDir, type MigrationEngine } from '../src/store/migrations.ts'
+import { migrationNames, migrationsDir, migrationStatus, type MigrationEngine } from '../src/store/migrations.ts'
 import { schemaDiff, schemaDump } from '../src/store/schema-dump.ts'
 import { seededDemo } from './demo-seed.ts'
 import { missingReleaseTags } from '../scripts/check-migrations.mjs'
@@ -347,7 +347,9 @@ for (const side of [sqlite, postgres]) {
     db.close()
 
     db = open() // the first start of this version
-    const pending = migrationNames(migrationsDir(side.engine)).filter((n) => !appliedBefore.includes(n))
+    // What it ran: the files of a squash record the old database lacked, and the files after the baseline.
+    const status = migrationStatus(appliedBefore.map((name) => ({ name })), migrationsDir(side.engine), side.engine)
+    const pending = [...status.squashes.flatMap((s) => s.run), ...status.pending]
     const skipped = new Set(pending.flatMap((n) => REWRITES[n] ?? []))
     const tablesNow = new Set(side.tables(db))
     for (const [t, { columns, rows: was }] of old) {
