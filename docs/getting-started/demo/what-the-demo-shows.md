@@ -177,7 +177,7 @@ What `separe demo` creates, the logins and how to reset the demo are on [The dem
   - **Private files** ([guide](../../guides/images-and-media/private-files.md)). In **Media**, choose **Private** in the **Visibility** filter. Each of the three has a lock:
     - *Venue contract 2026* is private because its folder is, *Documents › Contracts*. Its page names the folder.
     - *Summit budget (draft)* is private by itself, next to public files in *Documents*.
-    - *New home page (draft)* is a picture. Open it: you see it through a signed address, and **Used in** lists the two documents below.
+    - *New home page (draft)* is a picture. Open it: you see it through a signed address, and the tab **Usage** lists the two documents below.
   - **A private file for the team:** the handbook page *Team rituals › Meeting notes › Weekly editorial, 9 November 2026* shows the picture and links the budget.
   - **A private file on its way out:** the draft post *A first look at the new home page* has the picture as its main image. Click **Publish**: the Studio says that the file is private and offers **Make public and publish**. Cancel to keep the demo as it is.
   - **Who sees them:** sign in as the editor Mira (`mira@example.com`) or the viewer Inês (`ines@example.com`), and they are in the library. Copy the picture's address without `exp` and `sig` and open it signed out: the server answers 403. The Next.js read token does not find them either.

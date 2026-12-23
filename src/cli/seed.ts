@@ -1044,7 +1044,7 @@ async function seedDemo(app: App, opts: { quiet?: boolean; previewSecret?: strin
   const budget = await app.uploadAsset(ctx, demoPdf('Content Summit 2026: draft budget'), { kind: 'file', filename: 'summit-budget-draft.pdf', title: 'Summit budget (draft)', folder: documentsFolder, visibility: 'private' })
   // A picture of a page nobody has seen yet, made from the page builder illustration: the lock on a thumbnail. The meeting
   // notes of 9 November and Mira's draft post use it, never published content.
-  const homeDraft = await app.uploadAsset(ctx, await sharp(drawn.pictures.pages).flop().modulate({ hue: 150 }).jpeg({ quality: 85 }).toBuffer(),
+  const homeDraft = await app.uploadAsset(ctx, await sharp(drawn.pictures.pages).flop().modulate({ hue: 220 }).jpeg({ quality: 85 }).toBuffer(),
     { kind: 'image', filename: 'new-home-page-draft.jpg', altText: 'The new home page in green, built from sections', title: 'New home page (draft)', folder: illustrationsFolder, visibility: 'private' })
   const audio = (title: string, extra: Record<string, unknown> = {}) => {
     const m = (chime.document.metadata ?? {}) as { duration?: number; codec?: string }
