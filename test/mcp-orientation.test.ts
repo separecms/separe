@@ -147,7 +147,7 @@ test('TES-875: the docs are public at /llms/<path>.md (only docs/ files), with /
     const text = await r.text()
     assert.ok(!/"version":|SEPARE_|TES-\d/.test(text), `${bad}: nothing outside docs/`)
   }
-  // The full file: every page of the index, with the orientation first.
+  // The full file: the pages of the index, with the orientation first.
   const full = await get('/llms-full.txt')
   assert.equal(full.status, 200)
   const all = await full.text()
@@ -155,5 +155,16 @@ test('TES-875: the docs are public at /llms/<path>.md (only docs/ files), with /
   assert.ok(all.includes('<!-- http://cms.test/llms/guides/studio.md -->'))
   assert.ok(all.length > 500_000, 'the whole documentation')
   assert.ok(!/separe:\/\/docs\//.test(all.slice(0, 5000)))
+  // TES-904: the lists of error codes are links to pages that answer; the overview, which says where a code is, stays.
+  assert.ok(all.includes('<!-- http://cms.test/llms/reference/http-api/error-codes.md -->'))
+  assert.ok(!all.includes('<!-- http://cms.test/llms/reference/http-api/error-codes/'), 'no list of error codes in full')
+  const index = await (await get('/llms.txt')).text()
+  const lists = [...new Set(index.match(/http:\/\/cms\.test\/llms\/reference\/http-api\/error-codes\/[\w-]+\.md/g))]
+  assert.ok(lists.length >= 8)
+  const left = all.slice(all.indexOf('## Not in this file'), all.indexOf('\n---\n'))
+  for (const url of lists) {
+    assert.ok(left.includes(`](${url})`), url)
+    assert.equal((await get(url.replace('http://cms.test', ''))).status, 200, url)
+  }
 })
 
