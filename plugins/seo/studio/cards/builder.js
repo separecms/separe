@@ -120,9 +120,10 @@ export function Builder({ overview: o, template, start, useFor, target: first, o
   const qc = useQueryClient()
   const [base, setBase] = useState(() => ({ revision: template?.revision ?? null, ...state(template ?? { layout: start }) }))
   const [s, setS] = useState(base)
-  const set = (patch) => setS((x) => ({ ...x, ...patch }))
   const nameField = useRef(null)
   const [error, setError] = useState(null)
+  // An edit answers what the last save refused; a missing name stays marked until there is one.
+  const set = (patch) => { setS((x) => ({ ...x, ...patch })); setError((e) => (e?.field === 'title' && !('title' in patch) ? e : null)) }
   const [conflict, setConflict] = useState(null)
   const [saving, setSaving] = useState(false)
   useEffect(() => { if (!template) nameField.current?.focus() }, []) // eslint-disable-line react-hooks/exhaustive-deps
@@ -182,7 +183,7 @@ export function Builder({ overview: o, template, start, useFor, target: first, o
       h('div', { className: 'min-w-0 space-y-6' },
         h(Card, null, h(CardContent, { className: 'gap-5' },
           h('div', { className: 'space-y-1.5' }, h(Label, { htmlFor: 'og-template-title' }, 'Name'),
-            h(Input, { ref: nameField, id: 'og-template-title', value: s.title, maxLength: 80, placeholder: 'Such as Listing or Article', 'aria-invalid': error?.field === 'title' || undefined, onChange: (e) => { set({ title: e.target.value }); if (error?.field === 'title') setError(null) } }),
+            h(Input, { ref: nameField, id: 'og-template-title', value: s.title, maxLength: 80, placeholder: 'Such as Listing or Article', 'aria-invalid': error?.field === 'title' || undefined, onChange: (e) => set({ title: e.target.value }) }),
             error?.field === 'title' ? h('p', { className: 'text-xs text-destructive', role: 'alert' }, error.message) : null),
           h('div', { className: 'space-y-1.5' }, h(Label, { htmlFor: 'og-place' }, 'Picture'),
             h(Select, { value: s.place, onValueChange: (v) => set({ place: v }) }, h(SelectTrigger, { id: 'og-place', className: 'h-9 w-full' }, h(SelectValue)), h(SelectContent, null, PLACES.map(([v, l]) => h(SelectItem, { key: v, value: v }, l))))),

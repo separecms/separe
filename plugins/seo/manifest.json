@@ -2340,11 +2340,15 @@
     },
     "seo_card_preview": {
       "title": "Preview a card",
-      "description": "Render a document's card (draft or published), with templates or theme tokens to try."
+      "description": "Draw the card of a page (draft or published), with a template, blocks or theme tokens to try."
+    },
+    "seo_card_template": {
+      "title": "Save or delete a template",
+      "description": "Make, change or delete a template of blocks, with a count of the live pages it changes."
     },
     "seo_card_regenerate": {
-      "title": "Regenerate cards",
-      "description": "Drop cached cards and render them again."
+      "title": "Give cards a new address",
+      "description": "For a network that still shows an old picture: one page, a type, a website or every card."
     },
     "seo_card_types": {
       "title": "Switch cards per type",

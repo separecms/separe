@@ -199,6 +199,7 @@ test('the builder: a new template from the row of a type, a field block, the key
     await expect(tool.getByText('Field: choose a field, or remove the block.')).toBeVisible()
     await tool.getByRole('combobox', { name: 'Field' }).click()
     await page.getByRole('option').first().click()
+    await expect(tool.getByText('The template is not saved')).toHaveCount(0) // the edit answers it
     await tool.getByLabel('Before it').fill('About: ')
     await expect.poll(() => tool.getByTestId('og-card').first().getAttribute('src'), { timeout: 10_000 }).not.toBe(before)
     // Alt and the arrows move a block, also into another part of the card; the title stays in the middle.
@@ -207,6 +208,7 @@ test('the builder: a new template from the row of a type, a field block, the key
     await blocks.getByRole('treeitem', { name: 'Logo' }).focus()
     await page.keyboard.press('Alt+ArrowUp')
     await expect.poll(order).toEqual(['Top', 'Short line', 'Middle', 'Small line', 'Title', 'Description', 'Field', 'Logo', 'Bottom', 'Website name', 'Website address'])
+    await expect(blocks.getByRole('treeitem', { name: 'Logo' })).toBeFocused() // the moved row keeps the focus
     await blocks.getByRole('treeitem', { name: 'Title' }).focus()
     for (let i = 0; i < 2; i++) await page.keyboard.press('Alt+ArrowUp')
     await expect(page.getByText('The title needs more than one line, so it stands in the middle.')).toBeVisible()
