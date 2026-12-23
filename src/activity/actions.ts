@@ -468,7 +468,7 @@ const SUMMARIES = {
   'dictionary.register': (d) => `Added ${Array.isArray(d.created) ? count(d.created.length, 'new dictionary key') : 'new dictionary keys'}`,
 
   // Media
-  ...family('media', { folder_created: 'Created', folder_deleted: 'Deleted', folder_moved: 'Moved', folder_renamed: (_d, l) => `Renamed a media folder to ${quote(l) || 'a new name'}` }, (_d, l) => the('media folder', l)),
+  ...family('media', { folder_created: 'Created', folder_deleted: 'Deleted', folder_moved: 'Moved', folder_visibility: (d, l) => `Made ${the('media folder', l)} ${d.visibility === 'private' ? 'private' : 'public'}`, folder_renamed: (_d, l) => `Renamed a media folder to ${quote(l) || 'a new name'}` }, (_d, l) => the('media folder', l)),
   'file.copied_to_library': (_d, l) => `Copied ${quote(l) || 'a file'} to the media library`,
   'file.deleted': (d, l) => `Deleted ${count(d.count, 'file')}${l ? ` of ${l}` : ''}`,
   'files.orphans_cleaned': (d) => `Deleted ${count(d.count, 'orphaned file')}`,

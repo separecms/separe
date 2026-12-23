@@ -26,11 +26,16 @@ import { parseExif, type ExifSummary } from './exif.ts'
 import { assetUploaders } from './uploads.ts'
 import { computeRect } from '../../sdk/image.js'
 import { readPaging, pageInfo, refuseOffsetPaging, type Paging } from '../lib/paging.ts' // TES-539
-import { assetFolders } from './folders.ts' // TES-546
+import { assetFolders, type Tree } from './folders.ts' // TES-546
+import { isPrivateLibraryFile, ownVisibility } from '../content/visibility.ts'
+import { assertMayOpen, fileVisibility, followFile, parseVisibility, privateFolders, seesPrivate, stampAsset, withOwnVisibility } from './visibility.ts' // TES-982
+import { visibilityEffect } from './visibility-plan.ts'
+import { publicCopies } from './private.ts'
+import type { Visibility } from '../forms/types.ts'
 import { zipNames, zipStream, MAX_ZIP_BYTES, MAX_ZIP_ENTRIES, type ZipEntry } from './zip.ts'
 import { nowIso } from '../lib/ids.ts'
 import { assetEventGroup } from '../webhooks/assets.ts' // TES-544
-import { chainIds, earlierVersions, versionIds } from './versions.ts' // TES-545
+import { chainIds, earlierVersions, headOf, versionIds } from './versions.ts' // TES-545
 import { documentTitle } from '../schema/title.ts'
 import type { TypeDef } from '../schema/types.ts'
 import { baseOf } from '../lib/names.ts'
@@ -65,6 +70,8 @@ interface ListQuery {
   /** TES-546: a folder (id, path or "root" for the top level); `subfolders` also lists the folders below it. */
   folder?: string
   subfolders?: boolean
+  /** TES-982: private files (own or because of a folder), or public ones. */
+  visibility?: Visibility
   /** TES-545: "all" also lists earlier versions of replaced files (by default only the file in use). */
   versions?: 'current' | 'all'
   /** TES-539: page, pageSize, sort and order (src/lib/paging.ts). */
@@ -76,18 +83,20 @@ export function missingAlt(d: Obj, env: { defaultLocale?: string; fallbacks?: Re
   return d._type === 'separe.imageAsset' && assetAlt(d, env.defaultLocale, env) === null
 }
 
-type Facet = 'kind' | 'tags' | 'uploader' | 'usage' | 'mime' | 'alt' | 'duplicates' | 'suggested'
+type Facet = 'visibility' | 'kind' | 'tags' | 'uploader' | 'usage' | 'mime' | 'alt' | 'duplicates' | 'suggested'
 
 export interface Uploader { id: string; kind: 'user' | 'token' | 'system'; name: string }
-export type LibraryAsset = Doc & { kind: AssetKind; usageCount: number; uploadedBy: Uploader | null; /** TES-549: tags AI suggested for the image, waiting for an editor */ suggestedTags?: string[] }
+export type LibraryAsset = Doc & { kind: AssetKind; usageCount: number; uploadedBy: Uploader | null; /** TES-549: tags AI suggested for the image, waiting for an editor */ suggestedTags?: string[]
+  /** TES-982: who may open the file, its own state, and the folder that makes it private (null: no folder does). */
+  visibility: Visibility; ownVisibility: Visibility; privateBecauseOf: { id: string; name: string } | null
+  /** TES-982: public datasets with the same file as a public one: the address of a private file stays open there. */
+  publicCopies?: string[] }
 
 /** The aspect ratio of an asset's dimensions, if known. */
 const aspectOf = (d: Obj) => ((d.metadata as Obj | undefined)?.dimensions as { aspectRatio?: number } | undefined)?.aspectRatio
 const bad = (message: string, hint?: string) => new SepareError(400, 'bad_request', message, { hint })
 const isAsset = (d: Doc | undefined): d is Doc => !!d && ASSET_TYPES.has(d._type) && d.private !== true
 /** Library assets only (private files are never part of a library chain). */
-/** TES-546: a file's versions stay in one folder: the new or restored file goes where the file in use is. */
-const followFolder = (doc: Obj, from: Doc): Obj => { if (typeof from.folder === 'string') doc.folder = from.folder; else delete doc.folder; return doc }
 const libraryGet = (raw: Map<string, Doc>) => (id: string) => { const d = raw.get(id); return isAsset(d) ? d : undefined }
 const notCurrent = (id: string, current: string, what: string) => new SepareError(409, 'not_current_version', `${id} is an earlier version; ${current} is the file in use`,
   { details: { id, current }, hint: `${what} with id "${current}" (versions in get_asset lists the versions of a file)` })
@@ -118,7 +127,7 @@ export function parseListQuery(src: Record<string, unknown>): ListQuery {
   if (src.alt && !alt && src.alt !== 'all') throw bad('alt must be missing, present or all', 'alt=missing lists images without alt text in the default language')
   if (src.versions && src.versions !== 'current' && src.versions !== 'all') throw bad('versions must be current or all', 'versions=all also lists the earlier versions of replaced files')
   return {
-    versions: src.versions === 'all' ? 'all' : 'current',
+    versions: src.versions === 'all' ? 'all' : 'current', visibility: src.visibility === 'all' ? undefined : parseVisibility(src.visibility),
     kind: kind as AssetKind[] | undefined, mime: list(src.mime), tags: list(src.tag ?? src.tags), uploader: list(src.uploader), usage, alt,
     from: src.from ? String(src.from) : undefined, to: src.to ? String(src.to) : undefined, q: src.q || src.search ? String(src.q ?? src.search) : undefined,
     accept: src.accept ? String(src.accept) : undefined,
@@ -196,15 +205,22 @@ class MediaLibrary {
     assertCan(ctx.access, 'assets:write', ctx.ds.name)
   }
 
-  assets(ctx: Ctx): Doc[] {
+  /** Every library file, also private ones the caller may not see: for writes that must not miss any (a folder's delete). */
+  every(ctx: Ctx): Doc[] {
     const out: Doc[] = []
     for (const d of this.app.store.load(ctx.ds).values()) if (isAsset(d)) out.push(d)
     return out
   }
 
+  /** The library files the caller sees. TES-982: a token without the grant for private files does not see them. */
+  assets(ctx: Ctx): Doc[] {
+    const all = this.every(ctx)
+    return seesPrivate(ctx) ? all : all.filter((d) => !isPrivateLibraryFile(d))
+  }
+
   get(ctx: Ctx, id: string): Doc {
     const d = this.app.store.load(ctx.ds).get(id)
-    if (!isAsset(d)) {
+    if (!isAsset(d) || (isPrivateLibraryFile(d) && !seesPrivate(ctx))) { // TES-982: unknown to a token without the grant
       // The hint follows the id's prefix only (never whether a private file exists).
       const hint = id.startsWith('private-') ? 'Private files are not in the media library: list_other_files lists them (a person deletes them in Media › Other files) (DELETE /assets/<dataset>/<id> deletes one you can read)'
         : 'Asset ids look like image-<sha1>-<w>x<h>-<ext> or file-<sha1>-<ext>; list them with GET /assets/<dataset> or list_assets'
@@ -228,7 +244,14 @@ class MediaLibrary {
   decorate(ctx: Ctx, docs: Doc[], uploaders = assetUploaders(this.app.admin.db, ctx.ds.id)): LibraryAsset[] {
     const name = this.#uploaderNames(ctx)
     const suggested = aiTags(this.app).suggestions(ctx.ds.id)
-    return docs.map((d) => ({ ...d, kind: kindOf(String(d.mimeType)), usageCount: this.usageCount(ctx, d._id), uploadedBy: name(uploaders.get(d._id)), ...(suggested.has(d._id) ? { suggestedTags: suggested.get(d._id) } : {}) }))
+    let tree: Tree | undefined
+    const shown = (d: Doc) => { // TES-982
+      const v = fileVisibility(d)
+      const by = v.inherited && typeof d.folder === 'string' ? (tree ??= assetFolders(this.app).tree(ctx)).closedBy(d.folder) : undefined
+      const copies = v.visibility === 'private' ? publicCopies(this.app, ctx.project.id, String(d.assetId ?? '')) : []
+      return { visibility: v.visibility, ownVisibility: v.ownVisibility, privateBecauseOf: by ? { id: by.id, name: by.name } : null, ...(copies.length ? { publicCopies: copies } : {}) }
+    }
+    return docs.map((d) => ({ ...d, ...shown(d), kind: kindOf(String(d.mimeType)), usageCount: this.usageCount(ctx, d._id), uploadedBy: name(uploaders.get(d._id)), ...(suggested.has(d._id) ? { suggestedTags: suggested.get(d._id) } : {}) }))
   }
 
   list(ctx: Ctx, q: ListQuery) {
@@ -259,6 +282,7 @@ class MediaLibrary {
       if (inFolder && !inFolder(d)) return false
       if (like && !like.has(d._id)) return false
       if (skip !== 'duplicates' && dups && !dups.has(d._id)) return false
+      if (skip !== 'visibility' && q.visibility && isPrivateLibraryFile(d) !== (q.visibility === 'private')) return false // TES-982
       if (skip !== 'suggested' && q.suggested && !suggested.has(d._id)) return false
       const mime = String(d.mimeType ?? '').toLowerCase()
       if (skip !== 'kind' && q.kind && !q.kind.includes(kindOf(mime))) return false
@@ -304,6 +328,7 @@ class MediaLibrary {
       tags: [...count('tags', (d) => (d.tags as string[] | undefined) ?? [])].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0])).slice(0, 200).map(([tag, n]) => ({ tag, count: n })),
       uploaders: [...count('uploader', (d) => [uploaders.get(d._id) ?? ''])].filter(([id]) => id).map(([id, n]) => ({ ...nameOf(id)!, count: n })).sort((a, b) => b.count - a.count),
       usage: Object.fromEntries([...count('usage', (d) => [usage.get(d._id)! > 0 ? 'used' : 'unused'])]) as { used?: number; unused?: number },
+      visibility: { public: 0, private: 0, ...Object.fromEntries(count('visibility', (d) => [isPrivateLibraryFile(d) ? 'private' : 'public'])) }, // TES-982
       altText: Object.fromEntries([...count('alt', (d) => (d._type === 'separe.imageAsset' ? [noAlt(d) ? 'missing' : 'present'] : []))]) as { missing?: number; present?: number },
       ...(suggested.size ? { suggestedTags: count('suggested', (d) => (suggested.has(d._id) ? ['yes'] : [])).get('yes') ?? 0 } : {}), // TES-549
       ...(dups ? { nearDuplicates: count('duplicates', (d) => (dups.has(d._id) ? ['yes'] : [])).get('yes') ?? 0 } : {}), // TES-548: with duplicates=1 only
@@ -683,13 +708,15 @@ class MediaLibrary {
     const aspectRatioChanged = !!ar0 && !!ar1 && Math.abs(ar0 - ar1) > 0.01
     const pm = (prepared.doc.metadata ?? {}) as Obj
     const plan = { previousId: id, newId, scope, documents: touched, aspectRatioChanged, mimeType: prepared.doc.mimeType, size: prepared.doc.size,
-      ...(pm.dimensions ? { dimensions: pm.dimensions } : {}), ...(pm.optimized ? { optimized: pm.optimized } : {}) } // QQ
+      ...(pm.dimensions ? { dimensions: pm.dimensions } : {}), ...(pm.optimized ? { optimized: pm.optimized } : {}), // QQ
+      ...(isPrivateLibraryFile(old) || (existing && isPrivateLibraryFile(existing)) ? { visibility: 'private' as const } : {}) } // TES-982: the new file is private when either is
     if (opts.dryRun) return { ...plan, ...access, dryRun: true }
     this.#assertAllowed(access) // TES-547: before the upload, so a refusal leaves no file behind
 
     return assetEventGroup(this.app, ctx, async (events) => {
       events.replaced({ previousId: id, newId, documents: touched })
-      const up = await this.app.uploadAsset(ctx, bytes, { kind, filename: opts.filename ?? (old.originalFilename ? String(old.originalFilename) : undefined) })
+      // TES-982: private from its first commit when the file it replaces is.
+      const up = await this.app.uploadAsset(ctx, bytes, { kind, filename: opts.filename ?? (old.originalFilename ? String(old.originalFilename) : undefined), folder: typeof old.folder === 'string' ? old.folder : null, visibility: ownVisibility(old) === 'private' ? 'private' : 'public' })
       // Documents first. When they cannot be changed (validation), a file this replace uploaded is removed again
       // (TES-547), and a file that was already in the library stays as it was.
       let transactionId: string | null
@@ -703,7 +730,7 @@ class MediaLibrary {
       const { replacedBy: _b, replacedAt: _a, ...rest } = fresh // a file uploaded again is the newest version again
       const inherited = this.#inherit(old, fresh, aspectRatioChanged)
       for (const [k, v] of Object.entries(opts.metadata ?? {})) { if (v === null) delete inherited[k]; else inherited[k] = v } // TES-547
-      systemCommit(this.app.content, ctx, { upserts: [followFolder({ ...rest, ...inherited, replaces: id }, old) as Doc], kind: 'edit' })
+      systemCommit(this.app.content, ctx, { upserts: [followFile({ ...rest, ...inherited, replaces: id }, old) as unknown as Doc], kind: 'edit' })
       const cur = this.app.store.load(ctx.ds).get(id)
       if (cur) systemCommit(this.app.content, ctx, { upserts: [{ ...cur, replacedBy: newId, replacedAt: nowIso() } as Doc], kind: 'edit' })
       // deleteOld: the old file goes when nothing uses it any more; the chain closes over it (src/media/versions.ts).
@@ -775,7 +802,7 @@ class MediaLibrary {
       if (olderId) newer.replaces = olderId; else delete newer.replaces
       if (olderId && isAsset(now.get(olderId))) edit(olderId).replacedBy = newerId
       const restored = edit(versionId)
-      followFolder(Object.assign(restored, this.#inherit(cur, v, aspectRatioChanged), { replaces: id }), cur)
+      followFile(Object.assign(restored, this.#inherit(cur, v, aspectRatioChanged), { replaces: id }), cur)
       delete restored.replacedBy; delete restored.replacedAt
       Object.assign(edit(id), { replacedBy: versionId, replacedAt: nowIso() })
       systemCommit(this.app.content, ctx, { upserts: [...docs.values()] as Doc[], kind: 'edit' })
@@ -886,7 +913,7 @@ class MediaLibrary {
    * would not alter are listed as unchanged and not written.
    */
   #bulkUpdate(ctx: Ctx, assets: Doc[], input: Obj, dryRun: boolean) {
-    const allowed: string[] = ['addTags', 'removeTags', ...BULK_FIELDS, 'folder']
+    const allowed: string[] = ['addTags', 'removeTags', ...BULK_FIELDS, 'folder', 'visibility']
     const unknown = Object.keys(input).filter((k) => !allowed.includes(k))
     if (unknown.length) throw new SepareError(400, 'invalid_asset_field', `Not a bulk field: ${unknown.join(', ')}`, { details: { fields: unknown }, hint: `Bulk updates set ${allowed.join(', ')}; edit other fields one asset at a time (PATCH /assets/<dataset>/<id>, update_assets with one id)` })
     const tagList = (k: 'addTags' | 'removeTags') => (input[k] == null ? [] : normalizeAssetFields({ tags: list(input[k]) ?? [] }).tags as string[])
@@ -898,7 +925,19 @@ class MediaLibrary {
     const tree = 'folder' in input ? folders.tree(ctx) : null
     const folderTo = tree ? folders.resolve(tree, input.folder) : undefined
     const folderPlan = tree ? folders.movePlan(ctx, tree, assets, folderTo ?? null) : null
-    if (!add.length && !remove.length && !Object.keys(fields).length && !folderPlan) throw bad('Nothing to update', `Send one of: ${allowed.join(', ')}`)
+    // TES-982: a file's own state; its earlier versions follow it.
+    const visibility = parseVisibility(input.visibility)
+    const get = libraryGet(this.app.store.load(ctx.ds))
+    const follow = new Map<string, Doc>()
+    if (visibility) {
+      for (const a of assets) {
+        const head = headOf(get, a)
+        if (head._id !== a._id) throw notCurrent(a._id, head._id, 'Earlier versions follow the file in use: set its visibility')
+        for (const v of earlierVersions(get, a)) follow.set(v._id, v)
+      }
+      for (const a of assets) follow.delete(a._id)
+    }
+    if (!add.length && !remove.length && !Object.keys(fields).length && !folderPlan && !visibility) throw bad('Nothing to update', `Send one of: ${allowed.join(', ')}`)
     const same = (a: unknown, b: unknown) => JSON.stringify(a ?? null) === JSON.stringify(b ?? null)
     const mutations: Obj[] = []
     const changes: { id: string; fields: string[] }[] = []
@@ -918,14 +957,32 @@ class MediaLibrary {
       }
       const toRoot = !!folderPlan?.moved.includes(a._id) && !folderTo
       if (folderPlan?.moved.includes(a._id) && folderTo) set.folder = folderTo
-      const changed = [...Object.keys(set), ...(toRoot ? ['folder'] : [])].sort()
+      const flips = !!visibility && ownVisibility(a) !== visibility && !(visibility === 'public' && ownVisibility(a) === undefined)
+      if (flips && visibility === 'private') set._visibility = 'private'
+      const open = flips && visibility === 'public'
+      const changed = [...Object.keys(set).map((k) => (k === '_visibility' ? 'visibility' : k)), ...(toRoot ? ['folder'] : []), ...(open ? ['visibility'] : [])].sort()
       if (!changed.length) { unchanged.push(a._id); continue }
       changes.push({ id: a._id, fields: changed })
-      mutations.push({ patch: { id: a._id, ...(Object.keys(set).length ? { set } : {}), ...(toRoot ? { unset: ['folder'] } : {}) } })
+      mutations.push({ patch: { id: a._id, ...(Object.keys(set).length ? { set } : {}), ...(toRoot || open ? { unset: [...(toRoot ? ['folder'] : []), ...(open ? ['_visibility'] : [])] } : {}) } })
     }
     for (const v of folderPlan?.versions ?? []) mutations.push({ patch: folderTo ? { id: v, set: { folder: folderTo } } : { id: v, unset: ['folder'] } })
-    const r = mutations.length ? this.app.content.mutate(ctx, mutations as any, { dryRun }) : null
-    return { updated: changes.map((c) => c.id), unchanged, changes, ...(folderPlan ? { versions: folderPlan.versions } : {}), transactionId: dryRun ? null : r?.transactionId ?? null, dryRun }
+    for (const v of follow.values()) {
+      if (visibility === 'private' && ownVisibility(v) !== 'private') mutations.push({ patch: { id: v._id, set: { _visibility: 'private' } } })
+      if (visibility === 'public' && ownVisibility(v) === 'private') mutations.push({ patch: { id: v._id, unset: ['_visibility'] } })
+    }
+    // TES-982: what the change does to who may open the files, before it is written (and before a refusal).
+    const moved = new Set([...(folderPlan?.moved ?? []), ...(folderPlan?.versions ?? [])])
+    const closed = privateFolders(this.app.admin.db, ctx.ds.id)
+    const after = (d: Doc): Doc => {
+      let n = visibility ? withOwnVisibility(d, visibility) : d
+      if (moved.has(d._id)) { const { folder: _f, ...rest } = n; n = (folderTo ? { ...rest, folder: folderTo } : rest) as Doc }
+      return stampAsset(n, closed)
+    }
+    const effect = folderPlan || visibility ? visibilityEffect(this.app, ctx, assets.map((d) => ({ before: d, after: after(d) })), visibility) : null
+    if (effect && !dryRun) assertMayOpen(ctx, effect.toPublic)
+    // A dry run of a caller who may not open the files still answers with the numbers and `allowed: false`.
+    const r = mutations.length && !(dryRun && effect && !effect.allowed) ? this.app.content.mutate(ctx, mutations as any, { dryRun, media: true }) : null
+    return { updated: changes.map((c) => c.id), unchanged, changes, ...(folderPlan ? { versions: folderPlan.versions } : {}), ...(effect ? { effect } : {}), transactionId: dryRun ? null : r?.transactionId ?? null, dryRun }
   }
 
   /** ZIP of the original files (store-only, streamed). */

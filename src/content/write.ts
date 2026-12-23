@@ -23,6 +23,7 @@ import { assertNotEmbargoed } from './embargo.ts' // TES-559
 import { isObj, clone, deeperThan, stableStringify, type Obj } from '../lib/json.ts'
 import { termResolver } from '../taxonomy/resolve.ts'
 import { isNoteType, NOTE_TYPE } from '../notes/model.ts' // TES-586
+import { assertMayOpen, isLibraryFile, opensFile, privateFolders, stampAssets, withOwnVisibility } from '../media/visibility.ts' // TES-982
 import { can, scopeWrites, canCreateOnly, isWriteOnly, reportedTypes, assertCan } from '../auth/permissions.ts'
 import { privacyOf, isPrivateDoc, isPrivateType, defaultSubmission, hasDocumentVisibility, ownVisibility, inheritedVisibility, readsSubmissions, formSubmissionsForbidden } from './visibility.ts' // WS-I; TES-455; TES-477; TES-865
 import { staleInheritedBelow } from '../tree/visibility.ts' // TES-477, TES-509
@@ -127,6 +128,7 @@ export function write(svc: ContentService, ctx: Ctx, mutations: (Mutation | Copy
   dropUnchangedEdits(w)
   syncTranslated(svc, w)
   inheritVisibility(svc, w)
+  followFolders(svc, w)
   checkSharing(svc, w)
   checkEmbargo(w)
   stampProvenance(w)
@@ -357,7 +359,7 @@ function documentPreparer(svc: ContentService, w: WriteRun): (input: Obj, existi
       for (const k of patched ? ASSET_CLEARABLE : IMAGE_ASSET_ONLY) if (!(k in doc)) delete kept[k]
       const out: Obj = { ...kept, ...normalizeAssetFields(doc) } // WS-P: typed, trimmed, bounded
       if ('folder' in doc && (doc.folder == null || doc.folder === '')) delete out.folder
-      return out as Doc
+      return opts.media ? withOwnVisibility(out as Doc, input._visibility === 'private' ? 'private' : 'public') : out as Doc // TES-982
     }
     const sibling = get(isDraftId(id) ? baseOf(id) : draftOf(id))
     // TES-826: submissions arrive through their form (the public intake and test submissions commit on their own, a
@@ -691,6 +693,29 @@ function inheritVisibility(svc: ContentService, w: WriteRun) {
       const was = isPrivateAt((x) => raw.get(x), b), now = isPrivateAt(get, b)
       if (was !== undefined && now !== undefined && was !== now) visChanges.push({ id: b, to: now ? 'private' : 'public' })
     }
+  }
+}
+
+// ------------------------------------------------------------------ TES-982: files follow their folders
+/**
+ * The assets of this write with what their folder says (the commit stamps them again), so dry runs show it. Making a
+ * private file public needs content:publish; a write that did not come from the media library is refused outright.
+ */
+function followFolders(svc: ContentService, w: WriteRun) {
+  if (!w.upserts.some((d) => isLibraryFile(d))) return
+  stampAssets(w.upserts, () => privateFolders(svc.admin.db, w.ctx.ds.id), (id) => w.raw.get(id))
+  const opened: string[] = []
+  for (const d of w.upserts) {
+    if (!isLibraryFile(d)) continue
+    w.ws.set(d._id, d)
+    if (opensFile(w.raw.get(d._id), d)) opened.push(d._id)
+  }
+  assertMayOpen(w.ctx, opened)
+  if (opened.length && !w.opts.media) {
+    throw new SepareError(409, 'media_visibility_api_only', `This change would make ${opened.length === 1 ? 'a private file' : `${opened.length} private files`} public`, {
+      details: { files: opened.slice(0, 20), count: opened.length },
+      hint: 'Move files out of a private folder in the media library: POST /assets/<dataset>/bulk { "action": "update", "ids": [...], "folder": "root" }, or the MCP tool update_assets. A dry run says what becomes public',
+    })
   }
 }
 

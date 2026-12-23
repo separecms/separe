@@ -4,8 +4,8 @@ import type { Project } from '../store/types.ts'
 import { CdnPurger } from './purge.ts'
 import { allowPrivateNetwork } from '../lib/outbound.ts'
 import { httpCachePolicy } from './settings.ts'
-import { datasetTag } from './http.ts'
-import { privacyOf, isPrivateDoc } from '../content/visibility.ts'
+import { assetCacheTag, datasetTag } from './http.ts'
+import { privacyOf, isPrivateDoc, isPrivateLibraryFile } from '../content/visibility.ts'
 
 const purgers = new WeakMap<App, CdnPurger>()
 /** The app's CDN purger (created on first use). */
@@ -28,6 +28,20 @@ export function installCacheHooks(app: App) {
     // TES-455: a document that just became private was public before: its cached pages must go too.
     const docs = events.filter((e) => !isPrivateDoc(e.doc, priv) || (e.before && !isPrivateDoc(e.before, priv))).map((e) => ({ _id: e.doc._id, _type: e.doc._type }))
     if (docs.length) purger(app).schedule(ctx.project.id, ctx.ds.name, settings, docs)
+  } })
+  // TES-982: a file that turned private leaves the CDN at once, every size and format of it, and cached answers that
+  // name it go with it. A file that turned public only refreshes the answers.
+  app.content.listen({ name: 'cdn-purge-files', drafts: true, inTransaction: false, run: (ctx, write) => {
+    const settings = ctx.project.settings.cache?.purge
+    if (!settings || ctx.ds.visibility !== 'public') return
+    const tags = new Set<string>()
+    for (const d of write.upserts) {
+      const before = write.previous?.get(d._id)
+      if (!before || isPrivateLibraryFile(before) === isPrivateLibraryFile(d)) continue
+      tags.add(datasetTag(ctx.project.id, ctx.ds.name))
+      if (isPrivateLibraryFile(d) && typeof d.assetId === 'string') tags.add(assetCacheTag(ctx.project.id, d.assetId))
+    }
+    if (tags.size) void purger(app).purgeNow(ctx.project.id, ctx.ds.name, settings, [...tags])
   } })
 }
 

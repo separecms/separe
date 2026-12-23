@@ -1,9 +1,11 @@
 // TES-022 (audit 0.3 R-03): library assets of private datasets are served only with a signed, expiring URL or to a
 // request that can read the dataset. Public datasets stay public and cacheable exactly as before.
 //
-// Which assets are protected: in a project with at least one private dataset, an asset (by its content hash) is
-// protected while it is held by a private dataset and by no public one. An asset that a public dataset also holds
-// (after a promote or copy) stays public on every URL, so promoting staging into production never breaks images.
+// Which assets are protected: an asset (by its content hash) is protected while somebody holds it privately and nobody
+// holds it publicly. A private dataset holds every asset privately; a public dataset holds a file privately when the
+// file or a folder above it is private (TES-982: isPrivateLibraryFile). An asset that is
+// public anywhere in the project (after a promote or copy) stays public on every URL, so promoting staging into
+// production never breaks images; the library shows it where the state is shown (publicCopies).
 // Blobs are not moved; this is access control on the existing /images, /files and /thumbs routes.
 //
 // URL: <mediaBase>/<kind>/<projectId>/<dataset>/<file>?<transform params>&exp=<unix s>&sig=<base64url HMAC-SHA256>
@@ -13,13 +15,13 @@ import type { Context } from 'hono'
 import type { Env } from '../server/routes/shared.ts'
 import type { App } from '../server/context.ts'
 import type { Dataset } from '../store/types.ts'
-import type { Principal } from '../auth/permissions.ts'
 import type { Ctx } from '../content/service.ts'
 import { SepareError, notFound, badRequest } from '../lib/errors.ts'
 import { signPrivateUrl, privateFileOfAssetId, libraryFileOfAssetId } from '../forms/signed.ts'
 import { checkUrlSignature, urlSignature, windowExpiry, withSignature, type SignatureCheck, type UrlSigning } from '../lib/signed-url.ts'
 import { secretKeyFile } from '../setup/secret-key.ts'
-import { canReadPrivate } from '../content/visibility.ts'
+import { canReadPrivate, isPrivateLibraryFile } from '../content/visibility.ts'
+import { PRIVATE_MEDIA, scopeReads, type Access, type Principal } from '../auth/permissions.ts'
 
 export type MediaKind = 'images' | 'files' | 'thumbs'
 /** Signatures are never accepted further ahead than this (plus a minute of clock skew), whatever TTL was asked for. */
@@ -51,7 +53,8 @@ export function signMediaUrl(app: App, url: string, kind: MediaKind, pid: string
  * A signed URL for one asset the principal may read (`GET …/assets/private-url/…` and the MCP tool get_asset):
  *  - a private file (`private-image-…`, `private-file-…`: form uploads, files of private documents) → /files/private/…,
  *    valid `ttl` seconds (default 300, at most 3600);
- *  - TES-022: a library asset of a private dataset → its usual address, signed (60 s … 24 h, default the media TTL).
+ *  - TES-022: a library asset of a private dataset, TES-982: or a private one of any dataset → its usual address, signed
+ *    (60 s … 24 h, default the media TTL).
  * The asset is looked up through the principal's view, so it is signable only when the principal can read it (private
  * files follow the documents that use them for scoped roles and tokens without the private-type grant). 404 otherwise.
  * The signed file is derived from the asset's id, never from a field of the document.
@@ -61,7 +64,7 @@ export function signedAssetUrl(app: App, ctx: Ctx, assetId: string, ttl?: number
   // 0.59 review: which file is signed comes from the asset's id and type, never from its `path` field.
   const libOwn = libraryFileOfAssetId(assetId)
   const lib = doc && libOwn && doc._id === assetId && doc._type === libOwn.type && doc.private !== true && typeof doc.url === 'string' ? libOwn : null
-  if (lib && ctx.ds.visibility === 'private') {
+  if (lib && (ctx.ds.visibility === 'private' || isPrivateLibraryFile(doc!))) {
     const t = ttl ?? mediaTtl(app)
     if (!Number.isFinite(t)) throw badRequest('ttl must be a number of seconds (60 to 86400)')
     return signMediaUrl(app, String(doc!.url), lib.kind, ctx.project.id, ctx.ds.name, lib.file, t)
@@ -76,49 +79,58 @@ export function signedAssetUrl(app: App, ctx: Ctx, assetId: string, ttl?: number
 }
 
 // ---------------------------------------------------------------- which assets are protected
-interface ShaIndex { gen: number; shas: Set<string> }
-const indexes = new WeakMap<App, Map<string, ShaIndex>>()
-
-/** Content hashes of the (non form-private) asset documents of a dataset, rebuilt when the dataset changes. */
-function assetShas(app: App, ds: Dataset): Set<string> {
-  let byDs = indexes.get(app)
-  if (!byDs) indexes.set(app, (byDs = new Map()))
-  const gen = app.store.generation(ds)
-  const hit = byDs.get(ds.id)
-  if (hit && hit.gen === gen) return hit.shas
-  const shas = new Set<string>()
-  for (const [id, d] of app.store.load(ds)) {
-    if ((id.startsWith('image-') || id.startsWith('file-')) && d.private !== true && typeof d.assetId === 'string') shas.add(d.assetId)
-  }
-  byDs.set(ds.id, { gen, shas })
-  return shas
+type Holding = 'open' | 'dataset' | 'file' | null
+/**
+ * How a dataset holds a content hash: `open` (public), `dataset` (a public file of a private dataset: content:read opens
+ * it), `file` (a private file: a token also needs the grant), or not at all.
+ */
+function holding(app: App, ds: Dataset, sha: string): Holding {
+  const f = app.content.mediaFiles(ds)
+  if (f.open.has(sha)) return ds.visibility === 'private' ? 'dataset' : 'open'
+  if (f.closed.has(sha)) return 'file'
+  return null
 }
+
+/** The public datasets of the project where these bytes are public: a private file with one of them is not closed. */
+export function publicCopies(app: App, pid: string, sha: string): string[] {
+  return app.admin.datasets(pid).filter((d) => holding(app, d, sha) === 'open').map((d) => d.name)
+}
+
+/** May this principal open what a dataset holds privately? Members with content:read; a token also needs the grant for private files. */
+const opens = (a: Access, dataset: string, how: Holding): boolean => canReadPrivate(a, dataset) && (how !== 'file' || scopeReads(a, PRIVATE_MEDIA, true))
 
 type MediaAccess = { protected: false } | { protected: true; dataset: Dataset; via: 'signature' | 'session'; exp?: number }
 
 /**
  * Decide a request for /<kind>/<pid>/<dataset>/<file> (hosted mode). Public assets: `{ protected: false }`, served as
- * before. Protected assets: a valid signature for this exact kind, project, dataset and file, or a principal with
- * content:read on that dataset (the Studio's session cookie, a token); otherwise 403 invalid_signature / 410 url_expired.
+ * before. Protected assets: a valid signature for this exact kind, project, dataset and file, or a principal who may
+ * open it (the Studio's session cookie, a token: `opens`); otherwise 403 invalid_signature / 410 url_expired.
  * A protected asset requested under a dataset that does not hold it is a 404.
  */
 export function mediaAccess(app: App, c: Context<Env>, kind: MediaKind, pid: string, dataset: string, file: string): MediaAccess {
-  const datasets = app.admin.datasets(pid)
-  if (!datasets.some((d) => d.visibility === 'private')) return { protected: false }
   const sha = file.slice(0, 40)
-  if (datasets.some((d) => d.visibility !== 'private' && assetShas(app, d).has(sha))) return { protected: false }
-  const holders = datasets.filter((d) => d.visibility === 'private' && assetShas(app, d).has(sha))
-  if (!holders.length) return { protected: false } // held by no dataset (a preview image, an orphan): as before 0.22
-  const ds = holders.find((d) => d.name === dataset)
-  if (!ds) throw notFound('Asset')
+  // The usual request, a public file of the dataset in the address, is answered without reading any other dataset.
+  const named = app.admin.dataset(pid, dataset)
+  const how = named ? holding(app, named, sha) : null
+  if (how === 'open') return { protected: false }
+  const others = app.admin.datasets(pid).filter((d) => d.id !== named?.id).map((d) => holding(app, d, sha))
+  if (others.includes('open')) return { protected: false }
+  if (!how && !others.some(Boolean)) return { protected: false } // held by no dataset (a preview image, an orphan): as before 0.22
+  if (!named || !how) throw notFound('Asset')
+  const ds = named
   const exp = c.req.query('exp'), sig = c.req.query('sig')
   const check = verifyMediaSignature(app, kind, pid, dataset, file, exp, sig)
   if (check === 'ok') return { protected: true, dataset: ds, via: 'signature', exp: Number(exp) }
   // A request that can read the dataset may fetch without (or with a stale) signature: the Studio on the CMS origin.
   const principal: Principal | undefined = c.get('principal')
-  if (principal && principal.kind !== 'anonymous' && canReadPrivate(app.identity.access(principal, pid), dataset)) return { protected: true, dataset: ds, via: 'session' }
+  if (principal && principal.kind !== 'anonymous' && opens(app.identity.access(principal, pid), dataset, how)) return { protected: true, dataset: ds, via: 'session' }
   const where = `GET /p/${pid}/v1/assets/private-url/${dataset}/<assetId>`
   if (check === 'expired') throw new SepareError(410, 'url_expired', 'This signed media URL has expired', { hint: `Query the asset again (API responses carry fresh signed URLs) or request one with ${where}` })
+  if (how === 'file') {
+    throw new SepareError(403, 'invalid_signature', 'This file is private: the URL needs a valid signature', {
+      hint: `Members open it in the Studio. A token needs content:read and "${PRIVATE_MEDIA}" in its types.read; then API responses carry signed URLs (exp and sig parameters), and ${where} makes one`,
+    })
+  }
   throw new SepareError(403, 'invalid_signature', `This asset belongs to the private dataset "${dataset}": the URL needs a valid signature`, {
     hint: `Asset URLs in API responses for private datasets are signed (exp and sig parameters; keep them when adding transform parameters). Request one with ${where}, or send a token with content:read on the dataset`,
   })
@@ -144,33 +156,42 @@ function urlPattern(app: App): RegExp {
   return re
 }
 
-/** Does project `pid` have a private dataset (cheap pre-check before a response body is read)? */
-export function hasPrivateDataset(app: App, pid: string): boolean {
-  return app.admin.datasets(pid).some((d) => d.visibility === 'private')
+/**
+ * May a response about project `pid` hold URLs to sign: a private dataset, or private files (cheap pre-check before a
+ * response body is read)? A dataset that is not in memory has given no document to this response.
+ */
+export function signsMedia(app: App, pid: string): boolean {
+  return app.admin.datasets(pid).some((d) => {
+    if (d.visibility === 'private') return true
+    return app.store.isLoaded(d) && app.content.mediaFiles(d).closed.size > 0
+  })
 }
 
 /**
- * Sign every absolute asset URL in `text` (a JSON body) that points into a private dataset this principal can read.
- * URLs of datasets the principal cannot read are left unsigned (they stay unusable). Returns null when nothing changed.
+ * Sign every absolute asset URL in `text` (a JSON body) of a private dataset or a private file this principal can open.
+ * URLs the principal may not open are left unsigned (they stay unusable). Returns null when nothing changed.
  */
 export function signMediaUrlsIn(app: App, principal: Principal, text: string, now = Date.now()): { text: string; exp: number } | null {
   if (principal.kind === 'anonymous') return null
   if (!text.includes('/images/') && !text.includes('/files/') && !text.includes('/thumbs/')) return null
   const exp = windowExpiry(mediaTtl(app), now)
-  const readable = new Map<string, boolean>()
-  const canSign = (pid: string, dataset: string) => {
+  const places = new Map<string, { ds: Dataset; access: Access } | null>()
+  const canSign = (pid: string, dataset: string, file: string) => {
     const k = `${pid}/${dataset}`
-    let ok = readable.get(k)
-    if (ok === undefined) {
+    let p = places.get(k)
+    if (p === undefined) {
       const ds = app.admin.project(pid) ? app.admin.dataset(pid, dataset) : undefined
-      ok = ds?.visibility === 'private' && canReadPrivate(app.identity.access(principal, pid), dataset)
-      readable.set(k, ok)
+      p = ds ? { ds, access: app.identity.access(principal, pid) } : null
+      places.set(k, p)
     }
-    return ok
+    if (!p || !canReadPrivate(p.access, dataset)) return false
+    const how = holding(app, p.ds, file.slice(0, 40))
+    // A private dataset signs what it does not hold too (a file deleted for good answers 404 either way).
+    return how === 'open' ? false : how ? opens(p.access, dataset, how) : p.ds.visibility === 'private'
   }
   let changed = false
   const out = text.replace(urlPattern(app), (url, kind: MediaKind, pid: string, dataset: string, file: string) => {
-    if (!canSign(pid, dataset)) return url
+    if (!canSign(pid, dataset, file)) return url
     // Already signed and valid (the private-url route's own TTL): kept. Stale or foreign signatures are replaced.
     const exp0 = /[?&]exp=(\d+)/.exec(url)?.[1], sig0 = /[?&]sig=([A-Za-z0-9_-]+)/.exec(url)?.[1]
     if (exp0 && sig0 && verifyMediaSignature(app, kind, pid, dataset, file, exp0, sig0, now) === 'ok') return url

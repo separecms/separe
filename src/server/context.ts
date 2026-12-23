@@ -15,12 +15,12 @@ import { enqueueEvents } from '../webhooks/worker.ts'
 import { installAssetWebhooks } from '../webhooks/assets.ts' // TES-544
 import { SepareError, notFound } from '../lib/errors.ts'
 import { datasetNotFound, projectNotFound } from '../auth/project-boundary.ts' // TES-743
-import { can, uploaderKey, assertCan } from '../auth/permissions.ts'
+import { can, uploaderKey, assertCan, PRIVATE_MEDIA } from '../auth/permissions.ts'
 import type { Obj } from '../lib/json.ts'
 import type { DatasetView } from '../query/index.ts'
 import { AGENT_DEFAULT_PERMISSIONS } from '../auth/permissions.ts'
 import { privateBlobKey } from '../forms/signed.ts' // WS-I
-import { privacyOf, isPrivateDoc } from '../content/visibility.ts' // WS-I
+import { privacyOf, isPrivateDoc, isPrivateLibraryFile } from '../content/visibility.ts' // WS-I
 import { fileFollow } from '../media/follow.ts' // TES-477
 import { Identity } from '../identity/service.ts' // WS-B
 import { aiAccessContext } from '../ai/access.ts' // 0.37 (TES-372)
@@ -38,7 +38,9 @@ import { installCacheHooks } from '../cache/index.ts' // WS-M
 import { recordAssetUpload, assetUploader } from '../media/uploads.ts' // WS-P
 import { aiTags } from '../media/ai-tags.ts' // TES-549
 import { uploadSimilar, installHashCleanup } from '../media/similar.ts' // TES-548
-import { uploadLimit, ingestSettings } from '../media/settings.ts' // QQ
+import { uploadLimit, ingestSettings, newFileVisibility } from '../media/settings.ts' // QQ
+import { seesPrivate } from '../media/visibility.ts' // TES-982
+import type { Visibility } from '../forms/types.ts'
 import { applySiteAddress } from '../setup/site-address.ts' // TES-396
 import { applyBaseDomain } from '../setup/project-hosts.ts' // TES-417
 import { releases } from '../releases/service.ts' // TES-010
@@ -241,7 +243,7 @@ export class App {
   }
 
   /** TES-546: `folder` (a folder id the caller resolved, src/media/folders.ts) goes into the new asset's own commit. */
-  async uploadAsset(ctx: Ctx, bytes: Uint8Array, opts: { kind: 'image' | 'file'; filename?: string; title?: string; altText?: string; private?: boolean; folder?: string | null }) {
+  async uploadAsset(ctx: Ctx, bytes: Uint8Array, opts: { kind: 'image' | 'file'; filename?: string; title?: string; altText?: string; private?: boolean; folder?: string | null; /** TES-982: the file's own state (default: the project's setting for new files) */ visibility?: Visibility }) {
     assertCan(ctx.access, 'assets:write', ctx.ds.name)
     assertContentWritable(this.admin, ctx.project.id, ctx.ds.name) // WS-O3 (O3-15), TES-536: before the blob is stored, not at the commit
     // 0.18 (WS-O1): the organization's storage quota. 0.20 (WS-V, R-06): reserved before anything is written, so
@@ -268,6 +270,14 @@ export class App {
       }
       const r = await ingest(bytes, { ...opts, ...this.ingestOptions(ctx, opts.kind) })
       const existing = this.store.load(ctx.ds).get(r.doc._id as string)
+      // TES-982: bytes that are here as a private file, under this id or as the other kind (an image stored as a file).
+      // One who may not see it is told so, instead of getting it or opening its address with a public copy.
+      const closed = existing ? isPrivateLibraryFile(existing) : this.content.mediaFiles(ctx.ds).closed.has(String(r.doc.assetId))
+      if (closed && !seesPrivate(ctx)) {
+        throw new SepareError(409, 'private_asset_exists', 'This file is already in the media library as a private file', {
+          hint: `A token sees private files only when its types.read names "${PRIVATE_MEDIA}". Ask an editor to make the file public, or upload a changed copy`,
+        })
+      }
       if (existing) {
         const document = this.fillMissingMeta(ctx, existing, opts)
         const similar = await uploadSimilar(this, ctx, document, r.bytes) // TES-548: a warning, never a block
@@ -277,7 +287,7 @@ export class App {
       await blobPut(this.blobs, key, r.bytes) // P: non-blocking on S3
       const { file, ...doc } = r.doc
       const kind = opts.kind === 'image' ? 'images' : 'files'
-      const full = { ...doc, path: r.key, url: this.assetUrl(ctx, String(file), kind), ...(opts.folder ? { folder: opts.folder } : {}) } as Obj
+      const full = { ...doc, path: r.key, url: this.assetUrl(ctx, String(file), kind), ...(opts.folder ? { folder: opts.folder } : {}), ...((closed ? 'private' : opts.visibility ?? newFileVisibility(ctx.project.settings.media)) === 'private' ? { _visibility: 'private' } : {}) } as Obj
       systemCommit(this.content, ctx, { upserts: [full as any], kind: 'upload' })
       reservation.commit()
       recordAssetUpload(this.admin.db, ctx.ds.id, String(full._id), ctx.access.author) // WS-P: uploader filter
@@ -322,7 +332,7 @@ export class App {
     return { doc, existing, file: String(file) }
   }
 
-  async importAsset(ctx: Ctx, url: string, opts: { filename?: string; title?: string; altText?: string; kind?: 'image' | 'file'; folder?: string | null; private?: boolean }) {
+  async importAsset(ctx: Ctx, url: string, opts: { filename?: string; title?: string; altText?: string; kind?: 'image' | 'file'; folder?: string | null; private?: boolean; visibility?: Visibility }) {
     assertCan(ctx.access, 'assets:write', ctx.ds.name)
     assertContentWritable(this.admin, ctx.project.id, ctx.ds.name) // WS-O3 (O3-15), TES-536: before fetching the URL
     const { bytes, filename } = await fetchUrl(url, this.config.maxFileBytes, allowPrivateNetwork())

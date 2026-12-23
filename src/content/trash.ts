@@ -26,7 +26,8 @@ import type { Dataset, TrashChild, TrashQuery, TrashRow } from '../store/types.t
 import { SepareError } from '../lib/errors.ts'
 import { aroundHooks } from '../lib/hooks.ts'
 import { can, scopeWrites, assertCan } from '../auth/permissions.ts'
-import { privateTypes, canReadPrivate, privacyOf } from './visibility.ts'
+import { privateTypes, canReadPrivate, isPrivateLibraryFile, privacyOf } from './visibility.ts'
+import { seesPrivate } from '../media/visibility.ts' // TES-982
 import { ASSET_TYPES } from '../schema/builtins.ts'
 import { LocalBlobStorage, blobLocalPath, type BlobStorage } from '../media/media.ts'
 import { historySettings } from './retention.ts'
@@ -82,8 +83,10 @@ function scopeOf(app: App, ctx: Ctx): { allow: string[] | null; deny: string[]; 
  * restricted, and for admins.
  */
 function hiddenTrash(app: App, ctx: Ctx): string[] {
-  if (!app.content.sharing?.any(ctx.project.id)) return []
-  return [...app.content.hiddenIn(ctx)]
+  // TES-982: private files, for a token without the grant.
+  const files = seesPrivate(ctx) ? [] : app.store.trashOfTypes(ctx.ds, [...ASSET_TYPES]).filter((r) => [r.published, r.draft].some((d) => d && isPrivateLibraryFile(d))).map((r) => r.id)
+  if (!app.content.sharing?.any(ctx.project.id)) return files
+  return [...files, ...app.content.hiddenIn(ctx)]
 }
 
 /** May the caller see Trash rows of this type? (The SQL scope already filters; this is the per-row check.) */
@@ -100,6 +103,10 @@ function visible(app: App, ctx: Ctx, type: string): boolean {
  */
 function rowVisible(app: App, ctx: Ctx, row: Pick<TrashRow, 'id' | 'type'> & Partial<Pick<TrashRow, 'published' | 'draft'>>): boolean {
   if (!visible(app, ctx, row.type)) return false
+  if (ASSET_TYPES.has(row.type) && !seesPrivate(ctx)) { // TES-982
+    const file = row.published !== undefined || row.draft !== undefined ? row : app.store.trashItem(ctx.ds, row.id)
+    if (!file || [file.published, file.draft].some((d) => d && isPrivateLibraryFile(d))) return false
+  }
   // TES-556: a restricted document (or a page below one) only for its people: the read rule on its last versions.
   if (app.content.sharing?.any(ctx.project.id) && !can(ctx.access, 'admin')) {
     const full = row.published !== undefined || row.draft !== undefined ? row : app.store.trashItem(ctx.ds, row.id)
@@ -440,7 +447,7 @@ function restoreAsset(app: App, ctx: Ctx, row: TrashRow, dryRun: boolean): Resto
   if (dryRun) return { id: row.id, ok: true, restoredAs: 'published', dryRun: true }
   if (!app.blobs.exists(k.file)) moveBlob(app.blobs, trashKey(k.file), k.file)
   for (const t of k.thumbs) if (!app.blobs.exists(t)) moveBlob(app.blobs, trashKey(t), t)
-  const transactionId = systemCommit(app.content, ctx, { upserts: [{ ...doc, _id: row.id }], kind: 'restore' })
+  const transactionId = systemCommit(app.content, ctx, { upserts: [{ ...doc, _id: row.id }], kind: 'restore', carried: true }) // TES-982: never more visible than it was
   return { id: row.id, ok: true, restoredAs: 'published', transactionId, dryRun: false }
 }
 

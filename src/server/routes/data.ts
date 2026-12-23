@@ -30,6 +30,7 @@ import { importCsv } from '../../dataops/csv.ts' // TES-489
 import { changedFields, HISTORY_ROWS, revisionDiff, withPrevious } from '../../content/revision-diff.ts' // TES-482 (N4)
 import { scanIntegrity, checkDocument, checkBodies, cleanUp } from '../../content/integrity.ts' // TES-514
 import { runBulk } from '../../content/bulk.ts' // TES-533
+import { parseVisibility } from '../../media/visibility.ts' // TES-982
 import { assetFolders } from '../../media/folders.ts' // TES-546
 import { CostBucket, networkKey } from '../../lib/rate-limit.ts' // TES-601
 import { clientIp } from '../../identity/request.ts'
@@ -386,7 +387,8 @@ export function registerData(http: Http, app: App, h: Helpers) {
       }
     }
     const folder = assetFolders(app).uploadTarget(ctx, c.req.query('folder')) // TES-546: 404 before the file is stored
-    const r = assetFolders(app).place(ctx, await app.uploadAsset(ctx, bytes, { kind, filename, title: c.req.query('title'), altText: c.req.query('altText'), private: bool(c.req.query('private')), folder }), folder)
+    const visibility = parseVisibility(c.req.query('visibility')) // TES-982
+    const r = assetFolders(app).place(ctx, await app.uploadAsset(ctx, bytes, { kind, filename, title: c.req.query('title'), altText: c.req.query('altText'), private: bool(c.req.query('private')), folder, visibility }), folder)
     return c.json(r, r.deduplicated ? 200 : 201)
   }
   p.post('/assets/images/:dataset', upload('image'))
@@ -396,7 +398,7 @@ export function registerData(http: Http, app: App, h: Helpers) {
     const b = await body(c)
     if (!b.url) throw badRequest('url is required')
     const folder = assetFolders(app).uploadTarget(ctx, b.folder) // TES-546
-    return c.json(assetFolders(app).place(ctx, await app.importAsset(ctx, b.url, { ...b, folder }), folder), 201)
+    return c.json(assetFolders(app).place(ctx, await app.importAsset(ctx, b.url, { ...b, folder, visibility: parseVisibility(b.visibility) }), folder), 201)
   })
   p.delete('/assets/:dataset/:assetId', { dryRun: true }, async (c) => {
     // TES-545: a library file goes with its earlier versions; a private file (a form upload) on its own. dryRun for both.

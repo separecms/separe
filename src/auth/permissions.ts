@@ -257,7 +257,7 @@ export function resolveAccess(principal: Principal, projectId: string, roleOf: (
       const r = grant.custom
       return {
         principal, projectId, role: grant.role, customRole: { id: r.id, name: r.name, source: r.source },
-        perms: withAi(expand(r.permissions.filter((p) => p !== 'admin')), ai, { explicit: r.permissions.includes('ai:use'), role: r.id }), datasets: r.datasets, types: normalizeTypes(r.types),
+        perms: withAi(expand(r.permissions.filter((p) => p !== 'admin')), ai, { explicit: r.permissions.includes('ai:use'), role: r.id }), datasets: r.datasets, types: withPrivateMedia(normalizeTypes(r.types)),
         author: principal.user.id,
       }
     }
@@ -353,6 +353,12 @@ export type { TypeScope }
 /** C15: the read-list entry that stands for every type it does not name, without their private content. */
 export const ANY_TYPE = '*'
 
+/**
+ * TES-982: the read-list entry for the private files of the media library. They are no document type of the schema, so
+ * they have a name of their own: a token reads them only when its `read` names it (or is null). Members always do.
+ */
+export const PRIVATE_MEDIA = 'separe.privateMedia'
+
 /** Every type, private content included (members with a built-in role, instance admins, server-internal access). */
 export const UNRESTRICTED: TypeScope = Object.freeze({ read: null, write: null }) as TypeScope
 
@@ -372,9 +378,9 @@ export const isUnrestricted = (s: TypeScope | null | undefined): boolean => !s |
 export function normalizeTypes(s: TypeScope): TypeScope {
   const uniq = (l: string[] | null) => (Array.isArray(l) ? [...new Set(l)] : null)
   let read = uniq(s.read)
-  let write = uniq(s.write)?.filter((t) => t !== ANY_TYPE) ?? null
+  let write = uniq(s.write)?.filter((t) => t !== ANY_TYPE && t !== PRIVATE_MEDIA) ?? null
   if (read && !read.includes(ANY_TYPE)) {
-    if (write === null) write = [...read]
+    if (write === null) write = read.filter((t) => t !== PRIVATE_MEDIA)
     else read = [...new Set([...read, ...write])]
   }
   return { read, write }
@@ -383,7 +389,10 @@ export function normalizeTypes(s: TypeScope): TypeScope {
 /** The scopes an access is held to: its own, and the scope of the person an agent credential acts for. */
 const scopesOf = (a: Pick<Access, 'types' | 'userTypes'> & { extraTypes?: TypeScope[] }): TypeScope[] => [a.types, ...(a.userTypes ? [a.userTypes] : []), ...(a.extraTypes ?? [])]
 
-/** System document types (assets) are governed by assets:write, never by type scopes. */
+/** TES-982: the scope of a member with a custom role: whoever may read content sees private files too. */
+const withPrivateMedia = (s: TypeScope): TypeScope => (s.read && !s.read.includes(PRIVATE_MEDIA) ? { read: [...s.read, PRIVATE_MEDIA], write: s.write } : s)
+
+/** System document types (assets) are governed by assets:write; type scopes say only whether private files are read (PRIVATE_MEDIA). */
 export const isSystemType = (type: string) => type.startsWith('separe.')
 
 /**
@@ -393,7 +402,7 @@ export const isSystemType = (type: string) => type.startsWith('separe.')
  * add the permission, the dataset, the document's own visibility and private assets.
  */
 export function scopeReads(a: Pick<Access, 'types' | 'userTypes'>, type: string, privateContent = false): boolean {
-  if (isSystemType(type)) return true
+  if (isSystemType(type)) return !privateContent || scopesOf(a).every((s) => s.read === null || s.read.includes(PRIVATE_MEDIA))
   return scopesOf(a).every((s) => s.read === null || s.read.includes(type) || (!privateContent && s.read.includes(ANY_TYPE)))
 }
 
@@ -441,9 +450,9 @@ export function reportedTypes(a: Pick<Access, 'types' | 'userTypes'>): TypeScope
 export function scopeWithin(inner: Pick<Access, 'types' | 'userTypes'>, outer: Pick<Access, 'types' | 'userTypes'>, types: Iterable<string>, privateCapable?: Iterable<string>): boolean {
   const later = '\u0000later' // stands for a type added to the schema later
   const priv = privateCapable ? new Set(privateCapable) : null
-  for (const t of new Set([...types, ...namedTypes(inner), ...namedTypes(outer), later])) {
+  for (const t of new Set([PRIVATE_MEDIA, ...types, ...namedTypes(inner), ...namedTypes(outer), later])) {
     if (scopeReads(inner, t) && !scopeReads(outer, t)) return false
-    if ((!priv || priv.has(t) || t === later) && scopeReads(inner, t, true) && !scopeReads(outer, t, true)) return false
+    if ((!priv || priv.has(t) || t === later || t === PRIVATE_MEDIA) && scopeReads(inner, t, true) && !scopeReads(outer, t, true)) return false
     if (scopeWrites(inner, t) && !scopeWrites(outer, t)) return false
   }
   return true
@@ -529,7 +538,8 @@ export function parseTypeScope(value: unknown, base: TypeScope, field = 'types')
     if (!Array.isArray(l) || l.some((t) => typeof t !== 'string')) return bad(`${key} must be a list of type names or null`)
     if (l.length > MAX_SCOPE_TYPES) bad(`${key} names more than ${MAX_SCOPE_TYPES} types`)
     for (const t of l as string[]) {
-      if (t === ANY_TYPE ? key === 'write' : !TYPE_NAME_RE.test(t)) bad(t === ANY_TYPE ? '"*" is only for read (write: null writes every type)' : `invalid type name ${JSON.stringify(t)}`)
+      if (t === PRIVATE_MEDIA && key === 'write') bad(`"${PRIVATE_MEDIA}" is only for read (assets:write changes files)`)
+      if (t !== PRIVATE_MEDIA && (t === ANY_TYPE ? key === 'write' : !TYPE_NAME_RE.test(t))) bad(t === ANY_TYPE ? '"*" is only for read (write: null writes every type)' : `invalid type name ${JSON.stringify(t)}`)
     }
     return l as string[]
   }
@@ -538,8 +548,8 @@ export function parseTypeScope(value: unknown, base: TypeScope, field = 'types')
 
 /** C15: a token's type scope names document types of the project (`known`); 400 with the list otherwise. */
 export function assertKnownTypes(scope: TypeScope, known: string[]): void {
-  const unknown = [...new Set([...(scope.read ?? []), ...(scope.write ?? [])])].filter((t) => t !== ANY_TYPE && !known.includes(t))
-  if (unknown.length) throw new SepareError(400, 'bad_request', `Unknown document types: ${unknown.join(', ')}`, { details: { known }, hint: 'Name document types of the project (get_schema lists them), or "*" in read for every other type' })
+  const unknown = [...new Set([...(scope.read ?? []), ...(scope.write ?? [])])].filter((t) => t !== ANY_TYPE && t !== PRIVATE_MEDIA && !known.includes(t))
+  if (unknown.length) throw new SepareError(400, 'bad_request', `Unknown document types: ${unknown.join(', ')}`, { details: { known }, hint: `Name document types of the project (get_schema lists them), or "*" in read for every other type; "${PRIVATE_MEDIA}" in read adds the private files of the media library` })
 }
 
 /**

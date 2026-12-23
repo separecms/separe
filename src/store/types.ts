@@ -464,6 +464,8 @@ export interface ContentStore {
   readonly hooks: StoreHooks
   /** All raw documents of a dataset (drafts included), keyed by full _id. Must not be mutated by callers. */
   load(ds: Dataset): Map<string, Doc>
+  /** TES-982: is the dataset's snapshot in memory? Questions that only matter for documents already read ask it instead of loading. */
+  isLoaded(ds: Dataset): boolean
   /** Increases whenever the dataset content changes (commit or external edit); used to invalidate query views. */
   generation(ds: Dataset): number
   /** TES-570: the generations the last write applied to the mirror moved the dataset from and to (derived indexes follow it). */

@@ -14,8 +14,8 @@ import type { SchemaService } from '../schema/service.ts'
 import { ASSET_TYPES, type SchemaIndex } from '../schema/builtins.ts'
 import { SepareError, documentNotFound, forbidden, unauthorized } from '../lib/errors.ts'
 import { eachRef, stableStringify, type Obj } from '../lib/json.ts'
-import { scopeReads, limitsTypes, limitsReads, isSystemType, namedTypes, typesKey, isWriteOnly, type Access } from '../auth/permissions.ts'
-import { publicView, canReadPrivate, canReadTypeIn, scopeReadsIn, hidesForms, readsSubmissions, privacyOf, isPrivateDoc, isPrivateAsset, hasDocumentVisibility, ownVisibility, visibilityOf, withoutTemplates, type Privacy } from './visibility.ts' // WS-I; TES-455; TES-477
+import { PRIVATE_MEDIA, scopeReads, limitsTypes, limitsReads, isSystemType, namedTypes, typesKey, isWriteOnly, type Access } from '../auth/permissions.ts'
+import { publicView, canReadPrivate, canReadTypeIn, scopeReadsIn, hidesForms, readsSubmissions, privacyOf, isPrivateDoc, isPrivateAsset, isPrivateLibraryFile, hasDocumentVisibility, ownVisibility, visibilityOf, withoutTemplates, type Privacy } from './visibility.ts' // WS-I; TES-455; TES-477
 import { isTemplate } from './templates.ts' // TES-482 (N1)
 import { privateFieldFreeView, readsPrivateFields, redactFor } from './private-fields.ts' // TES-858
 import { NOTE_TYPE, NOTE_TYPES, isNoteDoc, isNoteType } from '../notes/model.ts' // TES-586
@@ -51,6 +51,17 @@ interface ViewCache { gen: number; views: Partial<Record<Perspective, DatasetVie
 
 /** TES-735: how often the views followed a new generation, and how often they were built again (tests read it). */
 export const viewAdvances = { advanced: 0, rebuilt: 0 }
+
+/** TES-982: how many library files hold each content hash, by who may open them. A file in the Trash is not here: its bytes moved aside. */
+export interface MediaFiles { gen: number; open: Map<string, number>; closed: Map<string, number> }
+const shaOf = (d: Doc | undefined): string | undefined => (d && ASSET_TYPES.has(d._type) && d.private !== true ? (typeof d.assetId === 'string' && d.assetId) || d._id.split('-')[1] : undefined)
+function countFile(c: MediaFiles, d: Doc | undefined, n: number) {
+  const sha = shaOf(d)
+  if (!sha) return
+  const m = isPrivateLibraryFile(d!) ? c.closed : c.open
+  const v = (m.get(sha) ?? 0) + n
+  if (v > 0) m.set(sha, v); else m.delete(sha)
+}
 
 export class ContentViews {
   store: ContentStore
@@ -422,7 +433,34 @@ export class ContentViews {
     if (hidesForms(ctx.access, priv, ctx.ds?.name)) return false
     if (!limitsReads(ctx.access)) return true
     for (const t of priv.any) if (!scopeReads(ctx.access, t, true)) return false
-    return true
+    // TES-982: private files of the media library, for a scope that does not name them.
+    return scopeReads(ctx.access, PRIVATE_MEDIA, true) || !(ctx.ds ? [ctx.ds] : this.admin.datasets(ctx.project.id)).some((ds) => this.mediaFiles(ds).closed.size > 0)
+  }
+
+  #mediaFiles = new Map<string, MediaFiles>()
+  /**
+   * TES-982: the library files of a dataset by content hash, private ones apart: what the asset routes and the fast path
+   * of readers ask on every request. Follows the writes of the dataset instead of being read again.
+   */
+  mediaFiles(ds: Dataset): MediaFiles {
+    const raw = this.store.load(ds)
+    const gen = this.store.generation(ds)
+    const c = this.#mediaFiles.get(ds.id)
+    if (c?.gen === gen) return c
+    const changes = c && this.store.changesSince(ds, c.gen)
+    let next: MediaFiles
+    if (c && changes) {
+      const was = new Map<string, Doc | undefined>()
+      for (const m of changes) for (const [id, d] of m) if (!was.has(id)) was.set(id, d)
+      next = c
+      for (const [id, before] of was) { countFile(next, before, -1); countFile(next, raw.get(id), 1) }
+      next.gen = gen
+    } else {
+      next = { gen, open: new Map(), closed: new Map() }
+      for (const d of raw.values()) countFile(next, d, 1)
+    }
+    this.#mediaFiles.set(ds.id, next)
+    return next
   }
 
   /**
@@ -444,7 +482,7 @@ export class ContentViews {
   /** The type scope applied to one document (rule 2 of canRead, without the published-public exception; TES-865: form types). */
   #inScope(ctx: Ctx, doc: Doc | undefined, priv: Privacy): boolean {
     if (!doc) return false
-    if (ASSET_TYPES.has(doc._type)) return true
+    if (isPrivateAsset(doc)) return true
     return scopeReadsIn(ctx.access, priv, doc._type, isPrivateDoc(doc, priv), ctx.ds.name)
   }
 

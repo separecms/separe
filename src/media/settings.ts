@@ -16,6 +16,7 @@
 //   aiTags              { onUpload: "off", max: 8, perDay: 200 }   TES-549: AI tags for new images: "suggest" waits for an
 //                                                         editor, "apply" adds them (src/media/ai-tags.ts); perDay 0: no limit
 //
+import type { Visibility } from '../forms/types.ts'
 import { SepareError } from '../lib/errors.ts'
 import { normalizePresets, normalizeTransforms, type TransformSettings } from './presets.ts' // TES-543
 
@@ -35,6 +36,8 @@ export interface WarmSettings {
 export interface AiTagSettings { onUpload: 'off' | 'suggest' | 'apply'; max: number; perDay: number }
 export interface MediaSettings {
   metadata?: MetadataMode; creditFromMetadata?: boolean; maxImageMb?: number; maxFileMb?: number; altText?: AltTextPolicy; inlinePdf?: boolean
+  /** TES-982: the state of files uploaded outside private folders (default public). */
+  newFiles?: Visibility
   delivery?: Partial<DeliverySettings>; upload?: Partial<UploadSettings>
   /** TES-543: named transforms (name → Sanity image parameters as a query string). */
   presets?: Record<string, string>
@@ -67,6 +70,7 @@ const defined = <T extends object>(o: T | undefined | null): Partial<T> => Objec
 export const metadataMode = (m: Maybe): MetadataMode => m?.metadata ?? 'strip'
 export const creditFromMetadata = (m: Maybe): boolean => m?.creditFromMetadata !== false
 export const altTextPolicy = (m: Maybe): AltTextPolicy => m?.altText ?? 'warn'
+export const newFileVisibility = (m: Maybe): Visibility => m?.newFiles ?? 'public' // TES-982
 export const deliverySettings = (m: Maybe): DeliverySettings => ({ ...DELIVERY_DEFAULTS, ...defined(m?.delivery) })
 export const uploadSettings = (m: Maybe): UploadSettings => ({ ...UPLOAD_DEFAULTS, ...defined(m?.upload) })
 export const warmSettings = (m: Maybe): WarmSettings => ({ ...WARM_DEFAULTS, ...defined(m?.warm) })
@@ -97,13 +101,13 @@ export function uploadLimit(m: Maybe, kind: 'image' | 'file', instanceBytes: num
 }
 
 const HINT = 'settings.media: { metadata: "strip" | "keepCredit" | "keep", creditFromMetadata: boolean, maxImageMb, maxFileMb: whole MB (capped by the server limits), ' +
-  'altText: "optional" | "warn" | "required", inlinePdf: boolean, delivery: { optimize: boolean, maxDimension: 256-8192, quality: 1-100 }, upload: { resize: boolean, maxDimension: 1024-10000 }, ' +
+  'altText: "optional" | "warn" | "required", inlinePdf: boolean, newFiles: "public" | "private", delivery: { optimize: boolean, maxDimension: 256-8192, quality: 1-100 }, upload: { resize: boolean, maxDimension: 1024-10000 }, ' +
   'presets: { "<name>": "w=800&h=450&fit=crop" }, transforms: { mode: "any" | "presets", widths: [1-5000] }, warm: { enabled: boolean, maxWidth: 256-5000, qualities: [1-100] (at most 4), aspectRatios: ["16:9"] (at most 4) }, aiTags: { onUpload: "off" | "suggest" | "apply", max: 1-15, perDay: 0-100000 (0 = no limit) } }. ' +
   'See docs/reference/configuration.md#media-settings'
 const invalid = (path: string, message: string, details: Record<string, unknown> = {}) =>
   new SepareError(400, 'invalid_media_settings', message, { details: { setting: `settings.media.${path}`, ...details }, hint: HINT })
 
-const KEYS = ['metadata', 'creditFromMetadata', 'maxImageMb', 'maxFileMb', 'altText', 'inlinePdf', 'delivery', 'upload', 'presets', 'transforms', 'warm', 'aiTags']
+const KEYS = ['metadata', 'creditFromMetadata', 'maxImageMb', 'maxFileMb', 'altText', 'inlinePdf', 'newFiles', 'delivery', 'upload', 'presets', 'transforms', 'warm', 'aiTags']
 
 function int(path: string, x: unknown, [min, max]: readonly [number, number]) {
   if (typeof x !== 'number' || !Number.isInteger(x) || x < min || x > max) throw invalid(path, `settings.media.${path} must be a whole number from ${min} to ${max}`, { value: x, min, max })
@@ -158,6 +162,7 @@ export function normalizeMediaSettings(v: unknown): MediaSettings | undefined {
     switch (k) {
       case 'metadata': if (!METADATA_MODES.includes(x as MetadataMode)) throw invalid(k, `settings.media.metadata must be one of ${METADATA_MODES.join(', ')}`, { value: x, allowed: METADATA_MODES }); break
       case 'altText': if (!ALT_TEXT_POLICIES.includes(x as AltTextPolicy)) throw invalid(k, `settings.media.altText must be one of ${ALT_TEXT_POLICIES.join(', ')}`, { value: x, allowed: ALT_TEXT_POLICIES }); break
+      case 'newFiles': if (x !== 'public' && x !== 'private') throw invalid(k, 'settings.media.newFiles must be "public" or "private"', { value: x, allowed: ['public', 'private'] }); break
       case 'maxImageMb': case 'maxFileMb': int(k, x, MEDIA_LIMITS[k]); break
       case 'delivery': case 'upload': case 'warm': case 'aiTags': out[k] = group(k, x); continue
       case 'presets': out[k] = normalizePresets(x); continue // TES-543

@@ -12,10 +12,13 @@ import { stmt, tx } from '../store/sqlite/db.ts'
 import { assertContentWritable } from '../content/gate.ts' // TES-878
 import { mediaLibrary } from './library.ts'
 import { systemCommit } from '../content/commit.ts'
-import { assetEventGroup } from '../webhooks/assets.ts' // TES-544: a move or a folder delete is one webhook delivery
 import { earlierVersions, versionIds } from './versions.ts' // TES-545: a file's versions stay in one folder
 import { ASSET_TYPES } from '../schema/builtins.ts'
 import { FOLDER_ID } from './fields.ts'
+import { isPrivateLibraryFile } from '../content/visibility.ts'
+import { assertMayOpen, fileVisibility, isLibraryFile, parseVisibility, privateFolderIds, stampAsset } from './visibility.ts' // TES-982
+import { visibilityEffect, type VisibilityEffect } from './visibility-plan.ts'
+import type { Visibility } from '../forms/types.ts'
 import type { ActivityAction } from '../activity/actions.ts'
 
 /** Levels of nesting: a top-level folder is level 1. */
@@ -26,7 +29,7 @@ export const MAX_FOLDER_NAME = 120
 /** The value that names the top level in `folder`, `parent` and `moveTo`. */
 export const ROOT = 'root'
 
-interface Row { id: string; parent_id: string | null; name: string; created_by: string | null; created_at: string; updated_at: string }
+interface Row { id: string; parent_id: string | null; name: string; private: number; created_by: string | null; created_at: string; updated_at: string }
 
 export interface AssetFolder {
   id: string
@@ -42,9 +45,17 @@ export interface AssetFolder {
   totalCount: number
   /** Folders directly below. */
   folderCount: number
+  /** TES-982: "private" when the folder or one above it is: every file in it is private. */
+  visibility: Visibility
+  /** The folder's own state. */
+  ownVisibility: Visibility
+  /** The folder above that makes it private, when it is not private itself. */
+  privateBecauseOf: { id: string; name: string } | null
   createdAt: string
   updatedAt: string
 }
+
+const COLUMNS = 'id, parent_id, name, private, created_by, created_at, updated_at'
 
 const badRequest = (message: string, hint?: string) => new SepareError(400, 'bad_request', message, hint ? { hint } : {})
 const notFound = (ref: string) => new SepareError(404, 'asset_folder_not_found', `Folder ${ref} not found`, {
@@ -114,6 +125,8 @@ class Tree {
     const n = nameKey(name)
     return (this.children.get(parent) ?? []).find((r) => r.id !== except && nameKey(r.name) === n)
   }
+  /** TES-982: the nearest private folder of the chain, from `id` up. */
+  closedBy(id: string | null): Row | undefined { return id ? this.chain(id).reverse().map((x) => this.rows.get(x)!).find((r) => r.private) : undefined }
   /** Depth-first order, siblings by name (the order of the Studio's tree). */
   ordered(): Row[] {
     const out: Row[] = []
@@ -123,6 +136,13 @@ class Tree {
   }
 }
 
+const NO_FILES: ReadonlySet<string> = new Set()
+/** The effect as an answer: counts and the documents; the ids of the files stay out of it (a folder can hold thousands). */
+export const shown = ({ toPrivate, toPublic, ...e }: VisibilityEffect) => ({ toPrivate: toPrivate.length, toPublic: toPublic.length, ...e, publicCopies: e.publicCopies.length })
+const counted = (e: VisibilityEffect) => ({ ...(e.toPrivate.length ? { toPrivate: e.toPrivate.length } : {}), ...(e.toPublic.length ? { toPublic: e.toPublic.length } : {}) })
+const insertRow = (db: App['admin']['db'], datasetId: string, r: Row) =>
+  stmt(db, `INSERT INTO asset_folders (dataset_id, ${COLUMNS}) VALUES (?, ?, ?, ?, ?, ?, ?, ?)`).run(datasetId, r.id, r.parent_id, r.name, r.private, r.created_by, r.created_at, r.updated_at)
+
 class AssetFolders {
   app: App
   constructor(app: App) { this.app = app }
@@ -130,7 +150,7 @@ class AssetFolders {
   get #lib() { return mediaLibrary(this.app) }
 
   #rows(datasetId: string): Row[] {
-    return stmt(this.#db, 'SELECT id, parent_id, name, created_by, created_at, updated_at FROM asset_folders WHERE dataset_id = ?').all(datasetId) as unknown as Row[]
+    return stmt(this.#db, `SELECT ${COLUMNS} FROM asset_folders WHERE dataset_id = ?`).all(datasetId) as unknown as Row[]
   }
   tree(ctx: Ctx): Tree { return new Tree(this.#rows(ctx.ds.id)) }
 
@@ -163,9 +183,11 @@ class AssetFolders {
   #shape(tree: Tree, r: Row, counts: Map<string | null, number>): AssetFolder {
     let total = 0
     for (const id of tree.subtree(r.id)) total += counts.get(id) ?? 0
+    const closed = tree.closedBy(r.id)
     return {
       id: r.id, name: r.name, parent: tree.parentOf(r.id), path: tree.path(r.id), depth: tree.depth(r.id),
-      assetCount: counts.get(r.id) ?? 0, totalCount: total, folderCount: tree.children.get(r.id)?.length ?? 0, createdAt: r.created_at, updatedAt: r.updated_at,
+      assetCount: counts.get(r.id) ?? 0, totalCount: total, folderCount: tree.children.get(r.id)?.length ?? 0,
+      visibility: closed ? 'private' : 'public', ownVisibility: r.private ? 'private' : 'public', privateBecauseOf: closed && closed.id !== r.id ? { id: closed.id, name: closed.name } : null, createdAt: r.created_at, updatedAt: r.updated_at,
     }
   }
   /** Asset counts by folder (null = the top level). */
@@ -239,9 +261,10 @@ class AssetFolders {
     return new SepareError(409, 'asset_folder_exists', `${parent ? `"${tree.path(parent)}"` : 'The top level'} already has a folder "${r.name}"`, { details: { id: r.id, parent }, hint: 'Pick another name, or use the existing folder' })
   }
 
-  create(ctx: Ctx, input: { name?: unknown; parent?: unknown; dryRun?: boolean }) {
+  create(ctx: Ctx, input: { name?: unknown; parent?: unknown; visibility?: unknown; dryRun?: boolean }) {
     this.#guard(ctx)
     const name = folderName(input.name)
+    const visibility = parseVisibility(input.visibility)
     const r = tx(this.#db, () => {
       const tree = this.tree(ctx)
       const parent = this.resolve(tree, input.parent)
@@ -251,45 +274,79 @@ class AssetFolders {
       const same = tree.sibling(parent, name)
       if (same) throw this.#exists(tree, parent, same)
       const now = nowIso()
-      const row: Row = { id: newId('fld'), parent_id: parent, name, created_by: ctx.access.author, created_at: now, updated_at: now }
+      const row: Row = { id: newId('fld'), parent_id: parent, name, private: visibility === 'private' ? 1 : 0, created_by: ctx.access.author, created_at: now, updated_at: now }
       const next = new Tree([...tree.rows.values(), row])
       const folder = this.#shape(next, row, new Map())
       if (input.dryRun) return { folder, dryRun: true }
-      stmt(this.#db, 'INSERT INTO asset_folders (dataset_id, id, parent_id, name, created_by, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?)')
-        .run(ctx.ds.id, row.id, row.parent_id, row.name, row.created_by, row.created_at, row.updated_at)
+      insertRow(this.#db, ctx.ds.id, row)
       return { folder, dryRun: false }
     })
-    if (!r.dryRun) this.#activity(ctx, 'media.folder_created', r.folder)
+    if (!r.dryRun) this.#activity(ctx, 'media.folder_created', r.folder, r.folder.ownVisibility === 'private' ? { visibility: 'private' } : {})
     return r
   }
 
-  /** Rename a folder and/or move it under another parent (`parent`: a folder or "root"). Its assets and subfolders come along. */
-  update(ctx: Ctx, ref: string, input: { name?: unknown; parent?: unknown; dryRun?: boolean }) {
+  /**
+   * TES-982: the files whose stored visibility or folder is different once the folders are `rows` and `moved` files are
+   * in `to`. Both sides are stamped, so the effect is what readers get.
+   */
+  #filesAfter(ctx: Ctx, rows: Iterable<Row>, moved: ReadonlySet<string> = NO_FILES, to: string | null = null) {
+    const closed = privateFolderIds(rows)
+    const changes: { before: Doc; after: Doc }[] = []
+    for (const d of this.app.store.load(ctx.ds).values()) {
+      if (!isLibraryFile(d)) continue
+      let next: Doc = d
+      if (moved.has(d._id)) { const { folder: _f, ...rest } = d; next = (to ? { ...rest, folder: to } : rest) as Doc }
+      next = stampAsset(next, closed)
+      if (next !== d) changes.push({ before: d, after: next })
+    }
+    return { closed, changes }
+  }
+
+  /** The folder rows and the files they change, in one commit: no reader ever sees a folder and its files disagree. */
+  #commit(ctx: Ctx, rows: () => void, files: { closed: ReadonlySet<string>; changes: { after: Doc }[] }, kind: string) {
+    if (!files.changes.length) { tx(this.#db, rows); return }
+    systemCommit(this.app.content, ctx, { upserts: files.changes.map((c) => c.after), kind, privateFolders: files.closed, inTransaction: rows })
+  }
+
+  /**
+   * Rename a folder, move it under another parent (`parent`: a folder or "root"), and/or make it private or public
+   * (TES-982). Its assets and subfolders come along. `effect` says what the change does to the visibility of files:
+   * a folder that opens files needs content:publish, whether its own state or its place does it.
+   */
+  update(ctx: Ctx, ref: string, input: { name?: unknown; parent?: unknown; visibility?: unknown; dryRun?: boolean }) {
     this.#guard(ctx)
-    if (input.name === undefined && input.parent === undefined) throw badRequest('Send name, parent or both', '{ "name": "New name" } renames; { "parent": "root" } moves the folder to the top level')
-    const r = tx(this.#db, () => {
-      const tree = this.tree(ctx)
-      const id = this.resolve(tree, ref)
-      if (!id) throw badRequest('The top level cannot be renamed or moved')
-      const row = tree.rows.get(id)!
-      const name = input.name === undefined ? row.name : folderName(input.name)
-      const parent = input.parent === undefined ? tree.parentOf(id) : this.resolve(tree, input.parent)
-      if (parent && tree.subtree(id).has(parent)) throw new SepareError(422, 'asset_folder_cycle', 'A folder cannot move into itself or a folder below it', { details: { id, parent }, hint: 'Choose a parent outside this folder' })
-      const depth = tree.depth(parent) + 1 + tree.height(id)
-      if (depth > MAX_FOLDER_DEPTH) throw this.#tooDeep(depth)
-      const same = tree.sibling(parent, name, id)
-      if (same) throw this.#exists(tree, parent, same)
-      const before = { name: row.name, parent: tree.parentOf(id), path: tree.path(id) }
-      const next: Row = { ...row, name, parent_id: parent, updated_at: nowIso() }
-      const nextTree = new Tree([...tree.rows.values()].map((r) => (r.id === id ? next : r)))
-      const folder = this.#shape(nextTree, next, this.#counts(ctx, nextTree))
-      const changed = name !== row.name || parent !== before.parent
-      if (input.dryRun || !changed) return { folder, previous: before, changed, dryRun: !!input.dryRun }
-      stmt(this.#db, 'UPDATE asset_folders SET name = ?, parent_id = ?, updated_at = ? WHERE dataset_id = ? AND id = ?').run(name, parent, next.updated_at, ctx.ds.id, id)
-      return { folder, previous: before, changed, dryRun: false }
-    })
-    if (r.changed && !r.dryRun) this.#activity(ctx, r.folder.name !== r.previous.name ? 'media.folder_renamed' : 'media.folder_moved', r.folder, { from: r.previous.path, to: r.folder.path })
-    return r
+    const visibility = parseVisibility(input.visibility)
+    if (input.name === undefined && input.parent === undefined && !visibility) throw badRequest('Send name, parent or visibility', '{ "name": "New name" } renames; { "parent": "root" } moves the folder to the top level; { "visibility": "private" } makes it and every file in it private')
+    const tree = this.tree(ctx)
+    const id = this.resolve(tree, ref)
+    if (!id) throw badRequest('The top level cannot be renamed, moved or made private', 'Create a private folder for private files')
+    const row = tree.rows.get(id)!
+    const name = input.name === undefined ? row.name : folderName(input.name)
+    const parent = input.parent === undefined ? tree.parentOf(id) : this.resolve(tree, input.parent)
+    if (parent && tree.subtree(id).has(parent)) throw new SepareError(422, 'asset_folder_cycle', 'A folder cannot move into itself or a folder below it', { details: { id, parent }, hint: 'Choose a parent outside this folder' })
+    const depth = tree.depth(parent) + 1 + tree.height(id)
+    if (depth > MAX_FOLDER_DEPTH) throw this.#tooDeep(depth)
+    const same = tree.sibling(parent, name, id)
+    if (same) throw this.#exists(tree, parent, same)
+    const before = { name: row.name, parent: tree.parentOf(id), path: tree.path(id), visibility: (row.private ? 'private' : 'public') as Visibility }
+    const next: Row = { ...row, name, parent_id: parent, private: visibility ? (visibility === 'private' ? 1 : 0) : row.private, updated_at: nowIso() }
+    const nextTree = new Tree([...tree.rows.values()].map((r) => (r.id === id ? next : r)))
+    const folder = this.#shape(nextTree, next, this.#counts(ctx, nextTree))
+    const opened = next.private !== row.private, moved = parent !== before.parent
+    const changed = name !== row.name || moved || opened
+    const files = opened || moved ? this.#filesAfter(ctx, nextTree.rows.values()) : { closed: NO_FILES, changes: [] }
+    // Every file of the folder, so the counts also say what stays as it is.
+    const inside = new Map(files.changes.map((c) => [c.before._id, c]))
+    if (visibility) { const below = tree.subtree(id); for (const d of this.#lib.every(ctx)) { const f = AssetFolders.folderOf(d, tree); if (f && below.has(f) && !inside.has(d._id)) inside.set(d._id, { before: d, after: d }) } }
+    const effect = visibilityEffect(this.app, ctx, [...inside.values()], visibility)
+    if (input.dryRun || !changed) return { folder, previous: before, changed, effect: shown(effect), dryRun: !!input.dryRun }
+    assertMayOpen(ctx, effect.toPublic)
+    this.#commit(ctx, () => {
+      stmt(this.#db, 'UPDATE asset_folders SET name = ?, parent_id = ?, private = ?, updated_at = ? WHERE dataset_id = ? AND id = ?').run(name, parent, next.private, next.updated_at, ctx.ds.id, id)
+    }, files, 'visibility')
+    if (name !== row.name || moved) this.#activity(ctx, name !== row.name ? 'media.folder_renamed' : 'media.folder_moved', folder, { from: before.path, to: folder.path, ...counted(effect) })
+    if (opened) this.#activity(ctx, 'media.folder_visibility', folder, { visibility, ...counted(effect) })
+    return { folder, previous: before, changed, effect: shown(effect), dryRun: false }
   }
 
   /**
@@ -301,7 +358,7 @@ class AssetFolders {
     const tree = this.tree(ctx)
     const id = this.resolve(tree, ref)
     if (!id) throw badRequest('The top level cannot be deleted')
-    const assets = this.#lib.assets(ctx).filter((d) => AssetFolders.folderOf(d, tree) === id).map((d) => d._id)
+    const assets = this.#lib.every(ctx).filter((d) => AssetFolders.folderOf(d, tree) === id).map((d) => d._id) // also files the caller may not read: they never go astray
     const subfolders = (tree.children.get(id) ?? []).map((r) => r.id)
     const folder = { id, path: tree.path(id) }
     const empty = !assets.length && !subfolders.length
@@ -319,28 +376,19 @@ class AssetFolders {
       const same = tree.sibling(target, tree.rows.get(s)!.name, id) // the deleted folder itself is no sibling any more
       if (same) throw this.#exists(tree, target, same)
     }
-    const plan = { deleted: folder, moveTo: empty ? null : target ? { id: target, path: tree.path(target) } : ROOT, movedAssets: assets, movedFolders: subfolders }
+    const now = nowIso()
+    const rows = [...tree.rows.values()].filter((r) => r.id !== id).map((r) => (r.parent_id === id ? { ...r, parent_id: target, updated_at: now } : r))
+    const files = this.#filesAfter(ctx, rows, new Set(assets), target)
+    const effect = visibilityEffect(this.app, ctx, files.changes) // TES-982
+    const plan = { deleted: folder, moveTo: empty ? null : target ? { id: target, path: tree.path(target) } : ROOT, movedAssets: assets, movedFolders: subfolders, effect: shown(effect) }
     if (opts.dryRun) return { ...plan, dryRun: true }
-    // One webhook delivery for the whole move (asset.updated, changed: folder), however many transactions it takes.
-    if (assets.length) await assetEventGroup(this.app, ctx, () => { this.#patch(ctx, assets, target, false) })
-    tx(this.#db, () => {
-      const now = nowIso()
+    assertMayOpen(ctx, effect.toPublic)
+    this.#commit(ctx, () => {
       for (const s of subfolders) stmt(this.#db, 'UPDATE asset_folders SET parent_id = ?, updated_at = ? WHERE dataset_id = ? AND id = ?').run(target, now, ctx.ds.id, s)
       stmt(this.#db, 'DELETE FROM asset_folders WHERE dataset_id = ? AND id = ?').run(ctx.ds.id, id)
-    })
-    this.#activity(ctx, 'media.folder_deleted', folder, { assets: assets.length, folders: subfolders.length, ...(empty ? {} : { moveTo: target ?? ROOT }) })
+    }, files, 'edit')
+    this.#activity(ctx, 'media.folder_deleted', folder, { assets: assets.length, folders: subfolders.length, ...(empty ? {} : { moveTo: target ?? ROOT }), ...counted(effect) })
     return { ...plan, dryRun: false }
-  }
-
-  /** Set the folder of assets through ContentService (history, live events), at most 1000 per transaction. */
-  #patch(ctx: Ctx, ids: string[], folder: string | null, dryRun: boolean): string[] {
-    const txs: string[] = []
-    for (let i = 0; i < ids.length; i += 1000) {
-      const mutations = ids.slice(i, i + 1000).map((id) => ({ patch: folder ? { id, set: { folder } } : { id, unset: ['folder'] } }))
-      const r = this.app.content.mutate(ctx, mutations as never, { dryRun })
-      if (r.transactionId) txs.push(r.transactionId)
-    }
-    return txs
   }
 
   /** Uploads into a folder: the folder is resolved before the file is stored (404 asset_folder_not_found first). */
@@ -353,19 +401,24 @@ class AssetFolders {
    * After an upload into a folder: a new file got its folder in the upload's own commit (app.uploadAsset `folder`).
    * A file that was already in the library (deduplicated) moves only when it is at the top level, so an upload never
    * pulls a file out of the folder someone sorted it into. Private files too (a form upload, a private page's image).
+   * TES-982: nor does an upload change who may open a file that was already there: a public file stays out of a private folder.
    */
-  place<T extends { document: Doc; deduplicated?: boolean }>(ctx: Ctx, r: T, folder: string | null): T {
+  place<T extends { document: Doc; deduplicated?: boolean }>(ctx: Ctx, r: T, folder: string | null): T & { visibility: Visibility } {
+    const placed = this.#place(ctx, r, folder)
+    return { ...placed, visibility: isLibraryFile(placed.document) ? fileVisibility(placed.document).visibility : 'private' }
+  }
+  #place<T extends { document: Doc; deduplicated?: boolean }>(ctx: Ctx, r: T, folder: string | null): T {
     if (!folder) return r
     const tree = this.tree(ctx)
     const cur = AssetFolders.folderOf(r.document, tree)
-    if (cur === folder || (r.deduplicated && cur !== null)) return r
+    if (cur === folder || (r.deduplicated && (cur !== null || (isLibraryFile(r.document) && tree.closedBy(folder) && !isPrivateLibraryFile(r.document))))) return r
     systemCommit(this.app.content, ctx, { upserts: [{ ...r.document, folder } as Doc], kind: 'edit' })
     return { ...r, document: this.app.store.load(ctx.ds).get(r.document._id) ?? r.document }
   }
 
   /** TES-546: a dataset copy keeps the folders (same ids, so the copied assets stay in them). */
   copyDataset(fromId: string, toId: string) {
-    stmt(this.#db, 'INSERT INTO asset_folders (dataset_id, id, parent_id, name, created_by, created_at, updated_at) SELECT ?, id, parent_id, name, created_by, created_at, updated_at FROM asset_folders WHERE dataset_id = ?').run(toId, fromId)
+    stmt(this.#db, `INSERT INTO asset_folders (dataset_id, ${COLUMNS}) SELECT ?, ${COLUMNS} FROM asset_folders WHERE dataset_id = ?`).run(toId, fromId)
   }
 }
 
@@ -384,12 +437,12 @@ export function assetFolders(app: App): AssetFolders {
 // another server (a snapshot restored there). Ids are kept, so the assets' `folder` fields stay valid.
 
 /** A folder as exports and snapshots carry it. */
-export interface PortableFolder { id: string; parent: string | null; name: string; createdAt?: string; updatedAt?: string }
+export interface PortableFolder { id: string; parent: string | null; name: string; /** TES-982: left out when public. */ visibility?: 'private'; createdAt?: string; updatedAt?: string }
 
 /** Every folder of a dataset, in a stable order. */
 export function datasetFolders(app: App, datasetId: string): PortableFolder[] {
-  const rows = stmt(app.admin.db, 'SELECT id, parent_id, name, created_at, updated_at FROM asset_folders WHERE dataset_id = ? ORDER BY id').all(datasetId) as unknown as Row[]
-  return rows.map((r) => ({ id: r.id, parent: r.parent_id ?? null, name: r.name, createdAt: r.created_at, updatedAt: r.updated_at }))
+  const rows = stmt(app.admin.db, `SELECT ${COLUMNS} FROM asset_folders WHERE dataset_id = ? ORDER BY id`).all(datasetId) as unknown as Row[]
+  return rows.map((r) => ({ id: r.id, parent: r.parent_id ?? null, name: r.name, ...(r.private ? { visibility: 'private' as const } : {}), createdAt: r.created_at, updatedAt: r.updated_at }))
 }
 
 /** The folders a set of asset documents uses, with their ancestors (a selection export carries only those). */
@@ -413,22 +466,25 @@ export function portableFolders(v: unknown): PortableFolder[] {
     try { name = folderName(o.name) } catch { continue }
     const parent = typeof o.parent === 'string' && FOLDER_ID.test(o.parent) ? o.parent : null
     seen.add(o.id)
-    out.push({ id: o.id, parent, name, createdAt: typeof o.createdAt === 'string' ? o.createdAt : undefined, updatedAt: typeof o.updatedAt === 'string' ? o.updatedAt : undefined })
+    out.push({ id: o.id, parent, name, ...(o.visibility === 'private' ? { visibility: 'private' as const } : {}), createdAt: typeof o.createdAt === 'string' ? o.createdAt : undefined, updatedAt: typeof o.updatedAt === 'string' ? o.updatedAt : undefined })
   }
   return out
 }
 
 const insertFolder = (app: App, datasetId: string, f: PortableFolder, author: string | null) => {
   const now = nowIso()
-  stmt(app.admin.db, 'INSERT INTO asset_folders (dataset_id, id, parent_id, name, created_by, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?)')
-    .run(datasetId, f.id, f.parent, f.name, author, f.createdAt ?? now, f.updatedAt ?? now)
+  insertRow(app.admin.db, datasetId, { id: f.id, parent_id: f.parent, name: f.name, private: f.visibility === 'private' ? 1 : 0, created_by: author, created_at: f.createdAt ?? now, updated_at: f.updatedAt ?? now })
 }
 
-/** A restore or a mirror: the dataset's folders become exactly `folders`. */
+/**
+ * A restore or a mirror: the dataset's folders become exactly `folders`. TES-982: a folder that is private here now stays
+ * private, whatever the older copy says.
+ */
 export function replaceDatasetFolders(app: App, datasetId: string, folders: PortableFolder[], author: string | null = null) {
   tx(app.admin.db, () => {
+    const closed = new Set(datasetFolders(app, datasetId).filter((f) => f.visibility === 'private').map((f) => f.id))
     stmt(app.admin.db, 'DELETE FROM asset_folders WHERE dataset_id = ?').run(datasetId)
-    for (const f of folders) insertFolder(app, datasetId, f, author)
+    for (const f of folders) insertFolder(app, datasetId, closed.has(f.id) ? { ...f, visibility: 'private' } : f, author)
   })
 }
 
@@ -440,7 +496,7 @@ export function replaceDatasetFolders(app: App, datasetId: string, folders: Port
 export function mergeDatasetFolders(app: App, datasetId: string, folders: PortableFolder[], author: string | null = null): number {
   if (!folders.length) return 0
   return tx(app.admin.db, () => {
-    const rows = stmt(app.admin.db, 'SELECT id, parent_id, name, created_by, created_at, updated_at FROM asset_folders WHERE dataset_id = ?').all(datasetId) as unknown as Row[]
+    const rows = stmt(app.admin.db, `SELECT ${COLUMNS} FROM asset_folders WHERE dataset_id = ?`).all(datasetId) as unknown as Row[]
     const tree = new Tree(rows)
     let added = 0
     // Parents first, so a new folder's parent is known when its name is checked.
@@ -460,7 +516,7 @@ export function mergeDatasetFolders(app: App, datasetId: string, folders: Portab
       const parent = f.parent && tree.rows.has(f.parent) ? f.parent : null
       let name = f.name
       for (let n = 2; tree.sibling(parent, name); n++) name = `${f.name.slice(0, MAX_FOLDER_NAME - 6)} (${n})`
-      const row: Row = { id: f.id, parent_id: parent, name, created_by: author, created_at: f.createdAt ?? nowIso(), updated_at: f.updatedAt ?? nowIso() }
+      const row: Row = { id: f.id, parent_id: parent, name, private: f.visibility === 'private' ? 1 : 0, created_by: author, created_at: f.createdAt ?? nowIso(), updated_at: f.updatedAt ?? nowIso() }
       insertFolder(app, datasetId, { ...f, parent, name }, author)
       tree.rows.set(row.id, row)
       tree.children.set(parent, [...(tree.children.get(parent) ?? []), row])

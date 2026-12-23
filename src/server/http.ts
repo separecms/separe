@@ -15,7 +15,7 @@ import type { SessionRow } from '../store/sqlite/admin-store.ts'
 import { assertCan, instancePermissions, type Access, type Principal } from '../auth/permissions.ts'
 import type { Permission } from '../store/types.ts'
 import { randomSecret } from '../lib/ids.ts'
-import { hasPrivateDataset, signMediaUrlsIn } from '../media/private.ts' // TES-022
+import { signMediaUrlsIn, signsMedia } from '../media/private.ts' // TES-022
 import { env, mediaOnlyHosts, mediaUrlProblem, baseDomainProblem } from '../config.ts' // H (0.15): media host
 import { getPath as urlPath } from 'hono/utils/url'
 import { PROJECT_HOST_MEDIA, PROJECT_HOST_PATH, projectHostLabel } from '../setup/project-hosts.ts' // TES-417
@@ -669,8 +669,8 @@ export function createHttpApp(app: App) {
   // WS-W: firewall, second pass for requests with a session or token (principal known; instance admins exempt).
   http.use('*', fw.post())
 
-  // TES-022: asset URLs of private datasets in JSON responses (queries, documents, the media library, MCP results) are
-  // signed for the caller when it can read the dataset. Anonymous callers and projects without a private dataset skip
+  // TES-022, TES-982: asset URLs of private datasets and private files in JSON responses (queries, documents, the media
+  // library, MCP results) are signed for a caller who may open them. Anonymous callers and projects without either skip
   // this before the body is read. The ETag gets the expiry, so a client never revalidates into expired URLs.
   http.use('*', async (c, next) => {
     await next()
@@ -678,7 +678,7 @@ export function createHttpApp(app: App) {
     if (!principal || principal.kind === 'anonymous' || c.res.status >= 300) return
     if (!(c.res.headers.get('content-type') ?? '').startsWith('application/json')) return
     const pm = PROJECT_PATH.exec(c.req.path)
-    if (pm ? !hasPrivateDataset(app, safeDecode(pm[1])) : c.req.path !== '/mcp') return
+    if (pm ? !signsMedia(app, safeDecode(pm[1])) : c.req.path !== '/mcp') return
     const text = await c.res.clone().text()
     const signed = signMediaUrlsIn(app, principal, text)
     if (!signed) return
