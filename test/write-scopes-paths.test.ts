@@ -290,6 +290,7 @@ const COMMITS: Record<string, string> = {
   'src/content/write.ts': 'the pipeline: checkWriteScopes, checkWriteScopeResults, checkInheritedScopes (writeScope: checked)',
   'src/forms/submit.ts': 'a visitor\'s submission (writeScope: visitor)',
   'src/content/commit.ts': 'systemCommit (files only) and the repair of inherited visibility (system access)',
+  'src/content/site-assign.ts': 'giving documents to a website: for admins (PUT /sites), whom no write scope can limit; commit asks a scoped access anyway',
   'src/forms/retention.ts': 'commitPrivate: asked by commit',
   'src/dataops/core.ts': 'restore and promotion, for admins, with system access',
 }

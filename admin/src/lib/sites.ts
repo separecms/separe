@@ -2,6 +2,7 @@
 import { api, type ProjectApi } from './api'
 import type { Locale, ProjectSettings, Site, TypeDef } from './types'
 import { storage } from './hooks'
+import type { UrlImpact } from './routing'
 
 export const isPerSite = (t?: Pick<TypeDef, 'singleton'> | null) => t?.singleton === 'perSite'
 /** A classic singleton (one document, id = type name). */
@@ -54,19 +55,26 @@ export interface LocaleCoverage {
   types: Record<string, Record<string, { filled: number; total: number }>>
 }
 export interface SitesInfo { sites: Site[]; locales: Locale[]; defaultLocale: string; fallbacks: Record<string, string[]> }
+/** TES-960: the documents on no website are given to `sites`, those of some types to other ones (PUT …/sites). */
+export interface SiteAssignment { sites: string[]; types?: Record<string, string[]> }
+/** Documents that are on none of the websites, by type. */
+export interface Unassigned { documents: number; types: { type: string; title: string; documents: number }[]; datasets: { dataset: string; documents: number }[] }
+/** The answer of PUT …/sites, dry run or not. */
+export interface SitesChange extends SitesInfo { urlImpact?: UrlImpact; unassigned?: Unassigned; assigned?: number; elsewhere?: number }
 
 export const i18nApi = (papi: ProjectApi) => ({
   matrix: (ds: string, type: string) => api<{ types: TranslationMatrix[] }>(`${papi.base}/data/translations/${ds}`, { query: { type } }).then((r) => r.types[0]),
   group: (ds: string, id: string) => api<{ id: string; root: string; locales: string[]; group: TranslationGroup | null }>(`${papi.base}/data/translations/${ds}/${encodeURIComponent(id)}`),
   coverage: (ds: string) => api<LocaleCoverage>(`${papi.base}/i18n/coverage/${ds}`),
   sites: () => papi.get<SitesInfo>('/sites'),
-  putSites: (sites: Site[], force = false) => papi.send<SitesInfo>('/sites', { method: 'PUT', body: { sites, force } }),
+  putSites: (sites: Site[], o: { force?: boolean; assign?: SiteAssignment; dryRun?: boolean } = {}) => papi.send<SitesChange>('/sites', { method: 'PUT', body: { sites, ...o } }),
   translate: (ds: string, id: string, lang: string, extra: { copyTranslatable?: boolean } = {}) =>
     papi.actions(ds, [{ actionType: 'separe.action.document.translate', publishedId: id, lang: lang, ...extra }], { returnDocuments: true }),
 })
 
 /** Query keys for WS-C data. */
 export const i18nKeys = {
+  unassigned: (pid: string) => ['sites-unassigned', pid] as const,
   matrix: (pid: string, ds: string, type: string) => ['translations', pid, ds, type] as const,
   group: (pid: string, ds: string, id: string) => ['translations', pid, ds, 'group', id] as const,
   coverage: (pid: string, ds: string) => ['coverage', pid, ds] as const,

@@ -51,11 +51,11 @@ export const split = defineOgTemplate({
   root: h('div', { style: { display: 'flex', width: W, height: H, backgroundColor: '{{theme.accent}}', fontFamily: '{{theme.bodyFont}}' } },
     h('div', { style: { display: 'flex', width: 600, height: H, backgroundColor: '{{theme.fallbackBackground}}' } },
       h('img', { src: '{{image}}', width: 600, height: H, style: { width: 600, height: H, objectFit: 'cover' } })),
-    h('div', { style: { display: 'flex', flexDirection: 'column', width: 600, height: H, padding: 56, color: '{{theme.background}}' } },
-      Brand({ color: '{{theme.background}}' }),
+    h('div', { style: { display: 'flex', flexDirection: 'column', width: 600, height: H, padding: 56, color: '{{theme.onAccent}}' } },
+      Brand({ color: '{{theme.onAccent}}' }),
       h('div', { style: { display: 'flex', flexDirection: 'column', flexGrow: 1, justifyContent: 'center', width: '100%' } },
-        Eyebrow({ color: '{{theme.background}}' }), Title({ color: '{{theme.background}}', sizes: [[0, 56], [30, 48], [56, 40], [90, 34]], lines: 4 })),
-      Host({ color: '{{theme.background}}' }))),
+        Eyebrow({ color: '{{theme.onAccent}}' }), Title({ color: '{{theme.onAccent}}', sizes: [[0, 56], [30, 48], [56, 40], [90, 34]], lines: 4 })),
+      Host({ color: '{{theme.onAccent}}' }))),
 })
 
 /** The image full bleed with a dark gradient and the title in white (the kinkspec blog card). */

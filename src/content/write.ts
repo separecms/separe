@@ -28,7 +28,7 @@ import { can, scopeWrites, canCreateOnly, isWriteOnly, reportedTypes, assertCan 
 import { privacyOf, isPrivateDoc, isPrivateType, defaultSubmission, hasDocumentVisibility, ownVisibility, inheritedVisibility, readsSubmissions, formSubmissionsForbidden } from './visibility.ts' // WS-I; TES-455; TES-477; TES-865
 import { staleInheritedBelow } from '../tree/visibility.ts' // TES-477, TES-509
 import { parentOf, termIndex } from '../taxonomy/hierarchy.ts'
-import { isPerSite, siteOfPerSiteId, normalizeSystemFields } from '../schema/i18n.ts' // WS-C
+import { isPerSite, isSiteScoped, siteOfPerSiteId, normalizeSystemFields } from '../schema/i18n.ts' // WS-C
 import { syncTranslations } from '../i18n/sync.ts' // WS-K 0.5 (TES-247)
 import { siteIds, translationBlockers } from './i18n.ts'
 import { treeBlockers } from '../tree/integrity.ts' // 0.37 (K1): page trees
@@ -561,6 +561,7 @@ function finalize(svc: ContentService, w: WriteRun) {
       const { notes } = collectMarkdownNotes(() => normalizeDocument(d!, nctx))
       const notesOf = [...(notes.length ? markdownWarnings(d, notes) : []), ...zonelessWarnings(d, zoneless)]
       if (notesOf.length) w.markdownNotes.set(id, notesOf)
+      if (opts.versions?.has(id) || opts.restoring || opts.kinds.get(id) === 'restore') returnToWebsite(d, schema.get(d._type), siteIds(project.settings), raw) // TES-960
       normalizeSystemFields(d, schema.get(d._type), { defaultLocale: project.settings.i18n.defaultLanguage, sites: siteIds(project.settings) }) // WS-C
       // 0.29: the type's publishing dates (options.dates) on the published document of a publish.
       if (!isDraftId(id) && opts.kinds.get(id) === 'publish') {
@@ -597,6 +598,18 @@ function finalize(svc: ContentService, w: WriteRun) {
     ws.set(id, d)
     upserts.push(d)
   }
+}
+
+/**
+ * TES-960: content stored before the project had sites comes back (a release version, the Trash, an older revision). It
+ * names no website: it goes where the document is now, or to the first website, which is where it was. A new document
+ * without `_sites` is another matter: it goes to every website (normalizeSystemFields).
+ */
+export function returnToWebsite(d: Doc, type: TypeDef | undefined, sites: string[], raw: ReadonlyMap<string, Doc>) {
+  if (!sites.length || !isSiteScoped(type) || isPerSite(type) || (d._sites !== undefined && d._sites !== null)) return
+  const id = baseOf(d._id)
+  const now = [raw.get(id), raw.get(draftOf(id))].find((x) => Array.isArray(x?._sites) && x._sites.length)
+  d._sites = now ? [...(now._sites as string[])] : [sites[0]]
 }
 
 /**

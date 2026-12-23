@@ -198,14 +198,18 @@ options: { og: { template: article } }
 How it works:
 
 - **Elements** are `div`, `span`, `p` and `img`.
-- **Bindings** in any string: `{{title}}`, `{{subtitle}}`, `{{eyebrow}}`, `{{date}}`, `{{site.name}}`, `{{site.host}}`, `{{type.title}}`, and the theme tokens such as `{{theme.accent}}`.
+- **Bindings** in any string: `{{title}}`, `{{subtitle}}`, `{{eyebrow}}`, `{{date}}`, `{{site.name}}`, `{{site.host}}`, `{{type.title}}`, and the theme tokens such as `{{theme.accent}}`. For text on the accent colour use `{{theme.onAccent}}`: it is always a colour people can read there.
 - **`$if` and `$unless`** render an element only when a value is set, or only when it is empty.
 - **`fit(value, steps)`** picks a font size by the value's length.
 - **Images** come only from bindings: `{{image}}` (the document's, or the fallback image) and `{{logo}}`. A template cannot load a URL.
 - **Private files are never drawn.** A card is public, so a private image (`private-image-…`, such as a form upload or a file of a private document) is left out. The card is then drawn as for a document without an image. A private logo or fallback image is left out the same way.
-- **Layout** is Satori's: flexbox and a subset of CSS ([Satori's CSS support](https://github.com/vercel/satori#css)). A `div` with several children needs `display: flex`, which is added for you.
+- **Crop and hotspot** of an image decide what the card shows of it. Give the image a width and a height in pixels and `objectFit: 'cover'`, as above: the server then cuts it to that box around the hotspot.
+- **Layout** is Satori's: flexbox, grid and a large part of CSS ([Satori's CSS support](https://github.com/vercel/satori#css)). Every element is a flex container that does not shrink; set `display: 'block'` for a text with `lineClamp`.
+- **Long words** break at the end of the line. Set `overflowWrap` or `wordBreak` for another rule.
 
 Components run on your machine when the template is defined, so the deployed schema holds plain data. The server never runs template code. `defineOgTemplate()` checks the template at once and throws with every problem and its path.
+
+The Share images page and `seo_card_templates` also list warnings: a style property the renderer does not know, a font that is not loaded, a name that is no colour. Cards are drawn without that style, and the schema deploys.
 
 ## Cards in the Studio
 
@@ -220,9 +224,9 @@ The settings, by section:
 
 - **Brand**
   - **Site name**: next to the logo, and part of the alt text. Empty: the website's name (**Settings › Websites**), else the display name of the project's [Brand](branding.md), else the project name.
-  - **Logo**: top left, next to the site name. Empty: the logo of the project's [Brand](branding.md#share-cards) (**Settings › General**), or its mark. Choose an image here only when the cards need another one; a PNG or SVG with a transparent background works best.
+  - **Logo**: top left, next to the site name. Empty: the logo of the project's [Brand](branding.md#share-cards) (**Settings › General**), or its mark. Where the logo stands on a dark colour, the card takes the logo for dark backgrounds. Choose an image here only when the cards need another one; a PNG or SVG with a transparent background works best.
 - **Colours** (any CSS colour)
-  - **Background**: behind the text. In Split it colours the text; in Banner, the logo chip.
+  - **Background**: behind the text. In Split it colours the text on the accent panel when people can read it there, else the **Text** colour, black or white does; in Banner, it is the logo chip.
   - **Text**: the title and the site name.
   - **Secondary text**: the subtitle and the site address.
   - **Accent**: the eyebrow above the title and the short rule. In Split, the whole text panel.
@@ -242,11 +246,19 @@ With several sites, pick a site at the top to set values for it alone. Empty val
 
 Values the code sets show **Set in code** and are read-only here. The note under the setting says which template or type sets it. Change them in the schema and deploy.
 
-In the editor, the **Share image** tab shows the card of the open document with its unpublished changes, its template, and where each value comes from.
+In the editor, the **Share image** tab of a document has two parts:
+
+- **What networks show**: the page as Facebook, LinkedIn and X show it once the draft is published, and where its picture comes from. The **SEO analysis** tab shows the same picture.
+- **The generated card**: the card with the unpublished changes, its template, and where each value comes from. A note says what the card leaves out, such as emoji.
 
 ### Fonts
 
-Three fonts ship with Separe: **Inter**, **Funnel Display** and **Source Serif 4** (SIL Open Font License; Latin and Latin Extended).
+Three fonts ship with Separe: **Inter**, **Funnel Display** and **Source Serif 4** (SIL Open Font License).
+
+- **Inter** and **Source Serif 4** have Latin, Greek, Cyrillic and Vietnamese letters.
+- **Funnel Display** has Latin letters. Other letters in a title come from Inter.
+- **Hebrew** and **Thai** are drawn with Noto Sans, whatever font you choose.
+- **Arabic, Chinese, Japanese, Korean and Indic scripts** need a Google font that has them, such as `Noto Sans Arabic` or `Noto Sans JP`.
 
 Use any family from [Google Fonts](https://fonts.google.com):
 
@@ -381,13 +393,14 @@ The topic `share-images` of the plugin's agent skill `seo` walks through the too
 
 - A card renders on its first request and is kept on disk under `<data dir>/cache/plugins/seo/<project>/`.
 - Publishing a document renders its new card in the background.
-- A change to the document, the template or the settings changes the hash, so the next request renders the new card. Old files are dropped oldest first, beyond 2,000 per project.
+- A change to the document, the template or the settings changes the hash, so the next request renders the new card. A project keeps up to 5,000 cards on the disk, and all projects of a server together 2 GB. Beyond that the cards nobody asked for the longest go first.
 - After replacing an image or font file in place, run **Render all again** on the Share images page, or `seo_card_regenerate`.
 - With the current `?v=`, the card is served with `Cache-Control: public, max-age=31536000, immutable`, so a CDN keeps it.
 - A card drawn while one of its images could not be read is served with `Cache-Control: no-store` and `X-Separe-Card: incomplete`. It is not kept on disk. After a minute the next request draws it again.
-- At most two cards render at once. Under heavy load a request can get `503 seo_card_busy`; a card that rendered once comes from the cache.
+- Two cards render at once. Up to 64 wait, previews in the Studio first, and the projects of a server take turns.
+- A request that would wait longer than 8 seconds gets `503 seo_card_busy` with `Retry-After`. A card that rendered once comes from the cache.
 
-Cards of **private datasets** are not public: their URLs answer `401`, like the rest of the website API.
+Cards of **private datasets** are not public: their URLs answer `401`, like the rest of the website API. The page's metadata therefore names no picture, and the Studio says so above the preview.
 
 ## Install the renderer
 
@@ -397,7 +410,7 @@ Cards are drawn with [Satori](https://github.com/vercel/satori) and encoded as J
 - **npm install of `@separecms/server`**: add it next to the server:
 
   ```bash
-  npm install satori@0.33.5
+  npm install satori@0.67.1
   ```
 
 - **A Separe checkout** (`scripts/gates.sh` does it for you):
@@ -411,11 +424,16 @@ Without it, card routes answer `503 seo_renderer_missing`, and the Share images 
 ## Limits
 
 - Cards are for documents. Archives, app routes and language roots keep the site's share image.
-- The bundled fonts cover Latin scripts. For other scripts, install a Google font that covers them (for example `Noto Sans JP`) or upload one.
-- The layout supports flexbox and a subset of CSS: no grid, no `calc()`, no external images or fonts.
-- An image's hotspot is not used inside the card yet.
+- **No emoji.** The card leaves them out and closes the gap. A title of emoji only becomes the name of the website.
+- **Letters no font has** are left out too, and the preview names them. Install a Google font that has them ([Fonts](#fonts)).
+- **Right-to-left text** (Hebrew, Arabic) starts at the right, and the layout of the template stays as it is.
+- **No external images or fonts**, and no `url()` in a style.
 
 ## Troubleshooting
+
+**The card shows the name of the website instead of a title.** The document has no title, or its letters are only emoji or ones no font has. Write a title, or name the field that has it with `options.og.title`.
+
+**Letters are missing on the card.** The fonts of the card do not have them. The **Share image** tab names the letters and a font to install.
 
 **A shared link shows no card.** Check the page with `seo_meta { id, explain: true }`. When `sources.ogImage` is not `Share images › …`, run `seo_card_templates` and look at the type's `reason`:
 

@@ -13,7 +13,7 @@ import { cn } from '@/lib/utils'
 
 const ALL = '__all'
 /** The form edits a website's languages flat; they are stored in `site.i18n` (`languages`, `defaultLanguage`). */
-export type SiteDraft = Site & { _new?: boolean; locales?: string[]; defaultLocale?: string }
+export type SiteDraft = Site & { locales?: string[]; defaultLocale?: string }
 
 function Field({ label, htmlFor, hint, children, className }: { label: string; htmlFor?: string; hint?: ReactNode; children: ReactNode; className?: string }) {
   return (
@@ -33,7 +33,7 @@ export function WebsiteCard({ site: s, error, first, last, readOnly, defaultOpen
   const id = useId()
   const [wanted, setWanted] = useState(defaultOpen)
   const open = wanted || !!error // a problem is never hidden in a closed card
-  const name = s.name.trim() || (s._new ? 'New website' : s.id)
+  const name = s.name.trim() || s.id
   const served = p.locales.filter((l) => !s.locales?.length || s.locales.includes(l.id))
   const toggle = (locale: string) => {
     const current = served.map((l) => l.id)
@@ -66,7 +66,7 @@ export function WebsiteCard({ site: s, error, first, last, readOnly, defaultOpen
               <Input id={`${id}-name`} value={s.name} onChange={(e) => onChange({ name: e.target.value })} placeholder="Main website" />
             </Field>
             <Field label="Website ID" htmlFor={`${id}-id`}>
-              <Input id={`${id}-id`} value={s.id} onChange={(e) => onChange({ id: e.target.value.toLowerCase() })} readOnly={!s._new} className={cn('font-mono text-xs', !s._new && 'bg-muted/40')} title={s._new ? undefined : 'Documents store it (_sites), so it cannot change'} />
+              <Input id={`${id}-id`} value={s.id} readOnly className="bg-muted/40 font-mono text-xs" title="Documents store it (_sites), so it cannot change" />
             </Field>
             <Field label="Address" htmlFor={`${id}-url`} className="sm:col-span-2">
               <Input id={`${id}-url`} value={s.url} onChange={(e) => onChange({ url: e.target.value })} placeholder="https://www.example.com" className="font-mono text-xs" />

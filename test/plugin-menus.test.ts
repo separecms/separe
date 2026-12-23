@@ -165,7 +165,8 @@ test('resolve: a site\'s own menu wins over a shared one; unknown location, site
   assert.equal(unknown.status, 404)
   assert.equal(unknown.json.error.code, 'menus_unknown_location')
   assert.match(unknown.json.error.hint, /header, footer/)
-  assert.equal((await location('header')).json.error.code, 'menus_site_required')
+  const first = await location('header') // TES-960: like URLs, a request that names no site means the first one
+  assert.deepEqual([first.status, first.json.site, first.json.menu.id], [200, 'main', 'main-menu'])
   assert.equal((await location('header', '?site=nope')).json.error.code, 'menus_unknown_site')
   assert.equal((await location('header', '?site=main&lang=fr')).json.error.code, 'menus_unknown_language')
   // A declared location without a menu: empty.

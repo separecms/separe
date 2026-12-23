@@ -2,7 +2,11 @@
 // unsaved theme changes), regenerate cached cards, switch types and install fonts. Writes are dry-runnable; the other
 // options are the settings pages (update_plugin_settings).
 import { SeoError } from '../server/error.js'
-import { cardInfo, cardPlan, overview, previewCard, regenerate, themeOverride } from './service.js'
+import { previewCard } from './draw.js'
+import { cardNotes } from './notes.js'
+import { overview } from './overview.js'
+import { cardInfo, cardPlan, themeOverride } from './plan.js'
+import { regenerate } from './redraw.js'
 import { noPrivate, planView } from './routes.js'
 import { configure, installFont } from './settings.js'
 import { CSS_HOST, FILE_HOST } from './fonts.js'
@@ -20,14 +24,14 @@ export function mcpTools() {
       name: 'seo_card_templates',
       egress: false,
       title: 'Share card templates and settings',
-      description: 'Everything about generated share images (og:image) in this project: whether the renderer is installed, the templates (built in and from the schema), each document type with whether it gets cards and why (the applies-to list: \`covered\`, \`source\` = private, code (options.og), settings or default, and \`reason\` = private_type, off_in_code, on_in_code, turned_off, turned_on, has_url or no_url; private types never get cards) and its template, problems in the settings, and the disk cache. Start here. Each type row is short by default; `type` (one type) or detail: true adds the GROQ-lite expressions that fill the card (title, subtitle, eyebrow, image, alt) with their source, the theme in effect and the tokens the code locks; detail also lists suggested Google Fonts.',
+      description: 'Everything about generated share images (og:image) in this project: the renderer, the templates (built in and from the schema), each document type with whether it gets cards and why (\`covered\`, \`source\` = private, code (options.og), settings or default, and \`reason\`; private types never get cards) and its template (`problem`: it does not exist), problems in the settings, and the disk cache. Start here. Each type row is short by default; `type` (one type) or detail: true adds the GROQ-lite expressions that fill the card (title, subtitle, eyebrow, image, alt) with their source, the theme in effect and the tokens the code locks; detail also lists suggested Google Fonts.',
       inputSchema: props({ type: S('One document type in full'), detail: { type: 'boolean', description: 'Every type in full, and suggested Google Fonts' } }),
       permission: 'content:read',
       run: async ({ type, detail } = {}, ctx) => {
         const o = await overview(ctx)
         if (detail) return o
         // 0.121 (SIZE-8): short rows by default; the full row of one type on request.
-        const types = type ? o.types.filter((t) => t.type === type) : o.types.map(({ type: name, title, covered, reason, source, template }) => ({ type: name, title, covered, reason, source, template: template?.name ?? null }))
+        const types = type ? o.types.filter((t) => t.type === type) : o.types.map(({ type: name, title, covered, reason, source, template, problem }) => ({ type: name, title, covered, reason, source, template: template?.name ?? null, ...(problem ? { problem } : {}) }))
         if (type && !types.length) throw new SeoError(404, 'seo_unknown_type', `Unknown document type "${type}"`, `Types: ${o.types.map((t) => t.type).join(', ')}`)
         return { ...o, types, googleFonts: { installed: o.googleFonts?.installed ?? [] } }
       },
@@ -36,7 +40,7 @@ export function mcpTools() {
       name: 'seo_card_preview',
       egress: false,
       title: 'Preview a share card',
-      description: 'Render the share card of one document and return its values, sources and URL. perspective "drafts" (default) shows unpublished edits; "published" what websites get. `template`, `theme` and `siteName` try another template, theme tokens or site name without saving. includeImage returns the JPEG as base64 so you can look at it. The `url` (published) is the og:image websites use; it changes when the card changes.',
+      description: 'Render the share card of one document and return its values, sources and URL. perspective "drafts" (default) shows unpublished edits; "published" what websites get. `template`, `theme` and `siteName` try others without saving. `notes`: what the card leaves out (emoji, characters its fonts lack) and what to do. includeImage returns the JPEG as base64. The `url` (published) is the og:image websites use; it changes with the card.',
       inputSchema: props({
         id: S('Document id'), perspective: S('drafts (default) or published', { enum: ['drafts', 'published'] }),
         template: S('A template name to try (seo_card_templates lists them)'), theme: THEME,
@@ -48,8 +52,9 @@ export function mcpTools() {
       run: async ({ id, perspective = 'drafts', template, theme, siteName, site, lang, includeImage }, ctx) => {
         const plan = cardPlan(ctx, { id, perspective, template, site, lang, theme: themeOverride(theme), siteName: typeof siteName === 'string' ? siteName.slice(0, 200) : undefined })
         noPrivate(plan)
-        const out = { ...cardInfo(ctx, plan), perspective, plan: planView(plan) }
-        if (!plan.covered) out.hint = 'This type gets no generated card; seo_card_templates says why (turn it on with seo_card_types { "types": { "<type>": true } }). seo_card_preview still renders it so you can try templates.'
+        const out = { ...cardInfo(ctx, plan), perspective, plan: planView(plan), notes: await cardNotes(ctx, plan) }
+        if (out.reason === 'private_dataset') out.hint = 'This dataset is private, so page metadata names no picture (a network could not fetch it). The card is drawn here for you only.'
+        else if (!plan.covered) out.hint = 'This type gets no generated card; seo_card_templates says why (turn it on with seo_card_types { "types": { "<type>": true } }). seo_card_preview still renders it so you can try templates.'
         const bytes = await previewCard(ctx, plan)
         out.bytes = bytes.length
         if (includeImage) out.image = { mimeType: plan.format === 'png' ? 'image/png' : 'image/jpeg', base64: Buffer.from(bytes).toString('base64') }

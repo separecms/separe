@@ -18,6 +18,9 @@ import { MAX_TREE_NODES } from '../src/tree/service.ts'
 import { MAX_FOLDERS, MAX_FOLDER_DEPTH } from '../src/media/folders.ts'
 import { MAX_ZIP_BYTES, MAX_ZIP_ENTRIES } from '../src/media/zip.ts'
 
+const { RENDER_LIMITS } = await import('../plugins/seo/cards/draw.js' as string)
+const { CACHE_LIMITS } = await import('../plugins/seo/cards/cache.js' as string)
+
 const read = (path: string) => readFileSync(join(import.meta.dirname, '..', path), 'utf8')
 const PAGE = 'docs/self-hosting/known-limits.md'
 const page = read(PAGE)
@@ -55,6 +58,9 @@ const LIMITS: Record<string, string> = {
   'Pixels of an image': `${inSource('src/media/media.ts', /limitInputPixels: ([\de]+)/) / 1e6} megapixels`,
   'File upload and import from a URL': byEnv('SEPARE_MAX_FILE_MB', ' MB'),
   'Output of an image transform': `${n(inSource('src/media/media.ts', /MAX_OUTPUT_SIDE = ([\d_]+)/))} px a side and ${inSource('src/media/media.ts', /MAX_OUTPUT_PIXELS = ([\de]+)/) / 1e6} megapixels`,
+  'Share cards drawn at once': String(RENDER_LIMITS.atOnce),
+  'Share cards waiting to be drawn': `${RENDER_LIMITS.waiting}, nobody longer than ${RENDER_LIMITS.waitMs / 1000} s`,
+  'Share cards kept on the disk': `${n(CACHE_LIMITS.projectFiles)} of a project and ${CACHE_LIMITS.serverBytes / 1024 ** 3} GB on the server`,
   'Media folders of a dataset': `${n(MAX_FOLDERS)}, up to ${MAX_FOLDER_DEPTH} levels deep`,
   'ZIP download': `${n(MAX_ZIP_ENTRIES)} files and ${MAX_ZIP_BYTES / 1024 ** 3} GB`,
   'Open at once on the server': byEnv('SEPARE_LIVE_MAX_CONNECTIONS', ''),

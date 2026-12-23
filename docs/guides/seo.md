@@ -455,6 +455,8 @@ The share image is the `og:image` and `twitter:image` of a page. Pick it in this
 
 A generated card comes with `width`, `height`, `type` (`image/jpeg`) and `alt` in `openGraph.images`, so `separe/next/seo` renders `og:image:width`, `og:image:height`, `og:image:type` and `og:image:alt`. `explain` labels its source `Share images › <template> template`. Structured data (JSON-LD) keeps pointing at the real images.
 
+A **private dataset** names no picture: a network has no token, so it could not fetch it. The metadata then has `noPicture` with the reason, and the Studio shows it above the previews.
+
 Give every type that has pages a featured image. Then editors pick the image once, and lists, references and social cards all show it:
 
 ```ts
@@ -464,6 +466,7 @@ defineType({ name: 'post', type: 'document', featuredImage: 'mainImage', fields:
 
 Where you see the result:
 
+- **The Studio's previews** (the tabs **SEO analysis** and **Share image**, and an empty **Social image** field) show the picture networks get once the draft is published, and where it comes from.
 - **The analysis** names the source in its share image check, for example "The featured image (mainImage) is the share image". With no image at all, the fix points at the featured image.
 - **The generated card counts in the analysis** (the editor's SEO panel and `seo_audit`) in the same place of the order, also for a draft that is not published yet. The check then says "The generated share card is the share image".
 - **`seo_meta` with `explain: true`** and `GET /plugins/seo/:projectId/meta?explain=1` label the source, for example `This page › Featured image`.

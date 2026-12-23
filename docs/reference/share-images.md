@@ -70,7 +70,7 @@ Keys:
 - **`name`** (required): `^[a-z][a-zA-Z0-9-]{0,47}$`.
 - **`title`**, **`description`**: shown in the Studio and in `seo_card_templates`.
 - **`size`**: `{ width, height }`, 200–2400 × 100–2400. Default 1200 × 630.
-- **`format`**: `jpeg` (default, quality 86) or `png`.
+- **`format`**: `jpeg` (default, quality 82) or `png`.
 - **`theme`**: [theme tokens](#theme-tokens) the template fixes.
 - **`root`** (required): the card, one element.
 
@@ -80,6 +80,9 @@ Elements are `{ type, props }`, built with `h(type, props, ...children)` or JSX 
 - **Props**: `style` (camelCase CSS), `children`, `src`, `width`, `height`, `alt`, `$if`, `$unless`.
 - **`img`**: `src` is a binding, never a URL: `{{image}}`, `{{logo}}`, `{{theme.logo}}` or `{{theme.fallbackImage}}`.
 - **Styles**: strings, numbers or `fit()`. `url()`, `image-set()` and a backslash (a CSS escape) are refused.
+  - `{{image}}` in an `img` with a `width` and a `height` in pixels and `objectFit: 'cover'` is cut to that box around the image's hotspot, inside its crop. Elsewhere only the crop is applied. A field that sets neither uses the crop and hotspot of the file in the media library.
+  - A long word breaks at the end of the line, unless `overflowWrap` or `wordBreak` is set.
+  - Text whose first letter is Hebrew or Arabic gets `direction: 'rtl'`, unless the element sets `direction` or `textAlign: 'left'`.
   - The rule holds after the bindings are filled in too. A style value whose bound text holds `url()` or `image-set()`, or a backslash from a value, is left out of the card. A document's text can never make the renderer load a URL.
 
 Bindings, in any string (text, styles, `src`):
@@ -89,7 +92,8 @@ Bindings, in any string (text, styles, `src`):
 - `{{logo}}`;
 - `{{date}}`: the publish date (`publishedAt`, else the creation date), formatted in the document's language;
 - `{{site.name}}`, `{{site.host}}`, `{{type.title}}`;
-- `{{theme.<token>}}`: every [theme token](#theme-tokens). Fonts become the family name to use in `fontFamily`.
+- `{{theme.<token>}}`: every [theme token](#theme-tokens). Fonts become the family names to use in `fontFamily`;
+- `{{theme.onAccent}}`: the text colour for the accent colour. It is `background`, else `text`, else white or `#111827`: the first with a contrast of 3 or more.
 
 Conditions and sizes:
 
@@ -107,7 +111,7 @@ Other exports of `separe/og`: `h`, `Fragment`, `slot(name)` (`"{{name}}"`), `fit
 The built-in templates:
 
 - **`standard`**: logo and site name, eyebrow, title and subtitle on the left; the image down the right edge (full width without an image).
-- **`split`**: the image on the left half; the text on a panel in the accent colour.
+- **`split`**: the image on the left half; the text on a panel in the accent colour, in `{{theme.onAccent}}`.
 - **`banner`**: the image full bleed with a dark gradient; the title in white; the logo on a chip.
 - **`minimal`**: type only, with an accent rule.
 
@@ -117,7 +121,9 @@ The built-in templates:
 - **Fonts**: `headingFont`, `bodyFont`. `Inter`, `Funnel Display`, `Source Serif 4`, an [installed Google font](#google-fonts) by its family name (`Playfair Display`), or the id of a TTF, OTF or WOFF file in the media library (`file-…`). A family that is not installed renders in Inter, and `seo_card_templates` lists it in `issues`.
 - **Images** (image ids, `image-…`): `logo`, `fallbackImage`.
 
-Defaults: white background, `#111827` text, `#4b5563` secondary text, `#2b3fd8` accent, `#e5e7eb` fallback background, Inter for both fonts and no fallback image. The default logo is the project's own [Brand](../guides/branding.md#share-cards) logo (the plan names its source `brand`); without one, no logo.
+`Inter` and `Source Serif 4` have Latin, Greek, Cyrillic and Vietnamese letters, `Funnel Display` has Latin ones. What a font lacks comes from Inter; Hebrew and Thai from Noto Sans.
+
+Defaults: white background, `#111827` text, `#4b5563` secondary text, `#2b3fd8` accent, `#e5e7eb` fallback background, Inter for both fonts and no fallback image. The default logo is the project's own [Brand](../guides/branding.md#share-cards) logo (the plan names its source `brand`), and its logo for dark backgrounds when the template puts the logo on a dark colour; without one, no logo.
 
 ## Settings
 
@@ -199,13 +205,21 @@ All under `/plugins/seo/:projectId`, with `?dataset=` (default: the project's de
   - The response has `x-separe-card: hit | miss`, an ETag and the project's cache headers.
   - With the current `?v=`: `Cache-Control: public, max-age=31536000, immutable`.
   - `404 seo_no_card` for a type without cards; `404 not_found` for a missing document or one the caller cannot read (a private type's, for anonymous callers).
+  - Without a title the card shows the site's name, else the type's title. It never shows the document's id.
+  - `503 seo_card_busy` comes with `Retry-After` (seconds).
+  - The response carries the cache tags of the document and its type, so a publish or an unpublish purges it at a CDN that purges by tags ([Performance and caching](../self-hosting/performance-and-caching.md)).
 - **`GET …/cards/info?id=&lang=&site=`**: `{ id, type, covered, reason, prefer, template, url, width, height, mimeType, alt, v }`. Public like the card.
+  - In a private dataset `covered` is `false` with the reason `private_dataset`, and no `url`: a network could not fetch it.
+  - `problem` (`{ code: "unknown_template", template, path, message, hint }`): the type names a template that does not exist, so the card uses another one.
   - `url` carries `&site=` and `&lang=` when the card is for another site or language than the document's own, so the URL serves exactly that card.
   - `lang` must be a language of the project. Any other value is ignored.
 - **`GET …/cards/preview?id=&perspective=drafts|published&template=&theme=<JSON>&siteName=&site=&lang=`**: the card as an image, drafts by default, never cached on disk. Needs `content:read`.
   - `template`, `theme` and `siteName` try unsaved settings.
-  - `json=1` returns the values, sources and locks instead.
+  - `json=1` returns the values, sources and locks instead, with `notes`: what the card leaves out or replaces, each `{ path, code, message, hint?, characters? }`. The codes: `no_title`, `emoji_left_out`, `characters_left_out`.
   - A private type's document answers `422 seo_private_type`.
+- **`GET …/share?id=&lang=&site=&perspective=drafts|published`**: the picture networks get for a page, its draft by default. Needs `content:read`.
+  - `image` (Facebook, LinkedIn) and `x` are `{ url, preview, from, label }` or `null`. `from` is `own` (the page's SEO fields), `card`, `document` or `site`; `preview` is an address the Studio can show.
+  - `noPicture` (`{ code, message, hint }`) says that a private dataset names no picture, `problem` what is wrong with the template.
 - **`GET …/cards/templates`**: what `seo_card_templates` returns. Needs `content:read`.
 - **`POST …/cards/regenerate`** `{ ids?, type?, all?, limit?, dryRun? }`: what `seo_card_regenerate` does. Needs `content:publish`.
 - **`POST …/cards/fonts/google`** `{ family, use?, dryRun? }`: what `seo_card_font` does. Needs `admin`. With `use`, the answer also has `configured`:
@@ -222,11 +236,11 @@ The tools are in the toolset `seo`, while Share images is on:
 …/mcp?toolsets=core,seo
 ```
 
-- **`seo_card_templates`** (`content:read`, read-only): `{ type?, detail? }`. The renderer, the templates, which types get cards (`covered`, `source` and `reason`), the settings' problems and the cache size.
+- **`seo_card_templates`** (`content:read`, read-only): `{ type?, detail? }`. The renderer, the templates, which types get cards (`covered`, `source` and `reason`), the problems of the settings and of the schema's templates (`issues`), and the cache size.
   - By default each type is a short row: `covered`, `reason`, `source`, `template`.
   - `type` returns one type in full: the expressions that fill the card, the theme and the locked tokens.
   - `detail: true` returns every type in full and the suggested Google Fonts.
-- **`seo_card_preview`** (`content:read`, read-only): `{ id, perspective?, template?, theme?, siteName?, site?, lang?, includeImage? }`. The card's URL, values and sources. `template`, `theme` and `siteName` try another template, theme or site name without saving. `includeImage` adds the image as base64.
+- **`seo_card_preview`** (`content:read`, read-only): `{ id, perspective?, template?, theme?, siteName?, site?, lang?, includeImage? }`. The card's URL, values and sources, and `notes` on what it leaves out (as `json=1` above). `template`, `theme` and `siteName` try another template, theme or site name without saving. `includeImage` adds the image as base64.
 - **`seo_card_regenerate`** (`content:publish`, idempotent): `{ ids?, type?, all?, limit?, dryRun? }`. Drops cached cards and renders them again.
   - `ids`: those published documents.
   - `type`: the latest published documents of the type, up to `limit` (default 50, at most 500).
@@ -237,14 +251,14 @@ The tools are in the toolset `seo`, while Share images is on:
 ## Errors
 
 - **`plugin_disabled`** (404): Share images, or the whole SEO plugin, is off in the project.
-- **`seo_renderer_missing`** (503): Satori is not installed. Hint: `npm install satori`.
-- **`seo_card_busy`** (503): too many cards are being rendered at once. Two render at a time and up to 40 wait. Try again in a few seconds; a card that was rendered once is served from the cache.
+- **`seo_renderer_missing`** (503): Satori is not installed. Hint: `npm install satori@0.67.1`.
+- **`seo_card_busy`** (503): too many cards are being rendered at once. Two render at a time; up to 64 wait, nobody longer than 8 seconds. Try again after `Retry-After` seconds (`details.retryAfter`); a card that was rendered once is served from the cache.
 - **`seo_no_card`** (404): the document's type gets no card.
 - **`seo_private_type`** (422): a private type's document has no card, not even a preview; or `seo_card_types` tried to turn a private type on.
 - **`seo_type_locked`** (409): `seo_card_types` tried to switch a type whose schema sets `options.og`.
 - **`seo_unknown_type`** (404): `seo_card_types` named a type the schema does not have.
 - **`seo_unknown_template`** (404): `template=` names no template.
-- **`seo_card_render_failed`** (422): Satori could not lay out the template (unsupported CSS).
+- **`seo_card_render_failed`** (422): Satori could not lay out the template. A single style it does not know is left out instead, and `issues` of `seo_card_templates` lists it.
 - **`seo_card_empty`** (422): the root element's `$if` is empty for this document.
 - **`seo_font_unknown`** (404): Google Fonts has no such family. Check the spelling and capitals on fonts.google.com.
 - **`seo_font_unreachable`** (502): the server could not reach `fonts.googleapis.com` or `fonts.gstatic.com`. The hint suggests uploading the TTF files instead.
@@ -254,9 +268,11 @@ The tools are in the toolset `seo`, while Share images is on:
 
 ## Rendering and cache
 
-- Satori lays the card out and draws it as SVG; sharp rasterizes it and encodes JPEG (quality 86, mozjpeg) or PNG. A card with a photo is about 30–150 KB.
-- Images are read from the media library as the caller, resized to the card size, and embedded.
-- The cache key (`v`) is a hash of the template, the size, the format, the values, the image ids and the theme. Files live in `<data dir>/cache/plugins/seo/<projectId>/<v>.jpg`, at most 2,000 per project (the oldest go first).
+- Satori 0.67.1 lays the card out and draws it as SVG; sharp rasterizes it and encodes JPEG (quality 82) or PNG. A card with a photo is about 30–150 KB.
+- Images are read from the media library as the caller, cut to their box, and embedded.
+- Emoji and characters no font of the card has are left out. The alt text keeps them.
+- The cache key (`v`) is a hash of the template, the size, the format, the values, the image ids with their crop and hotspot, and the theme. Files live in `<data dir>/cache/plugins/seo/<projectId>/<v>.jpg`: at most 5,000 per project and 2 GB per server. The least recently used go first; a file's time stamp is renewed at most once a day.
+- Previews render before the cards websites ask for, and those before the cards rendered ahead. The projects of a server take turns.
 - Publishing renders the cards of the published documents (up to 20 per publish) in the background.
 - A card is only ever served to a caller who computed the same `v` from content they may read.
 - The disk cache is per server. With several servers, each renders its own copy; a CDN in front absorbs it.

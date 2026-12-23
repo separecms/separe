@@ -625,7 +625,7 @@ Response:
 History entries are `{ rev, transactionId, author, kind, createdAt, deleted, version }`.
 
 - `version`: `draft` or `published`, the version of the document the row is about.
-- `kind`: `edit`, `publish`, `unpublish`, `discard`, `delete`, `restore`, `upload` or `cleanup` (a [data clean-up](#data-integrity), never merged with the edit before it).
+- `kind`: `edit`, `publish`, `unpublish`, `discard`, `delete`, `restore`, `upload`, `cleanup` (a [data clean-up](#data-integrity), never merged with the edit before it) or `sites` (the document was given to a website, [Add a second website](../../guides/multisite.md#add-a-second-website)).
 - Consecutive draft edits by the same author within 60 seconds are merged into one revision.
 
 ### Revision retention

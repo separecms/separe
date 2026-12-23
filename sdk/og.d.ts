@@ -4,6 +4,8 @@
 export type OgBinding =
   | 'title' | 'subtitle' | 'eyebrow' | 'image' | 'logo' | 'alt' | 'date' | 'site.name' | 'site.host' | 'type.title'
   | `theme.${OgThemeKey}`
+  /** The text colour that can be read on the accent colour (no token of its own). */
+  | 'theme.onAccent'
 export type OgThemeKey = 'background' | 'text' | 'muted' | 'accent' | 'fallbackBackground' | 'headingFont' | 'bodyFont' | 'logo' | 'fallbackImage'
 
 /** Theme tokens. Colours are CSS colours; fonts a bundled family (Inter, Funnel Display, Source Serif 4) or a font file id (file-…); images an image id (image-…). */
@@ -29,7 +31,7 @@ export interface OgTemplateDefinition {
   description?: string
   /** Default 1200 × 630. */
   size?: { width: number; height: number }
-  /** "jpeg" (default, quality 86) or "png". */
+  /** "jpeg" (default, quality 82) or "png". */
   format?: 'jpeg' | 'png'
   /** Tokens the template fixes. Editors cannot change them in the Studio. */
   theme?: OgTheme

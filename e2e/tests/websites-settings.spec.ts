@@ -36,23 +36,25 @@ test('one website: the preview settings, and no site is created', async ({ page,
 
 test('several websites: one line each, problems open the card, one save', async ({ page, api }) => {
   const pid = await newProject(api)
-  const put = await api.put(`/v1/projects/${pid}/sites`, { data: { sites: [{ id: 'main', name: 'Main website', url: 'https://www.example.com' }] } })
+  const put = await api.put(`/v1/projects/${pid}/sites`, { data: { sites: [{ id: 'main', name: 'Main website', url: 'https://www.example.com' }, { id: 'journal', name: 'Blog', url: 'https://blog.example.com' }] } })
   expect(put.status(), await put.text()).toBe(200)
   await page.goto(`/admin/p/${pid}/production/settings/websites`)
-  const list = page.getByTestId('websites-list')
-  await list.getByRole('button', { name: 'Add website' }).click()
-  const added = page.getByTestId('website-site-2')
+  const added = page.getByTestId('website-journal')
+  await added.getByRole('button', { name: /^Blog/ }).click()
   await added.getByLabel('Name').fill('Journal')
+  await added.getByLabel('Address').fill('journal.example.com')
+  // Another website starts from the saved list, so it waits for these changes.
+  await expect(page.getByTestId('websites-list').getByRole('button', { name: 'Add website' })).toBeDisabled()
   await page.getByLabel('Preview secret', { exact: true }).fill('shared-secret')
   await page.getByRole('button', { name: 'Save websites' }).click()
   await expect(added.getByRole('alert')).toContainText('The address must start with')
-  expect((await stored(api, pid)).sites).toHaveLength(1)
+  expect((await stored(api, pid)).sites?.[1].name).toBe('Blog')
 
-  await added.getByLabel('Address').fill('https://blog.example.com')
+  await added.getByLabel('Address').fill('https://journal.example.com')
   await page.getByRole('button', { name: 'Save websites' }).click()
   await expect(page.getByText('Websites saved')).toBeVisible()
   const s = await stored(api, pid)
-  expect(s.sites).toEqual([{ id: 'main', name: 'Main website', url: 'https://www.example.com' }, { id: 'site-2', name: 'Journal', url: 'https://blog.example.com' }])
+  expect(s.sites).toEqual([{ id: 'main', name: 'Main website', url: 'https://www.example.com' }, { id: 'journal', name: 'Journal', url: 'https://journal.example.com' }])
   expect(s.preview).toEqual({ secret: 'shared-secret' })
 
   // With several websites the cards are closed until opened, by keyboard too.
@@ -67,20 +69,22 @@ test('several websites: one line each, problems open the card, one save', async 
 
   await page.getByRole('button', { name: 'Move Journal up' }).click()
   await page.getByRole('button', { name: 'Save websites' }).click()
-  await expect.poll(async () => (await stored(api, pid)).sites?.map((x) => x.id)).toEqual(['site-2', 'main'])
+  await expect.poll(async () => (await stored(api, pid)).sites?.map((x) => x.id)).toEqual(['journal', 'main'])
 })
 
 test('Connect a website does not save what is typed on the page behind it', async ({ page, api }) => {
   const pid = await newProject(api)
   await page.goto(`/admin/p/${pid}/production/settings/websites`)
-  await page.getByRole('button', { name: 'Add website' }).click()
-  await page.getByTestId('website-main').getByLabel('Name').fill('Not saved')
+  await expect(page.getByRole('button', { name: 'Add website' })).toHaveCount(0) // there is none to add another to
+  await page.getByRole('button', { name: 'Advanced' }).click()
+  await page.getByLabel('Other preview addresses').fill('https://not-saved.example.com')
   await page.getByTestId('connect-website').click()
   await page.getByLabel('Website address').fill('http://localhost:3000')
   await page.getByRole('button', { name: 'Connect website' }).click()
   await expect.poll(async () => (await stored(api, pid)).preview?.url).toContain('http://localhost:3000')
   const first = await stored(api, pid)
   expect(first.preview?.secret).toBeTruthy()
+  expect(first.preview?.origins).toBeUndefined()
   expect(first.sites ?? []).toEqual([])
 
   // Connecting again (the production address, later) keeps the secret the website already has.
@@ -88,6 +92,8 @@ test('Connect a website does not save what is typed on the page behind it', asyn
   await page.getByTestId('connect-website').click()
   await page.getByLabel('Website address').fill('https://www.example.com')
   await page.getByRole('button', { name: 'Connect website' }).click()
+  await expect(page.getByRole('radio', { name: /^Replace your website's address/ })).toBeChecked()
+  await page.getByRole('button', { name: 'Replace address' }).click()
   await expect.poll(async () => (await stored(api, pid)).preview?.url).toContain('https://www.example.com')
   expect((await stored(api, pid)).preview?.secret).toBe(first.preview?.secret)
 })

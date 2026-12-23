@@ -6,7 +6,7 @@
 // (the files). A request carries the family name and nothing else: no cookies, no referrer, a generic user agent.
 // Google Fonts are licensed under the SIL Open Font License or the Apache License 2.0, both fine for share images.
 import { SeoError } from '../server/error.js'
-import { BUNDLED_FONTS, fontKind } from './render.js'
+import { BUNDLED_FONTS, fontKind } from './typefaces.js'
 
 export const CSS_HOST = 'fonts.googleapis.com'
 export const FILE_HOST = 'fonts.gstatic.com'

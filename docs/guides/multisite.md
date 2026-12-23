@@ -18,6 +18,8 @@ If every site has completely separate content and editors, use separate [project
 
 - [Concepts](#concepts)
 - [1. Configure sites](#1-configure-sites)
+  - [Add a second website](#add-a-second-website)
+  - [Remove a site](#remove-a-site)
 - [2. Make types site scoped](#2-make-types-site-scoped)
 - [3. Per-site singletons](#3-per-site-singletons)
 - [4. Query one site](#4-query-one-site)
@@ -42,7 +44,7 @@ If every site has completely separate content and editors, use separate [project
 
 ## 1. Configure sites
 
-In the Studio, open **Settings › Websites** and choose **Add website**. The Studio calls a site a website. Over the API:
+In the Studio, open **Settings › Websites** and choose **Add website** ([Add a second website](#add-a-second-website)). The Studio calls a site a website. Over the API:
 
 ```bash
 curl -X PUT "http://localhost:4400/v1/projects/$PID/sites" \
@@ -81,6 +83,53 @@ The fields of a site:
 
 The Studio edits the languages of a site under **Settings › Websites**. Its routing and front page change with `PUT …/sites`, or the MCP tool `update_settings` with the section `sites`. A change to a site's `url` or `i18n` reports its `urlImpact`, and changed URLs answer `308` ([URLs and routing](urls-and-routing.md#multisite)).
 
+### Add a second website
+
+A project with one website has no list of sites. With the second website it gets one, and each document of a [site-scoped type](#2-make-types-site-scoped) needs to say where it appears. The documents you already have go to the first website, so nothing disappears from it.
+
+In the Studio (admins):
+
+1. Open **Settings › Websites** and choose **Add website**, or **Connect a website** with the new address. Connect asks what the address is:
+   - **Replace your website's address**: the same website at a new address. Only the preview URL and the allowed origins change.
+   - **Add another website**: go on with the next step.
+2. Enter the name, ID and address of both websites. The ID cannot change later, because documents store it.
+3. Check **What changes**. For each type, choose the website its existing documents go to: the first one (the default), the new one or both. Nothing is saved before you choose **Add website**.
+4. Copy the values for the new website's env file, and create its read token.
+5. Add `$site in _sites` to the queries of **both** websites ([Query one site](#4-query-one-site)). Without it, a list also shows documents of the other website.
+
+Over the API, send the whole list with `assign`. Start with a dry run:
+
+```bash
+curl -X PUT "http://localhost:4400/v1/projects/$PID/sites" \
+  -H "Authorization: Bearer $ADMIN_TOKEN" \
+  -H 'Content-Type: application/json' \
+  -d '{
+    "sites": [
+      { "id": "main", "name": "Main site", "url": "https://example.com" },
+      { "id": "blog", "name": "Journal", "url": "https://blog.example.com" }
+    ],
+    "assign": { "sites": ["main"], "types": { "page": ["main", "blog"] } },
+    "dryRun": true
+  }'
+```
+
+- **`assign.sites`**: the sites for documents that are on none of the listed sites.
+- **`assign.types`**: other sites for the documents of a type.
+- **`unassigned`** in the answer of a dry run counts those documents, per type and dataset.
+
+What happens to the documents:
+
+- **They change first, the sites last.** The first website shows every document the whole time. Its URLs and redirects stay.
+- **Drafts and published versions** change together, in every dataset. Documents that already name one of the sites are not touched.
+- **No webhooks are sent**, because the content is the same. Cached answers are cleared once, at the end.
+- **The history** of each document gets an entry **Websites changed**.
+- **If it stops halfway**, the sites stay as they were and the error says how many documents are done. Send the same request again: it continues where it stopped.
+- **A frozen dataset or a locked type** refuses the change before anything is written.
+
+**The way back:** remove the new website ([Remove a site](#remove-a-site)), or send `PUT …/sites` with `"sites": []` and `"force": true`. A project without sites ignores `_sites`, so its one website shows every document again.
+
+**Documents on no website.** This happens when a type becomes site scoped after the sites exist. **Settings › Websites** then shows how many there are, and **Choose their websites** gives them to one. Over the API, send the current sites with `assign`.
+
 ### Remove a site
 
 Removing a site that documents still use returns `409 site_in_use`, with a count per site. Move those documents to another site first, or send the request again with `"force": true`. After a forced removal:
@@ -108,6 +157,7 @@ The rules for `_sites`:
 
 - **A document is written without `_sites`**: it is filled with **all** site ids.
 - **`_sites` contains an unknown id**: an `unknown_site` error, with a path such as `_sites[1]`.
+- **An older version comes back without `_sites`** (a restored revision, a version in a release): it keeps the sites the document has, or gets the first site.
 - **`_sites` is `[]`**: a warning on drafts. Publishing fails with `sites_required`.
 - **`_sites` has duplicates**: they are removed on write.
 - **The type is not site scoped**: `_sites` is removed.
@@ -131,7 +181,9 @@ Slugs and `unique` fields are checked **per site**. Two pages on disjoint sites 
 
 ### Scope an existing type
 
-When you turn on `siteScoped` for a type that has documents, published documents without `_sites` fail validation. The impact report of the schema change counts them. Fix them in one request:
+When you turn on `siteScoped` for a type that has documents, those documents are on no website, and published ones fail validation. The impact report of the schema change counts them. Give them to a website under **Settings › Websites › Choose their websites**, or with `assign` ([Add a second website](#add-a-second-website)).
+
+To choose by a condition, patch them with a query:
 
 ```json
 {
@@ -236,7 +288,7 @@ export type SiteId = "main" | "blog"
   - Per-site singletons open the selected site's document directly. Under "All sites" they list one row per site, with a **Create** button for missing ones.
 - **Sites picker** in the document header: a globe button with checkboxes. At least one site stays selected.
 - **Preview** opens a menu: **Presentation** shows the site next to the editor, and **Open in a new tab** lists one entry per site of the document, each with that site's `previewUrl`.
-- **Schema builder**: "Singleton: No / One document / One per site" and a "Site scoped" switch on each document type.
+- **Schema builder**: "Singleton: No / One document / One per site" and **Each document chooses its websites** (`siteScoped`) in the settings of a document type.
 
 ## 6. Next.js: host → site
 
@@ -289,7 +341,7 @@ Replace the sites, with a dry run first (`admin`):
 
 ```http
 PUT /v1/projects/:pid/sites
-{ sites, force?, dryRun? }
+{ sites, assign?, force?, dryRun? }
 ```
 
 Reading the sites, the public site list for websites, and the errors: [HTTP API: Sites and locales](../reference/http-api/sites-and-localization.md#sites-and-locales).

@@ -79,7 +79,7 @@ Defaults: `translate` for text-like fields (`string`, `text`, `slug`, Portable T
 
 ## Sites
 
-One project can feed several websites: `siteScoped: true` gives documents a `_sites` list, and `singleton: 'perSite'` gives one settings document per site. A site can serve a subset of the project's locales. Model "different content per market" with sites, "the same content in another language" with localization.
+One project can feed several websites: `siteScoped: true` gives documents a `_sites` list, and `singleton: 'perSite'` gives one settings document per site. A site can serve a subset of the project's locales. Decide `siteScoped` before the second website: documents of other types appear on every website, and a type that gets it later has documents on no website until they are given to one (`PUT …/sites` with `assign`, [Add a second website](../../../docs/guides/multisite.md#add-a-second-website)). Model "different content per market" with sites, "the same content in another language" with localization.
 
 ## Common mistakes
 

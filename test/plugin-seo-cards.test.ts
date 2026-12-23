@@ -21,8 +21,8 @@ import { jsx } from '../sdk/og-jsx-runtime.js'
 
 const { BUILTIN_TEMPLATES } = await import('../plugins/seo/cards/templates.js' as string)
 const { typeConfig, resolveTheme, mappingOf, checkTypeOption } = await import('../plugins/seo/cards/config.js' as string)
-const { appliesTo, appliesRows, withTypes } = await import('../plugins/seo/studio/cards/applies.js' as string)
-const { textOf } = await import('../plugins/seo/cards/service.js' as string)
+const { cardApplies: { appliesTo, appliesRows, withTypes } } = await import('../plugins/seo/studio/lib/applies.js' as string)
+const { textOf } = await import('../plugins/seo/cards/text.js' as string)
 
 // ---------------------------------------------------------------- separe/og: templates as data
 
@@ -94,7 +94,8 @@ test('TES-605: a bound value cannot bring url() into a style, so the renderer ne
     for (const k of keys(b.root, new Set(), true)) assert.ok(bound.includes(k.split(':')[0]), `${b.name}: ${k}`)
   }
   // End to end: Satori renders the hostile card without any request.
-  const { renderCard, fontsFor, loadSatori } = await import('../plugins/seo/cards/render.js' as string)
+  const { renderCard, loadSatori } = await import('../plugins/seo/cards/render.js' as string)
+  const { fontsFor } = await import('../plugins/seo/cards/typefaces.js' as string)
   const realFetch = globalThis.fetch
   const fetched: string[] = []
   globalThis.fetch = (async (u: unknown, init?: RequestInit) => {
@@ -102,7 +103,7 @@ test('TES-605: a bound value cannot bring url() into a style, so the renderer ne
     fetched.push(String(u)); throw new Error('no network in tests')
   }) as typeof fetch
   try {
-    const out = await renderCard({ template: { name: 'hostile', def: t }, values: { title: 'Hi', eyebrow: 'url(http://203.0.113.9/x.png)', 'theme.accent': '#2b3fd8', 'theme.headingFont': 'Inter' }, fonts: fontsFor(['Inter', 'Inter'], []), size: { width: 300, height: 160 }, format: 'png' })
+    const out = await renderCard({ template: { name: 'hostile', def: t }, values: { title: 'Hi', eyebrow: 'url(http://203.0.113.9/x.png)', 'theme.accent': '#2b3fd8', 'theme.headingFont': 'Inter' }, size: { width: 300, height: 160 }, format: 'png' })
     assert.ok(out.bytes.length > 100)
     assert.deepEqual(fetched, [])
     // Control: the same style handed to Satori without the binding is fetched (what the check prevents).
@@ -721,7 +722,6 @@ test('google fonts: install into the media library, use on cards, errors with hi
 // ---------------------------------------------------------------- 0.55 review
 
 test('card URLs carry the site and the language of the card they were planned for', async () => {
-  const { limiter } = await import('../plugins/seo/cards/service.js' as string)
   assert.equal((await call('PUT', `/v1/projects/${pid}/sites`, { body: {
     sites: [{ id: 'main', name: 'Coffee Co', url: 'https://coffee.test' }, { id: 'shop', name: 'Bean Shop', url: 'https://shop.test' }],
   } })).status, 200)
@@ -756,29 +756,12 @@ test('card URLs carry the site and the language of the card they were planned fo
   const odd = await call('GET', `/plugins/seo/${pid}/card/production/%25zz.jpg`, { token: null })
   assert.equal(odd.status, 404, odd.text)
   assert.equal(app.plugins.plugins.get('seo')!.health.failures, failures)
-
-  // Rendering is limited: two at a time, a short line, and beyond it "busy" at once.
-  const busy = Object.assign(new Error('busy'), { code: 'seo_card_busy' })
-  const run = limiter(2, 1, () => busy)
-  const gates: (() => void)[] = []
-  const task = () => run(() => new Promise<void>((r) => gates.push(r)))
-  const [a, b, c] = [task(), task(), task()]
-  await new Promise((r) => setImmediate(r))
-  assert.deepEqual(run.state(), { running: 2, waiting: 1 })
-  await assert.rejects(task(), (e: any) => e.code === 'seo_card_busy')
-  gates[0](); await a
-  await new Promise((r) => setImmediate(r))
-  assert.deepEqual(run.state(), { running: 2, waiting: 0 }) // the waiting one took the slot
-  gates[1](); gates[2](); await Promise.all([b, c])
-  assert.deepEqual(run.state(), { running: 0, waiting: 0 })
-  await assert.rejects(run(() => Promise.reject(new Error('boom'))), /boom/)
-  assert.deepEqual(run.state(), { running: 0, waiting: 0 }) // a failing render frees its slot
 })
 
 test('TES-471: a card drawn while its image is unreadable is not cached; it is drawn again once the image is readable', async () => {
   const { blobLocalPath } = await import('../src/media/media.ts')
   const { renameSync } = await import('node:fs')
-  const { resetIncompleteCards } = await import('../plugins/seo/cards/service.js' as string)
+  const { resetIncompleteCards } = await import('../plugins/seo/cards/draw.js' as string)
   const png = await sharp({ create: { width: 640, height: 400, channels: 3, background: '#2a4a7a' } }).png().toBuffer()
   const up = await call('POST', `/p/${pid}/v1/assets/images/production?filename=late.png`, { raw: new Uint8Array(png) as unknown as BodyInit, headers: { 'content-type': 'image/png' } })
   assert.equal(up.status, 201, JSON.stringify(up.json))

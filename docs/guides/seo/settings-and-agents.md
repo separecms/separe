@@ -248,6 +248,7 @@ Routes that need `content:read`:
 
 - **`GET /analyze`**: the analysis. Query: `?id=&locale=&site=`.
 - **`GET /context`**: what the Studio's SEO analysis tab and the `seo` field need: route, site defaults, other keyphrases and asset alt texts. Query: `?id=&locale=&site=`.
+- **`GET /share`**: the picture networks get for a page and where it comes from ([reference](../../reference/share-images.md#http-routes)). Query: `?id=&lang=&site=&perspective=`.
 - **`GET /keyphrases`**: focus keyphrases in use.
 - **`GET /audit`**: the site audit. Query: `?type=&site=&lang=&limit=` (`limit` defaults to 200 documents).
 - **`GET /sitemap/check`**: sitemap preview and warnings. Query: `?site=&offset=&limit=` (`limit` defaults to 200 URLs, at most 5,000).

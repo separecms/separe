@@ -30,7 +30,7 @@ import { relationGraph, type GraphAnswer, type GraphOptions } from './graph.ts' 
 import { integrityImpact, type IntegrityImpact } from './integrity.ts' // TES-514
 import { ContentCommits } from './commit.ts'
 import { planActions } from './actions.ts'
-import { write } from './write.ts'
+import { returnToWebsite, write } from './write.ts'
 import { documentWriteInfo } from './write-scope.ts' // TES-583
 import { stampOf, provenanceOf, nextStamp, isAiTag, isAiPrincipal, isPerson, approvalFor, writeTag, type AiStamp } from '../ai/provenance.ts' // TES-560
 import { nowIso } from '../lib/ids.ts'
@@ -215,10 +215,11 @@ export class ContentService extends ContentCommits {
     const nctx = { ...this.normalizeCtx(ctx.project), resolveTerm: schema.taxonomies().length ? termResolver(() => this.store.load(ctx.ds).values(), ctx.project.settings.i18n.defaultLanguage) : undefined }
     applyDefaults(d, nctx, { initialValues: false })
     normalizeDocument(d, nctx)
-    normalizeSystemFields(d, schema.get(type), { defaultLocale: ctx.project.settings.i18n.defaultLanguage, sites: siteIds(ctx.project.settings) })
-    // TES-482 (N1): a version is a template exactly when its live document is; what the input says is ignored (warned).
     const raw = this.store.load(ctx.ds)
     const live = raw.get(draftOf(baseOf(id))) ?? raw.get(baseOf(id))
+    if (live) returnToWebsite(d, schema.get(type), siteIds(ctx.project.settings), raw) // TES-960
+    normalizeSystemFields(d, schema.get(type), { defaultLocale: ctx.project.settings.i18n.defaultLanguage, sites: siteIds(ctx.project.settings) })
+    // TES-482 (N1): a version is a template exactly when its live document is; what the input says is ignored (warned).
     const template = isTemplate(live)
     const asked = d._template
     if (template) d._template = true

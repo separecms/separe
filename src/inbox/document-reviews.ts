@@ -74,7 +74,7 @@ export const reviewKey = (d: Obj): string => createHash('sha256').update(stableS
 /** Revision kinds that change no content of the draft. */
 /** Where a token's creator is, by the prefix of its id. */
 const TOKEN_TABLES: Record<string, string> = { tok_: 'api_tokens', otk_: 'organization_tokens', itk_: 'instance_tokens' }
-const NO_EDIT = new Set(['sync', 'visibility', 'cleanup', 'review', 'unpublish'])
+const NO_EDIT = new Set(['sync', 'visibility', 'cleanup', 'sites', 'review', 'unpublish'])
 const MAX_REASON = 500
 
 /** What covers a document that is about to go live (or to be taken down) and is not approved yet. */
@@ -295,7 +295,8 @@ export class DocumentReviews implements ReviewHook {
   }
 
   /** Inside every commit: a draft that changed asks again, a published one closes its review, a discarded one withdraws it. */
-  onCommit(ctx: Ctx, w: { upserts: Doc[]; deletes: string[]; reviewed?: PreparedWrite['reviewed'] }) {
+  onCommit(ctx: Ctx, w: { upserts: Doc[]; deletes: string[]; reviewed?: PreparedWrite['reviewed']; kinds?: PreparedWrite['kinds']; previous?: PreparedWrite['previous'] }) {
+    if (w.kinds?.size && [...w.kinds.values()].every((k) => k === 'sites')) return this.#keepReviews(ctx, w)
     const passed = isObj(w.reviewed) ? w.reviewed as Exclude<PreparedWrite['reviewed'], 'exempt'> : undefined
     passed?.record?.()
     const drafts = new Map<string, string | null>()
@@ -322,6 +323,18 @@ export class DocumentReviews implements ReviewHook {
       } else if (r.releaseId === null && drafts.has(r.documentId) && drafts.get(r.documentId) !== r.contentKey) {
         stmt(this.#db, 'UPDATE document_reviews SET state = ?, decided_at = COALESCE(decided_at, ?) WHERE id = ?').run(drafts.get(r.documentId) === null && !to ? 'cancelled' : 'changed', now, r.id)
       }
+    }
+  }
+
+  /** TES-960: the server gave documents to a website: what was asked about or approved is the same content, under its new key. */
+  #keepReviews(ctx: Ctx, w: { upserts: Doc[]; previous?: PreparedWrite['previous'] }) {
+    if (!stmt(this.#db, 'SELECT 1 FROM document_reviews WHERE dataset_id = ? LIMIT 1').get(ctx.ds.id)) return
+    for (const d of w.upserts) {
+      const was = w.previous?.get(d._id)
+      if (!was) continue
+      const id = baseOf(d._id), from = reviewKey(was), to = reviewKey(d)
+      stmt(this.#db, 'UPDATE document_reviews SET content_key = ? WHERE dataset_id = ? AND document_id = ? AND release_id IS NULL AND content_key = ?').run(to, ctx.ds.id, id, from)
+      if (!isDraftId(d._id)) stmt(this.#db, 'UPDATE document_reviews SET published_key = ? WHERE dataset_id = ? AND document_id = ? AND published_key = ?').run(to, ctx.ds.id, id, from)
     }
   }
 

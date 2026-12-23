@@ -1132,7 +1132,7 @@ test('layout: the field panel opens and closes from the keyboard; Settings has a
   // Settings: every section on one page, with sentence-case headings and an index on wide screens.
   await b.getByRole('tab', { name: 'Settings' }).click()
   const type = page.getByTestId('type-settings')
-  const sections = ['Kind', 'About', 'Tabs', 'Fieldsets', 'In lists', 'Sorting', 'Publishing', 'Who can read it', 'Featured image', 'Editor layout', 'Comments', 'Nesting', 'Translation', 'Shared fields']
+  const sections = ['Kind', 'About', 'Tabs', 'Fieldsets', 'In lists', 'Sorting', 'Publishing', 'Who can read it', 'Websites', 'Featured image', 'Editor layout', 'Comments', 'Nesting', 'Translation', 'Shared fields']
   expect(await type.getByRole('heading', { level: 3 }).allTextContents()).toEqual(sections)
   await expect(type.getByTestId('type-option-publishing-state')).toHaveText('Publish date · Update date · Planned date')
   const index = page.getByTestId('type-settings-index')

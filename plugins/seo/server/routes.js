@@ -5,6 +5,7 @@ import { newsSitemapXml } from '../studio/lib/sitemap.js'
 import { analyzeDocument, appliesOf, auditSite, newsSitemap, pageMeta, panelContext, settingsCheck, siteMeta, sitemapCheck } from './service.js'
 import { REASONS } from '../studio/lib/applies.js'
 import { keyphrases } from './data.js'
+import { cardStamp } from '../cards/stamp.js'
 import { resolveSettings } from '../studio/lib/settings.js'
 
 const num = (v, d) => (v !== undefined && /^\d+$/.test(v) ? Number(v) : d)
@@ -15,13 +16,14 @@ const handle = (fn) => fn
 /**
  * Public website routes: published content only for anonymous callers; a private dataset needs a token. Returns a 304
  * response when the caller's ETag still matches (api.cache: Cache-Control from the project's cache settings, ETag
- * over the content version, Cache-Tag), else the context to build the answer with.
+ * over the content version and what else changes the address of a share card, Cache-Tag), else the context to build
+ * the answer with.
  */
 export function website(api, c) {
   const perspective = c.req.query('perspective') === 'drafts' ? 'drafts' : 'published'
   // Published content of a public dataset is open; drafts and private datasets need content:read (401 for anonymous callers).
   const ctx = api.context(c, { permission: perspective === 'drafts' ? 'content:read' : 'public' })
-  return { ctx, perspective, notModified: api.cache(c, ctx, { tags: ['separe:seo'] }) }
+  return { ctx, perspective, notModified: api.cache(c, ctx, { tags: ['separe:seo'], extra: cardStamp(ctx) }) }
 }
 
 export function routes(router, api) {

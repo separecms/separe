@@ -39,9 +39,9 @@ import { reviewedWrites } from './content-reviews.ts'
 /** Revision kinds that hold what their author wrote. Kinds that bring text from elsewhere, and unknown ones, do not count. */
 const WRITTEN = new Set(['edit', 'publish', 'unpublish', 'discard', 'delete', 'cleanup'])
 /** Revision kinds that never change what a document says, whoever caused them. */
-const NEUTRAL = new Set(['visibility'])
+const NEUTRAL = new Set(['visibility', 'sites'])
 /** TES-935: kinds that leave the text as it was; checked in a document whose writes a person reviewed. */
-const MOVES = new Set(['publish', 'unpublish', 'visibility', 'review'])
+const MOVES = new Set(['publish', 'unpublish', 'visibility', 'sites', 'review'])
 /** More writes than this are not read: the document counts as text from outside. */
 const MAX_WRITES = 1000
 /** More documents than this in one read are not judged. */
