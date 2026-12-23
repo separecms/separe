@@ -659,3 +659,29 @@ test('0.121: plugin routes answer wrong calls with a next step', async () => {
     await call('PATCH', `/v1/projects/${pid}/plugins`, { body: { plugins: { 'seo.ai': true } } })
   }
 })
+
+test('TES-958: the settings pages; Content types is shared by Search and AI visibility, and panelTypes is not an option', async () => {
+  const S = `/v1/projects/${pid}/plugins/seo/settings`
+  const pages = async () => (await call('GET', `/v1/projects/${pid}/plugins/seo`)).json.plugin.settings.map((p: any) => p.id)
+  const parts = async (plugins: Record<string, boolean>) => assert.equal((await call('PATCH', `/v1/projects/${pid}/plugins`, { body: { plugins, force: true } })).status, 200)
+  assert.deepEqual((await pages()).slice(0, 6), ['content', 'analysis', 'crawling', 'structured', 'verification', 'crawlers'])
+  for (const gone of ['markdown', 'readiness']) assert.equal((await call('GET', `${S}/${gone}`)).status, 404)
+  // A value of the old option is not refused and not kept: an upgraded project can save.
+  const v = (await call('GET', `${S}/content`)).json
+  assert.ok(v.schema.some((f: any) => f.name === 'summaryField'))
+  assert.ok(!v.schema.some((f: any) => f.name === 'panelTypes'))
+  try {
+    await parts({ 'seo.search': false })
+    assert.equal((await call('GET', `${S}/analysis`)).json.error.code, 'plugin_not_active')
+    const r = await call('PUT', `${S}/content`, { body: { values: { summaryField: 'lead' } } })
+    assert.equal(r.status, 200, JSON.stringify(r.json))
+    assert.equal(r.json.values.summaryField, 'lead')
+    await parts({ 'seo.ai': false, 'seo.images': true })
+    const off = await call('GET', `${S}/content`)
+    assert.equal(off.status, 409)
+    assert.equal(off.json.error.code, 'plugin_not_active')
+  } finally {
+    await parts({ 'seo.search': true, 'seo.ai': true, 'seo.images': false })
+    await call('PUT', `${S}/content`, { body: { values: { summaryField: null } } })
+  }
+})

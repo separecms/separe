@@ -1,7 +1,7 @@
 // 0.99 (TES-557): Settings › Feeds of a new project, at desktop width and at 375 px. Opt-in: a type has no feed until
-// its switch is on; a type the schema locks (options.feed: false) and a private type show their switch disabled with
-// the reason. Switching a type on lists its feed URLs (on the website) with copy and open buttons; the full text and the
-// items per feed are saved per type; term feeds and the formats; the WebSub hub refuses a private address. Keyboard
+// its switch is on; the types that cannot have one (locked by options.feed: false, private) are folded into one line
+// with the reasons (TES-963). Switching a type on lists its feed URLs (on the website) with copy and open buttons; the full text and the
+// items per feed are saved per type; term feeds; a stored subset of the formats shows with a way back to all; the WebSub hub (Advanced) refuses a private address. Keyboard
 // reachability and no horizontal scroll.
 import type { Page } from '@playwright/test'
 import { test, expect, uid, isPhoneWidth } from '../support/fixtures.ts'
@@ -11,7 +11,7 @@ const noOverflow = async (page: Page) => {
   expect(overflow, 'horizontal overflow').toBeLessThanOrEqual(1)
 }
 
-test('Settings › Feeds: opt-in per type, locked and private types disabled with the reason, feed URLs, full text and items', async ({ page, api }) => {
+test('Settings › Feeds: opt-in per type, types without a feed folded with the reason, feed URLs, formats, full text and items', async ({ page, api }) => {
   const created = await api.post('/v1/projects', { data: { name: uid('Feeds ') } })
   expect(created.status(), await created.text()).toBe(201)
   const PID = (await created.json()).project.id as string
@@ -36,10 +36,10 @@ test('Settings › Feeds: opt-in per type, locked and private types disabled wit
     await expect(page.getByTestId('feed-types')).toBeVisible()
     await noOverflow(page)
 
-    // Locked and private types: disabled, with the reason.
-    await expect(page.getByTestId('feed-type-memo')).toBeDisabled()
+    // Locked and private types: one line, the reasons on demand.
+    await expect(page.getByTestId('feed-type-memo')).toHaveCount(0)
+    await page.getByRole('button', { name: '2 types cannot have a feed' }).click()
     await expect(page.locator('[data-type="memo"]').getByTestId('feed-type-reason')).toContainText('options.feed: false')
-    await expect(page.getByTestId('feed-type-handbook')).toBeDisabled()
     await expect(page.locator('[data-type="handbook"]').getByTestId('feed-type-reason')).toContainText('Private type')
     // Opt-in: no feed yet, so no URLs.
     await expect(page.getByTestId('feed-urls')).toHaveCount(0)
@@ -70,7 +70,9 @@ test('Settings › Feeds: opt-in per type, locked and private types disabled wit
     // Term feeds on; a WebSub hub saved (a bad URL keeps Save off), then cleared.
     await page.getByTestId('feed-terms').click()
     await expect(page.getByText('Term feeds are on')).toBeVisible()
-    await page.getByTestId('settings-tab-delivery').click()
+    // Nothing under Advanced is in use, so it starts folded.
+    await expect(page.getByTestId('feed-hub')).toBeHidden()
+    await page.getByTestId('feeds-advanced-toggle').click()
     const hub = page.getByTestId('feed-hub')
     await hub.fill('not a url')
     await expect(page.getByTestId('feed-hub-save')).toBeDisabled()
@@ -81,6 +83,17 @@ test('Settings › Feeds: opt-in per type, locked and private types disabled wit
     await hub.fill('')
     await page.getByTestId('feed-hub-save').click()
     await expect(page.getByText('WebSub is off')).toBeVisible()
+
+    // Fewer formats, stored over the API: named here, with one button back to all of them. A stored address opens Advanced.
+    await expect(page.getByTestId('feed-formats')).toHaveCount(0)
+    expect((await api.patch(`${V}/feeds`, { data: { formats: ['rss', 'json'], servedFrom: 'separe' } })).status()).toBe(200)
+    await page.reload()
+    await expect(page.getByTestId('feed-formats')).toContainText('Only RSS 2.0 and JSON Feed 1.1 are served')
+    await expect(page.getByTestId('feed-served')).toBeVisible()
+    await page.getByTestId('feed-formats-all').click()
+    await expect(page.getByTestId('feed-formats')).toHaveCount(0)
+    await expect.poll(async () => (await (await api.get(`${V}/feeds`)).json()).settings.formats).toBeUndefined()
+    expect((await api.patch(`${V}/feeds`, { data: { servedFrom: 'website' } })).status()).toBe(200)
 
     // The feed itself, public on Separe's route.
     const feed = await api.get(`/p/${PID}/v1/feeds/production/feed.xml?site=main&type=article`)

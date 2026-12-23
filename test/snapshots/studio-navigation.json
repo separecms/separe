@@ -237,7 +237,7 @@
    "label": "Languages & URLs",
    "icon": "Languages",
    "group": "Project",
-   "hint": "Languages, fallbacks, URL structure and redirects",
+   "hint": "Languages, fallbacks, URL structure, trailing slash, which types the sitemap lists and redirects",
    "tabs": [
     "languages: Languages & URLs",
     "redirects: Redirects"
@@ -265,8 +265,7 @@
    "hint": "RSS, Atom and JSON feeds of the website, custom XML, JSON and CSV feeds, where they are served and WebSub",
    "tabs": [
     "website: Website feeds",
-    "custom: Custom feeds",
-    "delivery: Delivery"
+    "custom: Custom feeds"
    ]
   },
   {
@@ -1056,8 +1055,6 @@
     "feeds/website/one": "→ ai",
     "feeds/custom": "→ ai",
     "feeds/custom/one": "→ ai",
-    "feeds/delivery": "→ ai",
-    "feeds/delivery/one": "→ ai",
     "ai": "ai/instructions",
     "ai/nothing": "→ ai",
     "ai/settings": "→ ai",
@@ -1185,8 +1182,6 @@
     "feeds/website/one": "→ ai",
     "feeds/custom": "→ ai",
     "feeds/custom/one": "→ ai",
-    "feeds/delivery": "→ ai",
-    "feeds/delivery/one": "→ ai",
     "ai": "ai/instructions",
     "ai/nothing": "→ ai",
     "ai/settings": "→ ai",
@@ -1311,8 +1306,6 @@
     "feeds/website/one": "→ languages",
     "feeds/custom": "→ languages",
     "feeds/custom/one": "→ languages",
-    "feeds/delivery": "→ languages",
-    "feeds/delivery/one": "→ languages",
     "ai": "ai/instructions",
     "ai/nothing": "→ ai",
     "ai/settings": "→ ai",
@@ -1429,8 +1422,6 @@
     "feeds/website/one": "→ general",
     "feeds/custom": "→ general",
     "feeds/custom/one": "→ general",
-    "feeds/delivery": "→ general",
-    "feeds/delivery/one": "→ general",
     "ai": "ai/instructions",
     "ai/nothing": "→ ai",
     "ai/settings": "→ ai",
@@ -1515,7 +1506,7 @@
    "refused": {},
    "settings": [
     "Project: general websites languages[languages redirects] structure",
-    "Content and AI: media feeds[website custom delivery] ai[settings instructions personas agents usage calls]",
+    "Content and AI: media feeds[website custom] ai[settings instructions personas agents usage calls]",
     "People and access: members[members invitations roles two-factor approvals profiles] preview-links[links settings] api[tokens connections cors webhooks]",
     "Data and safety: data[datasets backups transfer promote] retention client-details firewall",
     "Delivery and extensions: email notifications[rules channels digests chat log] plugins"
@@ -1539,7 +1530,6 @@
     "feeds/nothing": "→ feeds",
     "feeds/website/one": "→ feeds/website",
     "feeds/custom/one": "→ feeds/custom",
-    "feeds/delivery/one": "→ feeds/delivery",
     "ai": "ai/settings",
     "ai/nothing": "→ ai",
     "ai/settings/one": "→ ai/settings",
@@ -1648,8 +1638,6 @@
     "feeds/website/one": "module feeds is off",
     "feeds/custom": "module feeds is off",
     "feeds/custom/one": "module feeds is off",
-    "feeds/delivery": "module feeds is off",
-    "feeds/delivery/one": "module feeds is off",
     "ai": "module ai is off",
     "ai/nothing": "module ai is off",
     "ai/settings": "module ai is off",
@@ -1783,8 +1771,6 @@
     "feeds/website/one": "module feeds is off",
     "feeds/custom": "module feeds is off",
     "feeds/custom/one": "module feeds is off",
-    "feeds/delivery": "module feeds is off",
-    "feeds/delivery/one": "module feeds is off",
     "ai": "ai/instructions",
     "ai/nothing": "→ ai",
     "ai/settings": "→ ai",
@@ -1908,8 +1894,6 @@
     "feeds/website/one": "module feeds is off",
     "feeds/custom": "module feeds is off",
     "feeds/custom/one": "module feeds is off",
-    "feeds/delivery": "module feeds is off",
-    "feeds/delivery/one": "module feeds is off",
     "ai": "module ai is off",
     "ai/nothing": "module ai is off",
     "ai/settings": "module ai is off",
@@ -2022,8 +2006,6 @@
     "feeds/website/one": "module feeds is off",
     "feeds/custom": "module feeds is off",
     "feeds/custom/one": "module feeds is off",
-    "feeds/delivery": "module feeds is off",
-    "feeds/delivery/one": "module feeds is off",
     "ai": "ai/settings",
     "ai/nothing": "→ ai",
     "ai/settings/one": "→ ai/settings",
@@ -2095,7 +2077,7 @@
    },
    "settings": [
     "Project: general websites languages[languages redirects] structure",
-    "Content and AI: media feeds[website custom delivery] ai[settings instructions personas agents usage calls]",
+    "Content and AI: media feeds[website custom] ai[settings instructions personas agents usage calls]",
     "People and access: members[members roles approvals profiles] preview-links[links] api[tokens connections cors webhooks]",
     "Data and safety: data[datasets backups transfer promote] firewall",
     "Delivery and extensions: email plugins"
@@ -2119,7 +2101,6 @@
     "feeds/nothing": "→ feeds",
     "feeds/website/one": "→ feeds/website",
     "feeds/custom/one": "→ feeds/custom",
-    "feeds/delivery/one": "→ feeds/delivery",
     "ai": "ai/settings",
     "ai/nothing": "→ ai",
     "ai/settings/one": "→ ai/settings",
@@ -2231,8 +2212,6 @@
     "feeds/website/one": "→ languages",
     "feeds/custom": "→ languages",
     "feeds/custom/one": "→ languages",
-    "feeds/delivery": "→ languages",
-    "feeds/delivery/one": "→ languages",
     "ai": "ai/instructions",
     "ai/nothing": "→ ai",
     "ai/settings": "→ ai",

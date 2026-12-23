@@ -148,7 +148,7 @@ const inScope = (b, site) => (!b.site || b.site === site.id) && (!b.lang || b.la
  * `force` builds it even when the option `llmsTxt` is off (previews).
  */
 export async function buildLlms(ctx, ref = {}, { force = false } = {}) {
-  if (ctx.options?.llmsTxt === false && !force) throw new SeoError(404, 'seo_llms_off', 'llms.txt is turned off for this project', 'Turn on the plugin option "llmsTxt" (AI visibility › llms.txt, or Settings › Modules & plugins › AI visibility › Configure › llms.txt)')
+  if (ctx.options?.llmsTxt === false && !force) throw new SeoError(404, 'seo_llms_off', 'llms.txt is turned off for this project', 'Turn on the plugin option "llmsTxt" (SEO › AI visibility › llms.txt)')
   const site = siteOf(ctx, ref)
   const cfg = configOf(ctx.options ?? {})
   const { mode, blocks, defaults } = effectiveBlocks(ctx, site)

@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-22
+updated: 2026-12-23
 ---
 
 # Feeds
@@ -9,7 +9,7 @@ Publish your content as feeds, for feed readers, newsletter tools, partners and 
 - **Website feeds**: RSS, Atom and JSON Feed of the website's newest items, per type, term and author.
 - **[Custom feeds](#custom-feeds)**: one type as XML, JSON or CSV with the elements or columns you name.
 
-**Settings › Feeds** has a tab for each, and **Delivery** for where both are served. For sitemaps, read [SEO: Sitemap](seo/sitemaps.md#sitemap).
+**Settings › Feeds** has a tab for each. Where both are served is under **Advanced** on the **Website feeds** tab. For sitemaps, read [SEO: Sitemap](seo/sitemaps.md#sitemap).
 
 **On this page**
 
@@ -67,6 +67,8 @@ Feeds are opt-in. No type has a feed until you switch it on, in the Studio, over
 - **Feed title**: the feed's title (default: the type's title and the site's name).
 - **Full text**: items carry the whole text as HTML. Off, they carry the summary.
 
+Types that cannot have a feed (private, locked in the schema or without URLs) are folded into one line at the end, with the reason for each.
+
 **In the schema.** `options.feed` on a document type sets the code default:
 
 ```ts
@@ -113,7 +115,7 @@ Each feed comes in three formats, with the same path and another extension:
 - `feed.atom`: Atom 1.0
 - `feed.json`: JSON Feed 1.1
 
-**Formats** turns a format off for every feed.
+Every feed has all three. A project can serve fewer with `formats` over the API; **Settings › Feeds** then names the formats served and has a **Serve all formats** button.
 
 **Languages.** A feed is in one language. The language's prefix rules apply: `/de/feed.xml`, `/de/blog/feed.xml` with the strategy `prefix-except-default`, or the feed on the language's own domain. A feed lists only the items that exist in its language. An untranslated item never appears through a language fallback.
 
@@ -164,7 +166,7 @@ Item links always point at the website, from the route index.
 
 ## Serve the feeds on your website
 
-Readers subscribe to `https://www.example.com/feed.xml`. **Settings › Feeds › Delivery › Where feeds are served** decides which address the feeds name as their own (the self links and the WebSub topics):
+Readers subscribe to `https://www.example.com/feed.xml`. **Settings › Feeds › Website feeds › Advanced › Where feeds are served** decides which address the feeds name as their own (the self links and the WebSub topics):
 
 - **The website** (default). The website answers the feed URLs: with the SDK helper, or with a rewrite to Separe. The self links are the website's.
 - **Separe.** Readers use Separe's routes directly. The self links point at `https://cms.example.com/p/PROJECT/v1/feeds/<dataset>/feed.xml?site=…`. Use it when the website can neither run code nor rewrite.
@@ -308,7 +310,7 @@ In Next.js, `separeFeedAlternates` returns the `alternates` of `generateMetadata
 
 ## WebSub
 
-[WebSub](https://www.w3.org/TR/websub/) tells subscribers about new items at once, instead of them polling the feed. Set a hub in **Settings › Feeds › Delivery › WebSub**, for example `https://pubsubhubbub.appspot.com/`.
+[WebSub](https://www.w3.org/TR/websub/) tells subscribers about new items at once, instead of them polling the feed. Set a hub in **Settings › Feeds › Website feeds › Advanced › WebSub**, for example `https://pubsubhubbub.appspot.com/`.
 
 With a hub:
 
@@ -316,13 +318,13 @@ With a hub:
 - Each publish, unpublish or delete of a document in a feed pings the hub: a `POST` with `hub.mode=publish` and `hub.url` set to the feed's self URL, once per affected feed and format. The pings of a burst of publishes go out together, two seconds after the last.
 - The pings go out in the background. They never slow down or fail a write.
 - The hub must be a public address. Saving another one answers `400 private_address`.
-- A failed ping is recorded in the activity log (`feeds.websub_failed`). **Settings › Feeds › Delivery › WebSub** shows the pings sent and failed, and the last error.
+- A failed ping is recorded in the activity log (`feeds.websub_failed`). The same place shows the pings sent and failed, and the last error.
 
 Only feeds of public datasets are pinged. Clear the hub to stop.
 
 ## Several sites
 
-Each site of the project (**Settings › Websites**) has its own feeds, with its own URL. Change one site in **Settings › Feeds › Delivery › Where feeds are served › Per site**:
+Each site of the project (**Settings › Websites**) has its own feeds, with its own URL. Change one site in **Settings › Feeds › Website feeds › Advanced › Where feeds are served › Per site**:
 
 - **Feeds**: off, the site has no feeds.
 - **The select next to it** (**As above**, **The website** or **Separe**): where this site's feeds are served. **As above** follows the project's choice.
@@ -520,7 +522,7 @@ On Separe:
 
 In Next.js, rewrite `/feeds/:name.:ext(xml|json|csv)` to the same route handler as the other feeds ([Next.js: Feeds](frameworks/nextjs.md#feeds)).
 
-**Settings › Feeds › Delivery › Where feeds are served** applies here too: with **Separe**, the self links (the `Link` header and the WebSub topics) point at Separe's route.
+**Settings › Feeds › Website feeds › Advanced › Where feeds are served** applies here too: with **Separe**, the self links (the `Link` header and the WebSub topics) point at Separe's route.
 
 ### Custom feeds in the schema
 

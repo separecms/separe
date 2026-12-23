@@ -39,7 +39,7 @@ import { registerPluginSteps, unregisterPluginSteps, pluginStepType, type Plugin
 import { checkManifest, type PluginManifest } from './manifest.ts' // 0.18 (TES-323): manifests
 import { checkSettings, settingsPagesOf, type ResolvedSettingsPage, type SettingsPage } from './settings.ts' // 2026-11-17
 import { mergeSwitchMap } from '../lib/switches.ts'
-import { joinParts, splitSwitchName, switchNames, type PartOwners, type PluginPart } from './parts.ts' // TES-892
+import { anyPartOn, joinParts, splitSwitchName, switchNames, type PartOwners, type PluginPart } from './parts.ts' // TES-892
 import { instancePluginState, pluginState } from './enablement.ts' // TES-517 (B12): the three-level switch (src/lib/switches.ts)
 import { moduleEnabled, type ModuleName } from '../modules.ts' // 0.54: plugins that need the AI module
 import { PluginCache } from './cache.ts' // 0.18 (TES-323): ctx.cache
@@ -415,9 +415,9 @@ export class PluginRuntime implements PluginStepHost {
     return pluginState(this.app, name, { project }).enabled
   }
 
-  /** TES-892: is the part of the plugin that owns something on in the project? Without a part (the plugin's own): yes. */
-  partOn(project: Project, lp: LoadedPlugin, part: string | undefined): boolean {
-    return !part || this.isEnabled(project, `${lp.name}.${part}`)
+  /** TES-892: is the part of the plugin that owns something on in the project (one of them, for a list)? Without a part (the plugin's own): yes. */
+  partOn(project: Project, lp: LoadedPlugin, part: string | string[] | undefined): boolean {
+    return anyPartOn(part, (n) => this.isEnabled(project, `${lp.name}.${n}`))
   }
 
   /** The parts of the plugin that are on in the project, by name (`ctx.parts`). */

@@ -72,7 +72,6 @@ const SCREENS: Record<string, (sub?: string, item?: string) => React.ReactElemen
   media: () => <MediaSettingsPage />, // QQ
   'feeds/website': () => <FeedsSettings page="website" />, // the feeds module
   'feeds/custom': () => <FeedsSettings page="custom" />,
-  'feeds/delivery': () => <FeedsSettings page="delivery" />,
   'ai/settings': () => <AiSettings tab="settings" />, // 0.37 (TES-374)
   'ai/personas': () => <AiPersonas />, // TES-777: the assistant's personas
   'ai/instructions': (_sub, item) => <AiSettings tab="instructions" item={item} />, // TES-551 (W-G2); TES-626: …/instructions/prompt is the prompt preview

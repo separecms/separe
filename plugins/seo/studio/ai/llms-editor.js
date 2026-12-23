@@ -234,7 +234,7 @@ function FileOptionsCard({ ed }) {
     h(CardContent, { className: 'space-y-3' },
       h(Segmented, {
         label: 'Languages in one file', value: combine, disabled: !ed.canEdit, testId: 'llms-combine',
-        options: [{ value: 'none', label: 'One language per file' }, ...((d?.languages ?? []).length > 1 ? [{ value: 'languages', label: 'Every language' }] : []), ...((d?.sites ?? []).length > 1 ? [{ value: 'sites', label: 'Every site and language' }] : [])],
+        options: [{ value: 'none', label: 'One language per file' }, ...((d?.languages ?? []).length > 1 || combine === 'languages' ? [{ value: 'languages', label: 'Every language' }] : []), ...((d?.sites ?? []).length > 1 || combine === 'sites' ? [{ value: 'sites', label: 'Every site and language' }] : [])],
         onChange: (v) => ed.update((x) => ({ ...x, combine: v === 'none' ? undefined : v })),
       }),
       combine !== 'none' ? h(Segmented, {

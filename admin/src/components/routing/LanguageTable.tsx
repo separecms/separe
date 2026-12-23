@@ -1,4 +1,4 @@
-// WS-K: the languages table (drag to reorder, default radio, enabled switch, native name, tag, prefix, RTL, flag),
+// WS-K: the languages table (drag to reorder, default radio, enabled switch, native name, tag, prefix, flag),
 // the "Add language" picker (Intl.DisplayNames, no data file) and the type-the-id confirmation for removing a language
 // that still has content.
 import { useState } from 'react'
@@ -17,11 +17,12 @@ import { DragHandle, SortableList } from '@/screens/schema/sortable'
 import { cn } from '@/lib/utils'
 
 // TES-730: a table from 42rem of its own width; narrower, each language is two rows (the name with
-// On and Remove, then the tag, the prefix and RTL), so nothing scrolls sideways on a phone.
-const WIDE = '@2xl:grid-cols-[24px_28px_minmax(9rem,1.4fr)_minmax(6rem,1fr)_minmax(5rem,0.8fr)_44px_44px_32px]'
+// On and Remove, then the tag and the prefix), so nothing scrolls sideways on a phone.
+const WIDE = '@2xl:grid-cols-[24px_28px_minmax(9rem,1.4fr)_minmax(6rem,1fr)_minmax(5rem,0.8fr)_44px_32px]'
 const COLS = `grid grid-cols-[24px_28px_minmax(0,1fr)_minmax(0,1fr)_auto_32px] items-center gap-2 ${WIDE}`
 /** A cell's place in the narrow layout; the table places its cells in order. */
 const at = (col: number, row: number) => `${['', '', '', 'col-start-3', 'col-start-4', 'col-start-5', 'col-start-6'][col]} ${row === 2 ? 'row-start-2' : 'row-start-1'} @2xl:col-start-auto @2xl:row-start-auto`
+const DIR_LABEL = { ltr: 'left to right', rtl: 'right to left' } as const
 const cellLabel = 'text-[11px] text-muted-foreground @2xl:hidden'
 
 export function LanguageTable({ languages, defaultLanguage, readOnly, usage, issueAt, onChange, onDefault }: {
@@ -42,7 +43,7 @@ export function LanguageTable({ languages, defaultLanguage, readOnly, usage, iss
       <div className="relative overflow-hidden rounded-lg border">{/* relative: clips the switches' hidden inputs (WS-D 0.12) */}
         <div>
           <div className={cn('hidden items-center gap-2 @2xl:grid', WIDE, 'border-b bg-muted/40 px-2 py-1.5 text-[11px] font-medium text-muted-foreground')} role="row">
-            <span /><span title="Default language">Def.</span><span>Language</span><span>Tag (hreflang)</span><span>URL prefix</span><span title="Right to left">RTL</span><span>On</span><span />
+            <span /><span title="Default language">Def.</span><span>Language</span><span>Tag (hreflang)</span><span>URL prefix</span><span>On</span><span />
           </div>
           <RadioGroup value={defaultLanguage} onValueChange={onDefault} disabled={readOnly} aria-label="Default language" className="gap-0">
             <SortableList items={languages} onReorder={onChange} disabled={readOnly} idPrefix="lang" className="divide-y">
@@ -50,6 +51,9 @@ export function LanguageTable({ languages, defaultLanguage, readOnly, usage, iss
                 const base = `i18n.languages[${i}]`
                 const errors = [...issueAt(`${base}.id`), ...issueAt(`${base}.tag`), ...issueAt(`${base}.prefix`), ...issueAt(`${base}.nativeName`), ...issueAt(`${base}.flag`)]
                 const isDefault = l.id === defaultLanguage
+                // TES-964: the direction comes from the tag; a stored one that differs keeps working and says so.
+                const dir = l.dir ?? dirOfTag(l.tag)
+                const byHand = dir !== dirOfTag(l.tag)
                 return (
                   <div className={cn('bg-background px-2 py-1.5', !l.enabled && 'bg-muted/20')}>
                     <div className={COLS}>
@@ -64,6 +68,7 @@ export function LanguageTable({ languages, defaultLanguage, readOnly, usage, iss
                           <Input value={l.nativeName} readOnly={readOnly} aria-label={`Native name of ${l.title}`} className="h-7 px-2 text-sm" onChange={(e) => set(i, { nativeName: e.target.value })} />
                           <span className="mt-0.5 flex items-center gap-1.5 px-0.5 text-[11px] text-muted-foreground">
                             {l.title}<code className="font-mono">{l.id}</code>{isDefault && <Badge variant="secondary" className="h-4 px-1 text-[9px]">default</Badge>}
+                            {!byHand && dir === 'rtl' && <span>· right to left</span>}
                           </span>
                         </div>
                       </div>
@@ -74,16 +79,18 @@ export function LanguageTable({ languages, defaultLanguage, readOnly, usage, iss
                         <Input value={l.prefix ?? ''} placeholder={defaultPrefix(l.id)} readOnly={readOnly} aria-label={`URL prefix of ${l.title}`} className="h-7 pr-1 pl-4 font-mono text-xs"
                           onChange={(e) => set(i, { prefix: e.target.value.trim().toLowerCase() || undefined })} />
                       </div>
-                      <span className={cn('flex items-center justify-end gap-1.5 @2xl:justify-start', at(5, 2))}>
-                        <span className={cellLabel} aria-hidden>RTL</span>
-                        <Switch checked={(l.dir ?? dirOfTag(l.tag)) === 'rtl'} disabled={readOnly} aria-label={`${l.title} is right to left`} onCheckedChange={(v) => set(i, { dir: v ? 'rtl' : 'ltr' })} />
-                      </span>
                       <Tooltip><TooltipTrigger asChild><span className={cn('flex items-center justify-end gap-1.5 @2xl:justify-start', at(5, 1))}>
                         <span className={cellLabel} aria-hidden>On</span>
                         <Switch checked={l.enabled} disabled={readOnly || isDefault} aria-label={`${l.title} is enabled`} onCheckedChange={(v) => set(i, { enabled: v })} />
                       </span></TooltipTrigger><TooltipContent className="max-w-60">{isDefault ? 'The default language is always on' : l.enabled ? 'Routed, in sitemaps and switchers' : 'Off: still editable and previewable, never routed'}</TooltipContent></Tooltip>
                       <Button type="button" variant="ghost" size="icon-sm" className={at(6, 1)} aria-label={`Remove ${l.title}`} disabled={readOnly || isDefault || languages.length === 1} onClick={() => remove(l)}><Trash2 /></Button>
                     </div>
+                    {byHand && (
+                      <p className="mt-1 flex flex-wrap items-center gap-x-2 pl-14 text-xs text-muted-foreground" data-testid={`lang-dir-${l.id}`}>
+                        Text direction set by hand: {DIR_LABEL[dir]}. The tag says {DIR_LABEL[dirOfTag(l.tag)]}.
+                        {!readOnly && <Button type="button" variant="link" size="sm" className="h-auto p-0 text-xs" onClick={() => set(i, { dir: undefined })}>Use the tag's</Button>}
+                      </p>
+                    )}
                     {errors.length > 0 && <p className="mt-1 pl-14 text-xs text-destructive">{errors.join(' · ')}</p>}
                   </div>
                 )

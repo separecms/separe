@@ -6,7 +6,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { ChevronRight, Globe2, Home, Plus, X } from 'lucide-react'
 import { toast } from 'sonner'
 import { useProject } from '@/lib/project'
-import { ApiError } from '@/lib/api'
+import { ApiError, api } from '@/lib/api'
 import { qk } from '@/lib/queries'
 import { i18nApi, i18nKeys } from '@/lib/sites'
 import { display } from '@/lib/preview'
@@ -26,7 +26,7 @@ import { Command, CommandEmpty, CommandGroup, CommandInput, CommandItem, Command
 import { ErrorState } from '@/components/app/common'
 import { confirmDialog } from '@/components/app/confirm'
 import { LanguageTable } from '@/components/routing/LanguageTable'
-import { PermalinksEditor } from '@/components/routing/PermalinksEditor'
+import { PermalinksEditor, type SitemapNote } from '@/components/routing/PermalinksEditor'
 import { PathnamesEditor } from '@/components/routing/PathnamesEditor' // TES-248
 import { UrlPreview, draftSettings } from '@/components/routing/UrlPreview'
 import { ReadOnlyNotice, SettingsHeader } from '@/screens/settings/shared'
@@ -34,6 +34,8 @@ import { toastError } from '@/lib/toast'
 import { Coverage } from './LanguagesSettings'
 import { cn } from '@/lib/utils'
 import { SaveBar } from '@/components/app/SaveBar'
+import { Advanced } from '@/components/app/Advanced'
+import { usePluginsContext } from '@/components/plugins/context'
 
 type Issue = { path: string; message: string }
 
@@ -55,8 +57,17 @@ function Editor({ view }: { view: I18nView }) {
   const qc = useQueryClient()
   const ro = !p.can('admin')
   const [draft, setDraft] = useState<I18nSettings>(() => structuredClone(view.i18n))
-  useEffect(() => setDraft(structuredClone(view.i18n)), [view])
-  const dirty = JSON.stringify(draft) !== JSON.stringify(view.i18n)
+  // TES-964: sitemap rules of the SEO settings that become this page's switch on the next save.
+  const [moved, setMoved] = useState<string[]>([])
+  const reset = () => { setDraft(structuredClone(view.i18n)); setMoved([]) }
+  useEffect(reset, [view])
+  const changed = JSON.stringify(draft) !== JSON.stringify(view.i18n)
+  const dirty = changed || moved.length > 0
+  const seo = useSeoSitemap()
+  const moveSitemap = (type: string) => {
+    setMoved((m) => [...m, type])
+    setDraft((d) => ({ ...d, permalinks: { ...d.permalinks, [type]: { ...d.permalinks[type], sitemap: { ...d.permalinks[type].sitemap, include: false } } } }))
+  }
   const [site, setSite] = useState<string | undefined>(p.site ?? p.sites[0]?.id)
   const [saving, setSaving] = useState(false)
 
@@ -93,10 +104,12 @@ function Editor({ view }: { view: I18nView }) {
     setSaving(true)
     try {
       const r = await routingApi(p.papi).save({ i18n: draft, force })
+      // First the switch here, then the old rule goes: in between, the type stays out of the sitemap.
+      if (moved.length) await seo.removeExcludes(moved).catch(toastError)
       await Promise.all([qc.invalidateQueries({ queryKey: routingKeys.view(p.pid) }), qc.invalidateQueries({ queryKey: qk.project(p.pid) })])
       qc.invalidateQueries({ queryKey: ['coverage', p.pid] })
-      const moved = r.urlImpact.changed + r.urlImpact.removed
-      toast.success('Languages & URLs saved', { description: moved ? `${moved} URL${moved === 1 ? '' : 's'} changed — the old ones redirect (308).` : undefined })
+      const urls = r.urlImpact.changed + r.urlImpact.removed
+      toast.success('Languages & URLs saved', { description: urls ? `${urls} URL${urls === 1 ? '' : 's'} changed — the old ones redirect (308).` : undefined })
     } catch (e) {
       if (e instanceof ApiError && e.code === 'path_conflict') {
         const list = (e.details?.conflicts ?? []) as UrlImpact['conflicts']
@@ -134,12 +147,6 @@ function Editor({ view }: { view: I18nView }) {
           <Section title="URL structure" description="How the language shows in the URL. The language prefix is never part of a permalink pattern, so switching strategies needs no other changes.">
             <StrategyCards draft={draft} view={view} site={site} onChange={(strategy) => setRouting({ strategy })} />
             <div className="grid gap-4 sm:grid-cols-2">
-              <Option label="Trailing slash" hint="Other forms redirect (308) to this one.">
-                <Select value={draft.routing.trailingSlash} onValueChange={(v) => setRouting({ trailingSlash: v as Routing['trailingSlash'] })} disabled={ro}>
-                  <SelectTrigger className="w-full"><SelectValue /></SelectTrigger>
-                  <SelectContent><SelectItem value="never">Never · /blog/hello</SelectItem><SelectItem value="always">Always · /blog/hello/</SelectItem></SelectContent>
-                </Select>
-              </Option>
               <Option label="Untranslated content" hint="A fallback page's canonical link points to the source language. Per-type overrides in Permalinks.">
                 <Select value={draft.routing.untranslated ?? 'hide'} onValueChange={(v) => setRouting({ untranslated: v as Routing['untranslated'] })} disabled={ro}>
                   <SelectTrigger className="w-full"><SelectValue /></SelectTrigger>
@@ -149,29 +156,39 @@ function Editor({ view }: { view: I18nView }) {
                   </SelectContent>
                 </Select>
               </Option>
-              <Option label="x-default" hint="The hreflang for visitors whose language you do not serve.">
-                <Select value={draft.routing.xDefault ?? 'default-language'} onValueChange={(v) => setRouting({ xDefault: v as Routing['xDefault'] })} disabled={ro}>
-                  <SelectTrigger className="w-full"><SelectValue /></SelectTrigger>
-                  <SelectContent><SelectItem value="default-language">The default language URL</SelectItem><SelectItem value="none">None</SelectItem></SelectContent>
-                </Select>
-              </Option>
               {draft.routing.strategy === 'query' && ( // TES-248
                 <Option label="Query parameter" hint={<>The default language has none; the others get <code className="text-xs">?{draft.routing.queryParam || 'lang'}=sk</code>.</>}>
                   <Input value={draft.routing.queryParam ?? ''} placeholder="lang" className="font-mono" aria-label="Query parameter" aria-invalid={issueAt('i18n.routing.queryParam').length > 0 || undefined}
                     onChange={(e) => setRouting({ queryParam: e.target.value.trim() || undefined })} />
                 </Option>
               )}
-              <Option label="Detect language on /" hint={draft.routing.strategy === 'prefix' ? 'Cookie, then Accept-Language. Only the bare root redirects; crawlable URLs never do.' : 'Only with “Prefix every language”: the root then has no content of its own.'}>
-                <div className="flex h-9 items-center"><Switch checked={!!draft.routing.detectLanguage} disabled={ro || draft.routing.strategy !== 'prefix'} onCheckedChange={(v) => setRouting({ detectLanguage: v })} aria-label="Detect language on the root URL" /></div>
-              </Option>
+              {draft.routing.strategy === 'prefix' && (
+                <Option label="Detect language on /" hint="Cookie, then Accept-Language. Only the bare root redirects; crawlable URLs never do.">
+                  <div className="flex h-9 items-center"><Switch checked={!!draft.routing.detectLanguage} disabled={ro} onCheckedChange={(v) => setRouting({ detectLanguage: v })} aria-label="Detect language on the root URL" /></div>
+                </Option>
+              )}
+              {draft.routing.xDefault === 'none' && (
+                <Option label="x-default is off" hint="Pages name no address for visitors whose language you do not serve. Usually it is the default language.">
+                  <div className="flex h-9 items-center"><Button type="button" variant="outline" size="sm" disabled={ro} onClick={() => setRouting({ xDefault: 'default-language' })} data-testid="x-default-reset">Use the default language</Button></div>
+                </Option>
+              )}
             </div>
             <Domains draft={draft} readOnly={ro} issueAt={issueAt} onChange={(domains) => setRouting({ domains: Object.keys(domains).length ? domains : undefined })} />
+            <Advanced hint="Trailing slash" inUse={ro || draft.routing.trailingSlash === 'always'} testId="url-advanced">
+              <Option label="Trailing slash" hint="Other forms redirect (308) to this one.">
+                <Select value={draft.routing.trailingSlash} onValueChange={(v) => setRouting({ trailingSlash: v as Routing['trailingSlash'] })} disabled={ro}>
+                  <SelectTrigger className="w-full"><SelectValue /></SelectTrigger>
+                  <SelectContent><SelectItem value="never">Never · /blog/hello</SelectItem><SelectItem value="always">Always · /blog/hello/</SelectItem></SelectContent>
+                </Select>
+              </Option>
+            </Advanced>
             {issueAt('i18n.routing').filter((m) => !/domain/i.test(m)).map((m) => <p key={m} className="text-xs text-destructive">{m}</p>)}
           </Section>
 
           <Section title="Permalinks" description={<>A type with a permalink is routed. Tokens: <code className="text-xs">{'{slug}'}</code>, <code className="text-xs">{'{path}'}</code> (parent chain), <code className="text-xs">{'{_id}'}</code>, <code className="text-xs">{'{yyyy}'}</code> <code className="text-xs">{'{mm}'}</code> <code className="text-xs">{'{dd}'}</code> (a date field), <code className="text-xs">{'{category}'}</code> (the primary category). URLs are unique per site: publishing a document whose URL is taken fails with a conflict.</>}>
             <FrontPage value={draft.frontPage} types={Object.keys(draft.permalinks)} onChange={(frontPage) => set({ frontPage })} readOnly={ro} />
-            <PermalinksEditor types={view.types} permalinks={draft.permalinks} languages={enabled} readOnly={ro} issueAt={issueAt} onChange={(permalinks) => set({ permalinks })} />
+            <PermalinksEditor types={view.types} permalinks={draft.permalinks} languages={enabled} readOnly={ro} issueAt={issueAt} onChange={(permalinks) => set({ permalinks })}
+              sitemapNote={(type) => (moved.includes(type) ? null : seo.note(type))} onMoveSitemap={moveSitemap} />
             {issueAt('i18n.permalinks').length > 0 && Object.keys(draft.permalinks).length === 0 && <p className="text-xs text-destructive">{issueAt('i18n.permalinks').join(' · ')}</p>}
           </Section>
 
@@ -185,12 +202,50 @@ function Editor({ view }: { view: I18nView }) {
         </aside>
       </div>
       {!ro && (
-        <SaveBar dirty={dirty} saving={saving} disabled={dry.issues.length > 0} onReset={() => setDraft(structuredClone(view.i18n))}
+        <SaveBar dirty={dirty} saving={saving} disabled={dry.issues.length > 0} onReset={reset}
           status={dry.issues.length ? <span className="text-destructive">{dry.issues.length} problem{dry.issues.length === 1 ? '' : 's'} to fix</span> : undefined} />
       )}
       <Coverage />
     </form>
   )
+}
+
+type SitemapRule = { type?: string; exclude?: boolean }
+type SeoOptions = { sitemap?: { types?: SitemapRule[] }; news?: { types?: string[] }; sites?: { site: string; sitemap?: { types?: SitemapRule[] }; news?: { types?: string[] } }[] }
+
+/**
+ * TES-964: the switch of a type's sitemap entry is on this page. The SEO plugin also reads rules of its own
+ * (`sitemap.types[].exclude`, per site too) and the schema's `options.seo.sitemap`: they keep working, so the page says so.
+ */
+function useSeoSitemap() {
+  const p = useProject()
+  const qc = useQueryClient()
+  const plugin = usePluginsContext().server.find((s) => s.name === 'seo')
+  const on = !!plugin?.enabled && plugin.parts?.find((x) => x.name === 'search')?.enabled !== false
+  const o = (on ? plugin?.options ?? {} : {}) as SeoOptions
+  const ruleOf = (s: { types?: SitemapRule[] } | undefined, type: string) => (Array.isArray(s?.types) ? s.types.find((r) => r?.type === type) : undefined)
+  const note = (type: string): SitemapNote | null => {
+    if (!on) return null
+    const code = (p.schema.types.find((t) => t.name === type)?.options as { seo?: { sitemap?: unknown } | false } | undefined)?.seo
+    if (code && code.sitemap === false) return { by: 'schema' }
+    const siteRules = (o.sites ?? []).filter((s) => ruleOf(s.sitemap, type)?.exclude !== undefined)
+    const href = p.to('settings', 'plugin-settings', 'seo', 'crawling')
+    if (ruleOf(o.sitemap, type)?.exclude) {
+      // Not movable: a site lists the type again, or Google News lists it (the switch here would also take it out there).
+      const news = [o.news, ...(o.sites ?? []).map((s) => s.news)].some((n) => n?.types?.includes(type))
+      return { by: 'seo', canMove: !siteRules.length && !news, href }
+    }
+    const out = siteRules.filter((s) => ruleOf(s.sitemap, type)?.exclude === true).map((s) => p.sites.find((x) => x.id === s.site)?.name ?? s.site)
+    return out.length ? { by: 'sites', sites: out, href } : null
+  }
+  const removeExcludes = async (types: string[]) => {
+    const rules = (o.sitemap?.types ?? []).map((r) => { if (!r.type || !types.includes(r.type)) return r; const { exclude: _e, ...rest } = r; return rest }).filter((r) => Object.keys(r).length > 1)
+    const { types: _t, ...rest } = o.sitemap ?? {}
+    const sitemap = { ...rest, ...(rules.length ? { types: rules } : {}) }
+    await api(`/v1/projects/${p.pid}/plugins/seo/settings/crawling`, { method: 'PUT', body: { values: { sitemap: Object.keys(sitemap).length ? sitemap : null } } })
+    await Promise.all([qc.invalidateQueries({ queryKey: ['plugins', p.pid] }), qc.invalidateQueries({ queryKey: ['plugin-settings'] })])
+  }
+  return { note, removeExcludes }
 }
 
 /** Removed languages also leave the fallbacks, domains and per-language patterns (the server does the same). */

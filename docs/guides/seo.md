@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-22
+updated: 2026-12-23
 ---
 
 # SEO
@@ -367,7 +367,7 @@ Their `url` and `@id` stay on the site's origin (`https://example.com/#website`)
   - Each row previews the search result as you type and says where the title and description come from.
   - **Save draft** writes the site settings draft (`content:write`). **Save and publish** publishes it (`content:publish`).
   - The share image of a route is set in the site settings form.
-- **Settings › Modules & plugins › SEO › Configure**: which document types get SEO, with a switch per type ([Which types get SEO](#which-types-get-seo)). The **Sitemap and robots.txt** page lists the types that get SEO and have a URL, grouped the same way, with a switch, a change frequency and a priority per type.
+- **Settings › Modules & plugins › SEO › Configure**: which document types get SEO, with a switch per type ([Which types get SEO](#which-types-get-seo)). The **Sitemap and robots.txt** page lists the types that get SEO and have a URL, grouped the same way, with a change frequency and a priority per type. Whether the sitemap lists a type is set in **Settings › Languages & URLs**.
 - **The `seo` field** shows what each empty field inherits as its placeholder, with "Inherited from Site settings › SEO › Title template" (or the type defaults, or the document's own title or image). Typing overrides it for the page. **Use the inherited value** empties the field again.
 
 A private settings type is invisible to anonymous website calls, which then get the built-in defaults. `seo_settings_check` reports `settings_type_private`. Keep the settings type public, or call the SEO routes with a token that may read it.
@@ -538,13 +538,29 @@ An agent previews the change, then applies it:
 { "name": "seo_configure", "arguments": { "types": { "tag": false, "author": true }, "dryRun": true } }
 ```
 
+### Leave a type out of the sitemap
+
+The type keeps its URLs and its SEO; only its entries go.
+
+1. Open **Settings › Languages & URLs** and find the type under **Permalinks**.
+2. Open its **Options** and turn off **In the sitemap**.
+3. Save.
+
+An agent does the same in the project's `i18n` settings. `permalinks` is replaced as a whole, so read it first and send every type back:
+
+1. `get_settings { "section": "i18n" }` returns the current `permalinks`.
+2. Add `"sitemap": { "include": false }` to the type.
+3. `update_settings { "section": "i18n", "value": { "permalinks": { … } }, "dryRun": true }`, then again without `dryRun`.
+
+For one website only: [Sitemap settings per site](seo/sitemaps.md#sitemap-settings-per-site).
+
 ### Stop nagging editors about short pages
 
 For a portfolio, a shop or another site of short pages:
 
 1. Open **Settings › Modules & plugins › SEO › Configure › Analysis**.
-2. Lower **Minimum words on a page**, for example to 100.
-3. Turn off **Focus keyphrase checks** if nobody sets a keyphrase.
+2. Turn off **Focus keyphrase checks** if nobody sets a keyphrase.
+3. Open **Advanced** and lower **Minimum words on a page**, for example to 100.
 
 The same change as an agent, on the project's **Analysis** page:
 

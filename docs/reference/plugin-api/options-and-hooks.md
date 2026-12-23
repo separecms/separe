@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-22
+updated: 2026-12-23
 ---
 
 # Plugin API: options, hooks and schema
@@ -96,7 +96,7 @@ Declare the pages in the manifest's `settings` (or `definePlugin({ settings })`,
 A page:
 
 - **`id`**: `^[a-z][a-z0-9-]{0,47}$`, unique within its scope (an instance and a project page may share one). It is the last part of the URL; the first page also opens at the plugin's URL.
-- **`title`**: the tab's name, up to 60 characters. **`description`**: a sentence under it. **`icon`**: a name from the Studio's plugin icon set, for the tab.
+- **`title`**: the tab's name, up to 60 characters. **`description`**: a sentence under it. **`icon`**: a name from the Studio's plugin icon set, for the tab. With six tabs or more, the tabs show titles only.
 - **`scope`**: `"project"`, or `"instance"` for a page of instance-only options.
 - **Exactly one of:**
   - `fields`: option names, in the order shown;
@@ -317,6 +317,7 @@ A plugin that does several jobs can split what it adds into parts, each with its
    A part takes `routes`, `mcpTools`, `schemaTypes`, `validators` and `dashboardWidgets`. Hooks, the sitemap, type options and everything outside `parts` belong to the plugin.
 
 3. Mark Studio extensions (tools, panels, widgets) with `part: 'badges'`.
+4. A settings page that several parts share takes a list, `"part": ["feed", "badges"]`. It shows while one of them is on.
 
 The switches:
 
