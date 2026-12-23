@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-22
+updated: 2026-12-23
 ---
 
 # Custom AI agents and background runs
@@ -358,29 +358,6 @@ When an agent cannot decide safely, it asks a person with its tool **`escalate_t
 - The question waits in **All tasks** and in the Inbox's **Needs you** as a held call (kind `ai_call`, reason `escalation`), and the activity log records `ai.agent.escalated`. The run waits.
 - **Send answer** (approve with a comment) gives the agent your answer as the tool's result. **Decline** tells it nobody answers, and it goes on without one. A question nobody answers expires like any held call.
 - At most 3 questions per run. The tool is offered to every custom agent's background run; over MCP you talk to a person already.
-
-### Agent suggestions
-
-A project admin decides what happens to a custom agent's suggested edit of a document (a `propose_edit`), per document type, field and agent, in **Settings › AI › Advanced › Agent suggestions**:
-
-- **Show as a proposal** (`show`, the default): it waits in **All tasks**.
-- **Hide** (`hide`): it is dropped. The run's timeline keeps it.
-- **Apply to the draft** (`apply`): it is written into the draft at once. The run's revert, or **Revert this step**, undoes it.
-
-Over HTTP, the project's AI settings take `suggestions`:
-
-```http
-PATCH /v1/projects/<project>/ai
-Content-Type: application/json
-
-{ "suggestions": [{ "type": "product", "field": "seo", "mode": "apply", "agent": "seo-reviewer" }, { "type": "*", "field": "*", "mode": "show" }] }
-```
-
-- The rules cover the runs of **custom agents** only. The Studio assistant and the AI actions always show their suggestions as proposals.
-- `agent` is one custom agent's slug, or `*` for every custom agent (the default). A name that is not a custom agent of the project answers `400 invalid_ai_settings`, and its hint lists the agents.
-- `type` is a document type or `*`; `field` a field path (`seo` covers `seo.title`) or `*`. The most specific rule wins: the type first, then the field, then one agent over every agent. At most 50 rules.
-- **Apply** writes only when the agent may write the type, the run read no text from outside, and the edit is not on the agent's ask-first list (`content.write` or `edit_document`). Otherwise the suggestion is shown.
-- New documents (`propose_create`), schema changes and the proposals of a replay are always shown.
 
 ### Untrusted content
 

@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-22
+updated: 2026-12-23
 ---
 
 # Server AI (Server admin › AI)
@@ -52,17 +52,17 @@ A saved change applies at once, also in other server processes on the same datab
 
 ## Set it up in the Studio
 
-1. Open **Server admin › AI** (`/admin/instance/ai`, the **Connections** page). The **Model in use** card shows the main model and the fallbacks, whether the server can describe images, where the setting comes from, and any problem with it. **Test** there calls every model in effect.
+1. Open **Server admin › AI** (`/admin/instance/ai`, the **Connections** page). The **Model in use** card shows the main model and the fallbacks, whether the server can describe images, where the setting comes from, and any problem with it.
 2. With no provider yet, choose one: **Anthropic**, **OpenAI**, **OpenRouter**, **Ollama**, **Ollama Cloud** or **Custom (OpenAI-compatible)**. A provider card opens with that kind's fields, and the main model is added below.
    - **Add provider** adds another one, for a fallback on another service.
    - The kind select on a card switches it to another kind.
-   - **Advanced** on a card holds what few servers need: the base URL of a gateway, the effort (Anthropic), how your app shows on OpenRouter, and extra headers (Custom).
+   - **Advanced** on a card holds what few servers need: the base URL of a gateway, the effort (Anthropic), and extra headers (Custom).
 3. Enter the **API key**. Key and header inputs are write-only. They say whether a value is saved, and show its first and last four characters (only the last four for values of 16–19 characters, nothing below), never the value. **Check key** lists the provider's models for free, and proves that the key works.
 4. Under **Models**, set the **main model**. Type its id, or pick it from the provider's list.
    - **Add fallback** adds models that are tried in order when the ones above fail. The arrows reorder them.
    - **Images and prices** on a model sets **Accepts images** and the **input and output price** per million tokens. Without a price, Separe cannot count the cost of a provider that does not report it, so a budget does not hold for it.
-5. Click **Test connection**. It makes one tiny call per model with the form's values, without saving. Each model shows the time it took and its short answer, or the provider's error and the likely fix.
-6. Optional: open **Use for** and give a purpose its own models. Each purpose (Assistant, Translation, Transcription) is on **Default model**, or on **Its own models**: a main model and fallbacks, edited like the list above. See [A model per purpose](ai/models.md#a-model-per-purpose).
+5. Click **Test connection**. It makes one tiny call per model with the form's values, the models of each purpose included, without saving. Each model shows the time it took and its short answer, or the provider's error and the likely fix.
+6. Optional: open **Use for** and give a purpose its own model. Each purpose (Assistant, Translation, Transcription) is on **Default model**, or on **Its own model**. When that one fails, the models above do not step in. See [A model per purpose](ai/models.md#a-model-per-purpose).
 7. Click **Save**. Saving tests every model first, also the models of each purpose, and applies at once.
 
 **Turn off** (`DELETE /v1/instance/ai`) removes the saved setting and its keys. The server has no LLM again.

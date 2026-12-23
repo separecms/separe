@@ -10,7 +10,7 @@ import type { FieldDef } from './types'
 export type SettingsScope = 'instance' | 'project'
 /** A page's live preview (the plugin's settingsPreview draws it). */
 export interface SettingsPreviewSpec { title?: string; description?: string; aspect?: string }
-export interface SettingsPageSummary { id: string; title: string; description: string | null; icon: string | null; component: string | null; preview?: SettingsPreviewSpec | null; empty?: { fields: string[]; title: string; description?: string } | null; /** TES-517: edited in this tool of the plugin ("share-images", "ai#llms") */ tool?: string | null; /** TES-892: the part of the plugin it belongs to */ part?: string | null }
+export interface SettingsPageSummary { id: string; title: string; description: string | null; icon: string | null; component: string | null; preview?: SettingsPreviewSpec | null; empty?: { fields: string[]; title: string; description?: string } | null; /** TES-517: edited in this tool of the plugin ("share-images", "ai#llms") */ tool?: string | null; /** TES-892: the part of the plugin it belongs to, or the parts that share it */ part?: string | string[] | null }
 /** 2026-11-17 (owner): what a settings screen says first (the manifest's `about`). */
 export interface PluginAbout { summary?: string; results?: string[]; instance?: string; project?: string; guide?: string }
 export interface SettingsPluginInfo { description?: string | null; about?: PluginAbout | null; docs?: string | null }

@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-22
+updated: 2026-12-23
 ---
 
 # MCP: organizations and the instance
@@ -330,7 +330,7 @@ The parts:
   - Read the values first, then call with `confirm: true`.
 - **Server AI** (the `ai` section, scope `instance`; providers and fallbacks): the server's LLM (Server admin › AI). AI actions, saved AI instructions, AI automation steps, AI translation and plugins such as AI Assets use it. Same as [`GET` and `PATCH /v1/instance/ai`](../http-api/ai.md#server-llm). Reading returns:
   - `source`: `stored`, or `default` (none);
-  - `settings.providers`: id, kind, base URL, effort, OpenRouter attribution and custom header names;
+  - `settings.providers`: id, kind, base URL, effort and custom header names;
   - `settings.models`: the default chain: the main model first, then the fallbacks, with `vision` and prices;
   - `settings.purposes`: a chain per purpose (`assistant`, `translation`). A purpose left out uses the default chain;
   - which keys and header values are set (never their values);
@@ -338,7 +338,7 @@ The parts:
 - **Changing the server AI** (providers, models, keys) is Studio only: `update_settings { scope: "instance", section: "ai" }` answers agents `403 studio_only`. A person sets it in Server admin › AI ([Server AI](../../guides/ai/operations.md#for-agents)).
 - **Testing the server AI**: `test_ai { scope: "instance" }` ([AI](ai.md#ai)). `results[]` holds each model's time, short answer and usage. `purposes.<purpose>.results[]` holds the same for each purpose with a chain of its own.
 - **`list_ai_models`**: a provider's models ([`POST /v1/instance/ai/models`](../http-api/ai.md#server-llm)), to pick ids for the instance `ai` section. It is free, and it proves the key.
-  - `provider`: a saved provider id, or `{ kind, baseUrl?, referer?, title?, headers? }`. `secrets`: `{ apiKey, headers }`, kept out of the audit log.
+  - `provider`: a saved provider id, or `{ kind, baseUrl?, headers? }`. `secrets`: `{ apiKey, headers }`, kept out of the audit log.
   - Each model has `vision`, prices per million tokens and the context length when the provider says (Anthropic, OpenRouter).
   - `q` filters by id or name. `vision: true` keeps models that accept images.
   - `422 llm_models_unavailable` when the key is refused or the endpoint has no list.

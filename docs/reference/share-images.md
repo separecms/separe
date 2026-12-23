@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-22
+updated: 2026-12-23
 ---
 
 # Share images reference
@@ -123,7 +123,7 @@ Defaults: white background, `#111827` text, `#4b5563` secondary text, `#2b3fd8` 
 
 They are project options of the SEO plugin, on the settings pages `templates` and `brand`.
 
-- **People** edit them on the **Share images** tab of **SEO**. **Settings › Modules & plugins › SEO › Configure** lists the pages **Templates** and **Brand** and links there.
+- **People** edit them on the **Share images** tab of **SEO**. **Settings › Modules & plugins › SEO › Configure** links there (**Templates and Brand**).
 - **Agents** use `update_plugin_settings` (`PUT /v1/projects/:pid/plugins/seo/settings/<page>`), and `seo_card_types` for which types get cards.
 - **A server** gives every project its defaults in the plugin's `separe.config.*` entry:
 

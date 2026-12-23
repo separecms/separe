@@ -229,7 +229,7 @@ On the website: [separe.dev/modules/feeds](https://separe.dev/modules/feeds/) (w
 
 Everything a project publishes as a feed: RSS 2.0, Atom 1.0 and JSON Feed 1.1 of the website, and custom feeds of one type as XML, JSON or CSV. See [Feeds](../guides/feeds.md). It adds:
 
-- **Settings › Feeds**, in tabs: **Website feeds** (which types have one, their items, full text and title, the site-wide feed, a feed per term and per author, the formats and every URL), **Custom feeds**, and **Delivery** (where feeds are served, per site, and the WebSub hub);
+- **Settings › Feeds**, in tabs: **Website feeds** (which types have one, their items, full text and title, the site-wide feed, a feed per term and per author, every URL and, under **Advanced**, where feeds are served, the settings per site and the WebSub hub) and **Custom feeds**;
 - the feed routes (`/p/:projectId/v1/feeds/:dataset`, `…/feed.xml`, `…/feed.atom`, `…/feed.json`, `…/feed?path=`, `…/custom/<name>.<ext>`, `…/at/<website path>`) and the settings (`/v1/projects/:projectId/feeds`);
 - the `feeds` section of the MCP tools `get_settings` and `update_settings`;
 - WebSub pings to the hub after each publish.

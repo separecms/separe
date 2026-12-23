@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-14
+updated: 2026-12-23
 ---
 
 # Performance and caching
@@ -661,6 +661,8 @@ The same names appear in the query API's `cacheTags`, in live events, and in the
 Separe never purges a tag outside the project's namespace. Project ids contain no `:`, so `separe:p1:…` can never match a tag of project `p10`.
 
 ## Query limits
+
+The limits of writes, files and live connections are on [Known limits](known-limits.md).
 
 | Limit | Value | Error |
 |---|---|---|

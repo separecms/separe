@@ -53,7 +53,7 @@ export async function getConfig(ctx, ref = {}) {
 export function nextOptions(ctx, change = {}) {
   if (!isObj(change)) throw new SeoError(400, 'bad_request', 'Pass { options?, header?, custom? }', 'e.g. { "options": { "llmsMode": "blocks" } }')
   const unknown = isObj(change.options) ? Object.keys(change.options).filter((k) => k !== 'sites' && !LLMS_KEYS.includes(k)) : []
-  if (unknown.length) throw new SeoError(422, 'seo_invalid_config', `Not llms.txt options: ${unknown.join(', ')}`, `Change these under Settings › Modules & plugins › AI visibility › Configure; llms.txt options are ${LLMS_KEYS.join(', ')} and sites`)
+  if (unknown.length) throw new SeoError(422, 'seo_invalid_config', `Not llms.txt options: ${unknown.join(', ')}`, `Change these under Settings › Modules & plugins › SEO › Configure; llms.txt options are ${LLMS_KEYS.join(', ')} and sites`)
   let cfg = configOf(ctx.options ?? {})
   const siteCount = (ctx.project.settings?.sites ?? []).length
   for (const [what, values] of [['header', isObj(change.header) ? { llmsSiteName: change.header.title, summary: change.header.summary, notes: change.header.notes } : null], ['custom', isObj(change.custom) ? { customMarkdown: change.custom.markdown } : null]]) {

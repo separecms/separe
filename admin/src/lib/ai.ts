@@ -3,7 +3,7 @@ import { api } from './api'
 import type { AiBudget, BudgetState } from './ai-governance'
 
 export type LlmKind = 'anthropic' | 'openai' | 'openrouter' | 'ollama' | 'ollama-cloud' | 'openai-compatible'
-export interface LlmConnection { id: string; kind: LlmKind; label: string | null; baseUrl: string | null; effort: string | null; referer: string | null; title: string | null; headers: string[] }
+export interface LlmConnection { id: string; kind: LlmKind; label: string | null; baseUrl: string | null; effort: string | null; headers: string[] }
 export interface LlmModelEntry { provider: string; model: string | null; vision: boolean | null; visionDetected?: boolean | null; priceInput: number | null; priceOutput: number | null }
 export interface InstanceLlmSettings { providers: LlmConnection[]; models: LlmModelEntry[]; purposes: Record<string, LlmModelEntry[]>; /** TES-864: the spending cap (an organization's connection only). */ budget?: AiBudget | null }
 /** TES-520: a purpose a model chain can be chosen for (Server admin › AI › Use for). */
@@ -56,7 +56,6 @@ export const llmApi = (oid?: string) => {
     get: () => api<InstanceAiView>(base),
     put: (body: Record<string, unknown>) => api<InstanceAiView>(base, { method: 'PATCH', body }),
     reset: () => api<InstanceAiView>(base, { method: 'DELETE' }),
-    test: () => api<LlmTestResult>(`${base}/test`, { method: 'POST' }),
     models: (body: Record<string, unknown>) => api<ModelListResult>(`${base}/models`, { method: 'POST', body }),
   }
 }

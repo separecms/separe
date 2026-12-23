@@ -78,8 +78,7 @@ import { addAnswer, closed, cutCall, EMPTY_ANSWER, endOfTurn, lastMessageNote, l
 import { PROCESS_ID, RunStore, isPaused, startOrigin, type Run, type RunOrigin, type RunStatus, type RunTrigger, type StarterRef } from './store.ts'
 import { AGENT_INSTRUCTIONS_SLUG } from '../agent-template-lock.ts' // TES-772: a replay's instructions
 import { quietUntil } from './quiet.ts' // TES-773
-import { suggestionMode } from '../settings.ts' // TES-773
-import { covers, unionAsks } from '../../mcp/policy.ts' // TES-773
+import { unionAsks } from '../../mcp/policy.ts' // TES-773, TES-982
 import { ESCALATE_TOOL, ESCALATIONS_PER_RUN, escalationsOf, readEscalateArgs, recordEscalation, type EscalateArgs } from './escalate.ts' // TES-773
 import { ancestorsOf, capToAbove, childReport, DELEGATE_TOOL, DELEGATION, lowerAutonomy, PARENT_ENDED, readDelegateArgs, recheckAt, startChild } from './delegate.ts' // TES-551 (M6)
 import type { Autonomy } from '../autonomy.ts'
@@ -1023,13 +1022,6 @@ export class AgentRunner {
         propose: (x: { documentId: string; actions: unknown[]; view: { summary?: string } & Record<string, unknown>; idempotencyKey: string; schema?: unknown }) => {
           // TES-551 (M5, security review): a dry run (an eval case) stores no proposal; the model sees what it would be.
           if (run.dryRun) return { ...x.view, id: `dry_${seq}`, status: 'dry_run', expiresAt: null } as never
-          // TES-773: the project's suggestion rules (Settings › AI): hide drops it, apply writes it into the draft now.
-          const rule = suggestionRule(app, run, agent, c, x)
-          if (rule === 'hide') return { ...x.view, id: `hidden_${seq}`, status: 'hidden', note: 'This project does not take suggestions of this kind; do not propose it again', expiresAt: null } as never
-          if (rule === 'apply') {
-            app.content.actions(c, x.actions as never, { strict: false, agent: ctx.access.agent })
-            return { ...x.view, id: `applied_${seq}`, status: 'applied', note: 'Applied to the draft at once by this project\'s rules (the run can revert it)', expiresAt: null } as never
-          }
           const stored = proposalStore(app.admin.db).add({ source: 'run', runId: run.id, projectId: run.projectId, dataset: c.ds.name, owner: run.starter, userId: run.userId,
             documentId: x.documentId, actions: x.actions as never, tag: ctx.access.agent!, summary: String(x.view.summary ?? ''), result: x.schema ? { ...x.view, schemaPlan: x.schema } : x.view, idempotencyKey: x.idempotencyKey,
             expiresAt: new Date(Date.now() + RUNNER.proposalTtlMs).toISOString() })
@@ -1150,25 +1142,6 @@ export function runNotFound(id: string, projectId: string): SepareError {
 }
 
 // ------------------------------------------------------------------------------------------------ notifications
-
-/**
- * TES-773: what the project's suggestion rules say about one proposed edit: show (the default), hide or apply. TES-844:
- * only a custom agent's run comes here (the Studio assistant's proposals never do), and a rule may name the agent. Only an
- * edit of an existing document (not a new document or a schema plan), never in a replay, and apply only when the run read
- * no untrusted input and the agent's ask-first list does not hold edits. Every changed field must say the same.
- */
-function suggestionRule(app: App, run: Run, agent: AgentProfile, c: Ctx, x: { actions: unknown[]; view: Record<string, unknown>; schema?: unknown }): 'show' | 'hide' | 'apply' {
-  if (x.schema || x.view.created || startOrigin(run.origin)?.kind === 'replay') return 'show'
-  const rules = projectAiSettings(app, run.projectId).suggestions
-  const changes = Array.isArray(x.view.changes) ? x.view.changes as { path?: unknown }[] : []
-  if (!rules.length || !changes.length || typeof x.view.type !== 'string') return 'show'
-  const modes = new Set(changes.map((ch) => suggestionMode(rules, x.view.type as string, String(ch.path ?? ''), agent.slug)))
-  if (modes.size !== 1) return 'show'
-  const mode = [...modes][0]
-  if (mode !== 'apply') return mode
-  const held = agent.requireApproval.some((e) => covers(e, { name: 'edit_document', group: 'content.write', readOnly: false }))
-  return held || run.tainted || !can(c.access, 'content:write', c.ds.name, x.view.type as string) ? 'show' : 'apply'
-}
 
 /**
  * TES-551 (M6): what a top-level run's email says about the runs it delegated to: how many, what they proposed and

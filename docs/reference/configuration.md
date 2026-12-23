@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-22
+updated: 2026-12-23
 ---
 
 # Configuration reference
@@ -391,7 +391,7 @@ Use a long random preview secret, and set the same value as `SEPARE_PREVIEW_SECR
   - `logRetentionDays`;
   - `privateMedia`.
 
-  The assistant's name and switch are its [agent](../guides/ai-assistant.md#the-assistant-agent), and the persona, house rules and AI context are [instructions](../guides/ai-instructions.md).
+  The assistant's name and switch are its [agent](../guides/ai-assistant.md#the-assistant-agent), how it answers is a [persona](../guides/ai-assistant.md#personas), and house rules and AI context are [instructions](../guides/ai-instructions.md).
 - **`forms`**: operational settings per form type: notifications, origins, retention, captcha, statuses, rate limit and redirects. Read only here: `PATCH` answers `400 bad_request`. Change them with `PATCH /v1/projects/:id/forms/:type` (MCP `update_form`). See [Form settings](../guides/forms.md#form-settings).
 
 ### Media settings

@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-22
+updated: 2026-12-23
 ---
 
 # SEO: settings, agents and HTTP routes
@@ -22,30 +22,36 @@ Every SEO setting is set in each project, in **Settings › Modules & plugins �
 
 SEO has no server-wide settings in Server admin. To give every project of a server another starting value, set it in the plugin's entry of the server's `separe.config.*` ([Set the options](#set-the-options)).
 
-The **SEO** page has a **Settings** button that opens the project's settings. Each screen starts with a short box: what SEO does, where you see the results, and a **Read the guide** link to this page. Each option says what it does, why it matters and what the plugin does with the value you pick.
+The **SEO** page has a **Settings** button that opens the project's settings. Each screen starts with a short box: what SEO does, where you see the results, and a **Read the guide** link to this page. Rarely changed options are folded under **Advanced**, which opens by itself when one of them is set. Each option says what it does, why it matters and what the plugin does with the value you pick.
 
 ### Project: Content types
 
 ![The project's Content types page of SEO: every document type grouped like the Content menu, with a switch per type, a line saying why it is on or off, and private types locked off](../../images/plugin-settings/seo-project-content.webp)
 
-Which document types get SEO: the SEO tab and score, the SEO field, the site audit and the sitemap.
+Which document types get SEO: the SEO tab and score, the SEO field, the AI readiness panel, the site audit and the sitemap.
 
 - Types with a URL are on by default. Types without a URL are off, with a hint to give them one in **Settings › Languages & URLs**.
 - Private types show a lock and stay off.
 - A type the schema decides shows **Set in code**.
-- **Where the SEO data lives** (under Advanced) is only for schemas that name things differently: the **Name of the SEO field** and the **Site settings type**. Most projects leave both empty.
+- **Advanced** is only for schemas that name things differently: the **Site settings type**, the **Name of the SEO field**, and the summary, author and publication date fields that the [AI readiness checks](../geo.md#citation-readiness) read. Most projects leave them alone.
 
 More: [Which types get SEO](../seo.md#which-types-get-seo), [The seo field](../seo.md#the-seo-field) and [Site defaults and the homepage](../seo.md#site-defaults-and-the-homepage).
 
 ### Project: Analysis
 
-![The Analysis page of SEO: the orientation box on top, then sliders for the longest search title, the shortest and longest meta description and the minimum words, each with a recommended value and a line saying what happens to a page that misses it](../../images/plugin-settings/seo-project-analysis.webp)
+![The Analysis page of SEO: the readability checks, the focus keyphrase checks and the score below which editors get a warning, with the measured limits folded under Advanced](../../images/plugin-settings/seo-project-analysis.webp)
 
-The limits the SEO tab measures every page against. The defaults follow Google's current limits, so most sites keep them. Change one when this site differs, for example a portfolio of short pages that needs a lower **Minimum words on a page**.
+What the SEO tab checks on every page:
 
-- **Search result length.** **Longest search title** (580 px), **Shortest meta description** (120 characters) and **Longest meta description** (156 characters). Titles are measured in pixels, because a W takes more room than an i.
-- **Content checks.** **Minimum words on a page** (300), **Readability checks** (on or off), **Focus keyphrase checks** (on) and, under Advanced, **Outbound links must be nofollow** (off).
-- **Score.** **Warn below this score** (50 of 100). Pages under it get a warning when they are saved and in the site audit. 0 turns the warning off.
+- **Readability checks** (on or off).
+- **Focus keyphrase checks** (on).
+- **Warn below this score** (50 of 100). Pages under it get a warning when they are saved and in the site audit. 0 turns the warning off.
+
+The measured limits are under **Advanced**. They follow Google's current limits, so most sites keep them. Change one when this site differs, for example a portfolio of short pages that needs a lower **Minimum words on a page**.
+
+- **Longest search title** (580 px), **Shortest meta description** (120 characters) and **Longest meta description** (156 characters). Titles are measured in pixels, because a W takes more room than an i.
+- **Minimum words on a page** (300).
+- **Outbound links must be nofollow** (off).
 
 What each check does with these values: [Content analysis](../seo.md#content-analysis).
 
@@ -53,7 +59,7 @@ What each check does with these values: [Content analysis](../seo.md#content-ana
 
 This website's sitemap and robots.txt rules:
 
-- **Sitemap**: the types SEO applies to that have a URL, grouped like Content, each listed or not, with its change frequency and priority; image entries; the page size.
+- **Sitemap**: image entries, the page size, and the change frequency and priority of each type SEO applies to that has a URL. The list also says which types are left out, and why. The switch for that is in **Settings › Languages & URLs** ([Leave a type out of the sitemap](../seo.md#leave-a-type-out-of-the-sitemap)).
 - **robots.txt**: paths crawlers must skip, extra rules, and **Block all crawlers** for staging sites.
 
 The **Sitemap** and **Robots** views of the SEO page show the result. In a project with [several sites](../multisite.md), **Per website** holds each site's own values: its `sitemap` values win key by key ([Sitemap settings per site](sitemaps.md#sitemap-settings-per-site)), and its `robots` values add to these or replace them ([The options](#the-options)). Details: [Sitemap](sitemaps.md#sitemap) and [robots.txt](sitemaps.md#robotstxt).
@@ -71,12 +77,20 @@ Which schema.org type a page emits is set on the page, in **SEO › Structured d
 
 Codes from Google Search Console, Bing Webmaster Tools, Yandex, Pinterest and Facebook. Your website prints them as meta tags, so these services can confirm you own the domain. Only admins can set them: [Verification codes](#verification-codes).
 
+### Project: AI crawlers
+
+The page of the AI visibility part: which AI crawlers may visit, whether visits are counted, and the Markdown pages ([AI visibility: Settings](../geo.md#project-ai-crawlers)).
+
+### Edited in their own tools
+
+**llms.txt**, **llms-full.txt**, and **Templates and Brand** of the share images are links above the form. They open the tab of the SEO page where you edit them next to a preview.
+
 ### Levels and code
 
 Options are set at three levels:
 
 - **Server default**: the plugin's entry in `separe.config.*`, for every project.
-- **Project**: **Settings › Modules & plugins › SEO › Configure** (Content types, Analysis, Sitemap and robots.txt, Structured data, Site verification, and the pages of the parts that are on), or the API.
+- **Project**: **Settings › Modules & plugins › SEO › Configure** (Content types, Analysis, Sitemap and robots.txt, Structured data, Site verification, AI crawlers), or the API.
 - **Site**: the `sites` option, in projects with [sites](../multisite.md).
 
 Project values win over the server default. A site's non-empty values win for that site. `sitemap`, `robots`, `news` and `verification` take per-site values ([per-site options](../../reference/plugin-api/options-and-hooks.md#per-site-options)), and the server checks the site ids.
@@ -90,7 +104,7 @@ Every project's default, in the server's config:
 export default { plugins: [{ use: 'builtin:seo', options: { robots: { disallow: ['/search'] } } }] }
 ```
 
-Per project (admin), one settings page at a time. Only the keys you send change; `null` puts one back to the server's value or the default. The pages are `content` (Applies to), `analysis`, `crawling` (sitemap and robots.txt), `structured` (Google News and paywalled content) and `verification`:
+Per project (admin), one settings page at a time. Only the keys you send change; `null` puts one back to the server's value or the default. The pages are `content` (Applies to, and the field names), `analysis`, `crawling` (sitemap and robots.txt), `structured` (Google News and paywalled content), `verification` and `crawlers` (AI crawlers and Markdown pages). The parts with their own tools have `llms`, `full`, `templates` and `brand`:
 
 ```bash
 curl -X PUT "$SEPARE/v1/projects/$PROJECT/plugins/seo/settings/crawling" \
@@ -163,7 +177,7 @@ The tools of the other parts are in the same toolset: [AI visibility](../geo.md#
     - `applies_to_set_in_code` (info): the type's `options.seo` decides, so the entry has no effect.
     - `seo_field_on_private_type` (warning): a private type has an `seo` field that is never used. Remove the field.
     - `site_type_not_applicable` (info): the site defaults have content type defaults for a type SEO does not apply to.
-    - `removed_option` (warning): `types`, `excludeTypes`, `sitemap.includeTypes` or `sitemap.excludeTypes` is set. They have no effect: use **Applies to** (`appliesTo`).
+    - `removed_option` (warning): `types`, `excludeTypes`, `sitemap.includeTypes`, `sitemap.excludeTypes` or `panelTypes` is set. They have no effect: use **Applies to** (`appliesTo`), and `permalinks.<type>.sitemap` for the sitemap.
   - Issues about the [Google News sitemap](sitemaps.md#google-news-sitemap), all warnings:
     - `news_unknown_type`: a news type the schema does not have.
     - `news_type_not_applicable`: a news type SEO does not apply to, so its pages are not listed.

@@ -80,10 +80,13 @@ interface DemoOptions {
   content?: { dataset: string; documents: number; assets: number; assetBytes: number }[]
 }
 
+/** The mark in the analytics database of a project whose demo history was written (src/cli/seed/made.ts knows an older Demo site by it). */
+export const demoHistoryMark = (projectId: string) => `demo:${projectId}`
+
 /** Write the demo history into `store`. Returns the number of synthetic requests. */
 export function generateDemoHistory(store: AnalyticsStore, o: DemoOptions): number {
   // Once per project: seeding the same data dir again must not double the history.
-  if (store.getMeta(`demo:${o.projectId}`)) return 0
+  if (store.getMeta(demoHistoryMark(o.projectId))) return 0
   const now = o.now ?? Date.now()
   const days = o.days ?? 14
   const ds = o.dataset ?? 'production'
@@ -233,7 +236,7 @@ export function generateDemoHistory(store: AnalyticsStore, o: DemoOptions): numb
   }
   store.write(b)
   if (o.content?.length) demoContent(store, o.projectId, o.content, histStart, now)
-  store.setMeta(`demo:${o.projectId}`, new Date(now).toISOString())
+  store.setMeta(demoHistoryMark(o.projectId), new Date(now).toISOString())
   return total
 }
 

@@ -27,6 +27,7 @@ import { projectRoles, type PortableRole } from '../dataops/core.ts'
 import { callApi } from '../mcp/dispatch.ts'
 import { pageWrites } from '../plugins/settings-api.ts'
 import { pageFields } from '../plugins/settings.ts'
+import { anyPartOn } from '../plugins/parts.ts'
 import { readSwitchMap } from '../lib/switches.ts'
 import { addedEnvRefs, deepMergeSettingsPatch, isInstanceAdminPrincipal, prepareSettingsPatch } from '../content/project-settings.ts'
 import { settingsKey, settingsKeys } from '../content/settings-keys.ts' // TES-894
@@ -327,9 +328,9 @@ export async function planSettingsFile(app: App, projectId: string, file: unknow
     // TES-892: the settings of a part that stays off have no page: they are left out, with a warning when the file changes them.
     const partOn = (part: string) => switches[`${name}.${part}`] ?? app.plugins.isEnabled(project, `${name}.${part}`)
     if (options) for (const p of lp.settings) {
-      if (p.scope !== 'project' || !p.part || partOn(p.part)) continue
+      if (p.scope !== 'project' || anyPartOn(p.part, partOn)) continue
       const lost = pageFields(p).filter((k) => leaf.some((c) => c.parts[0] === 'options' && c.parts[1] === k))
-      if (lost.length) warnings.push(`${at}.options: ${lost.join(', ')} not changed, because "${name}.${p.part}" is off in this project; turn it on and push again`)
+      if (lost.length) warnings.push(`${at}.options: ${lost.join(', ')} not changed, because "${name}.${[p.part].flat()[0]}" is off in this project; turn it on and push again`)
     }
     if (options) for (const w of pageWrites(lp, options, partOn)) steps.push({ label: `${at}.options.${w.page}`, method: 'PUT', path: `${base}/plugins/${encodeURIComponent(name)}/settings/${encodeURIComponent(w.page)}`, body: { values: w.values } })
   }

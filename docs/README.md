@@ -226,7 +226,7 @@ For the people who write, check and publish. Short pages, one task each, no code
 | [Custom AI agents and background runs](guides/custom-agents.md) | Agents with their own instructions, tools, role, autonomy and budget that work in the background: runs, approvals, limits, kill switches, revert, the `ai.agent` step. |
 | [Instructions and saved AI actions](guides/ai-instructions.md) | Instructions at the server, organization, project, dataset and agent level that every AI surface and MCP agent gets, as code too; saved AI actions run from the ✨ menus. |
 | [AI feedback, evals and traces](guides/ai-evals.md) | Thumbs on answers and runs, eval cases of custom agents as dry runs, comparing an edited instruction, cost per agent, the OpenTelemetry trace export. |
-| [AI assistant](guides/ai-assistant.md) | The Studio's chat panel: tool steps, proposals you apply to drafts, schema changes, the knowledge base with citations, the assistant agent and its persona, what the model reads, runs, governance, privacy and audit, limits. |
+| [AI assistant](guides/ai-assistant.md) | The Studio's chat panel: tool steps, proposals you apply to drafts, schema changes, the knowledge base with citations, the assistant agent and its personas, what the model reads, runs, governance, privacy and audit, limits. |
 | [Chat app](guides/chat-channels.md) | The assistant and approvals in Google Chat, [Slack](guides/chat-channels/slack.md) and [Microsoft Teams](guides/chat-channels/teams.md): a project's chat app, people's linked accounts, answers with each person's access, decisions with buttons, direct messages for notifications, posting activity to a space. Part of the Notifications module. |
 
 ## Self-hosting and operations
@@ -247,6 +247,7 @@ For the people who write, check and publish. Short pages, one task each, no code
 | [Server backups](self-hosting/server-backups.md) | The whole server on a schedule, encrypted, on S3, SFTP (e.g. a Hetzner Storage Box), FTP or rclone (WebDAV, SMB and 70+ more), verified; restore from the Studio or with one command; every project's backups in one hub. |
 | [Backups and migration](self-hosting/backups-and-migration.md) | Export and import (a project, a dataset or a selection of documents, one archive format), moving documents to another project, snapshots, remote targets, promotion, Copy to another server, content migrations. |
 | [Performance and caching](self-hosting/performance-and-caching.md) | The query cache, HTTP caching and CDNs, the media CDN, tuning and sizing. |
+| [Known limits](self-hosting/known-limits.md) | What one server holds, one process and one database, SQLite or Postgres, and the limits of queries, writes, files and live connections. |
 | [Security](self-hosting/security.md) | Authentication, account recovery, step-up confirmation, sign-in and query limits, CSRF, headers, SSRF guard, resource limits, the production checklist. |
 | [Server AI](guides/ai.md) | The server's LLM in **Server admin › AI**: providers, fallback models, Test connection, costs. |
 | [Server AI: providers and models](guides/ai/models.md) | Providers, models, costs. |

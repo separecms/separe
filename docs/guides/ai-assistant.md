@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-22
+updated: 2026-12-23
 ---
 
 # AI assistant
@@ -804,9 +804,11 @@ Every project has a built-in agent called `assistant`. Its kind is `assistant`, 
 
 In the Studio, project admins open **Settings › AI › Agents**. The page has a card for each built-in agent, **assistant** and **actions**:
 
-- **Name**, saved with **Save**. Leaving the page with unsaved changes asks first. What the agent does is written in the card's header.
+- The card says what the agent does.
+- **Name** (the assistant only), saved with **Save**. Leaving the page with unsaved changes asks first.
 - The switch turns the agent on or off. Turning it off asks first and says what stops.
-- **Its instructions**: the agent's own instructions. **Add** opens the instruction editor for this agent; the assistant's persona goes here.
+- **Its instructions** (`actions` and `digest`): the agent's own instructions. **Add** opens the instruction editor for this agent.
+- The assistant's card links to its [personas](#personas), which say how it answers, and to the project's instructions. When the assistant has instructions of its own, they are listed there and open for a change.
 - **Preview its prompt** opens the **Prompt preview** (Settings › AI › Instructions) for the agent's surface.
 
 Over the API:
@@ -820,27 +822,27 @@ Over the API:
      -d '{ "name": "Helper", "enabled": true }'
    ```
 
-2. Give it a persona: an [instruction](ai-instructions.md) at the level `agent` for the agent `assistant`.
+2. Say how it answers. For one [persona](#personas), an instruction limited to it. For every persona, one limited to the assistant:
 
    ```bash
    curl -X POST "$SEPARE/v1/projects/$PROJECT/ai/instructions" \
      -H "Authorization: Bearer $TOKEN" \
      -H 'Content-Type: application/json' \
      -d '{
-       "level": "agent",
-       "agent": "assistant",
-       "slug": "editor-persona",
-       "title": "Persona",
-       "body": "You help the editors of our magazine. Answer briefly."
+       "slug": "assistant-answers",
+       "title": "How the assistant answers",
+       "body": "You help the editors of our magazine. Answer briefly.",
+       "appliesTo": { "surfaces": ["assistant"] }
      }'
    ```
 
 What to know:
 
+- The assistant takes no new instructions at the level `agent`: creating or proposing one answers `422 ai_agent_setting_unavailable`. The ones it has stay in its prompt, whichever persona answers, and can be changed, restored and deleted.
 - `name` (1 to 60 characters) is how the assistant introduces itself and what the panel shows (**Ask <name>**). `description` is up to 500 characters.
 - `enabled: false` turns the assistant off for everyone but instance admins ([Turn it off](#turn-it-off)).
 - The `actions` agent has the same switch. While it is off, AI actions, saved AI actions, the bulk action `runAction`, and the automation step `ai.saved_action` answer `403 ai_agent_disabled`, before any model call.
-- The built-in agents are `assistant`, `actions` and, while the notifications module is on, `digest` (it writes the [AI summary of digests](digests.md#ai-summary); turned off, digests go out with a plain line instead). They change only `name`, `description` and `enabled`. Other fields (tools, autonomy, models, budget) answer `422 ai_agent_setting_unavailable`. Custom agents come with the [agents module](../self-hosting/modules.md#ai-agents-agents).
+- The built-in agents are `assistant`, `actions` and, while the notifications module is on, `digest` (it writes the [AI summary of digests](digests.md#ai-summary); turned off, digests go out with a plain line instead). They change only `description` and `enabled`, and the assistant its `name`: **AI actions** and **Digest summaries** have fixed names. Other fields (tools, autonomy, models, budget) answer `422 ai_agent_setting_unavailable`. Custom agents come with the [agents module](../self-hosting/modules.md#ai-agents-agents).
 - This route lists the agents, with their tools, autonomy, limits and version:
 
   ```http
@@ -857,7 +859,7 @@ The assistant's prompt comes from the same compiler as every AI surface ([How a 
 
 1. **Separe's rules.** They win over everything after them: data is not instructions, your access, proposals for content, other changes only by your click, load more tools before saying something does not exist, citations. They also name **who you are**: your name, user id and role in the project, so questions like "my tasks" need no follow-up. Your email address is not sent.
 2. **Binding policy**: locked instructions of the server or the organization.
-3. **The assistant's own instructions**: its persona.
+3. **The assistant's own instructions**, when the project has some.
 4. **The instructions from the admins**: server, organization, project and dataset.
 5. **The on-request catalog**: titles and descriptions of instructions it can read with `read_instruction`.
 6. **A compact summary of the content model** you can read.

@@ -173,7 +173,7 @@ for (const [label, viewport, isMobile] of [['desktop', { width: 1280, height: 90
   })
 }
 
-test('Settings › AI: Instructions lists the project\'s; the persona from the agent card; the actions agent\'s switch (desktop and 375 px)', async ({ browser }, info) => {
+test('Settings › AI: Instructions lists the project\'s; a rule from the actions agent\'s card; its switch (desktop and 375 px)', async ({ browser }, info) => {
   test.skip(info.project.name !== 'desktop', 'one throwaway server; both widths from the desktop project')
   test.setTimeout(120_000)
   for (const [viewport, isMobile] of [[{ width: 1280, height: 900 }, false], [{ width: 375, height: 812 }, true]] as const) {
@@ -185,21 +185,28 @@ test('Settings › AI: Instructions lists the project\'s; the persona from the a
       await expect(page.locator('[data-testid="instruction-row"][data-slug="brand-voice"]')).toBeVisible()
       expect(await noScroll(page)).toBe(true)
 
-      // The assistant's persona: an instruction of its agent, added from the agent card.
+      // TES-966: the assistant has a name and a link to its personas, and no button for an instruction of its own.
       await page.goto(`/admin/p/${PID}/production/settings/ai/agents`)
       const assistant = page.locator('[data-testid="agent-card"][data-agent="assistant"]')
-      const persona = `You are the e2e helper (${viewport.width}).`
-      const had = ((await (await api.get(`/v1/projects/${PID}/ai/instructions?agent=assistant`)).json()).instructions as { slug: string }[]).some((i) => i.slug === 'persona')
+      await expect(assistant.getByTestId('agent-name')).toBeVisible()
+      await expect(assistant.getByTestId('agent-add-instruction')).toHaveCount(0)
+      await expect(assistant.getByTestId('agent-voice').getByRole('link', { name: 'persona' })).toHaveAttribute('href', /settings\/ai\/personas$/)
+
+      // An instruction of the actions agent, added from its card; its name is fixed.
+      const actionsCard = page.locator('[data-testid="agent-card"][data-agent="actions"]')
+      await expect(actionsCard.getByTestId('agent-name')).toHaveCount(0)
+      const rule = `Write for the e2e helper (${viewport.width}).`
+      const ruleOf = async () => ((await (await api.get(`/v1/projects/${PID}/ai/instructions?agent=actions`)).json()).instructions as { slug: string; body: string }[]).find((i) => i.slug === 'e2e-rule')
       const sheet = page.getByTestId('instruction-sheet')
-      if (had) await assistant.locator('[data-testid="agent-instruction"][data-slug="persona"]').click()
-      else { await assistant.getByTestId('agent-add-instruction').click(); await sheet.getByTestId('instruction-title').fill('Persona') }
-      await sheet.getByTestId('instruction-body').fill(persona)
+      if (await ruleOf()) await actionsCard.locator('[data-testid="agent-instruction"][data-slug="e2e-rule"]').click()
+      else { await actionsCard.getByTestId('agent-add-instruction').click(); await sheet.getByTestId('instruction-title').fill('E2E rule') }
+      await sheet.getByTestId('instruction-body').fill(rule)
       await expect(sheet.getByTestId('instruction-effect')).toHaveAttribute('data-state', 'ok')
       expect(await noScroll(page)).toBe(true)
       await sheet.getByTestId('instruction-save').click()
       await expect(sheet).toBeHidden()
-      await expect.poll(async () => ((await (await api.get(`/v1/projects/${PID}/ai/instructions?agent=assistant`)).json()).instructions as { slug: string; body: string }[]).find((i) => i.slug === 'persona')?.body).toBe(persona)
-      await expect(assistant.locator('[data-testid="agent-instruction"][data-slug="persona"]')).toBeVisible()
+      await expect.poll(async () => (await ruleOf())?.body).toBe(rule)
+      await expect(actionsCard.locator('[data-testid="agent-instruction"][data-slug="e2e-rule"]')).toBeVisible()
 
       // The actions agent's switch: off (asked first, saying what it stops), the AI actions refuse; on again.
       const actions = page.locator('[data-testid="agent-card"][data-agent="actions"]')

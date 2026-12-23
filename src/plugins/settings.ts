@@ -50,8 +50,8 @@ export interface SettingsPage {
   component?: string
   /** A Studio tool of the plugin that edits these options ("share-images", "ai#llms"); the settings screen links there (project pages). */
   tool?: string
-  /** TES-892: the part of the plugin the page belongs to (shown while the part is on). */
-  part?: string
+  /** TES-892: the part of the plugin the page belongs to (shown while the part is on); a list: shown while one of them is on. */
+  part?: string | string[]
   /** Sort key within the scope (default: the declaration order). */
   order?: number
   /** A live preview next to the form, drawn by the plugin's `settingsPreview` from the unsaved values (project fields pages). */
@@ -115,7 +115,7 @@ export function checkSettings(settings: unknown, options: FieldDef[] | null, ins
     }
     const kinds = ['fields', 'sections', 'component'].filter((k) => p[k] !== undefined)
     if (kinds.length !== 1) { errors.push(`${where}: give exactly one of fields, sections or component`); return }
-    if (p.part !== undefined && !parts.includes(p.part as string)) errors.push(`${where}: part must be one of the plugin's parts${parts.length ? ` (${parts.join(', ')})` : ''}`)
+    if (p.part !== undefined && !(Array.isArray(p.part) ? p.part.length > 0 && p.part.every((x) => parts.includes(x)) : parts.includes(p.part as string))) errors.push(`${where}: part must be one of the plugin's parts, or a list of them${parts.length ? ` (${parts.join(', ')})` : ''}`)
     const extra = Object.keys(p).filter((k) => !PAGE_KEYS.has(k))
     if (extra.length) warnings.push(`${where}: unknown key(s) ${extra.join(', ')}`)
     if (p.preview !== undefined) {

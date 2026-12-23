@@ -41,7 +41,7 @@ export interface ServerPlugin {
   studio: { entry: string } | null
   routesBase: string | null
   /** 2026-11-17: its settings screens (project pages appear in Settings › Modules & plugins while it is on). */
-  settings?: { id: string; title: string; description: string | null; scope: 'instance' | 'project'; icon: string | null; component: boolean; part?: string | null }[]
+  settings?: { id: string; title: string; description: string | null; scope: 'instance' | 'project'; icon: string | null; component: boolean; part?: string | string[] | null }[]
   health?: { calls: number; failures: number; errors: { at: string; where: string; projectId?: string; message: string; count?: number }[] }
 }
 

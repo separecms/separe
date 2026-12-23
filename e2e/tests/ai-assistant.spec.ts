@@ -104,9 +104,9 @@ test.beforeAll(async () => {
   await ok(api.put(`/v1/projects/${PID}/schema/owner`, { data: { owner: 'live' } }))
   await ok(api.put(`/v1/projects/${PID}/schema`, { data: { types: [{ name: 'post', type: 'document', title: 'Post', fields: [{ name: 'title', type: 'string', title: 'Title' }, { name: 'excerpt', type: 'text', title: 'Excerpt' }] }] } }))
   await ok(api.patch(`/v1/projects/${PID}/ai`, { data: { enabled: true } }))
-  // TES-551: the assistant is an agent; its persona an instruction of that agent.
+  // TES-551: the assistant is an agent; TES-966: a project instruction for the assistant only.
   await ok(api.put(`/v1/projects/${PID}/ai/agents/assistant`, { data: { enabled: true, name: 'Ada' } }))
-  await ok(api.post(`/v1/projects/${PID}/ai/instructions`, { data: { level: 'agent', agent: 'assistant', slug: 'persona', title: 'Persona', body: 'You are Ada, a precise editor.' } }))
+  await ok(api.post(`/v1/projects/${PID}/ai/instructions`, { data: { slug: 'assistant-voice', title: 'Voice', body: 'You are Ada, a precise editor.', appliesTo: { surfaces: ['assistant'] } } }))
   await ok(api.post(`/p/${PID}/v1/data/actions/production`, { data: { actions: [
     { actionType: 'sanity.action.document.create', publishedId: DOC, attributes: { _type: 'post', title: 'Welcome', excerpt: 'Hello' } },
     { actionType: 'sanity.action.document.publish', publishedId: DOC },

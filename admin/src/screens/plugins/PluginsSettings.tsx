@@ -37,7 +37,7 @@ import { ErrorState } from '@/components/app/StateScreen' // TES-808
 import { BackLink } from '@/components/app/detail-page'
 
 /** TES-892: is the part of the plugin that owns something on here? What has no part is the plugin's own. */
-const partOn = (plugin: ServerPlugin, part: string | null | undefined) => !part || !!plugin.parts?.find((x) => x.name === part)?.enabled
+const partOn = (plugin: ServerPlugin, part: string | string[] | null | undefined) => !part || [part].flat().some((n) => plugin.parts?.find((x) => x.name === n)?.enabled)
 /** The plugin's project settings pages (they show while it is on in the project). */
 const projectPages = (plugin: ServerPlugin) => (plugin.settings ?? []).filter((x) => x.scope === 'project' && partOn(plugin, x.part))
 const isOn = (plugin: ServerPlugin) => plugin.enabled && plugin.instanceEnabled !== false && !plugin.offByModule

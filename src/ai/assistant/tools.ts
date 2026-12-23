@@ -375,13 +375,11 @@ async function propose(tc: ToolContext, ctx: Ctx, env: ToolRunEnv, name: string,
     title: title || (created ? `New ${type.title ?? type.name}` : docId), created, changes, summary, valid: v.valid, errors: v.errors.length } })
   const view = await env.settle?.(made.id) ?? made // TES-945: applied at once when the person said Do it
   if (!created) env.cite({ id: docId, dataset: ctx.ds.name, type: type.name, title: title || docId, path: studioPath(ctx.project.id, ctx.ds.name, type.name, docId) } satisfies Citation)
-  // TES-773: an agent run's suggestion rules may apply it at once or drop it (status applied or hidden, with a note).
-  const st = (view as { status?: string; note?: string }).status
   // TES-931: the older proposal is closed; the model hears what only that one changed, so nothing gets lost.
   const stored = proposalStore(app.admin.db).get(view.id)
   const lost = stored ? [...new Set(proposalStore(app.admin.db).replacedBy(stored).flatMap(pathsOf))].filter((p) => !changes.some((c) => c.path === p)) : null
   const replaced = stored && proposalStore(app.admin.db).replacedBy(stored).length ? `This replaced your earlier undecided proposal for the document.${lost?.length ? ` Only that one changed ${lost.join(', ')}: propose again with every change if they are still wanted.` : ''}` : null
-  const status = view.auto ? 'applied: the draft is saved (the person said Do it). Go on with the task' : view.asks ? waits(view.asks.text) : st === 'applied' || st === 'hidden' ? `${st}: ${(view as { note?: string }).note ?? ''}` : 'proposed: waiting for the person to apply it to the draft or discard it'
+  const status = view.auto ? 'applied: the draft is saved (the person said Do it). Go on with the task' : view.asks ? waits(view.asks.text) : 'proposed: waiting for the person to apply it to the draft or discard it'
   return new ToolOutput({ proposalId: view.id, status, documentId: view.documentId, valid: v.valid, ...(replaced ? { replaced } : {}),
     ...(v.errors.length ? { validationErrors: (v.errors as { path: string; message: string }[]).slice(0, 8).map((e) => `${e.path}: ${e.message}`) } : {}) },
   `${created ? 'New' : 'Edit'} ${type.name}${changes.length ? ` (${changes.length} field${changes.length === 1 ? '' : 's'})` : ''}`)

@@ -110,7 +110,7 @@ export function pluginKinds(e: Pick<CatalogEntry, 'category' | 'provides' | 'ext
 }
 
 /** One settings screen as the catalog lists it. */
-export interface SettingsSummary { id: string; title: string; description: string | null; scope: 'instance' | 'project'; icon: string | null; component: boolean; tool: string | null; generated: boolean; /** TES-892: the part it belongs to. */ part: string | null }
+export interface SettingsSummary { id: string; title: string; description: string | null; scope: 'instance' | 'project'; icon: string | null; component: boolean; tool: string | null; generated: boolean; /** TES-892: the part it belongs to. */ part: string | string[] | null }
 export const settingsSummary = (pages: ResolvedSettingsPage[]): SettingsSummary[] => pages.map((p) => ({
   id: p.id, title: p.title, description: p.description ?? null, scope: p.scope, icon: p.icon ?? null, component: !!p.component, tool: p.tool ?? null, generated: p.generated === true, part: p.part ?? null,
 }))

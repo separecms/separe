@@ -3,7 +3,8 @@
 // detail page) and to its tools; several pages become tabs (links, so the unsaved-changes guard sees them); the body
 // is the schema form (SettingsForm) or the plugin's own settings component. Loading, off, missing and error states.
 // TES-517 (C1): a page with `tool` is edited in one of the plugin's Studio tools (Share images, AI visibility); it shows
-// a link there instead of a second form, so every setting has one place in the Studio.
+// a link there instead of a second form, so every setting has one place in the Studio. TES-958: such a page has no tab;
+// the links to the tools stand under the tabs, and the page's own address still opens its link card.
 import { Suspense, useEffect, useRef, type ReactNode } from 'react'
 import { Link } from 'react-router'
 import { useQueryClient } from '@tanstack/react-query'
@@ -56,7 +57,7 @@ export interface SettingsScreenProps {
 export function PluginSettingsScreen(props: SettingsScreenProps) {
   const { scope, name, plugin, listLoading } = props
   const pages = plugin?.pages ?? []
-  const current = pages.find((p) => p.id === props.page) ?? (props.page ? undefined : pages[0])
+  const current = pages.find((p) => p.id === props.page) ?? (props.page ? undefined : pages.find((p) => !p.tool) ?? pages[0])
   const q = useSettingsPage(scope, name, current?.id, props.pid)
   const qc = useQueryClient()
 
@@ -80,10 +81,16 @@ export function PluginSettingsScreen(props: SettingsScreenProps) {
   // tabs of empty pages.
   const oneTool = pages.length > 1 && pages.every((x) => x.tool && x.tool.split('#')[0] === current.tool?.split('#')[0])
   const toolPages = oneTool ? pages : [current]
+  const formPages = pages.filter((x) => !x.tool)
   return (
     <div className="space-y-6" data-testid="plugin-settings-screen" data-plugin={name} data-scope={scope} data-page={current.id}>
       {header}
-      {pages.length > 1 && !oneTool && <PageTabs pages={pages} current={current.id} hrefFor={props.pageHref} label={`${plugin.title} settings`} />}
+      {pages.length > 1 && !oneTool && (
+        <div className="space-y-3">
+          {formPages.length > 0 && <PageTabs pages={formPages} current={current.id} hrefFor={props.pageHref} label={`${plugin.title} settings`} />}
+          <ToolLinks plugin={plugin} pages={pages.filter((x) => x.tool)} hrefFor={props.pageHref} context={props.context} />
+        </div>
+      )}
       {current.description && pages.length > 1 && !oneTool && <p className="-mt-2 max-w-3xl text-sm text-muted-foreground" data-testid="settings-page-description">{current.description}</p>}
       {props.notice}
       {notActive ? (
@@ -198,7 +205,7 @@ function PageTabs({ pages, current, hrefFor, label }: { pages: SettingsPageSumma
       <ul className="inline-flex h-9 w-max items-center gap-0.5 rounded-lg bg-muted p-[3px] text-muted-foreground" data-testid="settings-tabs">
         {pages.map((p, i) => {
           const on = p.id === current
-          const Icon = p.icon ? pluginIcon(p.icon) : null
+          const Icon = p.icon && pages.length < 6 ? pluginIcon(p.icon) : null // six titles fill the row at 1280 px
           return (
             <li key={p.id} className="h-full">
               <Link to={hrefFor(i === 0 ? undefined : p.id)} aria-current={on ? 'page' : undefined} data-testid={`settings-tab-${p.id}`}
@@ -211,6 +218,30 @@ function PageTabs({ pages, current, hrefFor, label }: { pages: SettingsPageSumma
         })}
       </ul>
     </nav>
+  )
+}
+
+/** TES-958: the pages edited in the plugin's tools, as one row of links straight to them (one link per tool and tab). */
+function ToolLinks({ plugin, pages, hrefFor, context }: { plugin: SettingsPlugin; pages: SettingsPageSummary[]; hrefFor: (page?: string) => string; context?: SettingsFormContext }) {
+  const tools = usePluginTools()
+  if (!pages.length) return null
+  const targets = [...new Set(pages.map((p) => p.tool!))].map((target) => {
+    const [name, tab] = target.split('#')
+    const list = pages.filter((p) => p.tool === target)
+    const t = tools.find((x) => x.plugin === plugin.name && x.name === name)
+    // Without the plugin's Studio module there is no tool: the page itself says so.
+    return { target, label: andList(list.map((p) => p.title)), href: t && context?.to ? `${context.to(...toolPath(plugin.name, name))}${tab ? `#${tab}` : ''}` : hrefFor(list[0].id), tool: t?.title }
+  })
+  return (
+    <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-sm text-muted-foreground" data-testid="settings-tool-links">
+      <span>Edited next to their preview:</span>
+      {targets.map((x) => (
+        <Link key={x.target} to={x.href} title={x.tool ? `Opens ${x.tool}` : undefined} data-tool={x.target}
+          className="inline-flex items-center gap-1 rounded-sm font-medium text-foreground underline-offset-2 outline-none hover:underline focus-visible:ring-2 focus-visible:ring-ring/50">
+          {x.label}<ArrowRight className="size-3.5 text-muted-foreground" aria-hidden />
+        </Link>
+      ))}
+    </div>
   )
 }
 

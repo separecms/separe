@@ -119,7 +119,7 @@ export function registerAuth(http: Http, app: App, h: Helpers) {
     return c.json({ ok: true, database: app.database, version: VERSION, maintenance: m ? { reason: m.reason, since: m.since, message: m.message } : null })
   })
   // 0.17 (WS-E): a docs index like Sanity's llms.txt (src/server/routes/docs.ts), then the agent skills. TES-875: slim
-  // (http links to the public pages, /llms/<path>.md in routes/docs.ts), and /llms-full.txt with every page in full.
+  // (http links to the public pages, /llms/<path>.md in routes/docs.ts), and /llms-full.txt with the pages in full.
   const ecosystem = `${app.config.publicUrl}/llms/getting-started/ecosystem.md`
   const text = (body: string) => new Response(body, { headers: { 'Content-Type': 'text/plain; charset=utf-8', 'Cache-Control': 'public, max-age=300' } })
   http.get('/llms.txt', () => text(`${instanceLlmsTxt(app.config.publicUrl)}\n${skillsLlms(app.config.publicUrl, { compact: true, ecosystem })}`))

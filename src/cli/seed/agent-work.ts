@@ -4,8 +4,7 @@
 //   - the SEO reviewer has trust per action (edits act and notify, publishing only as proposals) and quiet hours at night;
 //   - a second standing goal of it, "Every post has an excerpt", in mode Propose fixes (off, so it starts nothing);
 //   - the Editor in chief's finished run has a replay: a dry run with other instructions, linked to it (history, no
-//     model call ran);
-//   - the project's agent suggestions hide an agent's change of a slug (URLs stay as people set them).
+//     model call ran).
 //
 // Nothing here calls a model or writes content. Nothing is created while the agents module is off, or twice.
 import type { App } from '../../server/context.ts'
@@ -18,13 +17,11 @@ import { createGoal } from '../../ai/goals/service.ts'
 import { GoalStore } from '../../ai/goals/store.ts'
 import { RunStore } from '../../ai/runtime/store.ts'
 import { recordAiUsage } from '../../ai/log.ts'
-import { readProjectAiSettings } from '../../ai/settings.ts'
 
 export const DEMO_TRUST = { 'content.write': 'notify', 'content.publish': 'propose' } as const
 export const DEMO_QUIET_HOURS = { from: '20:00', to: '07:00', timezone: 'Europe/Bratislava' }
 export const DEMO_PROPOSE_GOAL = 'Every post has an excerpt'
 export const DEMO_REPLAY_INSTRUCTIONS = 'Plan posts for editors new to structured content. Keep the outline to four sections and name one existing post to link from each.'
-export const DEMO_SUGGESTION_RULE = { type: '*', field: 'slug', mode: 'hide', agent: '*' } as const
 const REPLAY_MODEL = 'demo-model-large'
 
 export function seedAgentWork(app: App, { projectId, owner }: { projectId: string; owner: User }) {
@@ -48,10 +45,6 @@ export function seedAgentWork(app: App, { projectId, owner }: { projectId: strin
       schedule: { cron: '0 8 * * 1-5', timezone: 'Europe/Bratislava' }, events: ['document.published', 'goal.issues_found'], mode: 'propose', enabled: false,
     })
   }
-
-  // Agent suggestions: an agent's change of a slug is dropped.
-  const ai = readProjectAiSettings(app, projectId)
-  if (!ai.suggestions.length) app.admin.updateProject(projectId, { settings: { ai: { ...ai, suggestions: [{ ...DEMO_SUGGESTION_RULE }] } } })
 
   // A replay of the Editor in chief's run: a dry run with other instructions and a larger model.
   const chief = agent('editor-in-chief')
