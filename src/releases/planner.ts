@@ -14,6 +14,7 @@ import { agentsStopped } from '../ai/kill.ts'
 import { ownerProblem } from '../ai/custom-agents.ts'
 import { RunStore } from '../ai/runtime/store.ts'
 import { automations } from '../automations/service.ts'
+import { agents } from '../agent/index.ts'
 import type { Planner, Waiting, WaitingCode } from './store.ts'
 
 const MESSAGES: Record<WaitingCode, string> = {
@@ -90,4 +91,22 @@ export function plannerAccess(app: App, projectId: string, p: Planner): Access[]
   if (p.starter) found.push(p.starter.kind === 'user' ? person(app, projectId, p.starter.id) : credential(app, projectId, p.starter.id))
   const why = found.find((x) => typeof x === 'string')
   return why ?? (found as Access[])
+}
+
+/**
+ * TES-985: the people a plan stops with when they leave: whoever planned it (also through a personal token or a
+ * connection that acts as them), who started the agent run, and who turned the automation on.
+ */
+export function plannerPeople(app: App, projectId: string, p: Planner): string[] {
+  const out = new Set<string>()
+  const add = (id: string | null | undefined) => { if (id) out.add(id) }
+  if (p.automation) add(automations(app).store.automation(projectId, p.automation)?.enabledBy)
+  for (const id of [...(!p.automation || p.agent ? [p.id] : []), ...(p.starter ? [p.starter.id] : [])]) add(id.startsWith('usr_') ? id : credentialPerson(app, id))
+  return [...out]
+}
+
+/** The person a personal token or a connection (an OAuth grant) acts as; null for the project's own tokens. */
+export function credentialPerson(app: App, id: string): string | null {
+  if (id.startsWith('pat_')) return agents(app).credentials.personal(id)?.userId ?? null
+  return (stmt(app.admin.db, 'SELECT user_id FROM oauth_grants WHERE api_token_id = ?').get(id) as { user_id: string } | undefined)?.user_id ?? null
 }

@@ -23,7 +23,7 @@ import { DataTable, type Column } from '@/components/app/data-table'
 import { SelectionBar } from '@/components/app/list-header'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import { EmptyState, ErrorState } from '@/components/app/common'
-import { confirmDialog } from '@/components/app/confirm'
+import { handOverDialog, leaveOrganizationRequest } from '@/components/identity/HandOver'
 import { SettingsHeader } from '@/screens/settings/shared'
 import { toastError } from '@/lib/toast'
 import { useOrg } from './context'
@@ -83,10 +83,9 @@ export function OrgMembers() {
   }
   const remove = async (m: OrgMember) => {
     const self = m.userId === me?.user.id
-    if (!(await confirmDialog({ title: self ? `Leave “${org.name}”?` : `Remove ${m.name || m.email}?`, destructive: true, confirmLabel: self ? 'Leave organization' : 'Remove member',
-      description: `${self ? 'You lose' : 'They lose'} the organization role and ${self ? 'your' : 'their'} memberships in its projects. An administrator can invite ${self ? 'you' : 'them'} again.` }))) return
-    setBusy(m.userId); setLastAdmin(null)
-    try { await orgApi.removeMember(oid, m.userId); toast.success(self ? `You left ${org.name}` : 'Member removed'); await refresh() } catch (e) { fail(e) } finally { setBusy(null) }
+    setLastAdmin(null)
+    const done = await handOverDialog(leaveOrganizationRequest({ id: oid, name: org.name }, { id: m.userId, name: m.name, email: m.email }, self, (e) => { if (!isLastAdminError(e)) return false; fail(e); return true }))
+    if (done) { toast.success(self ? `You left ${org.name}` : 'Member removed', { description: done.note }); await refresh() }
   }
   return (
     <>

@@ -11,7 +11,7 @@
 import type { App } from '../server/context.ts'
 import type { Access, Principal } from '../auth/permissions.ts'
 import type { Project, User } from '../store/types.ts'
-import { isObj } from '../lib/json.ts'
+import { isObj, type Obj } from '../lib/json.ts'
 import { moduleEnabled } from '../modules.ts'
 import { profiles } from '../profiles/service.ts'
 import { pickerEmails } from '../identity/member-view.ts'
@@ -49,6 +49,19 @@ export function userRefIds(value: unknown, out: Set<string> = new Set(), depth =
   if (o._type === 'userRef' && typeof o.id === 'string' && o.id) { out.add(o.id); return out }
   if (o._type === 'mention' && o._ref === undefined && typeof o.user === 'string' && o.user) { out.add(o.user); return out }
   for (const v of Object.values(o)) if (isObj(v) || Array.isArray(v)) userRefIds(v, out, depth + 1)
+  return out
+}
+
+/** TES-985: the value with one person in the place of another (null: taken out); a list keeps each person once. */
+export function replacePerson(v: unknown, from: string, to: string | null): unknown {
+  if (Array.isArray(v)) {
+    const had = new Set(v.filter((x) => isObj(x) && x._type === 'userRef').map((x) => (x as Obj).id))
+    return v.map((x) => (isObj(x) && x._type === 'userRef' && x.id === from && to !== null && had.has(to) ? undefined : replacePerson(x, from, to))).filter((x) => x !== undefined)
+  }
+  if (!isObj(v)) return v
+  if (v._type === 'userRef') return v.id !== from ? v : to === null ? undefined : { ...v, id: to }
+  const out: Obj = {}
+  for (const [k, x] of Object.entries(v)) { const y = replacePerson(x, from, to); if (y !== undefined) out[k] = y }
   return out
 }
 

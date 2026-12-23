@@ -362,7 +362,9 @@ The full specification of both endpoints, every action and mutation, patch paths
     - Without a note, the results still mark the documents that could take one `correctionLog: true`.
     - A bad note, or one with another action, is `400 invalid_correction`.
   - `addToRelease`: `{ "releaseId": "spring" }` (an active release), or `{ "release": { "title": "Spring" } }` to create one. A dry run of a new release creates nothing.
-  - `setField`: `{ "field": "category", "value": "news", "locale"?: "de" }`. A top-level `string`, `text`, `number`, `boolean`, `date`, `datetime`, `url`, `email`, select or `reference` field that is not read-only. `value: null` clears it. A localized field is set in `locale` (default: the project's default language). It writes the drafts.
+  - `setField`: `{ "field": "category", "value": "news", "locale"?: "de" }`. A top-level `string`, `text`, `number`, `boolean`, `date`, `datetime`, `url`, `email`, select, `reference`, `user` or `byline` field that is not read-only. `value: null` clears it. A localized field is set in `locale` (default: the project's default language). It writes the drafts.
+    - Or `{ "field": "author", "replace": { "from": "jana", "with": "peter" } }` for a `user`, `byline` or `reference` field: one person or document for another, the rest of the field stays. User ids in a `user` field, document ids in the others. `"with": null` takes `from` out.
+    - Whoever comes in must be a member of the project, or a document of a type the field takes that you may read (`400 bad_request`).
   - `runAction`: `{ "actionId": "act_…", "input"?: "…", "locale"?: "de" }`. A [saved AI action](../../guides/ai-instructions.md#saved-ai-actions) for the documents' type. Needs the AI module and AI access, and respects the AI budget.
 - **`dryRun: true`** checks every document and writes nothing. Run it first. A dry run of `runAction` calls no model.
 
@@ -379,7 +381,7 @@ Each document is written on its own through the write pipeline: the caller's per
 - `not_found`: no such document, or one you may not read;
 - `type_not_allowed`: your role or token may not change its type;
 - `already_published` (publish: no draft), `not_published` (unpublish);
-- `already_in_release`, `unchanged` (the field already has the value);
+- `already_in_release`, `unchanged` (the field already has the value, or does not name `from`);
 - `unknown_field`, `field_not_settable` (the document's type lacks the field, or it cannot be set in bulk);
 - `validation_failed`, `reference_integrity`, `page_has_children`, `translation_integrity`, `path_conflict` and other write errors, with their `hint`;
 - `ai_action_wrong_type`, and AI refusals such as `ai_budget_exceeded` or `rate_limited`. These stop the run: the documents after it are skipped with the same code.

@@ -47,7 +47,8 @@ import { ACCOUNT_STATUS, StatusChip } from '@/components/app/ToneBadge' // TES-8
 import { ProfileVisibilityBadge } from '@/components/profiles/ProfileVisibility'
 import { YouMarker } from '@/components/app/UserAvatar'
 import { SeeAsMenuItem } from '@/components/app/SeeAs'
-import { confirmDialog } from '@/components/app/confirm'
+import { handOverApi, leavesKey } from '@/lib/handover'
+import { HandOverCard, handOverDialog, memberRemoved, removeMemberRequest } from '@/components/identity/HandOver'
 import { RoleSourceBadge, roleTitle } from '@/components/identity/roles'
 import { ChangeRoleDialog, canChangeRole } from '@/components/identity/ChangeRoleDialog'
 import { AccountProfileForm } from '@/components/profiles/AccountProfileForm'
@@ -64,11 +65,23 @@ export function MemberPage({ uid, from }: { uid: string; from: 'members' | 'prof
   const listTo = p.to('settings', 'members', from === 'profiles' ? 'profiles' : undefined)
   const back = <BackLink to={listTo}>{from === 'profiles' ? 'Profiles' : 'Members'}</BackLink>
   const profilesOn = p.moduleOn('profiles')
+  const navigate = useNavigate()
   const memberQ = useQuery({ queryKey: memberKey(p.pid, uid), queryFn: () => membersApi.one(p.pid, uid), retry: false })
   const profileQ = useQuery({ queryKey: projectProfileKey(p.pid, uid), queryFn: () => profilesApi.one(p.pid, uid), retry: false, enabled: profilesOn })
   const error = memberQ.error
+  const leftQ = useQuery({ queryKey: leavesKey(p.pid, uid), queryFn: () => handOverApi.view(p.pid, [uid]), retry: false, enabled: p.can('admin') && error instanceof ApiError && error.status === 404 })
   if (error) {
     const missing = error instanceof ApiError && error.status === 404
+    // TES-985: somebody who left the project, with things nobody took over yet.
+    if (missing && leftQ.isLoading) return <DetailSkeleton back={back} label="Loading the member" testId="member-loading" cards={1} />
+    const left = leftQ.data?.projects[0]?.people[0]
+    if (missing && left && !left.nothing) return (
+      <div className="space-y-6" data-testid="member-former">
+        {back}
+        <div className="space-y-1"><h1 className="text-xl font-semibold tracking-tight">{left.user.name}</h1><p className="text-sm text-muted-foreground">Not a member of this project any more.</p></div>
+        <HandOverCard pid={p.pid} uid={uid} former onDone={(done) => { if (!done.left) navigate(listTo) }} />
+      </div>
+    )
     return <DetailMissing back={back} testId="member-missing" missing={missing} icon={UserRound} title="No such member" backTo={listTo} backLabel={from === 'profiles' ? 'All profiles' : 'All members'} heading="Member" error={error} onRetry={() => memberQ.refetch()}>
       This person is not a member of the project, or not yours to see.</DetailMissing>
   }
@@ -202,13 +215,12 @@ function MemberDetailView({ member: m, profile: data, profileError, onRetryProfi
   } : undefined, [canProject, p.pid, m.id])
 
   const removeMember = async () => {
-    if (!(await confirmDialog({ title: `Remove ${m.email}?`, description: 'They lose access to this project. Their user account stays.', confirmLabel: 'Remove member', destructive: true }))) return
-    try {
-      await p.papi.send(`/members/${m.id}`, { method: 'DELETE' })
-      toast.success('Member removed')
-      qc.invalidateQueries({ queryKey: ['members', p.pid] })
-      navigate(listTo)
-    } catch (e) { toastError(e) }
+    const done = await handOverDialog(removeMemberRequest(p.pid, m))
+    if (!done) return
+    memberRemoved(done, () => navigate(p.to('settings', 'members', 'members', m.id)))
+    qc.removeQueries({ queryKey: memberKey(p.pid, m.id) }) // its page is a former member's now
+    qc.invalidateQueries({ queryKey: ['members', p.pid] })
+    navigate(listTo)
   }
 
   const name = profile?.name || m.name || m.email
@@ -386,6 +398,8 @@ function MemberDetailView({ member: m, profile: data, profileError, onRetryProfi
               Add an object type with <code>profile: true</code> to the schema and its fields show here, for every member.
             </EmptyState>
           )}
+          {/* ---------------------------------------------------------------- What they leave (TES-985) */}
+          {isAdmin && !self && <HandOverCard pid={p.pid} uid={m.id} name={name} />}
         </div>
 
         {/* ---------------------------------------------------------------- Details (meta) */}

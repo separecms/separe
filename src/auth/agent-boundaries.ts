@@ -251,7 +251,7 @@ export const ROUTE_RULES: RouteRule[] = [
   ['DELETE', P, studio('project-delete')],
   [W, `${P}/brand/**`, studio('brand')],
   [W, `${P}/tokens/**`, studio('tokens')], [W, `${P}/oauth/grants/**`, studio('tokens')],
-  [W, `${P}/members/**`, studio('members')], [W, `${P}/invitations/**`, studio('members')], [W, `${P}/roles/**`, studio('members')],
+  [W, `${P}/members/**`, studio('members')], [W, `${P}/hand-over`, studio('members')], [W, `${P}/invitations/**`, studio('members')], [W, `${P}/roles/**`, studio('members')],
   [W, `${P}/two-factor/**`, studio('sign-in')], [W, `${P}/approval-rules`, studio('approval-rules')],
   [W, `${P}/transfer`, studio('transfer')],
   [W, `${P}/settings-file`, approval('settings-file')], [W, `${P}/copy-to-server`, approval('copy-to-server')],

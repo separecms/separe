@@ -319,6 +319,17 @@ test('releases, a scheduled release and a single-document schedule', () => {
   assert.ok(Date.parse(schedules[0].runAt) > Date.now(), 'in the future')
 })
 
+test('TES-981, TES-985: Marek left: a post he planned waits for a person, and his member page shows what to hand over', async () => {
+  const { DEMO_LEAVING: L } = await import('../src/cli/seed/leaving.ts')
+  const { leaves } = await import('../src/identity/handover.ts')
+  const waiting = listTasks(app, ctx.access, { status: 'open' }).tasks.filter((t) => t.kind === 'publish_waiting')
+  assert.deepEqual(waiting.map((t) => [t.document?.id, t.canDecide]), [[L.waiting, true]])
+  const l = leaves(app, ctx.access, app.admin.userByEmail(L.email)!.id)
+  assert.deepEqual(l.planned.items.map((x) => x.documentId), [L.planned], 'what waits already is in the Inbox')
+  assert.deepEqual(l.documents.items.map((x) => x.id).sort(), [...L.backlog, L.restricted].sort())
+  assert.deepEqual(l.access?.items.map((x) => x.id), [L.restricted])
+})
+
 test('TES-501: the publishing calendar\'s coming weeks are not empty', () => {
   const cal = calendar(app).list(ctx, { within: 'next_30_days', tz: 'UTC' })
   const kinds = (k: string) => cal.entries.filter((e) => e.kind === k)
@@ -1756,7 +1767,7 @@ test('TES-434: two people can edit "Connect an AI agent" together: each sees the
   edited[i] = { ...edited[i], children: [{ ...edited[i].children[0], text: `${edited[i].children[0].text} Edited.` }, ...edited[i].children.slice(1)] }
   assert.ok(blockPatches('body', doc.body, edited), 'one changed paragraph is saved as a block patch')
   // A handbook page (Notion-style): presence at its title and body.
-  const page = [...app.store.load(ctx.ds).values()].find((d: any) => d._type === 'handbook' && Array.isArray(d.body)) as any
+  const page = [...app.store.load(ctx.ds).values()].find((d: any) => d._type === 'handbook' && Array.isArray(d.body) && app.content.canRead(miraCtx, d)) as any
   assert.ok(page, 'a handbook page')
   const onPage = presence(app).heartbeat(miraCtx, { session: 'demo-mira-tab', documentId: page._id, path: 'title' })
   assert.equal(onPage.presence.find((e) => e.self)?.path, 'title')

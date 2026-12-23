@@ -1,6 +1,7 @@
 // Identity (WS-B) wire types and small API helpers: roles, invitations, account, users admin, action labels.
 import { sentenceCase } from './labels'
 import { api } from './api'
+import type { HandedOver, HandOverInput } from './handover'
 import { saveBlob } from './download'
 import type { Role, TypeScope, User } from './types'
 
@@ -61,6 +62,7 @@ export interface MemberPlan {
   project: { id: string; name: string; organizationId: string }
   ok: boolean; role: { label: string; source: 'builtin' | RoleSource; id: string | null } | null
   changes: MemberChange[]; problems: PlanProblem[]; counts: Record<MemberChange['action'], number>
+  /** TES-985: a removal with `handOver`. */ handedOver?: HandedOver[]
 }
 /** PATCH /v1/projects/:pid/members. */
 export interface BulkMembersResult extends MemberPlan { dryRun: boolean; changed: boolean }
@@ -91,7 +93,7 @@ export const membersApi = {
     saveBlob(text, name, opts.format === 'csv' ? 'text/csv;charset=utf-8' : 'application/json')
     return opts.format === 'json' ? (JSON.parse(text).count as number) : Math.max(0, text.trim().split('\r\n').length - 1)
   },
-  bulk: (pid: string, body: { userIds: string[]; dryRun?: boolean; currentPassword?: string; code?: string } & ({ role?: string; roleId?: string } | { remove: true })) =>
+  bulk: (pid: string, body: { userIds: string[]; dryRun?: boolean; currentPassword?: string; code?: string } & ({ role?: string; roleId?: string } | { remove: true; handOver?: HandOverInput })) =>
     api<BulkMembersResult>(`/v1/projects/${encodeURIComponent(pid)}/members`, { method: 'PATCH', body }),
   bulkInvite: (pid: string, body: { emails: string[]; role?: string; roleId?: string; dryRun?: boolean; currentPassword?: string; code?: string }) =>
     api<BulkInviteResult>(`/v1/projects/${encodeURIComponent(pid)}/invitations`, { body }),

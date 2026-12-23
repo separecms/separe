@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-22
+updated: 2026-12-23
 ---
 
 # Work with lists, filters and views
@@ -37,6 +37,19 @@ To change a view, set the filters, then open the **⋯** menu next to the tab:
 2. A bar opens at the bottom. Click **Publish**, or **Actions** for more: **Unpublish**, **Add to release…**, **Set a field…** and **Move to Trash…**.
 
 You see only what your role may do.
+
+## Replace one person with another
+
+Use this when somebody left, and a colleague should stand in the byline or in a field such as **Owner**.
+
+1. Tick the posts in the list.
+2. Click **Actions**, then **Set a field…**.
+3. Under **Field**, choose the byline or the field with the person.
+4. Choose **Replace a person**.
+5. Under **Replace**, pick who is there now. Under **With**, pick the colleague.
+6. Click **Check**, read what will change, and click **Set**.
+
+Other people in the field stay. The change is in the drafts. Publish the posts to put it live.
 
 ## Send somebody the list
 

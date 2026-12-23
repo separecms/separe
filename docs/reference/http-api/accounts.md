@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-22
+updated: 2026-12-23
 ---
 
 # HTTP API: accounts and users
@@ -538,7 +538,8 @@ Instance admins only: a session, or an instance admin's agent credential through
 | POST | `/v1/instance/users` | `{ email, name?, password?, isInstanceAdmin? }` | Creates a user. Without `password` the response includes an `inviteUrl`. `409 user_exists`. With `isInstanceAdmin: true`, a [step-up confirmation](#step-up-confirmation). |
 | PATCH | `/v1/instance/users` | `{ userIds, status?, role?, dryRun? }` | One change for up to 500 accounts, all or nothing ([Bulk changes of accounts](#bulk-changes-of-accounts)). |
 | PATCH | `/v1/instance/users/:id` | `{ name?, names?, email?, password?, isInstanceAdmin?, status? }` | `status` is `active` or `disabled`; disabled users' sessions stop working. `names`: the name in parts ([Names](#names)). |
-| DELETE | `/v1/instance/users/:id` | – | You cannot delete yourself. |
+| DELETE | `/v1/instance/users/:id` | `{ handOver?, dryRun? }` | You cannot delete yourself. With `handOver`, one person takes over first ([Hand over](projects.md#hand-over)). |
+| GET | `/v1/instance/users/:id/hand-over` | – | What the person leaves in every project ([Hand over](projects.md#hand-over)). |
 | POST | `/v1/instance/users/:id/reset-link` | `{ send?: boolean }` | `{ url, expiresAt, emailSent }`: a password reset link, emailed when `send` is true and a mail transport is configured. People only, with a [step-up confirmation](#step-up-confirmation). |
 | POST | `/v1/instance/users/:id/sessions/revoke` | `{ revokeAgentAccess? }` | Signs the user out everywhere → `{ ok, revoked, agentAccessRevoked }`. |
 | GET | `/v1/instance/users/:id/sessions` | – | `{ sessions }`. |

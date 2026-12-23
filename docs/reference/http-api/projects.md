@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-22
+updated: 2026-12-23
 ---
 
 # HTTP API: projects, members and tokens
@@ -231,9 +231,11 @@ Every write of this section (members, invitations, roles, bulk changes) is Studi
 | GET | `/v1/projects/:projectId/members/export` | `content:read` (sessions), `admin` (API tokens) | `?format=&ids=&role=&profile=&twoFactor=` | The members as a CSV or JSON file, with the profile fields the caller may see ([Export the members](#export-the-members)). |
 | GET | `/v1/projects/:projectId/members/:userId` | `content:read` (sessions), `admin` (API tokens) | – | `{ member }`: one member with the details. `:userId` may be `me`. |
 | POST | `/v1/projects/:projectId/members` | `admin` | `{ email, role? \| roleId? }` | Adds an existing user who already belongs to the project's organization (an organization role or another of its projects) as a member (default role `editor`). Another address gets an invitation. An owner's address is `409 already_owner`; the instance admin's is `409 instance_admin_not_member` (they reach every project without a seat). |
-| PATCH | `/v1/projects/:projectId/members` | `admin` | `{ userIds, role \| roleId \| remove, dryRun? }` | One role for several people, or removal ([Bulk member changes](#bulk-member-changes)). |
+| PATCH | `/v1/projects/:projectId/members` | `admin` | `{ userIds, role \| roleId \| remove, handOver?, dryRun? }` | One role for several people, or removal ([Bulk member changes](#bulk-member-changes)). |
 | PATCH | `/v1/projects/:projectId/members/:userId` | `admin` | `{ role }` | Changes the role. Only owners can change owners or grant `owner`. `role` may be an organization role of the project's organization. |
-| DELETE | `/v1/projects/:projectId/members/:userId` | `admin` | – | Removes the member. The last owner cannot be removed. |
+| DELETE | `/v1/projects/:projectId/members/:userId` | `admin` | `{ handOver?, dryRun? }` | Removes the member. The last owner cannot be removed. With `handOver`, one person takes over first ([Hand over](#hand-over)). |
+| GET | `/v1/projects/:projectId/hand-over` | `content:read` | `?users=` | What people leave in the project ([Hand over](#hand-over)). |
+| POST | `/v1/projects/:projectId/hand-over` | `admin` | `{ from, to, documents?, dryRun? }` | Hands over what people have to one person, without removing anybody. |
 | DELETE | `/v1/projects/:projectId/members/:userId/onboarding` | `admin` | – | The member sees the Studio's welcome and tour again at their next visit ([Welcome and tour](accounts.md#welcome-and-tour)). `{ ok: true }`. `404 not_member` for someone who is not a member. Recorded as `member.onboarding_reset`. |
 
 - **GET `/v1/projects/:projectId/members`**: `roleSource` is `project` or `organization` for a custom role, else `null`. `role` filters before paging: see [Filter members by role](#filter-members-by-role).
@@ -321,6 +323,56 @@ The permissions are those of the list. MCP: `list_members` takes the same `role`
 
 `?twoFactor=on` or `off` (project admins; `403` for others) lists the members with or without two-factor authentication. Admins also get `twoFactorRequired: { state, deadline }` on each member whom a [two-factor policy](accounts.md#two-factor-policies) requires to set it up.
 
+### Hand over
+
+What somebody leaves in a project, and one person who takes it over. The rules are in [What somebody leaves](../../guides/access-control/members.md#what-somebody-leaves).
+
+`GET /v1/projects/:projectId/hand-over?users=usr_a,usr_b` lists it for up to 50 people, former members included:
+
+```text
+{ projects: [{ project: { id, name, dataset }, canHandOver, people: [{
+    user: { id, name, former? },
+    planned:     { total, hidden, items: [{ kind, dataset, id, title, action, at, timezone, documentId?, type?, documents? }] },
+    documents:   { total, hidden, items: [{ dataset, id, type, title, fields }] },
+    access:      { total, hidden, items: [{ dataset, id, type, title }] } | null,
+    automations: { total, hidden, items: [{ id, title }] } | null,
+    agents:      { total, hidden, items: [{ id, slug, title }] },
+    authors:     { total, hidden, items: [{ dataset, id, type, title, credits }] },
+    nothing }] }],
+  candidates: [{ id, name, email?, projects }], notes }
+```
+
+- `total` counts everything, `items` has at most 50, and `hidden` is how many the caller may not read.
+- `documents`: they name the person in a `user` field. `access`: only this person has full access; `null` for a caller who is not a project admin. `automations`: `null` without `automations:read`, or with the module off.
+- `planned` leaves out what already [waits for a person](../../guides/inbox.md#all-tasks).
+- `candidates`: who can take over. Empty when the caller may hand over nowhere.
+- `notes`: personal notes are in use. Nothing else is said about them.
+
+Hand over, here as a dry run:
+
+```bash
+curl -X POST "$SEPARE/v1/projects/$PROJECT/hand-over" \
+  -b cookies.txt -H "x-csrf-token: $CSRF" -H 'content-type: application/json' \
+  -d '{ "from": ["usr_…"], "to": "usr_…", "documents": true, "dryRun": true }'
+```
+
+```text
+{ dryRun, people: [{ user, planned, documents, access, hidden,
+  kept: [{ kind, dataset, id, title, code, message }] }] }
+```
+
+- `documents: true` also replaces the person in `user` fields, as drafts. The default is `false`.
+- `planned`, `documents` and `access` are how many moved (dry run: would move). `kept` is what stays with the reason: `hand_over_not_allowed`, or the write's own code. `kind` is `planned`, `document` or `access`.
+- Errors: `403 forbidden` without `admin`, `400 hand_over_target`, `409 project_archived`.
+- Agents and tokens may read the list. Handing over is Studio only (`403 studio_only`).
+
+The same step is part of a removal, as `handOver: { to, documents? }` in the body:
+
+- `DELETE /v1/projects/:projectId/members/:userId` and `PATCH /v1/projects/:projectId/members` with `remove: true`. The answer has `handedOver`, a list like `people`.
+- `DELETE /v1/organizations/:oid/members/:userId` and `DELETE /v1/instance/users/:id`: every project at once. `handedOver` is `[{ project, people, skipped? }]`; `skipped: { code, message }` says why nothing moved in a project. Their lists are `GET …/hand-over` under the same path.
+
+A removal that is not possible hands nothing over. The hand-over runs before the removal: when it fails, nobody is removed, and the same request finishes the rest.
+
 ### Bulk member changes
 
 `PATCH /v1/projects/:projectId/members` and `PATCH /v1/organizations/:oid/members` give several people one role, or remove them. Guide: [Bulk changes](../../guides/access-control/members.md#bulk-changes).
@@ -347,6 +399,7 @@ The project route answers:
 - All or nothing: a dry run returns `200` with `ok: false` and the problems. A real call with a problem fails with the first one's status and code, and lists all of them in `details.problems`. Nothing changes.
 - The problems: `403 forbidden` (no admin; only owners give, change or take `owner`), `409 last_owner` (no owner would be left), `404 not_member`, `409 account_disabled`, `409 quota_exceeded`, `409 project_archived`, `400 unknown_role`.
 - Each applied change records `member.role_changed`, `member.added` or `member.removed` with `bulk: true`.
+- With `remove: true`, `handOver: { to, documents? }` hands over what they have first, and the answer adds `handedOver` ([Hand over](#hand-over)). With a role it is `400 bad_request`.
 - After applying, the answer adds `members`: the project's member list.
 
 The organization route takes `projectIds` too: a list of the organization's project ids (at most 200), or `"all"` (every project that is not archived). The caller is an organization administrator: a session, an organization token with the administrator role, or a personal agent token with `admin`.

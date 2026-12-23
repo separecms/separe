@@ -22,6 +22,8 @@ import { publicErrorCode } from '../ai/provider-errors.ts'
 import { getVisible, publicView, runAction } from '../ai/saved-actions.ts'
 import { assertAgentEnabled } from '../ai/agents.ts'
 import { baseOf, draftOf } from './types.ts'
+import { DEFAULT_ROLE } from '../schema/byline.ts'
+import { replacePerson } from './people.ts' // TES-985
 import { correctionsField, newCorrection } from '../schema/corrections.ts' // TES-688: a note for readers with a bulk publish
 
 export const BULK_ACTIONS = ['publish', 'unpublish', 'trash', 'addToRelease', 'setField', 'runAction'] as const
@@ -30,8 +32,10 @@ export type BulkAction = (typeof BULK_ACTIONS)[number]
 export const MAX_BULK = 500
 /** Documents per request that runs a saved AI action (each one is a model call); dry runs take MAX_BULK. */
 export const MAX_BULK_AI = 25
-/** The field types `setField` writes: scalars, selects (a string or number with options.list) and single references. */
-export const SETTABLE_FIELD_TYPES = new Set(['string', 'text', 'number', 'boolean', 'date', 'datetime', 'url', 'email', 'reference'])
+/** The field types `setField` writes: scalars, selects (a string or number with options.list), single references, people and bylines. */
+export const SETTABLE_FIELD_TYPES = new Set(['string', 'text', 'number', 'boolean', 'date', 'datetime', 'url', 'email', 'reference', 'user', 'byline'])
+/** TES-985: the field types where `replace` puts one person in the place of another (a reference: one document). */
+const REPLACEABLE_FIELD_TYPES = new Set(['user', 'byline', 'reference'])
 
 /** What publishing, unpublishing and trashing change: the live website (the agent policy group content.publish). */
 export const PUBLISHING_BULK = new Set<string>(['publish', 'unpublish', 'trash'])
@@ -73,7 +77,7 @@ export interface BulkResult {
   reasons: Record<string, number>
   results: BulkOutcome[]
   release?: { id: string | null; title: string; state: string; created: boolean }
-  field?: { name: string; path: string; type: string; value: unknown }
+  field?: { name: string; path: string; type: string; value: unknown; /** TES-985: `value` is null then */ replace?: Replace }
   savedAction?: { id: string; title: string; type: string }
   /** TES-688: the note of a bulk publish and how many documents get (dry run: would get) it. */
   correction?: { kind: string; text: string; documents: number }
@@ -289,7 +293,8 @@ export function settableField(type: TypeDef | undefined, name: string): FieldDef
 function setField(app: App, ctx: Ctx, items: Item[], params: Obj, dryRun: boolean, typeOf: (t: string) => TypeDef | undefined): NonNullable<BulkResult['field']> {
   const name = params.field
   if (typeof name !== 'string' || !/^[A-Za-z_][\w]*$/.test(name)) throw new SepareError(400, 'bad_request', 'setField needs params.field (a top-level field name) and params.value (null clears it)', { hint: '{ "action": "setField", "params": { "field": "category", "value": "news" } }' })
-  if (!('value' in params)) throw new SepareError(400, 'bad_request', 'setField needs params.value (null clears the field)', { hint: '{ "params": { "field": "featured", "value": true } }' })
+  const replace = replaceParam(params)
+  if (!replace && !('value' in params)) throw new SepareError(400, 'bad_request', 'setField needs params.value (null clears the field) or params.replace', { hint: '{ "params": { "field": "featured", "value": true } }' })
   const value = params.value === undefined ? null : params.value
   const locales = ctx.project.settings.i18n.languages.map((l) => l.id)
   const locale = typeof params.locale === 'string' && params.locale ? params.locale : ctx.project.settings.i18n.defaultLanguage
@@ -300,8 +305,23 @@ function setField(app: App, ctx: Ctx, items: Item[], params: Obj, dryRun: boolea
   if (types.length && [...fields.values()].every((f) => typeof f === 'string')) {
     const settable = (typeOf(types[0])?.fields ?? []).filter((f) => typeof settableField(typeOf(types[0]), f.name) !== 'string').map((f) => f.name)
     throw new SepareError(400, 'bad_request', `"${name}" is not a field setField can write on ${types.join(', ')}`, {
-      details: { field: name, settable }, hint: `setField writes top-level string, text, number, boolean, date, datetime, url, email, select and reference fields${settable.length ? `: ${settable.join(', ')}` : ''}`,
+      details: { field: name, settable }, hint: `setField writes top-level string, text, number, boolean, date, datetime, url, email, select, reference, user and byline fields${settable.length ? `: ${settable.join(', ')}` : ''}`,
     })
+  }
+  if (replace && ![...fields.values()].some((f) => typeof f !== 'string' && REPLACEABLE_FIELD_TYPES.has(f.type))) {
+    throw new SepareError(400, 'bad_request', `"${name}" holds no people: replace works on user, byline and reference fields`, { details: { field: name }, hint: 'Set the field with params.value instead' })
+  }
+  if (replace?.with && [...fields.values()].some((f) => typeof f !== 'string' && f.type === 'user') && !app.identity.grantFor(ctx.project.id, replace.with)) {
+    throw new SepareError(400, 'bad_request', 'replace.with is not a member of this project', { details: { with: replace.with }, hint: 'Use the user id of a project member (list_members), or null to take the person out' })
+  }
+  // A byline or a reference: the document that comes in must exist for the caller and be of a type the field takes.
+  const docFields = [...fields.values()].filter((f): f is FieldDef => typeof f !== 'string' && (f.type === 'byline' || f.type === 'reference'))
+  if (replace?.with && docFields.length) {
+    const raw = app.store.load(ctx.ds)
+    const d = raw.get(replace.with) ?? raw.get(draftOf(replace.with))
+    if (!d || !app.content.canRead(ctx, d) || !docFields.some((f) => (f.to ?? []).some((t) => t.type === d._type))) {
+      throw new SepareError(400, 'bad_request', `replace.with is not a document that "${name}" can name`, { details: { with: replace.with }, hint: 'Use the id of an existing document of a type the field takes, or null to take the person out' })
+    }
   }
   let shown: FieldDef | undefined
   for (const x of items) {
@@ -313,8 +333,13 @@ function setField(app: App, ctx: Ctx, items: Item[], params: Obj, dryRun: boolea
     shown ??= f
     const path = f.localized && typeOf(x.type!)?.i18n !== 'document' ? `${name}.${locale}` : name
     const current = path.includes('.') ? (isObj(x.doc![name]) ? (x.doc![name] as Obj)[locale] : undefined) : x.doc![name]
-    if (isDeepStrictEqual(current ?? null, value)) { Object.assign(x.out, skip('unchanged', `"${name}" already has this value`)); continue }
-    const patch = value === null ? { unset: [path] } : { set: { [path]: value } }
+    let next: unknown = value
+    if (replace) {
+      if (!REPLACEABLE_FIELD_TYPES.has(f.type)) { Object.assign(x.out, skip('field_not_settable', `"${name}" of "${x.type}" holds no people`)); continue }
+      next = replaceIn(f.type, current, replace) ?? null
+      if (isDeepStrictEqual(next, current ?? null)) { Object.assign(x.out, skip('unchanged', `"${name}" does not name the one to replace`)); continue }
+    } else if (isDeepStrictEqual(current ?? null, value)) { Object.assign(x.out, skip('unchanged', `"${name}" already has this value`)); continue }
+    const patch = next === null ? { unset: [path] } : { set: { [path]: next } }
     const act: Action = { actionType: 'edit', id: x.id, patch } as Action
     try {
       // Drafts may be invalid elsewhere; the value itself must be valid (its path has no error after the change).
@@ -328,7 +353,36 @@ function setField(app: App, ctx: Ctx, items: Item[], params: Obj, dryRun: boolea
       }
     } catch (e) { Object.assign(x.out, asSkip(e)) }
   }
-  return { name, path: shown?.localized ? `${name}.${locale}` : name, type: shown?.type ?? 'unknown', value }
+  return { name, path: shown?.localized ? `${name}.${locale}` : name, type: shown?.type ?? 'unknown', value: replace ? null : value, ...(replace ? { replace } : {}) }
+}
+
+/** TES-985: `params.replace` { from, with }: ids of people (a user field) or of documents (a byline, a reference). */
+export interface Replace { from: string; with: string | null }
+function replaceParam(params: Obj): Replace | null {
+  const v = params.replace
+  if (v === undefined || v === null) return null
+  const hint = '{ "params": { "field": "byline", "replace": { "from": "author-jana", "with": "author-peter" } } } (with: null takes the person out)'
+  if ('value' in params && params.value !== undefined) throw new SepareError(400, 'bad_request', 'setField takes params.value or params.replace, not both', { hint })
+  if (!isObj(v) || typeof v.from !== 'string' || !v.from || !(v.with === null || (typeof v.with === 'string' && v.with))) throw new SepareError(400, 'bad_request', 'params.replace needs from and with (null takes the person out)', { hint })
+  const r = { from: baseOf(v.from), with: v.with === null ? null : baseOf(v.with as string) }
+  if (r.from === r.with) throw new SepareError(400, 'bad_request', 'replace.from and replace.with are the same', { hint })
+  return r
+}
+
+/** A field's value with one person in the place of another. A list keeps its order, and each person once (a byline: once per role). */
+function replaceIn(type: string, v: unknown, r: Replace): unknown {
+  const swap = (x: Obj): Obj | undefined => (baseOf(String(x._ref)) !== r.from ? x : r.with === null ? undefined : { ...x, _ref: r.with })
+  if (type === 'user') { const n = replacePerson(v, r.from, r.with); return Array.isArray(n) && !n.length ? undefined : n }
+  if (type === 'reference') return isObj(v) && typeof v._ref === 'string' ? swap(v) : v
+  if (!Array.isArray(v)) return v
+  const key = (ref: unknown, role: unknown) => `${baseOf(String(ref ?? ''))} ${String(role ?? DEFAULT_ROLE)}`
+  const credited = new Set(v.filter((c) => isObj(c) && isObj(c.person)).map((c) => key((c as { person: Obj }).person._ref, (c as Obj).role)))
+  const out = v.flatMap((c) => {
+    if (!isObj(c) || !isObj(c.person) || typeof c.person._ref !== 'string' || baseOf(c.person._ref) !== r.from) return [c]
+    const person = swap(c.person)
+    return !person || credited.has(key(r.with, c.role)) ? [] : [{ ...c, person }]
+  })
+  return out.length ? out : undefined
 }
 
 // ------------------------------------------------------------------ run a saved AI action
