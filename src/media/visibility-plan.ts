@@ -9,6 +9,7 @@ import { documentTitle } from '../schema/title.ts'
 import { isPrivateDoc, isPrivateLibraryFile, ownVisibility, privacyOf } from '../content/visibility.ts'
 import { mayOpen, opensFile } from './visibility.ts'
 import { publicCopies } from './private.ts'
+import { withoutPrivateFields } from '../content/private-fields.ts'
 
 /** Documents listed by name; `documentCount` has the full number. */
 const MAX_DOCUMENTS = 50
@@ -57,6 +58,8 @@ export function visibilityEffect(app: App, ctx: Ctx, changes: { before: Doc; aft
     for (const src of app.content.referrers(ctx.ds, id)) {
       const d = raw.get(src)
       if (!d || src !== baseOf(src) || seen.has(src) || src === id || isPrivateDoc(d, privacy)) continue // drafts and private pages are not on the website
+      const shown = withoutPrivateFields(d, schema)
+      if (shown !== d && !JSON.stringify(shown).includes(JSON.stringify(id))) continue // used only in a private field: the website never had it
       seen.add(src)
       count++
       if (users.size < MAX_DOCUMENTS && app.content.canRead(ctx, d)) users.set(src, d)

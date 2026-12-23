@@ -33,7 +33,7 @@ const state = async (id: string) => { const a = (await h.call('GET', `${A}/${id}
 const query = async (q: string, o: Record<string, unknown> = { anonymous: true }) => (await h.call('GET', `${P}/data/query/production?query=${encodeURIComponent(q)}`, o)).json.result
 
 assert.equal((await h.call('POST', `/v1/projects/${h.pid}/schema/deploy`, { body: { schema: { types: [
-  { name: 'page', type: 'document', fields: [{ name: 'title', type: 'string' }, { name: 'cover', type: 'image' }, { name: 'link', type: 'reference', to: [{ type: 'page' }] }] },
+  { name: 'page', type: 'document', fields: [{ name: 'title', type: 'string' }, { name: 'cover', type: 'image' }, { name: 'internal', type: 'image', visibility: 'private' }, { name: 'link', type: 'reference', to: [{ type: 'page' }] }] },
 ] } } })).status, 200)
 const plainToken = await h.token(['content:read', 'content:publish', 'assets:write'])
 const grant = await h.token(['content:read', 'content:publish', 'assets:write'], { types: { read: ['*', PRIVATE_MEDIA], write: null } })
@@ -270,5 +270,13 @@ test('a website document with a private file: a warning that names the file, nev
   assert.equal(w.length, 1)
   assert.equal(w[0].received, f.document._id)
   assert.match(w[0].hint, /update_assets/)
+  // In a private field (the team's part of a public document) it is where it belongs: no warning, and no lost image.
+  const inside = await check({ internal: image(f.document._id) })
+  assert.equal(inside.valid, true, JSON.stringify(inside))
+  assert.equal((inside.warnings as { code: string }[]).some((x) => x.code === 'asset_private'), false)
+  assert.equal((await h.call('POST', `${P}/data/mutate/production`, { body: { mutations: [{ create: { _id: 'internal-use', _type: 'page', title: 'Internal use', internal: image(g.document._id) } }] } })).status, 200)
+  const plan = (await h.call('POST', `${P}/assets/production/bulk`, { body: { action: 'update', ids: [g.document._id], visibility: 'private', dryRun: true } })).json.effect
+  assert.equal(plan.toPrivate.length, 1)
+  assert.equal((plan.documents as { id: string }[]).some((d) => d.id === 'internal-use'), false)
   assert.equal(((await check({ cover: image(g.document._id) })).warnings as { code: string }[]).some((x) => x.code === 'asset_private'), false)
 })

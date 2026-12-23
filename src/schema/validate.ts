@@ -14,6 +14,7 @@ import { formatBytes, parseDate, uploadHint } from './fields/shared/values.ts'
 import { resolveImageAlt, assetAlt } from '../query/image-alt.ts' // OO + QQ: the one alt text resolver
 import { primaryIssues } from './primary.ts' // 0.44 (TES-424)
 import { extraPropertyIssues } from '../editor/properties.ts' // 0.54 (TES-449)
+import { isPrivateField } from './private-fields.ts'
 import type { AltTextPolicy } from '../media/settings.ts' // QQ
 import { safeRegexTest, REGEX_TIMEOUT_HINT } from '../lib/safe-regex.ts' // TES-463
 
@@ -582,6 +583,13 @@ class Validator {
     return true
   }
 
+  /** Is the path inside a private field of the document (TES-858)? The website gets nothing of it, its files included. */
+  inPrivateField(at: Path): boolean {
+    const type = this.schema.get(this.docType), top = at.p.split(/[.[]/, 1)[0]
+    const field = type?.fields?.find((f) => f.name === top)
+    return !!type && !!field && isPrivateField(type, field)
+  }
+
   /** Asset reference checks: the asset exists, is of the right kind, matches `accept` and fits `maxSize` (bytes). */
   asset(kind: 'image' | 'file', ref: unknown, accept: string | undefined, ap: Path, maxSize?: number) {
     const target = typeof ref === 'string' ? this.ctx.lookup(ref) : undefined
@@ -593,7 +601,7 @@ class Validator {
     }
     // TES-982: a private file on a page of the website: the page works, its readers get no file. Never an error: the
     // file can be made public, or be private on purpose until a launch.
-    if (target.privateFile && onWebsite(this.schema.get(this.docType), this.doc)) {
+    if (target.privateFile && onWebsite(this.schema.get(this.docType), this.doc) && !this.inPrivateField(ap)) {
       this.c.add({ path: ap.p, keyedPath: ap.k, code: 'asset_private', level: 'warning', received: ref,
         hint: `Make it public in the media library (agents: update_assets { ids: [${JSON.stringify(ref)}], visibility: "public" }; a file in a private folder has to be moved out of it), or use another file` })
     }
