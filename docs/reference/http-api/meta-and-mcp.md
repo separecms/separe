@@ -22,7 +22,7 @@ Credentials, errors, paging and the other conventions of every route are on the 
 | GET | `/` | A | Redirects to `/admin/`. |
 | GET | `/healthz` | A | Health of the process and its database. |
 | GET | `/llms.txt` | A | Instance guide for agents (plain text): a slim index of the docs. |
-| GET | `/llms-full.txt` | A | The same orientation, then every page of the docs index in full (plain text). |
+| GET | `/llms-full.txt` | A | The same orientation, then the pages of the docs index in full (plain text). |
 | GET | `/llms/ai-coding-agents.md` | A | The quickstart for AI coding agents, as Markdown. |
 | GET | `/llms/*` | A | One docs page as Markdown (`/llms/<path>.md`, a path inside `docs/`), or an image it shows. |
 | GET | `/admin/*` | A | The Studio (single-page app). Returns `503` with a hint when the Studio has not been built. |
@@ -37,7 +37,7 @@ Credentials, errors, paging and the other conventions of every route are on the 
   - On Postgres it pings the database and answers `503` with `ok: false` when the database is unreachable ([Storage](../../self-hosting/storage.md)).
   - During a [restore from the Studio](../../self-hosting/server-backups.md#restore-from-the-studio) it still answers `200`, with `maintenance: { reason, since, message }`. The process is healthy, so container health checks do not stop it half way.
 - **GET `/llms.txt`**: A pointer to the agent quickstart, a short orientation, the documentation index as links to `/llms/<path>.md` (from `docs/README.md`; the Getting started and AI agents pages with their one-line summary, the others by title), the [agent skills](#agent-skills) as links to `/v1/skills/<name>`, and a link to `/llms-full.txt`.
-- **GET `/llms-full.txt`**: The orientation of `/llms.txt`, then the full text of every page of the docs index (several megabytes), each page after a `<!-- <url> -->` line, and the skills with their whole descriptions. For tools that load the whole documentation at once; agents usually read single pages.
+- **GET `/llms-full.txt`**: The orientation of `/llms.txt`, then the full text of the pages of the docs index (several megabytes), each page after a `<!-- <url> -->` line, and the skills with their whole descriptions. The lists of [error codes](error-codes.md) are links to their pages; the overview that says which page has a code is included. For tools that load the whole documentation at once; agents usually read single pages.
 - **GET `/llms/<path>`**: One page of `docs/` as Markdown (`text/markdown`), without its front matter, with links to other pages as `/llms/…` addresses and links to the repository's top-level files (`CHANGELOG.md`, `CONTRIBUTING.md`) to their source of this version. The images the pages show (`/llms/images/…`) are served too. Public and cached for five minutes (`Cache-Control: public, max-age=300`), like `/v1/skills`: the docs hold no project data and ship with every server. Only files inside `docs/` are served: a path with `..`, an empty segment or another file type answers `404 not_found`, and so does a page that does not exist. A page that moved answers with its new text. Over MCP the same pages are `read_docs` and the resources `separe://docs/<path>`.
 
 ### Documentation (Studio Help)
