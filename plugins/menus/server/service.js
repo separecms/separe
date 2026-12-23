@@ -11,17 +11,14 @@ Object.defineProperty(MenusError.prototype, Symbol.for('separe.pluginError'), { 
 /** The project's site ids ([] for a project without sites). */
 const siteIds = (ctx) => (Array.isArray(ctx.project.settings?.sites) ? ctx.project.settings.sites.map((s) => s?.id).filter((x) => typeof x === 'string') : [])
 
-/** The site a request is for: the given one (checked), the only one, or null in a project without sites. */
+/** The site a request is for: the given one (checked), else the first one, as for URLs; null in a project without sites. */
 function siteOf(ctx, site) {
   const ids = siteIds(ctx)
   if (!ids.length) {
     if (site) throw new MenusError(400, 'menus_unknown_site', `This project has no sites, so there is no site "${site}"`, 'Leave out site')
     return null
   }
-  if (!site) {
-    if (ids.length === 1) return ids[0]
-    throw new MenusError(400, 'menus_site_required', `This project has ${ids.length} sites: say which one`, `Pass site: one of ${ids.join(', ')}`)
-  }
+  if (!site) return ids[0] // a website that ran before the project had a second one keeps its menus
   if (!ids.includes(site)) throw new MenusError(400, 'menus_unknown_site', `Unknown site "${site}"`, `Sites of this project: ${ids.join(', ')}`)
   return site
 }

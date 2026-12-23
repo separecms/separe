@@ -345,7 +345,7 @@ const SUMMARIES = {
   'project.unarchived': (d) => `Took the project ${quote(d.name)} out of the archive`.replace('  ', ' '),
   'project.transferred': (d) => `Moved the project ${quote(d.name)} to another organization`.replace('  ', ' '),
   'project.i18n_updated': (d) => `Changed the language settings${fields(d.fields)}`,
-  'project.sites_updated': (d) => `Changed the sites of the project${fields(d.sites)}`,
+  'project.sites_updated': (d) => `Changed the sites of the project${fields(d.sites)}${num(d.assigned) ? ` and gave ${count(d.assigned, 'document')} to a site` : ''}`,
   'project.brand_updated': (d) => `${d.removed ? 'Removed' : 'Changed'} the project's ${brandSlot(d.slot)}`, // TES-830
   // TES-771: approval rules, approvals that wait for more people, review requests.
   'project.approval_rules_updated': (d) => `Changed the approval rules${num(d.count) !== null ? ` (${count(d.count, 'rule')})` : ''}`,

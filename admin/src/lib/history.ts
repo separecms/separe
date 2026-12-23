@@ -23,6 +23,7 @@ const KINDS: Record<string, { label: string; tone?: HistoryTone; /** when no fie
   review: { label: 'Reviewed', note: 'A person reviewed the content' },
   import: { label: 'Imported' }, translate: { label: 'Translated' }, duplicate: { label: 'Duplicated' }, submit: { label: 'Submitted' },
   visibility: { label: 'Visibility changed', note: 'Who can see the document changed' },
+  sites: { label: 'Websites changed', note: 'Given to a website when the project got another one' },
   sync: { label: 'Synced' },
 }
 export const kindOfRevision = (kind: string) => KINDS[kind] ?? { label: kind.charAt(0).toUpperCase() + kind.slice(1) }

@@ -72,7 +72,7 @@ registerToolProvider((tc): Tool[] => {
         correction: { type: 'object', description: 'Optional note for readers', properties: { kind: str('Kind of change', { enum: [...CORRECTION_KINDS] }), text: str('What changed', { maxLength: CORRECTION_TEXT_MAX }) }, required: ['kind', 'text'], additionalProperties: false } }, ['documentId', 'at'],
       (a, ctx) => svc.scheduleDocument(ctx, a), { covers: ['POST /p/:pid/:ver/schedules/:dataset'] }),
     t('list_schedules', 'List document schedules', 'content.read', 'content:read', 'read',
-      'Single-document schedules (scheduled, done, failed, cancelled), optionally for one document. plannedBy: whose right to publish it runs with. waiting: why nothing ran at its time, and what to do.',
+      'Single-document schedules (scheduled, done, failed, cancelled), optionally for one document. plannedBy: whose right to publish it runs with. waiting: why nothing ran at its time.',
       { documentId: str('Only this document'), state: strs('Only these states', { enum: ['scheduled', 'done', 'failed', 'cancelled'] }) }, [],
       (a, ctx) => svc.listSchedules(ctx, { documentId: a.documentId, states: a.state })),
     t('cancel_schedule', 'Cancel document schedule', 'content.publish', 'content:publish', 'update',

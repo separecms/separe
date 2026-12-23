@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-16
+updated: 2026-12-23
 ---
 
 # Menus reference
@@ -113,7 +113,7 @@ All under `/plugins/menus/:projectId`, with `?dataset=` (default: the project's 
 
 - **`GET …/location/:name?site=&lang=&perspective=`**: the [resolved menu](#resolved-items) of a location.
   - Public for published menus of a public dataset; `perspective=drafts` and private datasets need `content:read`.
-  - `site` is required when the project has more than one site. `lang` defaults to the site's default language.
+  - `site` defaults to the project's first site. `lang` defaults to the site's default language.
   - Cached like the delivery API: an ETag, the project's `Cache-Control`, and the cache tags `separe:<projectId>`, `separe:<projectId>:type:menu` and `separe:<projectId>:routes`.
 - **`GET …/locations?site=`** (`content:read`): the overview of every site: `{ sites: [{ site, language, locations: [{ name, title, menu, issues, others, draft?, draftOthers? }] }], menus, unassigned, undeclared, maxDepth }`. `draft` is the menu that would show after publishing, when it differs.
 - **`GET …/usage/:id`** (`content:read`): the menus (drafts included) that link to a document: `{ id, menus: [{ id, title, locations, sites }] }`. The Studio's **In a menu** badge.
@@ -151,7 +151,6 @@ Menus are documents: create, change and publish them with the core document tool
 ## Errors
 
 - **`menus_unknown_location`** (404): the location is not declared for the site. The hint lists the declared ones.
-- **`menus_site_required`** (400): the project has several sites and the request names none. The hint lists them.
 - **`menus_unknown_site`** (400): the site does not exist, or the project has no sites.
 - **`menus_unknown_language`** (400): the language is not a language of the site.
 - **`menus_bad_request`** (400): `…/usage/` without a document id.

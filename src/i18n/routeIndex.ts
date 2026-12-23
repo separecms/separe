@@ -348,6 +348,29 @@ export class RouteService {
     return out
   }
 
+  /**
+   * TES-960: a project without sites stores its paths under the site ''. When it gets sites, its website is the first of
+   * them (and the other way round when the last sites are removed): the stored paths and the automatic redirects go with
+   * it, so an address that was renamed earlier still answers with a redirect. Between the sync under the old settings
+   * and the one under the new ones.
+   */
+  carrySite(projectId: string, from: string, to: string): void {
+    const nested = this.db.isTransaction
+    this.db.exec(nested ? 'SAVEPOINT carry_site' : 'BEGIN IMMEDIATE')
+    try {
+      this.db.prepare(`DELETE FROM route_paths WHERE project_id = ? AND site_id = ? AND EXISTS (SELECT 1 FROM route_paths o
+        WHERE o.project_id = route_paths.project_id AND o.dataset = route_paths.dataset AND o.site_id = ? AND o.origin = route_paths.origin AND o.path = route_paths.path)`).run(projectId, to, from)
+      this.db.prepare('UPDATE route_paths SET site_id = ? WHERE project_id = ? AND site_id = ?').run(to, projectId, from)
+      this.redirects?.carrySite(projectId, from, to)
+      this.db.exec(nested ? 'RELEASE carry_site' : 'COMMIT')
+    } catch (e) {
+      this.db.exec(nested ? 'ROLLBACK TO carry_site' : 'ROLLBACK')
+      if (nested) this.db.exec('RELEASE carry_site')
+      throw e
+    }
+    for (const ds of this.admin.datasets(projectId)) { this.#previous.delete(ds.id); this.#synced.delete(ds.id) }
+  }
+
   dropDataset(ds: Dataset) {
     this.db.prepare('DELETE FROM route_paths WHERE dataset = ?').run(ds.id)
     this.#cache.delete(`${ds.id}|published`); this.#cache.delete(`${ds.id}|drafts`)
@@ -479,19 +502,27 @@ export class RouteService {
     }
   }
 
-  /** URL impact of new settings: how many current URLs change, and conflicts the new settings introduce. */
-  impact(project: Project, next: Partial<ProjectSettings>): { changed: number; removed: number; added: number; conflicts: RouteConflict[]; samples: { id: string; lang: string; site: string; from: string | null; to: string | null }[] } {
+  /**
+   * URL impact of new settings: how many current URLs change, and conflicts the new settings introduce. TES-960:
+   * `view` is a document as the change leaves it (documents given to a website). A project's one website is the first
+   * site once it has sites, so its pages are compared by path: the same page at the same path has not changed.
+   */
+  impact(project: Project, next: Partial<ProjectSettings>, view?: (ds: Dataset) => (d: Doc) => Doc): { changed: number; removed: number; added: number; conflicts: RouteConflict[]; samples: { id: string; lang: string; site: string; from: string | null; to: string | null }[] } {
     const schema = this.schemas.get(project.id)
     const ds = this.admin.dataset(project.id, project.settings.defaultDataset)
     if (!ds) return { changed: 0, removed: 0, added: 0, conflicts: [], samples: [] }
     const before = this.index(project, ds)
-    const after = indexFor(next as SettingsLike, schema, this.content.view(ds, 'published').all())
-    const map = (idx: RouteIndex) => {
-      const m = new Map<string, string>()
-      for (const r of idx.rows) if (r.kind === 'current') m.set(`${r.site}|${r.docId}|${r.lang}`, idx.url(r))
+    const docs = this.content.view(ds, 'published').all()
+    const after = indexFor(next as SettingsLike, schema, view ? docs.map(view(ds)) : docs)
+    const first = (x: Partial<ProjectSettings>) => x.sites?.[0]?.id ?? ''
+    const same = !first(project.settings) !== !first(next) // sites appear or go: '' and the first site are one website
+    const was = (site: string) => (same && site === first(project.settings) ? first(next) : site)
+    const map = (idx: RouteIndex, site: (s: string) => string) => {
+      const m = new Map<string, { at: string; url: string }>()
+      for (const r of idx.rows) if (r.kind === 'current') { const url = idx.url(r); m.set(`${site(r.site)}|${r.docId}|${r.lang}`, { at: same ? r.origin + r.path : url, url }) }
       return m
     }
-    const [a, b] = [map(before), map(after)]
+    const [a, b] = [map(before, was), map(after, (s) => s)]
     let changed = 0, removed = 0, added = 0
     const samples: { id: string; lang: string; site: string; from: string | null; to: string | null }[] = []
     const sample = (k: string, from: string | null, to: string | null) => {
@@ -499,13 +530,13 @@ export class RouteService {
       const [site, id, lang] = k.split('|')
       samples.push({ id, lang, site, from, to })
     }
-    for (const [k, url] of a) {
+    for (const [k, { at, url }] of a) {
       const n = b.get(k)
       if (n === undefined) { removed++; sample(k, url, null) }
-      else if (n !== url) { changed++; sample(k, url, n) }
+      else if (n.at !== at) { changed++; sample(k, url, n.url) }
     }
-    for (const [k, url] of b) if (!a.has(k)) { added++; sample(k, null, url) }
-    return { changed, removed, added, conflicts: newConflicts(before.conflicts, after.conflicts), samples }
+    for (const [k, { url }] of b) if (!a.has(k)) { added++; sample(k, null, url) }
+    return { changed, removed, added, conflicts: newConflicts(before.conflicts.map((c) => ({ ...c, site: was(c.site) })), after.conflicts), samples }
   }
 
   configs(project: Project): RoutingConfig[] { return routingConfigs(project.settings) }

@@ -39,7 +39,7 @@ registerScopedTools((env): ScopedTool[] => [
       'scope "organization": the organization\'s members with their organization role and projects, and its pending invitations (administrators see everyone). leaves: what one member would leave (plans, documents, automations). Changing members is Studio only. Paged (pageSize default 100).',
     inputSchema: toolHelpers.obj({ scope, organizationId: organizationIdProp, ...pagingProps(['name', 'email', 'role', 'joined', 'profile'], 100),
       role: str(`Only members with this role (total counts them). ${ROLE_HELP} A built-in role matches members without a custom role.`), q: str('Name or email contains'),
-      profile: { type: 'string', enum: ['public', 'private'], description: 'This project, the profiles module on: only members whose profile is public (or not) on the websites' },
+      profile: { type: 'string', enum: ['public', 'private'], description: 'With the profiles module: only members whose profile is public (or not) on the websites' },
       leaves: str('User id: what they would leave in the project') }),
     run: (a) => {
       const b = baseOf(env, a)

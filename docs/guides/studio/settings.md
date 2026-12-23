@@ -101,9 +101,10 @@ The sections:
   - **Archive project** (admins): makes the project read-only and hides it from the project list. A banner on every page of an archived project offers **Unarchive**. See [Archiving a project](../access-control.md#archiving-a-project).
   - **Delete project** (project owners and admins, the organization's administrators and the instance admin): turns off its website and API at once and removes it for everyone. Type the project ID to confirm. It can be restored for 90 days ([Deleted projects](../projects.md#deleted-projects)).
 - **Websites**: the one place to connect a website.
-  - **Connect a website** asks for the address and framework. It allows the address (CORS), sets the draft preview URL, makes a preview secret when the project has none, creates a read token, and shows the values for the site's env file.
+  - **Connect a website** asks for the address and framework. It allows the address (CORS), sets the draft preview URL, makes a preview secret when the project has none, creates a read token, and shows the values for the site's env file. When the project has a website at another address, it asks whether this is the website's new address or another website.
   - **Draft preview**: the preview URL and the preview secret, with **Test preview URL** ([Visual editing](../visual-editing.md#set-up-a-site)).
-  - **Add website** publishes the same content to several websites ([Multisite](../multisite.md)). **Your websites** then lists them. Open one to change its name, address, preview URL and languages. The arrows change the order, and the first website is the one links use when a document is on several.
+  - **Add website** publishes the same content to several websites. It asks for the names and addresses, shows what changes, and gives the existing documents to your first website ([Add a second website](../multisite.md#add-a-second-website)). **Your websites** then lists them. Open one to change its name, address, preview URL and languages. The arrows change the order, and the first website is the one links use when a document is on several.
+  - **Documents on no website**: a notice with their number, and **Choose their websites**.
   - **Advanced**: other addresses that Presentation may show ([Preview origins](../visual-editing.md#security)). With several websites, also **Shared preview URL**, for those without their own.
   - One **Save websites** saves the whole page.
 - **Languages & URLs**: two tabs.
