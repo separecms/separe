@@ -76,6 +76,7 @@ Queries are GROQ-lite, a large part of GROQ. [GROQ-lite](../reference/groq-lite.
 - **Request body:** 32 MB (`SEPARE_MAX_BODY_MB`)
 - **Actions in one request:** 1,000
 - **Documents in one bulk action:** 500
+- **Filter of a write scope:** 1,000 characters
 - **Documents in one bulk action that runs an AI action:** 25
 - **Documents added to a release in one call:** 500
 - **Nesting inside a document:** 64 levels

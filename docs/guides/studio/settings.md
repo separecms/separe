@@ -129,7 +129,7 @@ The sections:
 - **Members**: up to six tabs.
   - **Members** has the members, with invitations to a pasted list and bulk role changes ([Inviting people](../access-control/members.md#inviting-people), [Bulk changes](../access-control/members.md#in-a-project)).
   - **Invitations** (admins): the invitations and their status, with **Resend** and **Revoke**.
-  - **Roles** has the custom roles with their permissions and scopes, and lists the organization's roles ([Custom roles](../access-control/members.md#custom-roles)). Every role select lists **Built-in**, **Project roles** and **Organization roles**.
+  - **Roles** has the custom roles with their permissions, scopes and limits on changes, and lists the organization's roles ([Custom roles](../access-control/members.md#custom-roles)). Every role select lists **Built-in**, **Project roles** and **Organization roles**.
   - **Two-factor** (admins): the project's two-factor policy, next to **Roles** as in an organization's settings ([Two-factor authentication required by policy](../access-control/accounts.md#two-factor-authentication-required-by-policy)). The **Members** tab filters who has it on or off.
   - **Approvals**: who must approve what, how many people, which calls of agents wait, and the reminders ([Approval rules](../approvals.md#approval-rules)).
   - **Profiles**, with the profiles module: the members' profiles ([Profiles](../profiles.md)).

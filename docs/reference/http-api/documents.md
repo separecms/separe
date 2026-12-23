@@ -39,6 +39,12 @@ Credentials, errors, paging and the other conventions of every route are on the 
   - Types with `perDocumentVisibility` add `visibility`, `effectiveVisibility`, `visibilitySource` and `inheritedFrom` ([Inheritance in page trees](../../guides/access-control/private-content.md#inheritance-in-page-trees)).
   - `review` is there when an approval rule asks for a [review before publishing](../mutations-and-actions.md#request-a-review-before-publishing), and when the caller may ask for one without a rule.
   - `mayDelete: true`: the caller may not publish, and may delete this document as [their own draft](../permissions.md#your-own-draft).
+  - `writeScope` is there when the caller's role or token has a [write scope](../permissions.md#write-scope). It says what the caller may do with this document:
+    - `canEdit` and `canPublish`;
+    - `readOnlyFields`, and `frozenFields`, those of them the limit itself reads;
+    - `fieldsOnly`: the limit names the fields, so the document cannot be unpublished, deleted or shared;
+    - `publishBlockedBy`: `{ fields, hiddenFields? }`, changes in the draft that keep the caller from publishing;
+    - `limit`: the limit in words.
   - `referencedBy` lists the ids of the documents that reference this one. The backlinks route says how each one does.
   - **AI provenance:** a document an AI agent wrote or changed adds `ai`: `{ current, draft, published, writers, reviewedBy, requireHumanReview }` ([AI disclosure and human review](../../guides/ai-disclosure.md#agents-and-the-api)).
     - `current`, `draft` and `published` are the versions' `_ai` stamps.
@@ -380,6 +386,7 @@ Each document is written on its own through the write pipeline: the caller's per
 
 - `not_found`: no such document, or one you may not read;
 - `type_not_allowed`: your role or token may not change its type;
+- `document_out_of_scope`, `field_not_writable`, `publish_out_of_scope`: your role or token may not change this document, or not the fields the action changes ([Write scope](../permissions.md#write-scope));
 - `already_published` (publish: no draft), `not_published` (unpublish);
 - `already_in_release`, `unchanged` (the field already has the value, or does not name `from`);
 - `unknown_field`, `field_not_settable` (the document's type lacks the field, or it cannot be set in bulk);

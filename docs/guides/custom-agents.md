@@ -1177,7 +1177,7 @@ Content-Type: application/json
 
 A linked token:
 
-- has the token's access and the agent's together: permissions and datasets intersected, and the agent's type scope applied as well. An editor token linked to a contributor agent cannot publish.
+- has the token's access and the agent's together: permissions and datasets intersected, and the agent's type scope applied as well. The token's [limit on changes](../reference/permissions.md#write-scope) stays. An editor token linked to a contributor agent cannot publish.
 - writes as the agent: the history and the activity log name it.
 - stops with the agent: while the agent is off, paused at any level, or its owner lost access, every request answers the agent's error (`403 ai_agent_disabled` or `ai_agents_paused`).
 - over MCP, lists and calls only the agent's tools (its toolsets, `allow` and `deny`; never `decide_task`: `tool_not_allowed`), also through `call_tool`, and the agent's ask-first list joins the token's policy. Its `call_api` is the agent's limited one ([The HTTP API for agents](#the-http-api-for-agents)).

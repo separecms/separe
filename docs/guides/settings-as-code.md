@@ -20,7 +20,7 @@ Keep a project's setup in one reviewable file: pull it, commit it, review change
 
 - **`settings`**: the project's settings: `sites`, `i18n` (languages, routing, permalinks), `modules`, `media`, `cache`, `preview`, `analytics`, `redirects`, `history` (edit grouping), `activity` (the archive), `map`, `timeZone` and `exposeSchema`.
 - **`plugins`**: the project options of each plugin, and whether it is on: `{ "seo": { "enabled": true, "options": { … } } }`.
-- **`roles`**: the custom roles, by name, with their permissions, datasets and document types.
+- **`roles`**: the custom roles, by name, with their permissions, datasets, document types and limit on changes (`writeScope`).
 - **`webhooks`**: each webhook's name, dataset, events, filter, projection, `includePrivate`, `debounceSeconds` and `enabled`.
 - **`forms`**: the settings of each form, by form type: `notify`, `origins`, `retentionDays`, `captcha`, `statuses`, `rateLimit`, `successRedirect` and `errorRedirect` ([Forms](forms.md)). A captcha's `secretEnv` names the variable that holds its secret, so it travels. The form's fields are schema: the form must exist in the project you deploy to.
 - **`ai`**: the AI settings ([Server AI: Projects](ai/projects.md#projects)). Provider keys belong to the connections of **Server admin › AI** and are never in the file.

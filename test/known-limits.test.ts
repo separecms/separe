@@ -10,6 +10,7 @@ import { MAX_QUERY_LENGTH } from '../src/query/index.ts'
 import { ANONYMOUS_QUERY_BUDGET } from '../src/server/routes/data.ts'
 import { MAX_PAGE_SIZE } from '../src/lib/paging.ts'
 import { MAX_REACH } from '../src/search/service.ts'
+import { MAX_WRITE_FILTER } from '../src/auth/write-scope.ts'
 import { MAX_BULK, MAX_BULK_AI } from '../src/content/bulk.ts'
 import { MAX_BULK_VERSIONS } from '../src/releases/service.ts'
 import { MAX_DOCUMENT_DEPTH } from '../src/content/write.ts'
@@ -46,6 +47,7 @@ const LIMITS: Record<string, string> = {
   'Documents in one bulk action': n(MAX_BULK),
   'Documents in one bulk action that runs an AI action': n(MAX_BULK_AI),
   'Documents added to a release in one call': n(MAX_BULK_VERSIONS),
+  'Filter of a write scope': `${n(MAX_WRITE_FILTER)} characters`,
   'Nesting inside a document': `${MAX_DOCUMENT_DEPTH} levels`,
   'Pages in one answer of a page tree': n(MAX_TREE_NODES),
   'Import archive': byEnv('SEPARE_MAX_IMPORT_MB', ' MB'),

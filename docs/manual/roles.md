@@ -21,6 +21,16 @@ Click your picture in the top right corner. The role is under your name, for exa
 
 Your project can have its own roles too. For example, a **Translator** who writes only German texts, or a **Client editor** who sees only pages. An admin can tell you what such a role covers.
 
+## A role with a limit on changes
+
+Your role can let you change only some documents, for example the articles of one website or your own listings. Or it lets you change only some fields, for example the SEO texts. You still read everything else.
+
+- **A document you cannot change** opens read-only. A note above it says which documents you can change.
+- **A field you cannot change** is read-only. Point at its lock to see why.
+- **A new document** starts with the right website, office or owner. You cannot change that value.
+- **Publish** is grey when the draft has changes in fields you may not change. Point at it to see which ones. Ask a colleague who may publish the whole document.
+- **In a list**, an action on many documents skips those you cannot change, and says which ones.
+
 ## What you see when you may not do something
 
 - A tool you may not use is not in **More**.

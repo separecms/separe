@@ -134,6 +134,17 @@ test('TES-566: the event registration form names its event (a reference field th
   await assert.rejects(() => send(handbook), (e: any) => e.status === 422 && e.details[0].code === 'reference_missing', 'a private handbook page answers like a missing one')
 })
 
+test('TES-583: Felix changes what is only on the Journal, Greta the excerpt and the SEO fields', () => {
+  const role = (name: string) => app.identity.store.roles(pid).find((r) => r.name === name)!
+  assert.deepEqual(role('Journal editor').writeScope, { filter: '_sites[0] == "blog" && count(_sites) == 1', fields: null })
+  assert.deepEqual(role('Search editor').writeScope, { filter: null, fields: ['excerpt', 'seo'] })
+  const project = app.project(pid), ds = app.dataset(project, 'production')
+  const infoAs = (email: string, id: string) => app.content.documentInfo({ project, ds, access: app.identity.access({ kind: 'user', user: app.admin.userByEmail(email)! } as never, pid)! }, id).writeScope!
+  assert.deepEqual([infoAs('felix@example.com', 'how-we-review-posts').canEdit, infoAs('felix@example.com', 'hello-world').canEdit], [true, false])
+  const greta = infoAs('greta@example.com', 'hello-world')
+  assert.ok(greta.canEdit && greta.readOnlyFields.includes('title') && !greta.readOnlyFields.includes('excerpt') && !greta.readOnlyFields.includes('seo'))
+})
+
 test('people: two to four per built-in role and the Translator, two invitations, a disabled account', () => {
   const members = app.identity.store.members(pid)
   for (const p of DEMO_TEAM) assert.ok(members.some((m) => m.email === p.email), p.email)

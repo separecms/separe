@@ -27,6 +27,7 @@ A custom role is a named set of permissions with an optional **scope**:
 
 - **Datasets**: the role only works in these datasets, for example only `staging`.
 - **Document types**: its [type scope](#type-scopes), one read and write choice per type (no access, read, or read and write).
+- **Limit on changes**: which documents and which fields its members may change ([Limit a role to some documents or fields](#limit-a-role-to-some-documents-or-fields)).
 
 ### Create a role
 
@@ -61,6 +62,55 @@ Roles, API tokens, agent credentials and instance tokens describe the document t
 - **`write: null`** writes every type; **`write: ["post"]`** only `post`.
 
 `write` stays within `read`: a role that writes `post` but reads only `author` is saved as reading both. In the Studio, **Document types** offers **Every type** (for tokens, with the private types to read ticked one by one) or **Choose per type** (no access, read, or read and write). Reference: [Permissions: type scope](../../reference/permissions.md#type-scope).
+
+### Limit a role to some documents or fields
+
+A role can write a type, but only some of its documents or some of its fields:
+
+- an editor of one website or brand;
+- a broker who edits only their own listings;
+- an SEO specialist who changes the SEO fields and nothing else.
+
+In the Studio:
+
+1. Open **Settings › Members › Roles** and create or edit a role.
+2. Under **Limit on changes**, choose **Only some documents**, **Only some fields**, or both.
+3. For documents, pick what they have in common:
+   - **A field has a value**: pick the field and the value, for example Office is North.
+   - **The person is named in a field**: pick a person field, for example Owner. Each member changes only the documents that name them.
+   - **They belong to one website**: pick the website. This is there when the project has websites.
+   - **Custom filter**: write the condition yourself ([The filter](../../reference/permissions.md#the-filter)).
+4. For fields, tick the ones they may change.
+5. Read the box below. It says in one sentence what the role can change, how many documents match now, and what new documents start with.
+6. Save the role.
+
+Permissions that could change or avoid the limit cannot go with it: `schema:write` and `automations:write`. The form says so and asks you to untick them.
+
+What the members see:
+
+- **A document outside the limit** opens read-only. A note says which documents they can change and whom to ask.
+- **A field outside the limit** is read-only, with the reason on hover.
+- **A new document** starts inside the limit: its office, website or owner is already filled in and stays as it is.
+- **Publish** is off when the draft holds changes to fields they may not change. The button names the fields.
+- **Bulk actions** skip the documents outside the limit and list them with the reason.
+- **The AI writing help** is off in a read-only field.
+
+> [!IMPORTANT]
+> A limit on changes hides nothing. Members read every document of the types they can read. To hide content, use the [type scope](#type-scopes), [private content](private-content.md) or [document access](document-sharing.md).
+
+Over the API, this "North office" role changes listings of one office:
+
+```bash
+curl -X POST "$SEPARE/v1/projects/$PROJECT/roles" \
+  -H 'content-type: application/json' -b cookies.txt -H "X-CSRF-Token: $CSRF" -d '{
+  "name": "North office",
+  "permissions": ["content:read", "content:write", "content:publish"],
+  "types": { "read": null, "write": ["listing"] },
+  "writeScope": { "filter": "office._ref == \"office-north\"", "fields": null }
+}'
+```
+
+Everything it checks, and what stays possible: [Permissions: write scope](../../reference/permissions.md#write-scope).
 
 ### What a scope does
 
@@ -108,7 +158,8 @@ You need the **administrator** role in the organization.
 3. Enter a **Name** and a **Description**.
 4. Tick the **Permissions**.
 5. Optional: under **Document types**, pick **Choose per type**. Add each type by name, with **No access**, **Read** or **Read and write**. **Every type** leaves the types open.
-6. Click **Create role**.
+6. Optional: under **Limit on changes**, choose the documents and fields the role may change ([Limit a role to some documents or fields](#limit-a-role-to-some-documents-or-fields)). Projects have different fields, so you type field names here, and there is no count of documents.
+7. Click **Create role**.
 
 The list shows each role with its permissions, its document types and how often it is **Used** (members, projects, pending invitations). **Edit** in a row's menu opens the same dialog (**Save role**). Everyone in the organization sees the page; for people who are not administrators it is read-only.
 
@@ -150,6 +201,7 @@ Agents read them with `list_roles { scope: "organization" }`. Changing roles is 
 ### Organization roles in a project
 
 - **Type names.** A scope entry for a type the project does not have matches nothing there. It is never an error, and it never widens the role.
+- **Limits on changes.** The limit applies in every project. In a project whose documents do not have the field it asks for, no document matches, so the role changes nothing there.
 - **No datasets.** Datasets differ from project to project, so an organization role has no dataset scope. For a role limited to some datasets, create it in the project.
 - **Other organizations.** A role of one organization is unknown in the projects of another: assigning it answers `400 unknown_role`.
 - **Moving a project.** When a project moves to another organization, its members with a role of the old organization become **viewer**. The transfer preview lists them (`organizationRoleMembers`).

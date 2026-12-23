@@ -189,11 +189,11 @@ Automation approval tasks need no `automations:*` permission. An assignee, an ow
 
 ### Custom roles
 
-Besides the built-in roles, projects can define **custom roles** (the advanced layer). A custom role is a named permission set with an optional dataset scope and a [type scope](#type-scope). An example is a "Blog editor" limited to `post` and `category`.
+Besides the built-in roles, projects can define **custom roles** (the advanced layer). A custom role is a named permission set with an optional dataset scope, a [type scope](#type-scope) and an optional [write scope](#write-scope). An example is a "Blog editor" limited to `post` and `category`.
 
 Documents outside a role's read scope look missing to its members. See [Access control: custom roles](../guides/access-control/members.md#custom-roles).
 
-An organization can define custom roles for all its projects too: **organization roles** (`orl_…`). They have the same permission set and type scope, never `admin`, and no dataset scope. A member's access resolves the same way for both kinds, and an organization role applies only in projects of its organization. See [Organization custom roles](../guides/access-control/members.md#organization-custom-roles).
+An organization can define custom roles for all its projects too: **organization roles** (`orl_…`). They have the same permission set, type scope and write scope, never `admin`, and no dataset scope. A member's access resolves the same way for both kinds, and an organization role applies only in projects of its organization. See [Organization custom roles](../guides/access-control/members.md#organization-custom-roles).
 
 ### Type scope
 
@@ -214,7 +214,83 @@ Roles, API tokens, personal agent tokens, OAuth connections and instance tokens 
 - **No escalation.** A token is never created or changed to reach a type or private content the caller cannot (`403 type_not_allowed`).
 - **Agents acting for a person** (a personal agent token, an OAuth connection) are held to their own scope and to their person's role scope at once.
 
-`GET /v1/projects/:projectId` and MCP `get_project_context` return the caller's scope as `scope: { datasets, types: { read, write } }`.
+`GET /v1/projects/:projectId` and MCP `get_project_context` return the caller's scope as `scope: { datasets, types: { read, write }, writeScopes }`. `writeScopes` lists the [write scopes](#write-scope) that apply (all of them; an empty list is no limit). With one, `create` names the types the caller can create, each with its start values.
+
+### Write scope
+
+Custom roles, organization roles and project tokens can limit which **documents** and which **fields** their holder changes. The type scope decides the types; the write scope narrows the changes inside them. In the Studio it is called **Limit on changes**.
+
+```json
+{ "writeScope": { "filter": "office._ref == \"office-north\"", "fields": ["title", "body"] } }
+```
+
+- **`filter`**: a condition a document must match, or `null` for every document ([The filter](#the-filter)).
+- **`fields`**: the top-level fields that may change, or `null` for every field. An empty list allows none.
+- **`writeScope: null`**, the default, is no limit. Both keys at once apply together.
+
+A write scope hides nothing. Its holder reads what the [type scope](#type-scope) lets them read.
+
+Guide: [Limit a role to some documents or fields](../guides/access-control/members.md#limit-a-role-to-some-documents-or-fields).
+
+#### The filter
+
+A [GROQ-lite](groq-lite.md) condition on the document's own fields, at most 1,000 characters.
+
+- **Operators:** `==`, `!=`, `<`, `<=`, `>`, `>=`, `in`, `&&`, `||`, `!`.
+- **Functions:** `defined`, `coalesce`, `count`, `length`, `lower`, `upper`, `references` and `identity`. `references` can be asked five times.
+- **`identity()`** is the person who holds the role. A project token belongs to nobody, so for it `identity()` matches nothing.
+- **Not allowed:** `->`, sub-queries and parameters, because another document would decide who may edit this one. Fields that change with every save (`_rev`, `_updatedAt`) are refused too.
+
+```groq
+office._ref == "office-north"
+owner.id == identity()
+_sites[0] == "brand-a" && count(_sites) == 1
+```
+
+`"brand-a" in _sites` also matches documents that are on more websites. The third example matches only documents of one website.
+
+#### What it checks
+
+With a `filter`:
+
+- Every stored version of the document must match: the published one, the draft and the version in a release (`403 document_out_of_scope`).
+- The fields the filter reads stay as they are on an existing document (`403 field_not_writable` with `details.frozen`). Nobody moves a document in or out of their own limit. `references()` reads the whole document, so it keeps no field; the result must still match.
+- The saved document must match too. A new document starts with the values the filter names with `==` or `in`; the caller gets them as `create`. A copy of a document starts with them as well.
+- A page and the pages below it must all match when they move or are deleted together.
+
+With `fields`:
+
+- Only these fields differ after the change. A replace that sends the other fields unchanged is fine.
+- Creating, unpublishing, deleting and sharing a document change it as a whole, so they are refused (`403 field_not_writable` with `details.action`).
+- Publishing is refused while the draft holds changes to other fields (`403 publish_out_of_scope`). `details.fields` names them.
+
+Fields the server or a plugin fills on save, for example a slug or a date, are not counted as the caller's changes.
+
+#### Where it applies
+
+- **Every write of content**, on every path: mutations, actions, bulk actions, imports, upserts, history restores, the Trash, releases, schedules, AI actions and proposals, MCP tools, and form submissions edited in the Studio.
+- **Schedules and planned releases** are checked again when they are due, against the person who planned them. A plan its owner may not publish waits for a person.
+- **Several limits add up.** A token that acts as an AI agent, a personal agent token, an OAuth connection and an agent acting for a person are held to every limit involved. None of them can widen another.
+- **A stored write scope that cannot be read allows no changes** until an admin sets it again.
+
+#### Rules
+
+- Not together with `admin`, `schema:write`, `automations:write` or `content:create` (`422 write_scope_not_available`). With these permissions the limit could be changed or avoided. The built-in roles have no write scope.
+- Personal agent tokens, OAuth connections, organization tokens and instance tokens have no write scope of their own. They carry the limit of their person's role.
+- A changed limit applies to the next request. Nobody signs in again.
+
+#### What stays possible
+
+A write scope covers content. Its holder can still, with the permission for it:
+
+- read everything their type scope allows, and link to any document they can read;
+- edit files of the media library with `assets:write`, also files that documents outside the limit use;
+- write comments, tasks and notes, and approve a review they are asked for;
+- change the UI dictionary and redirects;
+- start an automation with `automations:run`. It writes with its own credential;
+- change a document inside the limit that shows in other places, for example an author on many pages.
+
+Leave these permissions out of the role to close them.
 
 ## API tokens
 
@@ -241,6 +317,7 @@ In the Studio, **Settings › API › Tokens › New token** asks for the role f
 - **`prefix`**: the first 12 characters of the secret, for recognising it in lists.
 - **`rateLimit`**: requests per minute. `null` means no limit. Exceeding it returns `429 rate_limited` with `Retry-After`.
 - **`types`**: the [type scope](#type-scope) `{ read, write }`. Set it on creation or with `PATCH …/tokens/:id`. See [Forms](../guides/access-control/private-content.md#tokens-and-private-data).
+- **`writeScope`**: an optional [write scope](#write-scope) `{ filter, fields }`: the documents and fields the token may change.
 - **`agentPolicy`**: an optional [agent policy](#agent-credentials-and-policies). It says which MCP tools wait for a person's approval.
 
 ### Creating and changing tokens
@@ -252,7 +329,7 @@ In the Studio, **Settings › API › Tokens › New token** asks for the role f
 - Without either, the token is a `viewer`.
 - A permission list that equals a role's permissions is stored as that role.
 
-Change `rateLimit`, `types` and the agent policy in one of these places:
+Change `rateLimit`, `types`, `writeScope` and the agent policy in one of these places:
 
 - **Settings › API › Connections › Agent permissions** in the Studio;
 - `PATCH /v1/projects/:projectId/tokens/:id`, in a Studio session (agents get `403 studio_only`, [Agent boundaries](#agent-boundaries)).

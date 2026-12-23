@@ -52,9 +52,10 @@ A rule with `review: true` lets what it covers go live only after its approval, 
 
 ## Custom roles
 
-- `list_roles`, or `call_api` `GET …/roles`, shows each role's `permissions`, `datasets` and `types`.
-- Creating, changing and deleting custom roles is Studio only (Settings › Members › Roles). Draft the role with the user (name, permissions in plain words, datasets, types) and give them `details.url`.
+- `list_roles`, or `call_api` `GET …/roles`, shows each role's `permissions`, `datasets`, `types` and `writeScope` (`writeLimit` says it in words).
+- Creating, changing and deleting custom roles is Studio only (Settings › Members › Roles). Draft the role with the user (name, permissions in plain words, datasets, types, limit on changes) and give them `details.url`.
 - A role limited to some types never sees private types it does not list. Say so when the user drafts one.
+- A role can limit changes to some documents (`writeScope.filter`, a condition on the document's own fields: `office._ref == "office-north"`, `owner.id == identity()`) and to some fields (`writeScope.fields`). It hides nothing, and does not go with `schema:write` or `automations:write`. Guide: [Limit a role to some documents or fields](../../../docs/guides/access-control/members.md#limit-a-role-to-some-documents-or-fields).
 
 Guide: [Custom roles](../../../docs/guides/access-control/members.md#custom-roles).
 

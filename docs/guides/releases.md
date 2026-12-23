@@ -614,6 +614,8 @@ Type scopes apply to releases too:
 - Release lists count only the versions the caller can see. A version never shows a published or draft document the caller cannot read.
 - Publishing a release checks every document against the publisher's type scope.
 - Scheduling, unscheduling, archiving, unarchiving, deleting and reverting a release also need publish rights for every document type in it (`403 type_not_allowed` otherwise).
+- A [write scope](../reference/permissions.md#write-scope) applies to versions as to drafts. Publishing, scheduling and changing a whole release need every document in it to be inside the limit.
+- A planned publish is checked against its planner's limit again when it is due, and waits for a person when they may not publish it.
 - Cancelling a document schedule needs publish rights for that document's type.
 
 ## Limits and behaviour notes

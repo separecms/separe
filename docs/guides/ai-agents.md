@@ -627,6 +627,20 @@ A token's **type scope** (`types: { read, write }`) restricts which document typ
 - `create_document` only offers the writable types.
 - AI actions on other types are refused before the model is called.
 
+### Limits on changes
+
+A project token can also be limited to some documents and fields with a [write scope](../reference/permissions.md#write-scope):
+
+```json
+{ "writeScope": { "filter": "_sites[0] == \"brand-a\" && count(_sites) == 1", "fields": null } }
+```
+
+- An agent that acts for a person carries the limit of the person's role. A token linked to an AI agent keeps its own.
+- `get_project_context` returns the limits in `scope.writeScopes`, and in `scope.create` the types the agent can create with their start values.
+- `get_document` returns `writeScope` for the document: whether the agent can edit and publish it, and the fields that stay read-only.
+- A refused write says what to do: `document_out_of_scope`, `field_not_writable` or `publish_out_of_scope`.
+- AI actions on a field or document outside the limit are refused before the model is called.
+
 ## Security notes
 
 - **Drafts first.** Give agents the `contributor` role (`content:write` without `content:publish`). Everything they write is a revisioned draft that a person approves in All tasks.

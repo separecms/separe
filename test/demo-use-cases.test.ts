@@ -110,6 +110,17 @@ test('the private projects show nothing to anonymous visitors, read tokens or ot
   assert.ok(open.result!.length >= 10)
 })
 
+test('TES-583: a broker of Real estate changes the listings that name them, and only those', () => {
+  const pid = seeded.useCases.find((u) => u.key === 'real-estate')!.projectId
+  const ctx = ctxOf(pid), amara = app.admin.userByEmail('amara@example.com')!
+  const access = app.identity.access({ kind: 'user', user: amara } as never, pid)!
+  assert.deepEqual(access.writeScopes.map((s) => [s.filter, s.identity]), [['owner.id == identity()', amara.id]])
+  const listings = [...app.store.load(ctx.ds).values()].filter((d) => d._type === 'listing' && !d._id.startsWith('drafts.')) as { _id: string; owner?: { id: string } }[]
+  const mine = listings.filter((d) => d.owner?.id === amara.id)
+  assert.ok(mine.length > 0 && mine.length < listings.length)
+  for (const d of listings) assert.equal(app.content.documentInfo({ ...ctx, access }, d._id).writeScope!.canEdit, mine.includes(d), d._id)
+})
+
 test('TES-982: Real estate keeps the signed mandates private next to the public listings', async () => {
   const pid = seeded.useCases.find((u) => u.key === 'real-estate')!.projectId
   const ctx = ctxOf(pid)

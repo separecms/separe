@@ -56,9 +56,9 @@ In the **Who** column, "superadmin" is an instance admin, and "member" means any
 | GET | `/v1/organizations/:oid/overview` | member | The organization home in one read. |
 | PATCH | `/v1/organizations/:oid/modules` | administrator | `{ modules: { "<module>": false } }` → `{ modules, stored }`. |
 | PATCH | `/v1/organizations/:oid/plugins` | administrator | `{ plugins: { "<name>": false } }` → `{ plugins, stored }`. |
-| GET | `/v1/organizations/:oid/roles` | member | `{ roles: [{ id, source, organizationId, name, description, permissions, types, members, projects, invitations }], builtin, permissions }`: the [organization custom roles](../../guides/access-control/members.md#organization-custom-roles). |
+| GET | `/v1/organizations/:oid/roles` | member | `{ roles: [{ id, source, organizationId, name, description, permissions, types, writeScope, members, projects, invitations }], builtin, permissions }`: the [organization custom roles](../../guides/access-control/members.md#organization-custom-roles). |
 | GET | `/v1/organizations/:oid/roles/:id` | member | `{ role }`; administrators also get `assignments: [{ projectId, projectName, userId, email, name }]`. |
-| POST | `/v1/organizations/:oid/roles` | administrator | `{ name, description?, permissions, types? }` → `201 { role }`. |
+| POST | `/v1/organizations/:oid/roles` | administrator | `{ name, description?, permissions, types?, writeScope? }` → `201 { role }`. `writeScope` is the [write scope](../permissions.md#write-scope). |
 | PATCH | `/v1/organizations/:oid/roles/:id` | administrator | The same fields; a field left out keeps its value → `{ role }`. |
 | DELETE | `/v1/organizations/:oid/roles/:id?reassign=` | administrator | → `{ ok, moved, toViewer, invitations }`. `409 role_in_use` while assigned, unless `reassign` names a replacement. |
 

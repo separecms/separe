@@ -62,7 +62,7 @@ Credentials, errors, paging and the other conventions of every route are on the 
   - `customRole` is `{ id, name }` when the caller has a custom role.
   - `organization` is `{ id, name, slug, suspended? }`.
   - `organizationRole` is `"administrator"` when your admin access comes from your organization role (for an organization token: its role). Otherwise it is `null`.
-  - `scope` is `{ datasets, types: { read, write } }`, the caller's [type scope](../permissions.md#type-scope). `null` means unrestricted.
+  - `scope` is `{ datasets, types: { read, write }, writeScopes }`, the caller's [type scope](../permissions.md#type-scope), where `null` means unrestricted, and the [write scopes](../permissions.md#write-scope) that apply. With a write scope, `create` maps each type the caller can create to its start values.
   - `mediaLimits` is the server's upload limits, `{ maxImageMb, maxFileMb }` (`SEPARE_MAX_IMAGE_MB`, `SEPARE_MAX_FILE_MB`).
   - `api` is where the project API answers: `{ url, projectHost }`. `url` is `<site address>/p/<projectId>/v1`. `projectHost` is `null`, or with a base domain `{ origin, url, sdk: { apiHost, useProjectHostname: true } }` ([Project hosts](../http-api.md#project-hosts)).
   - `brand` is the project's [brand](#brand) with `effective`.
@@ -98,7 +98,7 @@ curl "$SEPARE/v1/projects/$PROJECT" -H "Authorization: Bearer $TOKEN"
                  "contentVersion": 0, "createdAt": "…" }],
   "organization": { "id": "org_default", "name": "Demo organization", "slug": "demo" },
   "organizationRole": null,
-  "scope": { "datasets": null, "types": { "read": null, "write": null } },
+  "scope": { "datasets": null, "types": { "read": null, "write": null }, "writeScopes": [] },
   "modules": [ "…" ],
   "mediaLimits": { "maxImageMb": 25, "maxFileMb": 200 },
   "api": { "url": "https://cms.example.com/p/38mtb72w/v1", "projectHost": null }
@@ -283,8 +283,14 @@ Every write of this section (members, invitations, roles, bulk changes) is Studi
 | DELETE | `/v1/projects/:projectId/invitations/:id` | `admin` | Revokes the invitation. |
 | GET | `/v1/projects/:projectId/roles` | `content:read` | `{ builtin, roles, organizationRoles }`: the built-in roles, the project's custom roles (`source: "project"`) and its organization's roles (`source: "organization"`, with `members` in this project). |
 | POST, PATCH, DELETE | `/v1/projects/:projectId/roles[/:id]` | `admin` | Manage custom roles. |
+| POST | `/v1/projects/:projectId/roles/check` | `admin` | What a [write scope](../permissions.md#write-scope) would allow, before you save it. |
 
-- **POST, PATCH, DELETE `/v1/projects/:projectId/roles[/:id]`**: The body is `{ name, description?, permissions, datasets?, types? }`, with `types` the [type scope](../permissions.md#type-scope) `{ read, write }`. The response lists `warnings` for type names the schema does not define. `DELETE …?reassign=<role>` moves the members first. `409 role_exists`, also for the name of one of the organization's roles.
+- **POST, PATCH, DELETE `/v1/projects/:projectId/roles[/:id]`**: The body is `{ name, description?, permissions, datasets?, types?, writeScope? }`, with `types` the [type scope](../permissions.md#type-scope) `{ read, write }` and `writeScope` the [write scope](../permissions.md#write-scope) `{ filter, fields }` or `null`. A role with a write scope is listed with `writeLimit`, the limit in words. The response lists `warnings` for type names the schema does not define. `DELETE …?reassign=<role>` moves the members first. `409 role_exists`, also for the name of one of the organization's roles.
+- **POST `/v1/projects/:projectId/roles/check`**: the body is `{ writeScope, permissions?, types?, dataset? }`. Nothing is saved. A wrong filter answers `422 invalid_write_filter` with `details.position`. The answer has:
+  - `limit`: the limit in words;
+  - `warnings`: what the filter may not mean, and field names no document type has;
+  - `matches`: `{ dataset, total, of, byType, examples }`, the documents that match now. `identity()` counts as you;
+  - `create`: the types a new document can be created of, with its start values.
 
 ### Export the members
 
@@ -443,15 +449,16 @@ Creating, changing and revoking tokens is Studio only for agents and tokens (`40
 | Method | Path | Permission | Description |
 |---|---|---|---|
 | GET | `/v1/projects/:projectId/tokens` | `admin` | `{ defaults, tokens }`. |
-| POST | `/v1/projects/:projectId/tokens` | `admin` | `{ label?, role?, permissions?, datasets?, types?, rateLimit?, policy?, agentId? }`. `agentId`: the token acts as that custom agent. |
+| POST | `/v1/projects/:projectId/tokens` | `admin` | `{ label?, role?, permissions?, datasets?, types?, writeScope?, rateLimit?, policy?, agentId? }`. `agentId`: the token acts as that custom agent. |
 | GET | `/v1/projects/:projectId/tokens/:tokenId` | `admin` | `{ token, origin, originSummary, policy, summary }`. |
-| PATCH | `/v1/projects/:projectId/tokens/:tokenId` | `admin` | `{ rateLimit?, types?, policy?, agentId? }`: limits, the type scope, the agent policy and the custom agent it acts as (`null` removes the link) in one call. Activity: `token.agent_linked`. |
+| PATCH | `/v1/projects/:projectId/tokens/:tokenId` | `admin` | `{ rateLimit?, types?, writeScope?, policy?, agentId? }`: limits, the type scope, the write scope, the agent policy and the custom agent it acts as (`null` removes the link) in one call. Activity: `token.agent_linked`. |
 | DELETE | `/v1/projects/:projectId/tokens/:tokenId` | `admin` | Revokes the token immediately. |
 
 - **GET `/v1/projects/:projectId/tokens`**: each token is metadata only, never the secret. `defaults` is `{ tokenRateLimit, oauthRateLimit, actionsPerMinute }`. Each token carries:
   - its `role`, permissions and datasets;
   - `rateLimit` and `effectiveRateLimit`;
   - `types`, its [type scope](../permissions.md#type-scope) `{ read, write }`;
+  - `writeScope`, its [write scope](../permissions.md#write-scope) or `null`, and `writeLimit`, the limit in words;
   - `agentPolicy`, and `policySummary`, a short text;
   - `origin`: who created it;
   - `oauth`: `{ grantId, client, user }` when an OAuth app holds it, else `null`.
@@ -462,12 +469,14 @@ Creating, changing and revoking tokens is Studio only for agents and tokens (`40
   - A list equal to a role's permissions is stored as that role.
   - The permissions must be a subset of yours. Datasets are inherited when omitted and must lie within yours.
   - `types` is the [type scope](../permissions.md#type-scope) `{ read, write }`. The default `{ "read": ["*"], "write": null }` reads every type without private content. Name a private type to read it: `{ "read": ["*", "lead"] }`. It must lie within yours (`403 type_not_allowed`), and names must be document types (`400 bad_request`).
+  - `writeScope` is the [write scope](../permissions.md#write-scope) `{ filter, fields }`, or `null` for no limit. It cannot go with `admin`, `schema:write`, `automations:write` or `content:create` (`422 write_scope_not_available`).
   - Write-only tokens (`["content:create"]`) name the private types they create in `types.write`.
   - A `policy` is an [agent policy](../permissions.md#agent-credentials-and-policies). A token with a policy reads over HTTP but writes only over MCP: its HTTP writes get `403 agent_policy_requires_mcp`.
 - **GET `/v1/projects/:projectId/tokens/:tokenId`**: The token (with its `role` and `effectiveRateLimit`), who created it (`origin`: `{ kind: user | token | personal, id, label, client? }`, `null` = unknown), and its agent policy (`{ requireApproval }`, the tools that wait for a person) with a one-line `summary`.
 - **PATCH `/v1/projects/:projectId/tokens/:tokenId`**: returns `{ token }`. Everything is checked before anything is written. See [Permissions](../permissions.md#api-tokens).
   - `rateLimit` is requests per minute (1–100000), or `null`.
   - `types` replaces the keys you send (`read`, `write`); a key left out keeps its list. `write` is kept within `read`. Names must be document types. Admin tokens cannot be limited to types.
+  - `writeScope` replaces the whole write scope; `null` removes it.
   - `policy` is `{ "requireApproval": [tool or group names, "writes" or "*"] }`. Other policy fields are `400 bad_request` ("Unknown policy fields").
   - A policy set by an agent keeps the agent's own approvals.
   - Not on the calling token itself (`403 self_modification`). Unknown fields: `400 bad_request`.
@@ -485,7 +494,7 @@ curl -X POST "$SEPARE/v1/projects/$PROJECT/tokens" -H "Authorization: Bearer $AD
     "label": "CI read", "prefix": "tsk_cNuPRO3X",
     "role": "viewer", "permissions": ["content:read"], "datasets": ["production"],
     "createdBy": "usr_…", "createdAt": "…", "lastUsedAt": null,
-    "rateLimit": null, "types": { "read": ["*"], "write": null }, "agentPolicy": null,
+    "rateLimit": null, "types": { "read": ["*"], "write": null }, "writeScope": null, "agentPolicy": null,
     "origin": { "kind": "user", "id": "usr_…", "label": "Demo Admin" }
   },
   "secret": "tsk_cNuPRO3X5uIFkuRX4HlBieahSE1FHMCLIyLQJcj_RRg",

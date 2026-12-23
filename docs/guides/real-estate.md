@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-11
+updated: 2026-12-23
 ---
 
 # Real estate websites
@@ -82,6 +82,18 @@ export const agent = defineType({
 
 - `inverse` gives each office an **Agents** field that lists its agents. Nothing is stored on the office ([Inverse](../reference/schema/field-types.md#inverse)).
 - For public agent pages built from Studio accounts, read [User profiles and author pages](profiles.md).
+
+### Let brokers change only their own listings
+
+Give a listing a field for the person in Separe who looks after it:
+
+```ts
+defineField({ name: 'owner', type: 'user', title: 'Broker' }),
+```
+
+Then create a role under **Settings › Members › Roles** with **Limit on changes › Only some documents › The person is named in a field › Broker**. Each broker edits and publishes their own listings and reads the others. A new listing names them already.
+
+An office manager's role uses **A field has a value** with the office. Details: [Limit a role to some documents or fields](access-control/members.md#limit-a-role-to-some-documents-or-fields).
 
 ## Districts
 

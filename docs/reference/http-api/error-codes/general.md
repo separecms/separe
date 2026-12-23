@@ -203,6 +203,11 @@ Every code, with the page it is on, is listed on [Error codes](../error-codes.md
 | 422 | `invalid_geocode_settings` | `PATCH /v1/instance/geocode` with a value that is not a setting: an unknown key, `enabled` that is not true or false, a `url` that is not a plain http(s) URL. `details.field` names it. |
 | 422 | `invalid_search_engine_settings` | `PATCH /v1/instance/search-engines` with an unknown key, or `hideMedia` that is not true or false. `details.field` names it. |
 | 403 | `type_not_allowed` | A write to a type outside `types.write`, or a token or role granting types beyond your own scope. |
+| 403 | `document_out_of_scope` | The document does not match the caller's [write scope](../../permissions.md#write-scope), or would stop matching it (`details.when`: `before` or `after`). |
+| 403 | `field_not_writable` | The change touches fields outside the write scope. `details.fields` names them. |
+| 403 | `publish_out_of_scope` | The draft holds changes to fields the caller may not change, so publishing would publish them too. `details.fields` names them. |
+| 422 | `invalid_write_filter` | The `filter` of a write scope cannot be read, is too long or uses something a write filter cannot. `details.position` and `details.allowed` help to fix it. |
+| 422 | `write_scope_not_available` | A write scope together with a permission that could change or avoid it. `details.permissions` names them. |
 | 422, 502, 503 | `agent_*` | AI action failures: see [Agents, AI actions and MCP](ai-and-mcp.md#agents-ai-actions-and-mcp). |
 | 429 | `rate_limited` | Too many failed logins (per client and email, per email, or per network across accounts: `details.scope: "network"`), a token over its rate limit, or too many embed / geocode requests (with `Retry-After`). |
 | 403 | `firewall_blocked` | A firewall rule blocked the request (`details.ruleId`). |
@@ -278,4 +283,7 @@ Every code, with the page it is on, is listed on [Error codes](../error-codes.md
 - **`query_too_expensive`**: `match`, `score()` and `geo::contains` / `geo::intersects` are charged for the words and vertex pairs they compare. Building an index is not charged to the query. When a word index for `match` was too large to build, the message names it and the query was charged for the scan ([Index builds](../../../self-hosting/performance-and-caching.md#index-builds)).
 - **`dictionary_new_limit`**: Review them in **Translations → Dictionary → New** (`details: { pending, limit, requested }`).
 - **`type_not_allowed`**: raised by a release action (schedule, unschedule, archive, unarchive, delete, revert) on a release that holds documents outside the caller's type scope. Also by cancelling the schedule of a document type the caller may not publish.
+- **`document_out_of_scope`**: `details.writeScope` is the limit that refused. When a new document only lacks the start values, `details.initial` has them: create it with those.
+- **`field_not_writable`**: leave the fields as they are; a replace must send them unchanged. `details.frozen: true` means the limit itself reads the field. `details.action` names an action on the whole document (create, unpublish, delete). `details.hiddenFields` counts private fields you cannot read.
+- **`publish_out_of_scope`**: ask somebody who may publish these fields to publish the document, or to discard those changes.
 - **`internal_error`**: the message is generic everywhere, also in MCP tool results, release errors and webhooks. `details.errorId` finds the entry in the server log.
