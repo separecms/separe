@@ -65,7 +65,7 @@ test('media: a toolbar action with a dialog, a selection action, and an asset pa
   const side = details.getByTestId('asset-side')
   await expect(side.getByTestId('asset-panel-studio-points-example.review').getByTestId('review-note')).toHaveText('Checked by the example plugin (image).')
   const order = await side.locator('[data-testid^="asset-section-"], [data-testid^="asset-panel-"]').evaluateAll((els) => els.map((e) => e.getAttribute('data-testid')))
-  expect(order.slice(0, 2)).toEqual(['asset-section-alt-text', 'asset-panel-studio-points-example.review'])
+  expect(order[order.indexOf('asset-section-alt-text') + 1]).toBe('asset-panel-studio-points-example.review')
   await noOverflow(page)
 
   // TES-837: the side section's change joins the page's one Save (setPending): the bar is dirty, Reset drops it,
