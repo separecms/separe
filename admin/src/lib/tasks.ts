@@ -1,12 +1,13 @@
 // 0.17 (WS-C): the Tasks queue (GET/POST /v1/projects/:pid/tasks…): agent drafts to review, agent tool calls waiting
 // for approval, automation approval steps and (TES-528) failed single-document schedules. Ids: review:<dataset>:<documentId>,
-// call:<id>, step:<id>, schedule:<id>. TES-551 (M2): held calls of AI agent runs (ai_call, aicall:<id>) and their
+// call:<id>, step:<id>, schedule:<id>; TES-981: planned publishing that waits, waiting:schedule:<id> and
+// waiting:release:<dataset>:<id>. TES-551 (M2): held calls of AI agent runs (ai_call, aicall:<id>) and their
 // proposals (ai_proposal, aiprop:<id>), the agents module. TES-771: proposed instructions and preferences (ai_instruction,
 // aiinstr:<id>); a decision takes fields (some of a proposal's fields), values (edited values) and learn (a rejection's
 // reason offered as a proposed instruction).
 import { api, ApiError } from './api'
 
-export type TaskKind = 'draft_review' | 'tool_call' | 'automation_step' | 'schedule_failed' | 'ai_call' | 'ai_proposal' | 'ai_instruction' | 'publish_review'
+export type TaskKind = 'draft_review' | 'tool_call' | 'automation_step' | 'schedule_failed' | 'publish_waiting' | 'ai_call' | 'ai_proposal' | 'ai_instruction' | 'publish_review'
 export type TaskStatus = 'open' | 'approved' | 'rejected' | 'failed' | 'cancelled' | 'expired'
 export interface Task {
   id: string
@@ -41,7 +42,7 @@ export function shownApproval(t: Pick<Task, 'approval' | 'publish'>): { a: TaskA
   if (pub && (pub.by.length || !t.approval)) return { a: pub, publish: true }
   return t.approval ? { a: t.approval, publish: false } : null
 }
-/** TES-931: `publish` is for draft reviews: approve keeps the agent's change in the draft and publishes nothing. */
+/** TES-931: `publish` is for draft reviews, document reviews and planned publishing that waits: approve keeps the agent's change in the draft and publishes nothing. */
 export type Decision = 'approve' | 'reject' | 'publish' | 'cancel'
 /** What goes with a decision: a comment (a rejection's reason), a step's input, and (TES-771) a proposal's kept fields and edited values, learn. */
 export interface DecideExtra { comment?: string; input?: unknown; fields?: string[]; values?: Record<string, unknown>; learn?: boolean

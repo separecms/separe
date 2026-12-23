@@ -404,11 +404,13 @@ const SUMMARIES = {
     archived: 'Archived', unarchived: 'Took out of the archive', deleted: 'Deleted', reverted: 'Reverted',
     document_added: (_d, l) => `Added a document to ${release(_d, l)}`, document_removed: (_d, l) => `Removed a document from ${release(_d, l)}`,
     failed: (d, l) => `Could not publish ${release(d, l)}${errorOf(d)}`,
+    waiting: (d, l) => `Held back ${release(d, l)} at its time: whoever scheduled it may not publish it`, // TES-981
   }, release),
   ...family('schedule', {
     created: 'Scheduled the publishing of', cancelled: 'Cancelled the scheduled publishing of', rescheduled: 'Moved the scheduled publishing of',
     published: 'Published as scheduled', unpublished: 'Unpublished as scheduled',
     failed: (d, l) => `Could not run the scheduled change of ${l || 'a document'}${errorOf(d)}`,
+    waiting: (_d, l) => `Held back the scheduled change of ${l || 'a document'}: whoever planned it may not publish it`, // TES-981
   }, (d, l) => (l || str(d.documentId) || 'a document')),
   // TES-556: restricted documents (who may open a document; the people are in details, never in the sentence)
   ...family('document_access', {

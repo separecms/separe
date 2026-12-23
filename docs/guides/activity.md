@@ -90,6 +90,7 @@ Each event has a category:
   - `view.saved` and `view.deleted`: saved database views of [Notion-style types](notion-style-pages.md);
   - `view.header_saved`: the [database header](notion-style-pages/database-views.md#the-database-header) of a type changed;
   - `view.exported`: a view or a type downloaded as [CSV](csv.md);
+  - `schedule.waiting` and `release.waiting`: planned publishing did not run, because whoever planned it may not publish it;
   - `schedule.rescheduled` and `release.rescheduled`: a schedule or a release moved to another time;
   - `calendar.rescheduled`: the planned date of a draft moved;
   - `calendar.feed_created` and `calendar.feed_revoked`: iCal feeds of the [publishing calendar](calendar.md#activity);

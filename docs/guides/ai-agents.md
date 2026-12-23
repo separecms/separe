@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-22
+updated: 2026-12-23
 ---
 
 # Agent policies, AI actions and Tasks
@@ -401,7 +401,8 @@ The views per kind:
 - **Automations** (kind `automation_step`, when the automations module is on): an `approval` step of an automation run ([Automations: approvals](automations/flows.md#approvals-waiting-for-a-person)).
   - **Approve**: the run continues with `approved`.
   - **Reject**: the run continues with `rejected`.
-- **Failed schedules** (kind `schedule_failed`): a scheduled publish or unpublish of one document that could not run, for example because the draft no longer validates. It shows the error and who scheduled it. **Scheduled by me** lists your own: this is where you learn that your schedule failed. A [`schedule.failed` webhook](webhooks.md#events) fires too.
+- **Planned publishing that waits** (kind `publish_waiting`): a schedule or a release whose planner may not publish it at its time ([Whose right it runs with](releases.md#whose-right-it-runs-with)). A person decides: **Publish now**, **Plan again** or **Cancel**.
+- **Failed schedules** (kind `schedule_failed`): a scheduled publish or unpublish of one document that could not run, for example because the draft no longer validates. It shows the error and who scheduled it. **Planned by me** lists your own: this is where you learn that your schedule failed. A [`schedule.failed` webhook](webhooks.md#events) fires too.
   - **Cancel schedule** (reject) cancels it.
   - To run it again, fix the document and move the schedule in the [calendar](calendar.md), or schedule it again from the document. The task closes when the schedule is pending again or cancelled.
 
@@ -515,6 +516,7 @@ Who sees a request:
 - An agent sees only its own requests.
 - **Automation steps:** the step's assignees, owners and admins. An agent credential only when the step sets `allowAgents`. Otherwise it gets `403 approval_needs_person`.
 - **Failed schedules:** anyone with `content:publish` on the document's type cancels one. Everyone who reads the document sees it.
+- **Planned publishing that waits:** a person who may publish every document of it. Everyone who reads the document, or the list of releases, sees it.
 
 A request or automation step is decided once. A second decision gets `409 task_closed`.
 

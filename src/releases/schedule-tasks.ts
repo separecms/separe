@@ -26,7 +26,7 @@ function scheduleTasks(app: App, access: Access, filter: TaskFilter): Task[] {
     const ctx: Ctx = { project, ds, access }
     const raw = app.store.load(ds)
     for (const s of releases(app).listSchedules(ctx, { states: ['failed'] })) {
-      if (filter.mine && s.createdBy !== access.author) continue
+      if (filter.mine && s.plannedBy !== access.author) continue
       out.push(scheduleTask(app, access, ds.name, s, raw.get(`drafts.${s.documentId}`), raw.get(s.documentId), schema, locale))
     }
   }
@@ -36,14 +36,14 @@ function scheduleTasks(app: App, access: Access, filter: TaskFilter): Task[] {
 function scheduleTask(app: App, access: Access, dataset: string, s: DocumentSchedule, draft: Doc | undefined, published: Doc | undefined, schema: ReturnType<App['schemas']['get']>, locale: string): Task {
   const doc = draft ?? published
   const title = (draft && documentTitle(schema.get(draft._type), draft, locale)) || (published && documentTitle(schema.get(published._type), published, locale)) || (draft || published ? 'Untitled' : s.documentId)
-  const who = app.admin.userById(s.createdBy)
+  const who = app.admin.userById(s.plannedBy)
   return {
     id: `schedule:${s.id}`, kind: 'schedule_failed', status: 'open', title: `The scheduled ${s.action} of ${title} failed`,
     summary: s.error ? `${s.error.code}: ${s.error.message}` : 'The schedule could not run', createdAt: s.updatedAt,
-    requestedBy: { kind: who ? 'user' : 'token', id: s.createdBy, label: who ? who.name || 'A member' : 'An API token' },
+    requestedBy: { kind: who ? 'user' : 'token', id: s.plannedBy, label: who ? who.name || 'A member' : 'An API token' },
     document: { id: s.documentId, type: doc?._type ?? '', dataset, title },
     canDecide: !!doc && can(access, 'content:publish', dataset, doc._type),
-    details: { schedule: s, scheduledBy: s.createdBy, mine: s.createdBy === access.author },
+    details: { schedule: s, scheduledBy: s.plannedBy, mine: s.plannedBy === access.author },
   }
 }
 

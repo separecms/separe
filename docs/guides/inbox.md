@@ -29,7 +29,7 @@ In the Studio: [Ask for a review and approve](../manual/review.md), [The Inbox a
 
 **Needs you** lists what waits for you:
 
-- the open tasks you may decide: agent drafts, agents' requests and proposals, automation approval steps, failed schedules;
+- the open tasks you may decide: agent drafts, agents' requests and proposals, automation approval steps, planned publishing that waits, failed schedules;
 - agents' calls that act on an organization or the server you administer ([Outside projects](#outside-projects));
 - the comment threads that wait for your answer (with comments on);
 - direct asks until you open them: review requests, agents' questions, and mentions of you in a page or a discussion.
@@ -79,7 +79,7 @@ When nothing needs you and you have unread updates, the bell shows a dot instead
 - **Reviews before publishing**: documents that go live, or come down, only after an approval, and drafts a contributor asked about ([Review before publishing](approvals.md#review-before-publishing)).
 - **Requests**: agent tool calls that wait for an approval.
 - **Automations**: approval steps of automations (with the automations module on). **Show** picks **For me**, **All open** or **Closed**.
-- **Failed schedules**: scheduled publishes that failed.
+- **Planned publishing**: what did not go live at its time. Either [whoever planned it may not publish it](releases.md#whose-right-it-runs-with), or the document has errors.
 
 `G` `T` opens All tasks. An automation task has its own address, `inbox/tasks/<task id>`, which opens it highlighted in **Automations**. The addresses `/tasks?tab=<view>` and `/tasks/<task id>` open the matching view too.
 

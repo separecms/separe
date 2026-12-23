@@ -26,7 +26,6 @@ import { baseOf } from '../lib/names.ts'
 import { SepareError, badRequest, documentNotFound, forbidden } from '../lib/errors.ts'
 import { restrictedIn, listWalker, listsOf, listsKey, levelIn, levelOfAll, atLeast, hidesReads, isLock, isGeneralAccess, SCHEDULER_AUTHOR, type AccessLevel, type AccessList, type DatasetAccess, type GeneralAccess } from './model.ts'
 import { parentOf } from '../taxonomy/hierarchy.ts'
-import type { Principal } from '../auth/permissions.ts'
 
 interface Row { doc_id: string; general_access: GeneralAccess; user_id: string | null; level: AccessLevel | null }
 interface Loaded { sig: string; rows: [string, GeneralAccess, [string, AccessLevel][]][] }
@@ -36,7 +35,7 @@ const seesAllSelf = (a: Access): boolean => can(a, 'admin') || (a.principal.kind
 
 /**
  * May the caller read and manage every restricted document (project admins, the server's own work)? TES-852: the
- * scheduler too: a schedule is checked against the person who made it when it runs (SharingService.assertScheduled).
+ * scheduler too: a schedule is checked against whoever planned it when it runs (ReleaseService.runDue).
  * TES-850: and every principal of its sharing cap (an agent run never sees more than its starter).
  */
 export const seesAllRestricted = (a: Access): boolean => seesAllSelf(a) && (a.sharingCap ?? []).every((c) => c.admin)
@@ -639,35 +638,6 @@ export class SharingService {
     if (need === 'comment') return new SepareError(403, 'document_view_only', `You may read ${id} but not comment on it`, { details: { documentId: id, id, level },
       hint: 'Someone with full access to the document can give you the comment level (GET …/access/<dataset>/<id> lists them)' })
     return viewOnly(id, level)
-  }
-
-  /**
-   * TES-852: the scheduler publishes what a person scheduled. When a schedule or a scheduled release runs, the person
-   * (or token) who made it must still be allowed to edit each restricted or locked document it changes; else it fails
-   * with their refusal, as their own publish would.
-   */
-  assertScheduled(ctx: Ctx, ids: Iterable<string>, by: string | null | undefined): void {
-    if (!this.any(ctx.project.id)) return
-    const raw = this.app.store.load(ctx.ds)
-    let who: Access | null | undefined
-    for (const id of ids) {
-      const base = baseOf(id)
-      const doc = raw.get(`drafts.${base}`) ?? raw.get(base)
-      if (!doc || !this.listsOf(ctx.ds, doc).length) continue
-      who ??= this.accessOf(ctx.project.id, by)
-      const as: Access = who ?? { principal: { kind: 'anonymous' }, projectId: ctx.project.id, perms: new Set(), datasets: null, types: ctx.access.types, author: by ?? 'anonymous' }
-      const no = this.refusal({ ...ctx, access: as }, doc, 'edit')
-      if (no) throw no
-    }
-  }
-
-  /** The access of the person or token an author id names (who made a schedule), or null when it is gone or disabled. */
-  accessOf(projectId: string, author: string | null | undefined): Access | null {
-    if (!author) return null
-    const u = this.app.admin.userById(author)
-    if (u) return u.status === 'disabled' ? null : this.app.identity.access({ kind: 'user', user: u }, projectId)
-    const t = this.app.admin.tokens(projectId).find((x) => x.id === author)
-    return t ? this.app.identity.access({ kind: 'token', token: t, via: 'api' } as Principal, projectId) : null
   }
 
   #userId(ref: string): string {

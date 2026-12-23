@@ -7,6 +7,8 @@
 //   automation_step an automation's approval step (automation_tasks; the automations module): the run continues
 //   schedule_failed a single-document schedule that could not run (document_schedules, state failed; TES-528): the
 //                   person who scheduled it sees it as theirs; move it (the calendar) or reject = cancel it
+//   publish_waiting planned publishing held back at its time, because whoever planned it may not publish it
+//                   (src/releases/waiting-tasks.ts; TES-981): publish = publish it now, cancel = take the plan away
 //   ai_call         a tool call of an AI agent's background run that waits for a person (ai_run_approvals; TES-551 M2):
 //                   approve = the run runs it as its next step (bound to its arguments, once); reject = it does not
 //   ai_proposal     a change an AI agent with autonomy suggest proposed in a run (ai_proposals, source run): approve =
@@ -17,7 +19,7 @@
 // Routes: src/server/routes/tasks.ts. MCP: list_tasks, decide_task (src/mcp/tools/tasks.ts). Studio: Tasks.
 // The stores stay as they are; TES-894: each kind is a TaskSource (./task-types.ts) and this module lists and decides across
 // them with one id scheme:
-//   review:<dataset>:<documentId>   call:<approvalId>   step:<automationTaskId>   schedule:<scheduleId>   aicall:<id>   aiprop:<id>   aiinstr:<id>
+//   review:<dataset>:<documentId>   call:<approvalId>   step:<automationTaskId>   schedule:<scheduleId>   waiting:schedule:<scheduleId>   waiting:release:<dataset>:<releaseId>   aicall:<id>   aiprop:<id>   aiinstr:<id>
 import type { App } from '../server/context.ts'
 import type { Access } from '../auth/permissions.ts'
 import type { User } from '../store/types.ts'
@@ -152,7 +154,7 @@ export function checkTaskDecision(app: App, access: Access, id: string, d: TaskD
 function onlyForDrafts(source: TaskSource, d: TaskDecisionInput) {
   if (d.reviewed && source.kind !== 'draft_review') throw badRequest(`reviewed is for draft reviews, not ${source.kind}`, undefined, 'Leave it out')
 }
-const notPublishable = (kind: string) => new SepareError(400, 'bad_request', `A task of kind ${kind} cannot be published`, { hint: 'publish is for draft reviews (review:<dataset>:<id>) and document reviews (publish:<id>); approve or reject this one' })
+const notPublishable = (kind: string) => new SepareError(400, 'bad_request', `A task of kind ${kind} cannot be published`, { hint: 'publish is for draft reviews (review:<dataset>:<id>), document reviews (publish:<id>) and planned publishing that waits (waiting:…); approve or reject this one' })
 /** TES-771: what an approval does under the approval rules (throws when the caller may not approve). */
 function gateOutcome(app: App, access: Access, task: Task, d: TaskDecisionInput, outcome: string): string {
   const { source } = sourceOf(task.id)

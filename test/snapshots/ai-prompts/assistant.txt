@@ -677,7 +677,7 @@ Document types:
  },
  {
   "name": "list_releases",
-  "description": "Content releases of the dataset: id, title, releaseType (asap | scheduled | undecided), state (active | scheduled | published | archived), publishAt, documentCount and the query perspective (\"release:<id>\"). Query a release with the query tool and perspective \"release:<id>\" to see the site as it will be once the release publishes.",
+  "description": "Content releases of the dataset: id, title, releaseType (asap | scheduled | undecided), state (active | scheduled | published | archived), publishAt, documentCount and the query perspective (\"release:<id>\"). waiting: why its time passed and nothing was published. Query a release with the query tool and perspective \"release:<id>\" to see the site as it will be once the release publishes.",
   "parameters": {
    "type": "object",
    "properties": {
@@ -705,7 +705,7 @@ Document types:
  },
  {
   "name": "list_tasks",
-  "description": "What waits for a decision: agent drafts, your held calls, automation approvals, failed schedules, AI proposals. Check an \"approval_required\" answer with its id (the result is there once approved). scope organization or instance: your calls that wait outside projects.",
+  "description": "What waits for a decision: agent drafts, your held calls, automation approvals, held or failed schedules, AI proposals. Check an \"approval_required\" answer with its id (it holds the result once approved). scope organization or instance: your calls that wait outside projects.",
   "parameters": {
    "type": "object",
    "properties": {
@@ -724,7 +724,7 @@ Document types:
     },
     "status": {
      "type": "string",
-     "description": "open (default), closed or all",
+     "description": "Default open",
      "enum": [
       "open",
       "closed",
@@ -739,6 +739,7 @@ Document types:
        "draft_review",
        "publish_review",
        "tool_call",
+       "publish_waiting",
        "automation_step",
        "schedule_failed",
        "ai_call",

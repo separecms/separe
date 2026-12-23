@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-22
+updated: 2026-12-23
 ---
 
 # Schedule a post
@@ -40,6 +40,8 @@ Click **Cancel schedule** in the bottom bar. The post stays a draft. To move it 
 **I picked a date in the past.** The post goes live as soon as you click **Publish**, and readers see the older date.
 
 **What if it fails?** You get a message in your Inbox and an email.
+
+**What if the person who scheduled it leaves?** The post does not go live by itself. It waits in the Inbox of the people who may publish it. See [The Inbox and tasks](inbox.md#something-was-not-published-as-planned).
 
 **I want several posts to go live at the same time.** Use a release. See [Publish several things together](releases.md).
 

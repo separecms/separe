@@ -32,9 +32,9 @@ registerScopedTools((env): ScopedTool[] => {
   return [
     {
       name: 'list_tasks', toolset: 'collaboration', untrustedOutput: true, title: 'Tasks', group: 'reviews', perm: 'content:read', annotations: { title: 'Tasks', ...ANN.read },
-      description: 'What waits for a decision: agent drafts, your held calls, automation approvals, failed schedules, AI proposals. ' +
-        'Check an "approval_required" answer with its id (the result is there once approved). scope organization or instance: your calls that wait outside projects.',
-      inputSchema: toolHelpers.obj({ scope: str('Default project', { enum: ['project', 'organization', 'instance'] }), id: str('One task'), status: str('open (default), closed or all', { enum: ['open', 'closed', 'all'] }), kind: strs('Kinds', { enum: taskKinds() }),
+      description: 'What waits for a decision: agent drafts, your held calls, automation approvals, held or failed schedules, AI proposals. ' +
+        'Check an "approval_required" answer with its id (it holds the result once approved). scope organization or instance: your calls that wait outside projects.',
+      inputSchema: toolHelpers.obj({ scope: str('Default project', { enum: ['project', 'organization', 'instance'] }), id: str('One task'), status: str('Default open', { enum: ['open', 'closed', 'all'] }), kind: strs('Kinds', { enum: taskKinds() }),
         dataset: str('Dataset'), documentId: str('Document id'), mine: bool('Yours, or yours to decide'),
         full: bool('With call previews'),
         q: str('Search text'), type: strs('Document types'), requestedBy: strs('Requester ids'), olderThanDays: int('Min. days waited'),
@@ -65,7 +65,7 @@ registerScopedTools((env): ScopedTool[] => {
       heldOutside: (a) => outside(a),
       description: 'Approve or reject an automation approval step whose step sets allowAgents (the run continues with the decision; input answers the step\'s form), or cancel one of your own pending tool calls (decision "cancel"; also those that wait outside projects). ' +
         'Draft reviews: approve keeps the agent\'s change in the draft, unpublished; reject undoes only that change; publish makes it live. approve and publish need content:publish. Rejecting (or cancelling) a failed schedule cancels the schedule (content:publish); to run it again, move it with reschedule_calendar_entry or make a new one with schedule_document. ' +
-        'Other agents\' tool calls and applying AI work need a person (403 human_required): tell the user to decide them in the Inbox (All tasks). ' +
+        'Other agents\' tool calls, publish_waiting and applying AI work need a person (403 human_required): tell the user to decide them in the Inbox (All tasks). ' +
         'ids (up to 100) decides several with the same decision, each on its own: { results: [{ id, ok, task | error }] }. dryRun: true decides nothing and says per task what would happen (outcome) or why it would fail. ' +
         'aiprop: fields applies some fields, values edited ones; a rejection\'s comment reaches the agent, learn: true offers it as an instruction. aiinstr: approve accepts (values edits it), reject deletes.',
       inputSchema: toolHelpers.obj({ id: str('Task id from list_tasks'), ids: strs('Several task ids (instead of id), up to 100'), decision: str('publish: draft reviews only', { enum: [...TASK_DECISIONS] }),

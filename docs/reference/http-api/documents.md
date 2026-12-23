@@ -979,10 +979,10 @@ Document schedules (one document, no release) stay on `/schedules`.
 | GET | `/p/:projectId/v1/releases/:dataset/:id/validation` | `content:read` | Publish report: `{ valid, documents: [{ id, type, action, valid, errors, warnings }], error? }`. Versions are validated with the other versions applied. |
 | GET | `/p/:projectId/v1/releases/:dataset/:id/documents/:docId` | `content:read` | One version: `{ document, published, draft, diff: [{ path, op, before, after }], validation, action, rev, baseRev }`. |
 | GET | `/p/:projectId/v1/releases/:dataset/documents/:docId` | `content:read` | The releases (any state) holding a version of the document, and its pending or failed schedules (the editor's release picker). |
-| GET | `/p/:projectId/v1/releases/:dataset/membership` | `content:read` | `{ documents: { <id>: [{ releaseId, title, state, publishAt, action }] }, schedules: { <id>: [{ id, action, runAt }] } }` for open releases (list badges). |
+| GET | `/p/:projectId/v1/releases/:dataset/membership` | `content:read` | `{ documents: { <id>: [{ releaseId, title, state, publishAt, action, waiting? }] }, schedules: { <id>: [{ id, action, runAt, waiting? }] } }` for open releases (list badges). |
 | GET | `/p/:projectId/v1/schedules/:dataset` | `content:read` | `{ schedules }`; `?documentId=`, `?state=scheduled,failed`. Schedules of documents you may not read are left out. So are those of deleted documents when your role or token reads only some types. |
 | POST | `/p/:projectId/v1/schedules/:dataset` | `content:publish` | `{ documentId, action?: "publish" \| "unpublish", at, timezone?, correction?, reviewException? }` → `201` schedule. |
-| DELETE | `/p/:projectId/v1/schedules/:dataset/:id` | `content:publish` | Cancel a scheduled (or failed) schedule. |
+| DELETE | `/p/:projectId/v1/schedules/:dataset/:id` | `content:publish` | Cancel a scheduled, waiting or failed schedule. |
 
 - **GET `/p/:projectId/v1/releases/:dataset`**: one [page](../http-api.md#paged-lists), with `sort` `created` (the default), `title`, `state`, `publishAt` or `publishedAt`. `counts` has the number of releases per state in the whole dataset.
 - **POST `/p/:projectId/v1/releases/:dataset/:id/summary/draft`**: `{ draft: { releaseId, text, unreadable, documents, moreDocuments, model, draftedAt } }`.
@@ -990,7 +990,8 @@ Document schedules (one document, no release) stay on `/schedules`.
   - At most 60 documents go to the model (`moreDocuments` counts the rest), each with up to 10 changed fields.
   - Store the edited text with `sanity.action.release.edit` (`metadata.summary`).
   - Refusals: `422 release_empty`, `403 ai_forbidden`, `403 ai_disabled`, `403 ai_agent_disabled` (the actions agent is off), `402 ai_budget_exceeded`, `404 module_disabled` (the `ai` module is off), `502 agent_output_invalid`.
-- **GET `/p/:projectId/v1/schedules/:dataset`**: an unknown `state` is `400 bad_request`.
+- **GET `/p/:projectId/v1/schedules/:dataset`**: an unknown `state` is `400 bad_request`. `plannedBy` is whose right the schedule runs with.
+- `waiting` of a release or a schedule: `null`, or `{ since, code, message, hint }` when its time passed and nothing ran, because [whoever planned it may not publish it](../../guides/releases.md#whose-right-it-runs-with).
 - **POST `/p/:projectId/v1/schedules/:dataset`**: `publish` publishes the draft as it is at that time.
   - Types with `options.schedule: false` answer `422 scheduling_disabled` ([Type options](../schema/types.md#type-options)).
   - A publish before the draft's [embargo](../../guides/drafts-and-publishing.md#embargoes) time answers `409 embargoed`.

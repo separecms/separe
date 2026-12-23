@@ -1,7 +1,7 @@
 // TES-879: All tasks, a tab of the Inbox (?tab=tasks): the project's one queue of everything that waits for a person.
 // 0.17 (WS-C) built it as its own screen: drafts AI agents wrote (TES-931: approve keeps the change, reject undoes it, publish is its own step), tool calls an
 // agent's policy holds for approval (approve = run it as the agent), approval steps of automations (the automations
-// module) and (TES-528) failed single-document schedules. TES-551 (M2), TES-771, TES-849: AI proposals gathers the held
+// module) and planned publishing that waits (TES-981) or failed (TES-528). TES-551 (M2), TES-771, TES-849: AI proposals gathers the held
 // calls and proposals of custom agents' runs, agents' requests and proposed instructions. TES-779: All lists every
 // open task with the list header; the other views are one kind each, picked with the View control (`view` in the URL).
 // /inbox/tasks/:taskId opens a linked automation task, highlighted in the Automations view.
@@ -17,7 +17,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { ReviewQueue } from '@/components/agent/ReviewQueue'
 import { ApprovalRequests } from '@/components/agent/ApprovalRequests'
 import { AutomationTasks } from '@/components/automations/AutomationTasks'
-import { FailedSchedules } from '@/components/tasks/FailedSchedules' // TES-528
+import { PlannedPublishing } from '@/components/tasks/PlannedPublishing' // TES-528, TES-981
 import { ReviewInbox, REVIEW_KINDS } from '@/components/tasks/ReviewInbox' // TES-771
 import { PublishReviews } from '@/components/tasks/PublishReviews' // TES-584
 import { AllTasks } from '@/components/tasks/AllTasks' // TES-779
@@ -42,7 +42,7 @@ export function InboxTasks() {
   const view: TasksView = requested === 'automations' && !automationsOn ? 'all' : requested
   // TES-584: only where a rule asked for a review (or somebody opens its address).
   const publishing = count('publish_review') > 0 || view === 'publishing'
-  const kinds: TaskKind[] = [...(publishing ? ['publish_review'] as const : []), 'draft_review', 'tool_call', ...(agentsOn ? ['ai_call', 'ai_proposal'] as const : []), ...(aiOn || count('ai_instruction') > 0 ? ['ai_instruction'] as const : []), ...(automationsOn ? ['automation_step'] as const : []), 'schedule_failed']
+  const kinds: TaskKind[] = [...(publishing ? ['publish_review'] as const : []), 'draft_review', 'tool_call', ...(agentsOn ? ['ai_call', 'ai_proposal'] as const : []), ...(aiOn || count('ai_instruction') > 0 ? ['ai_instruction'] as const : []), ...(automationsOn ? ['automation_step'] as const : []), 'publish_waiting', 'schedule_failed']
   const options: { id: TasksView; label: string; count?: number }[] = [
     { id: 'all', label: 'All', count: counts.data?.tasks.length },
     ...(publishing ? [{ id: 'publishing' as const, label: 'Reviews before publishing', count: count('publish_review') }] : []),
@@ -50,7 +50,7 @@ export function InboxTasks() {
     { id: 'drafts', label: 'Agent drafts', count: count('draft_review') },
     { id: 'requests', label: 'Requests', count: count('tool_call') },
     ...(automationsOn ? [{ id: 'automations' as const, label: 'Automations', count: count('automation_step') }] : []),
-    { id: 'schedules', label: 'Failed schedules', count: count('schedule_failed') },
+    { id: 'schedules', label: 'Planned publishing', count: count('publish_waiting') + count('schedule_failed') },
   ]
   // A view swap starts from a clean URL: the filters of each view are its own (and an automation task's address goes).
   const navigate = useNavigate()
@@ -73,7 +73,7 @@ export function InboxTasks() {
           </SelectContent>
         </Select>
       </div>
-      {view === 'all' ? <AllTasks kinds={kinds} open={counts.data?.tasks} /> : view === 'drafts' ? <ReviewQueue q={reviews} /> : view === 'requests' ? <ApprovalRequests /> : view === 'schedules' ? <FailedSchedules /> : view === 'publishing' ? <PublishReviews /> : view === 'review' ? <ReviewInbox /> : <AutomationTasks />}
+      {view === 'all' ? <AllTasks kinds={kinds} open={counts.data?.tasks} /> : view === 'drafts' ? <ReviewQueue q={reviews} /> : view === 'requests' ? <ApprovalRequests /> : view === 'schedules' ? <PlannedPublishing /> : view === 'publishing' ? <PublishReviews /> : view === 'review' ? <ReviewInbox /> : <AutomationTasks />}
       {!automationsOn && requested === 'automations' && <p className="flex items-center gap-2 text-sm text-muted-foreground"><ListChecks className="size-4" />Automation approvals appear here when the automations module is on.</p>}
     </div>
   )

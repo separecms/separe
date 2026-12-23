@@ -1152,7 +1152,7 @@ test('TES-910: an enabler without content:private-fields pauses a form automatio
   assert.equal(runsOf(form.id)[0].status, 'succeeded', JSON.stringify(runsOf(form.id)[0]))
 })
 
-test('TES-910: the scheduler publishes form submissions while who scheduled them reads them; else the release fails visibly', () => {
+test('TES-910: the scheduler publishes form submissions while who scheduled them reads them; else the release waits for a person', () => {
   const R = releases(app)
   const person = app.admin.createUser({ email: 'sched-forms@auto.test', name: 'Scheduler', status: 'active' })
   app.admin.setMember(project.id, person.id, 'editor')
@@ -1173,17 +1173,17 @@ test('TES-910: the scheduler publishes form submissions while who scheduled them
   assert.deepEqual(out.schedules.find((x) => x.id === sch.id), { id: sch.id, ok: true })
   assert.equal(doc('lead-s1')?.name, 'Draft')
 
-  // Who scheduled it loses content:private-fields: the scheduled publish fails with the reason, not "not found".
+  // Who scheduled it loses content:private-fields: the release waits for a person, and nothing is published.
   const rel2 = R.create(personCtx(), { title: 'Submission fix 2' })
   R.putVersion(personCtx(), rel2.id, 'lead-s1', { document: { _type: 'lead', name: 'Later' } } as never)
   R.schedule(personCtx(), rel2.id, { publishAt: at })
   const role = app.identity.store.createRole(project.id, { name: 'Publisher without submissions', permissions: ['content:read', 'content:write', 'content:publish'] })
   app.identity.store.setMember(project.id, person.id, 'viewer', role.id)
   out = R.runDue(due)
-  assert.deepEqual(out.releases.find((x) => x.id === rel2.id), { id: rel2.id, ok: false, error: 'form_submissions_forbidden' })
-  const failed = R.get(cctx(), rel2.id) as { state: string; error?: { code: string } | null }
-  assert.equal(failed.state, 'active')
-  assert.equal(failed.error?.code, 'form_submissions_forbidden')
+  assert.deepEqual(out.releases.find((x) => x.id === rel2.id), { id: rel2.id, ok: false, waiting: true, error: 'planner_not_allowed' })
+  const held = R.get(cctx(), rel2.id)
+  assert.deepEqual([held.state, held.waiting?.code, held.error], ['scheduled', 'planner_not_allowed', null])
+  assert.equal(R.mayPublish(personCtx(), { release: rel2.id })?.code, 'type_not_allowed')
   assert.equal(doc('lead-s1')?.name, 'Draft')
 })
 

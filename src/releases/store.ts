@@ -12,6 +12,15 @@ export type ReleaseType = 'asap' | 'scheduled' | 'undecided'
 export type ReleaseState = 'active' | 'scheduled' | 'published' | 'archived'
 export interface ReleaseError { code: string; message: string; at: string; details?: unknown }
 
+/**
+ * TES-981: who is responsible for a plan: the author id that planned it last (a person, a token, a connection), the
+ * automation it came from (its own credential is replaced whenever it is enabled again) and who started the AI run.
+ */
+export interface Planner { id: string; automation?: string; /** An AI agent whose run the automation started: both need the right. */ agent?: true; starter?: { kind: 'user' | 'token' | 'personal'; id: string } }
+/** Why planned publishing waits for a person (src/releases/planner.ts words them). */
+export type WaitingCode = 'planner_removed' | 'planner_disabled' | 'planner_not_allowed' | 'credential_revoked' | 'agent_off' | 'automation_off'
+export interface Waiting { since: string; code: WaitingCode }
+
 export interface Release {
   id: string
   projectId: string
@@ -31,6 +40,8 @@ export interface Release {
   createdBy: string
   /** TES-530: who scheduled it last (null until scheduled, and for rows from before) */
   scheduledBy: string | null
+  /** TES-981: held back at its time, because whoever scheduled it may not publish it; it waits for a person. The state stays `scheduled`. */
+  waiting: Waiting | null
   /** TES-770: what the release adds, changes and removes, in words (drafted by the AI or written by hand); null: none. */
   summary: ReleaseSummary | null
   createdAt: string
@@ -77,6 +88,10 @@ export interface DocumentSchedule {
   error: ReleaseError | null
   transactionId: string | null
   createdBy: string
+  /** TES-981: who planned it last (who made it, moved it or took it over): it runs with their right to publish. */
+  plannedBy: string
+  /** TES-981: held back at its time, because whoever planned it may not publish the document; it waits for a person. */
+  waiting: Waiting | null
   createdAt: string
   updatedAt: string
 }
@@ -86,7 +101,7 @@ const json = <T>(s: string | null): T | null => (s ? JSON.parse(s) as T : null)
 const toRelease = (r: Row): Release => ({
   id: r.id, projectId: r.project_id, datasetId: r.dataset_id, title: r.title, description: r.description, releaseType: r.release_type, state: r.state,
   publishAt: r.publish_at ?? null, timezone: r.timezone ?? null, reverts: r.reverts ?? null, publishedAt: r.published_at ?? null, publishedBy: r.published_by ?? null,
-  transactionId: r.transaction_id ?? null, archivedAt: r.archived_at ?? null, error: json(r.error), createdBy: r.created_by, scheduledBy: r.scheduled_by ?? null, summary: json(r.summary ?? null), createdAt: r.created_at, updatedAt: r.updated_at,
+  transactionId: r.transaction_id ?? null, archivedAt: r.archived_at ?? null, error: json(r.error), createdBy: r.created_by, scheduledBy: r.scheduled_by ?? null, waiting: json(r.waiting ?? null), summary: json(r.summary ?? null), createdAt: r.created_at, updatedAt: r.updated_at,
 })
 const toVersion = (r: Row): ReleaseVersion => ({
   releaseId: r.release_id, documentId: r.document_id, action: r.action, type: r.doc_type, document: json(r.doc), rev: r.rev, baseRev: r.base_rev ?? null,
@@ -94,7 +109,8 @@ const toVersion = (r: Row): ReleaseVersion => ({
 })
 const toSchedule = (r: Row): DocumentSchedule => ({
   id: r.id, projectId: r.project_id, datasetId: r.dataset_id, documentId: r.document_id, action: r.action, runAt: r.run_at, timezone: r.timezone ?? null,
-  state: r.state, error: json(r.error), transactionId: r.transaction_id ?? null, createdBy: r.created_by, createdAt: r.created_at, updatedAt: r.updated_at,
+  state: r.state, error: json(r.error), transactionId: r.transaction_id ?? null, createdBy: r.created_by,
+  plannedBy: json<Planner>(r.planner ?? null)?.id ?? r.created_by, waiting: json(r.waiting ?? null), createdAt: r.created_at, updatedAt: r.updated_at,
 })
 
 const LIVE = parentNotInTrash('dataset_id', 'datasets')
@@ -143,7 +159,7 @@ export class ReleaseStore {
     return out
   }
 
-  create(r: Omit<Release, 'scheduledBy' | 'summary' | 'publishedAt' | 'publishedBy' | 'transactionId' | 'archivedAt' | 'error' | 'createdAt' | 'updatedAt'>): Release {
+  create(r: Omit<Release, 'scheduledBy' | 'waiting' | 'summary' | 'publishedAt' | 'publishedBy' | 'transactionId' | 'archivedAt' | 'error' | 'createdAt' | 'updatedAt'>): Release {
     const now = nowIso()
     this.#run(`INSERT INTO releases (dataset_id,id,project_id,title,description,release_type,state,publish_at,timezone,reverts,created_by,created_at,updated_at)
       VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)`, r.datasetId, r.id, r.projectId, r.title, r.description, r.releaseType, r.state, r.publishAt, r.timezone, r.reverts, r.createdBy, now, now)
@@ -151,17 +167,18 @@ export class ReleaseStore {
     return this.release(r.datasetId, r.id)!
   }
 
-  update(datasetId: string, id: string, patch: Partial<Pick<Release, 'title' | 'description' | 'releaseType' | 'state' | 'publishAt' | 'timezone' | 'publishedAt' | 'publishedBy' | 'transactionId' | 'archivedAt' | 'error' | 'scheduledBy' | 'summary'>>,
+  update(datasetId: string, id: string, patch: Partial<Pick<Release, 'title' | 'description' | 'releaseType' | 'state' | 'publishAt' | 'timezone' | 'publishedAt' | 'publishedBy' | 'transactionId' | 'archivedAt' | 'error' | 'scheduledBy' | 'summary'>> & { planner?: Planner },
     expect?: ReleaseState[]): boolean {
     const cols: Record<string, string> = { title: 'title', description: 'description', releaseType: 'release_type', state: 'state', publishAt: 'publish_at', timezone: 'timezone',
-      publishedAt: 'published_at', publishedBy: 'published_by', transactionId: 'transaction_id', archivedAt: 'archived_at', error: 'error', scheduledBy: 'scheduled_by', summary: 'summary' }
+      publishedAt: 'published_at', publishedBy: 'published_by', transactionId: 'transaction_id', archivedAt: 'archived_at', error: 'error', scheduledBy: 'scheduled_by', summary: 'summary', planner: 'planner' }
     const sets: string[] = []
     const vals: unknown[] = []
     for (const [k, v] of Object.entries(patch)) {
       if (v === undefined || !cols[k]) continue
       sets.push(`${cols[k]} = ?`)
-      vals.push(k === 'error' || k === 'summary' ? (v ? JSON.stringify(v) : null) : v)
+      vals.push(k === 'error' || k === 'summary' || k === 'planner' ? (v ? JSON.stringify(v) : null) : v)
     }
+    if (patch.state !== undefined || patch.publishAt !== undefined) sets.push('waiting = NULL') // TES-981: a person decided it
     sets.push('updated_at = ?')
     vals.push(nowIso())
     const guard = expect?.length ? ` AND state IN (${expect.map(() => '?').join(',')})` : ''
@@ -175,14 +192,31 @@ export class ReleaseStore {
     this.#bump(datasetId)
   }
 
-  /** Scheduled releases due at `now`, oldest first. */
+  /** TES-981: hold a due release back for a person. False when it waits already, or was published or unscheduled meanwhile. */
+  holdRelease(datasetId: string, id: string, waiting: Waiting): boolean {
+    const r = this.#run("UPDATE releases SET waiting = ?, updated_at = ? WHERE dataset_id = ? AND id = ? AND state = 'scheduled' AND waiting IS NULL", JSON.stringify(waiting), nowIso(), datasetId, id)
+    if (r.changes) this.#bump(datasetId)
+    return r.changes > 0
+  }
+  /** TES-981: who is responsible for a scheduled release: who scheduled it (its creator for rows from before that was kept). */
+  releasePlanner(r: Release): Planner {
+    return json<Planner>(this.#get('SELECT planner FROM releases WHERE dataset_id = ? AND id = ?', r.datasetId, r.id)?.planner ?? null) ?? { id: r.scheduledBy ?? r.createdBy }
+  }
+  /** TES-985: give a scheduled release to another planner; false when it is not planned any more, or waits for a person. */
+  handOverRelease(datasetId: string, id: string, planner: Planner): boolean {
+    const r = this.#run("UPDATE releases SET planner = ?, scheduled_by = ?, updated_at = ? WHERE dataset_id = ? AND id = ? AND state = 'scheduled' AND waiting IS NULL", JSON.stringify(planner), planner.id, nowIso(), datasetId, id)
+    if (r.changes) this.#bump(datasetId)
+    return r.changes > 0
+  }
+
+  /** Scheduled releases due at `now`, oldest first (the ones that wait for a person are not). */
   dueReleases(now: string): Release[] {
-    return this.#all(`SELECT * FROM releases WHERE state = 'scheduled' AND publish_at <= ? AND ${LIVE} ORDER BY publish_at`, now).map(toRelease)
+    return this.#all(`SELECT * FROM releases WHERE state = 'scheduled' AND waiting IS NULL AND publish_at <= ? AND ${LIVE} ORDER BY publish_at`, now).map(toRelease)
   }
   /** Earliest pending publish time (releases and single-document schedules), for the scheduler's precise timer. */
   nextDue(): string | null {
-    const a = this.#get(`SELECT MIN(publish_at) AS t FROM releases WHERE state = 'scheduled' AND ${LIVE}`)?.t ?? null
-    const b = this.#get(`SELECT MIN(run_at) AS t FROM document_schedules WHERE state = 'scheduled' AND ${LIVE}`)?.t ?? null
+    const a = this.#get(`SELECT MIN(publish_at) AS t FROM releases WHERE state = 'scheduled' AND waiting IS NULL AND ${LIVE}`)?.t ?? null
+    const b = this.#get(`SELECT MIN(run_at) AS t FROM document_schedules WHERE state = 'scheduled' AND waiting IS NULL AND ${LIVE}`)?.t ?? null
     return a && b ? (a < b ? a : b) : a ?? b
   }
 
@@ -306,25 +340,36 @@ export class ReleaseStore {
     if (opts.states?.length) { where.push(`state IN (${opts.states.map(() => '?').join(',')})`); args.push(...opts.states) }
     return this.db.prepare(`SELECT * FROM document_schedules WHERE ${where.join(' AND ')} ORDER BY run_at`).all(...(args as any[])).map((r) => toSchedule(r as Row))
   }
-  createSchedule(s: Omit<DocumentSchedule, 'error' | 'transactionId' | 'createdAt' | 'updatedAt' | 'state'>): DocumentSchedule {
+  createSchedule(s: Omit<DocumentSchedule, 'error' | 'transactionId' | 'createdAt' | 'updatedAt' | 'state' | 'plannedBy' | 'waiting'>, planner: Planner = { id: s.createdBy }): DocumentSchedule {
     const now = nowIso()
-    this.#run(`INSERT INTO document_schedules (id,dataset_id,project_id,document_id,action,run_at,timezone,state,created_by,created_at,updated_at) VALUES (?,?,?,?,?,?,?,'scheduled',?,?,?)`,
-      s.id, s.datasetId, s.projectId, s.documentId, s.action, s.runAt, s.timezone, s.createdBy, now, now)
+    this.#run(`INSERT INTO document_schedules (id,dataset_id,project_id,document_id,action,run_at,timezone,state,created_by,planner,created_at,updated_at) VALUES (?,?,?,?,?,?,?,'scheduled',?,?,?,?)`,
+      s.id, s.datasetId, s.projectId, s.documentId, s.action, s.runAt, s.timezone, s.createdBy, JSON.stringify(planner), now, now)
     return this.schedule(s.id)!
   }
   updateSchedule(id: string, patch: { state: DocumentSchedule['state']; error?: ReleaseError | null; transactionId?: string | null }, expect: DocumentSchedule['state'][] = ['scheduled']): boolean {
-    const r = this.db.prepare(`UPDATE document_schedules SET state = ?, error = ?, transaction_id = COALESCE(?, transaction_id), updated_at = ? WHERE id = ? AND state IN (${expect.map(() => '?').join(',')})`)
+    const r = this.db.prepare(`UPDATE document_schedules SET state = ?, waiting = NULL, error = ?, transaction_id = COALESCE(?, transaction_id), updated_at = ? WHERE id = ? AND state IN (${expect.map(() => '?').join(',')})`)
       .run(patch.state, patch.error ? JSON.stringify(patch.error) : null, patch.transactionId ?? null, nowIso(), id, ...expect)
     return r.changes > 0
   }
-  /** TES-501: move a pending (or failed) schedule to another time; a failed one is pending again. */
-  moveSchedule(id: string, runAt: string, timezone: string | null): boolean {
-    const r = this.db.prepare("UPDATE document_schedules SET run_at = ?, timezone = ?, state = 'scheduled', error = NULL, updated_at = ? WHERE id = ? AND state IN ('scheduled','failed')")
-      .run(runAt, timezone, nowIso(), id)
+  /** TES-501: move a pending (or failed) schedule to another time; a failed or waiting one is pending again. TES-981: who moves it is its planner. */
+  moveSchedule(id: string, runAt: string, timezone: string | null, planner: Planner): boolean {
+    const r = this.db.prepare("UPDATE document_schedules SET run_at = ?, timezone = ?, planner = ?, state = 'scheduled', waiting = NULL, error = NULL, updated_at = ? WHERE id = ? AND state IN ('scheduled','failed')")
+      .run(runAt, timezone, JSON.stringify(planner), nowIso(), id)
     return r.changes > 0
   }
+  /** TES-981: hold a due schedule back for a person. False when it waits already, or ran or was cancelled meanwhile. */
+  holdSchedule(id: string, waiting: Waiting): boolean {
+    return this.#run("UPDATE document_schedules SET waiting = ?, updated_at = ? WHERE id = ? AND state = 'scheduled' AND waiting IS NULL", JSON.stringify(waiting), nowIso(), id).changes > 0
+  }
+  schedulePlanner(s: DocumentSchedule): Planner {
+    return json<Planner>(this.#get('SELECT planner FROM document_schedules WHERE id = ?', s.id)?.planner ?? null) ?? { id: s.createdBy }
+  }
+  /** TES-985: give a pending schedule to another planner; false when it is not pending any more, or waits for a person. */
+  handOverSchedule(id: string, planner: Planner): boolean {
+    return this.#run("UPDATE document_schedules SET planner = ?, updated_at = ? WHERE id = ? AND state = 'scheduled' AND waiting IS NULL", JSON.stringify(planner), nowIso(), id).changes > 0
+  }
   dueSchedules(now: string): DocumentSchedule[] {
-    return this.#all(`SELECT * FROM document_schedules WHERE state = 'scheduled' AND run_at <= ? AND ${LIVE} ORDER BY run_at`, now).map(toSchedule)
+    return this.#all(`SELECT * FROM document_schedules WHERE state = 'scheduled' AND waiting IS NULL AND run_at <= ? AND ${LIVE} ORDER BY run_at`, now).map(toSchedule)
   }
 
   // ------------------------------------------------------------------ leases

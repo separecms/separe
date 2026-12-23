@@ -16,6 +16,7 @@ import { cn } from '@/lib/utils'
 import { useQuery } from '@tanstack/react-query'
 import { useProject } from '@/lib/project'
 import { releaseKeys, releasesApi, useReleases } from '@/lib/releases'
+import { tasksTo } from '@/lib/inbox' // TES-981
 import { useCommentCountOf } from '@/lib/comments'
 import { PeekButton, peekAttrs } from '@/components/app/PeekHost' // TES-788
 import type { PeekTarget } from '@/lib/peek'
@@ -105,7 +106,7 @@ function Fact({ icon: Icon, label, children }: { icon: typeof CalendarClock; lab
 
 /** What an entry is, and what can be done with it. */
 function EntryCard({ e, timezone, hrefFor, onMoveDialog, onAction }: { e: CalendarEntry; onAction?: () => void } & Pick<EntryProps, 'timezone' | 'hrefFor' | 'onMoveDialog'>) {
-  const Icon = e.status === 'failed' ? AlertCircle : KIND_ICON[e.kind]
+  const Icon = e.status === 'failed' || e.status === 'waiting' ? AlertCircle : KIND_ICON[e.kind]
   const s = STATUS_TONE[e.status]
   const status = e.labels?.status ?? STATUS_LABEL[e.status]
   const kind = e.labels?.kind ?? KIND_LABEL[e.kind]
@@ -148,6 +149,7 @@ function EntryCard({ e, timezone, hrefFor, onMoveDialog, onAction }: { e: Calend
             {threads > 0 && <Fact icon={MessageSquare} label="Comments">{threads === 1 ? '1 open thread' : `${threads} open threads`}</Fact>}
           </dl>
         )}
+        {e.waiting && <p className="text-xs" data-testid="calendar-entry-waiting">{e.waiting.message}, so nothing happened at this time. <Link className="font-medium underline underline-offset-2" to={tasksTo(proj.to, 'schedules')}>Decide in the Inbox</Link></p>}
         {e.error && <ActionError error={e.error} className="text-xs" />}
         {!e.can.reschedule && e.can.reason && <p className="flex items-start gap-2 text-xs text-muted-foreground"><Lock className="mt-px size-3.5 shrink-0" aria-hidden />{e.can.reason}</p>}
       </div>
@@ -172,7 +174,7 @@ export function EntryChip({ e, draggable = true, wide, overlay, ...p }: { e: Cal
   const peek = overlay ? null : peekOf(e, p.hrefFor)
   const chip = (
     <button type="button" ref={overlay ? undefined : drag.setNodeRef} {...(can ? drag.listeners : {})} {...(peek ? { ...peekAttrs(peek), 'data-peek-key': '' } : {})}
-      aria-label={`${e.labels?.short ?? KIND_SHORT[e.kind]}: ${e.title}, ${shortDay(e.date)}${e.allDay ? '' : `, ${timeIn(e.at, p.timezone)}`}${inRelease ? `, in ${inRelease}` : ''}${e.can.reschedule ? '' : ', cannot be moved'}${threads ? `, ${threads} open comment thread${threads === 1 ? '' : 's'}` : ''}`}
+      aria-label={`${e.labels?.short ?? KIND_SHORT[e.kind]}: ${e.title}, ${shortDay(e.date)}${e.allDay ? '' : `, ${timeIn(e.at, p.timezone)}`}${inRelease ? `, in ${inRelease}` : ''}${e.status === 'waiting' ? ', waits for a person' : ''}${e.can.reschedule ? '' : ', cannot be moved'}${threads ? `, ${threads} open comment thread${threads === 1 ? '' : 's'}` : ''}`}
       title={inRelease ? `In ${inRelease}` : undefined}
       data-testid="calendar-entry" data-entry={e.id} data-kind={e.kind} data-status={e.status} data-movable={e.can.reschedule || undefined}
       className={cn('relative flex w-full min-w-0 items-center gap-1.5 overflow-hidden rounded-md border py-0.5 pr-1.5 pl-2.5 text-left text-xs leading-5 outline-none select-none focus-visible:ring-2 focus-visible:ring-ring/60',
@@ -182,13 +184,13 @@ export function EntryChip({ e, draggable = true, wide, overlay, ...p }: { e: Cal
         // Week columns and day lists: what and when on one line, the whole title under it.
         <span className="flex min-w-0 flex-1 flex-col">
           <span className="flex items-center gap-1.5 opacity-70">
-            {e.status === 'failed' ? <AlertCircle className="size-3 shrink-0 text-destructive" aria-hidden /> : <Icon className="size-3 shrink-0" aria-hidden />}
+            {e.status === 'failed' || e.status === 'waiting' ? <AlertCircle className={cn('size-3 shrink-0', e.status === 'failed' && 'text-destructive')} aria-hidden /> : <Icon className="size-3 shrink-0" aria-hidden />}
             <span className="truncate tabular-nums">{e.allDay ? e.labels?.short ?? KIND_SHORT[e.kind] : `${timeIn(e.at, p.timezone)} · ${e.labels?.short ?? KIND_SHORT[e.kind]}`}{inRelease && ` · ${inRelease}`}</span>
           </span>
           <span className="font-medium break-words">{e.title}</span>
         </span>
       ) : (<>
-        {e.status === 'failed' ? <AlertCircle className="size-3 shrink-0 text-destructive" aria-hidden /> : <Icon className="size-3 shrink-0 opacity-70" aria-hidden />}
+        {e.status === 'failed' || e.status === 'waiting' ? <AlertCircle className={cn('size-3 shrink-0', e.status === 'failed' && 'text-destructive')} aria-hidden /> : <Icon className="size-3 shrink-0 opacity-70" aria-hidden />}
         {!e.allDay && <span className="shrink-0 tabular-nums opacity-70">{timeIn(e.at, p.timezone)}</span>}
         <span className="min-w-0 flex-1 truncate font-medium">{e.title}</span>
         {inRelease && <Layers2 className="size-3 shrink-0 opacity-70" aria-hidden data-testid="calendar-entry-in-release" />}
@@ -343,7 +345,7 @@ function ListRow({ e, ...p }: { e: CalendarEntry } & LayoutProps) {
     <li className={cn('relative flex items-center gap-3 py-2 pr-2 pl-4', p.moving.has(e.id) && 'opacity-40')} {...(peek ? peekAttrs(peek) : {})} data-testid="calendar-entry" data-entry={e.id} data-kind={e.kind} data-status={e.status} data-movable={e.can.reschedule || undefined}>
       <span className={cn('absolute inset-y-1.5 left-0 w-1 rounded-full', tone.bar)} aria-hidden />
       <span className="w-12 shrink-0 text-xs text-muted-foreground tabular-nums">{when(e, p.timezone)}</span>
-      {e.status === 'failed' ? <AlertCircle className="size-4 shrink-0 text-destructive" aria-label="Failed" /> : <Icon className="size-4 shrink-0 text-muted-foreground" aria-hidden />}
+      {e.status === 'failed' || e.status === 'waiting' ? <AlertCircle className={cn('size-4 shrink-0', e.status === 'failed' ? 'text-destructive' : 'text-orange-600 dark:text-orange-400')} aria-label={STATUS_LABEL[e.status]} /> : <Icon className="size-4 shrink-0 text-muted-foreground" aria-hidden />}
       <div className="min-w-0 flex-1">
         <Link to={p.hrefFor(e)} className="block truncate text-sm font-medium outline-none hover:underline focus-visible:underline">{e.title}</Link>
         <div className="truncate text-xs text-muted-foreground">{KIND_SHORT[e.kind]}{e.typeTitle ? ` · ${e.typeTitle}` : ''}{e.lang ? ` · ${e.lang}` : ''}{e.kind === 'release' && e.documentCount !== undefined ? ` · ${e.documentCount} document${e.documentCount === 1 ? '' : 's'}` : ''}{inRelease ? ` · in ${inRelease}` : ''}</div>

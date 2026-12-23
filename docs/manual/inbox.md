@@ -26,6 +26,18 @@ One place for everything that waits for you: comments, reviews, and work that AI
 
 It goes away and comes back at that time. Choose **Snoozed** at the top to see it earlier.
 
+## Something was not published as planned
+
+A planned post goes live only while the person who planned it may still publish it. When they left or have another role, it waits for you under **Needs you**.
+
+1. Open the item. You see who planned it, for when, and why it waits.
+2. Choose:
+   - **Publish now**: it goes live at once.
+   - **Plan again**: choose a new day and time.
+   - **Cancel**: nothing is published, the draft stays.
+
+A release waits as a whole, with all its pages.
+
 ## Choose your emails
 
 1. Click **Email settings** in the Inbox.
