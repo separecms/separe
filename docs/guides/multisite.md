@@ -126,7 +126,7 @@ What happens to the documents:
 - **If it stops halfway**, the sites stay as they were and the error says how many documents are done. Send the same request again: it continues where it stopped.
 - **A frozen dataset or a locked type** refuses the change before anything is written.
 
-**The way back:** remove the new website ([Remove a site](#remove-a-site)), or send `PUT …/sites` with an empty list. A project without sites ignores `_sites`, so its one website shows every document again.
+**The way back:** remove the new website ([Remove a site](#remove-a-site)), or send `PUT …/sites` with `"sites": []` and `"force": true`. A project without sites ignores `_sites`, so its one website shows every document again.
 
 **Documents on no website.** This happens when a type becomes site scoped after the sites exist. **Settings › Websites** then shows how many there are, and **Choose their websites** gives them to one. Over the API, send the current sites with `assign`.
 
