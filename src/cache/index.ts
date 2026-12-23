@@ -30,18 +30,21 @@ export function installCacheHooks(app: App) {
     if (docs.length) purger(app).schedule(ctx.project.id, ctx.ds.name, settings, docs)
   } })
   // TES-982: a file that turned private leaves the CDN at once, every size and format of it, and cached answers that
-  // name it go with it. A file that turned public only refreshes the answers.
-  app.content.listen({ name: 'cdn-purge-files', drafts: true, inTransaction: false, run: (ctx, write) => {
+  // name it go with it. A file that turned public only refreshes the answers. Also after a restore, an import or a
+  // promotion nobody else is told about (`quiet`): the copies at the edge would outlive the change by a year.
+  app.content.listen({ name: 'cdn-purge-files', drafts: true, quiet: true, inTransaction: false, run: (ctx, write) => {
     const settings = ctx.project.settings.cache?.purge
     if (!settings || ctx.ds.visibility !== 'public') return
     const tags = new Set<string>()
+    let closed = false
     for (const d of write.upserts) {
       const before = write.previous?.get(d._id)
       if (!before || isPrivateLibraryFile(before) === isPrivateLibraryFile(d)) continue
       tags.add(datasetTag(ctx.project.id, ctx.ds.name))
-      if (isPrivateLibraryFile(d) && typeof d.assetId === 'string') tags.add(assetCacheTag(ctx.project.id, d.assetId))
+      if (isPrivateLibraryFile(d) && typeof d.assetId === 'string') { closed = true; tags.add(assetCacheTag(ctx.project.id, d.assetId)) }
     }
-    if (tags.size) void purger(app).purgeNow(ctx.project.id, ctx.ds.name, settings, [...tags])
+    if (closed) purger(app).purgeAndAgain(ctx.project.id, ctx.ds.name, settings, [...tags])
+    else if (tags.size) void purger(app).purgeNow(ctx.project.id, ctx.ds.name, settings, [...tags])
   } })
 }
 

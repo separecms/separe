@@ -93,11 +93,13 @@ Uploads and asset edits go through the same pipeline as the media library, as th
 **`upload`** returns `{ document, deduplicated }`.
 
 ```text
-upload(bytes | url | { url }, { kind?, filename?, title?, altText? })
+upload(bytes | url | { url }, { kind?, filename?, title?, altText?, visibility?, derivedFrom? })
 ```
 
 - Bytes are a `Uint8Array`, `Buffer` or `ArrayBuffer`.
 - A URL is imported like `POST …/assets/import`, and the core SSRF guard applies.
+- `visibility: "private"` stores a [private file](../../guides/images-and-media/private-files.md).
+- `derivedFrom` is the id of the asset the new file was made from (an edited image, a cut-out). When that asset is private, the new file is private too. Pass it for everything you make from a file of the library.
 
 **`get(id)`** returns the asset document with the caller's read rules, or `null`. A [private file](../../guides/images-and-media/private-files.md) of the library has `visibility: "private"`: check it before you use a file in something public. It also returns `null` for documents that are not assets.
 

@@ -124,6 +124,7 @@ The [agent boundaries](../permissions.md#agent-boundaries) come first, whatever 
   - `!media.public` in `requireApproval` turns it off, unless another entry covers the call (`media`, `writes`).
   - When several lists apply (a token that acts as an agent, an agent and whoever starts its run), each of them needs the entry.
   - A role without `content:publish` cannot make media public at all.
+  - The entries of a policy apply on MCP. The HTTP API does not ask a plain token that has `content:publish` and the grant for private files.
 - Plugin tools that may write (a `permission` other than a read permission) are in `plugins.tools` and also count as `content.write`, and as `content.publish` for callers that may publish. See [Plugin tools](plugins.md#plugin-tools).
 - A token that carries a policy writes over MCP only. Its HTTP writes get `403 agent_policy_requires_mcp` ([Permissions: agent policies](../permissions.md#agent-policies)).
 

@@ -20,8 +20,9 @@ import { SepareError, notFound, badRequest } from '../lib/errors.ts'
 import { signPrivateUrl, privateFileOfAssetId, libraryFileOfAssetId } from '../forms/signed.ts'
 import { checkUrlSignature, urlSignature, windowExpiry, withSignature, type SignatureCheck, type UrlSigning } from '../lib/signed-url.ts'
 import { secretKeyFile } from '../setup/secret-key.ts'
+import { schemaAssetFiles } from '../dataops/core.ts'
 import { canReadPrivate, isPrivateLibraryFile } from '../content/visibility.ts'
-import { PRIVATE_MEDIA, scopeReads, type Access, type Principal } from '../auth/permissions.ts'
+import { PRIVATE_MEDIA, can, scopeReads, type Access, type Principal } from '../auth/permissions.ts'
 
 export type MediaKind = 'images' | 'files' | 'thumbs'
 /** Signatures are never accepted further ahead than this (plus a minute of clock skew), whatever TTL was asked for. */
@@ -99,13 +100,25 @@ export function publicCopies(app: App, pid: string, sha: string): string[] {
 /** May this principal open what a dataset holds privately? Members with content:read; a token also needs the grant for private files. */
 const opens = (a: Access, dataset: string, how: Holding): boolean => canReadPrivate(a, dataset) && (how !== 'file' || scopeReads(a, PRIVATE_MEDIA, true))
 
-type MediaAccess = { protected: false } | { protected: true; dataset: Dataset; via: 'signature' | 'session'; exp?: number }
+type MediaAccess = { protected: false } | { protected: true; dataset?: Dataset; via: 'signature' | 'session'; exp?: number }
+
+/**
+ * May this caller open a file no dataset holds? Only a picture the project's schema shows for a section or block type
+ * (`preview.image: "/images/…"`): an import or a restore brings its bytes without a media file. Only the Studio shows
+ * it, so it takes what reading the schema takes, and it is never public: the same bytes can be a private file whose
+ * dataset was deleted.
+ */
+function opensSchemaPicture(app: App, principal: Principal | undefined, kind: MediaKind, pid: string, file: string): boolean {
+  if (kind !== 'images' || !principal || principal.kind === 'anonymous') return false
+  return can(app.identity.access(principal, pid), 'content:read') && schemaAssetFiles(app.schemas.get(pid).def).some((f) => f.file === file)
+}
 
 /**
  * Decide a request for /<kind>/<pid>/<dataset>/<file> (hosted mode). Public assets: `{ protected: false }`, served as
  * before. Protected assets: a valid signature for this exact kind, project, dataset and file, or a principal who may
  * open it (the Studio's session cookie, a token: `opens`); otherwise 403 invalid_signature / 410 url_expired.
- * A protected asset requested under a dataset that does not hold it is a 404.
+ * A protected asset requested under a dataset that does not hold it is a 404, and so is a file no dataset holds, whatever
+ * dataset the address names (except the schema's own pictures: opensSchemaPicture).
  */
 export function mediaAccess(app: App, c: Context<Env>, kind: MediaKind, pid: string, dataset: string, file: string): MediaAccess {
   const sha = file.slice(0, 40)
@@ -115,8 +128,11 @@ export function mediaAccess(app: App, c: Context<Env>, kind: MediaKind, pid: str
   if (how === 'open') return { protected: false }
   const others = app.admin.datasets(pid).filter((d) => d.id !== named?.id).map((d) => holding(app, d, sha))
   if (others.includes('open')) return { protected: false }
-  if (!how && !others.some(Boolean)) return { protected: false } // held by no dataset (a preview image, an orphan): as before 0.22
-  if (!named || !how) throw notFound('Asset')
+  if (!named || !how) {
+    // Bytes no dataset holds are nobody's to show: what a deleted dataset leaves in the storage may have been private.
+    if (!others.some(Boolean) && opensSchemaPicture(app, c.get('principal'), kind, pid, file)) return { protected: true, via: 'session' }
+    throw notFound('Asset')
+  }
   const ds = named
   const exp = c.req.query('exp'), sig = c.req.query('sig')
   const check = verifyMediaSignature(app, kind, pid, dataset, file, exp, sig)

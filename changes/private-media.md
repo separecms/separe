@@ -1,6 +1,7 @@
 Summary:
 - Added: Files and folders of the media library can be **private**: only the team and tokens with an explicit grant open them. Existing files stay public.
-- Security: Making private media public needs the right to publish, and AI agents wait for a person first.
+- Security: Making private media public needs the right to publish, and AI agents wait for a person on MCP first.
+- Security: The files of a deleted private dataset could be opened by anyone who knew their address. They answer 404 now.
 
 ### Added
 
@@ -9,11 +10,12 @@ Summary:
 - **Publishing a page with a private file** asks first and offers **Make public and publish**. Validation reports it as the warning `asset_private`.
 - **New files are public or private:** an admin chooses it for the project in **Settings › Media** (`settings.media.newFiles`). The default is public.
 - **API and MCP:** `visibility` in uploads, imports, `list_assets`, `update_assets` and `update_asset_folder` (with the action `visibility`). A change answers with `effect`, in a dry run too.
-- **Plugins:** `ctx.assets.get` returns `visibility: "private"`, and `ctx.assets.read` takes `allowPrivate`.
+- **Plugins:** `ctx.assets.get` returns `visibility: "private"`, `ctx.assets.read` takes `allowPrivate`, and `ctx.assets.upload` takes `visibility: "private"` and `derivedFrom` (a file made from a private one is private).
 
 ### Security
 
+- **Files of a deleted dataset.** After a private dataset was deleted, its files opened at their addresses without signing in. A file that no dataset holds answers `404`. The bytes stay in the storage, because a snapshot can need them.
 - **Tokens do not see private files** without `separe.privateMedia` in `types.read`. `content:read` is not enough.
-- **`media.public`:** every AI agent waits for a person before it makes private media public, also one whose policy was stored before. The entry `!media.public` turns that off per agent ([Agent policies](docs/reference/mcp-tools/policies.md#agent-policies)).
+- **`media.public`:** on MCP every AI agent waits for a person before it makes private media public, also one whose policy was stored before. The HTTP API does not ask, as for every entry of an agent policy. The entry `!media.public` turns that off per agent ([Agent policies](docs/reference/mcp-tools/policies.md#agent-policies)).
 - **Webhooks, feeds, live updates, share images, plugins and AI features** leave private files out unless they may read private data.
 - **The docs on asset URLs** say plainly that the files of a public dataset are public and listed by public queries.

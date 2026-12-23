@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-20
+updated: 2026-12-23
 ---
 
 # Datasets
@@ -82,6 +82,8 @@ The SDK, MCP tools, `llms.txt` and the Studio use the default dataset when no da
   ```
 
 The default dataset cannot be deleted. Make another one the default first.
+
+The files of a deleted dataset stop working at once: their addresses answer `404`, unless another dataset holds the same file. Their bytes stay in the storage, because a snapshot can need them.
 
 ## Dataset details
 

@@ -95,6 +95,8 @@ interface WriteRun {
   /** TES-477: documents whose effective visibility this write changes (the published version decides, else the draft). */
   visChanges: VisibilityChange[]
   validation: Map<string, ValidationResult>
+  /** TES-982: what the caller is told instead, for documents that use files it may not see. */
+  answers: Map<string, ValidationResult>
   /** TES-560: the person who approved this AI change (stored on the revisions' agent tag as approvedBy). */
   approvedBy?: string
   /** TES-560: documents a patch by query changed (a person's query patch is not a review). */
@@ -212,7 +214,7 @@ function begin(svc: ContentService, ctx: Ctx, opts: WriteInternals): WriteRun {
     for (const d of ws.values()) if (d && d._type === t) yield d
   }
   return { ctx, opts, raw, schema, txId, now, ws, get, results, touched, record, checkPerm, writeOnly, privSet, hidden, rawView, all, ofTypeAll, ofType,
-    warnings: [], visibilityNotes: [], upserts: [], deletes: [], syncIds: new Set(), derivedIds: new Set(), visChanges: [], validation: new Map(), queryPatched: new Set(),
+    warnings: [], visibilityNotes: [], upserts: [], deletes: [], syncIds: new Set(), derivedIds: new Set(), visChanges: [], validation: new Map(), answers: new Map(), queryPatched: new Set(),
     refuseUnknown: refusesUnknownFields(opts), markdownNotes: new Map(), copiedFrom: new Map() }
 }
 
@@ -841,10 +843,14 @@ function validate(svc: ContentService, w: WriteRun) {
     const forPublish = !isDraftId(d._id)
     const vctx = forPublish ? vctxs.pub : vctxs.draft
     // TES-482 (N1): a template is validated with its placeholders ("@today", "@me", "$parent") as sample values.
-    const r = validateDocument(d, schema, vctx) // TES-482: a template's placeholders count as filled in (validateDocument), whoever writes it
+    let r = validateDocument(d, schema, vctx) // TES-482: a template's placeholders count as filled in (validateDocument), whoever writes it
     const flattened = w.markdownNotes.get(d._id) // TES-744
     if (flattened) r.warnings.push(...flattened)
     validation.set(d._id, r)
+    // TES-982: a private file the caller may not see counts as missing for it, in the answer and for what blocks the
+    // write; the stored result says how the document is.
+    const unseen = svc.unseenFiles(ctx, d)?.missing
+    if (unseen?.size) w.answers.set(d._id, (r = validateDocument(d, schema, { ...vctx, lookup: (id) => (unseen.has(id) ? undefined : vctx.lookup(id)) })))
     if (w.refuseUnknown && !w.syncIds.has(d._id)) { // TES-709: a translation that follows its source is not the caller's write
       const own = refuseUnknownFields(w, d, r, vctx)
       if (opts.strict || forPublish) refused.push(...own)
@@ -998,7 +1004,7 @@ function commit(svc: ContentService, w: WriteRun, mutations: (Mutation | CopyMut
     transactionId: txId,
     dryRun: !!opts.dryRun,
     results: [...results].map(([id, operation]) => ({ id, operation })),
-    validation: [...validation].map(([id, r]) => ({ id, valid: r.valid, errors: issues(id, r.errors), warnings: issues(id, r.warnings) })),
+    validation: [...validation].map(([id, stored]) => [id, w.answers.get(id) ?? stored] as const).map(([id, r]) => ({ id, valid: r.valid, errors: issues(id, r.errors), warnings: issues(id, r.warnings) })),
     // WS-I: write-only never gets bodies back. TES-450: documents the write changed on its own (translations that
     // follow their source, pages that inherit visibility) come back only when the caller may read them.
     documents: (opts.returnDocuments || opts.dryRun) && !writeOnly ? upserts.filter((d) => !(syncIds.has(d._id) || derivedIds.has(d._id)) || !hidden(d)).map(redact) : undefined,

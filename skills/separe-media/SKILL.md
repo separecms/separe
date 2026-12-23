@@ -128,9 +128,9 @@ A library file is private when it is private itself or a folder above it is ([Pr
 
 - Upload a contract, a draft or anything the user does not want on the internet with `upload_asset { visibility: "private" }`, or into a private folder. Read `visibilityHint`: the same bytes may already be here as a public file.
 - Close files with `update_assets { ids, visibility: "private" }`, a folder with `update_asset_folder { action: "visibility", folder, visibility: "private" }`. Run `dryRun: true` first and show `effect`: `toPrivate`, and `documents`, the published pages that lose the file.
-- Making files public (`visibility: "public"`, a move out of a private folder, deleting one) needs `content:publish` and waits for a person (`approval_required`). Do it only when the user asks. `effect.stayPrivate.byFolder` counts files a private folder keeps closed: move them out.
+- Making files public (`visibility: "public"`, a move out of a private folder, deleting one) needs `content:publish` and, over MCP, waits for a person (`approval_required`). Do it only when the user asks. The HTTP API does not ask: never use it to get around the question. `effect.stayPrivate.byFolder` counts files a private folder keeps closed: move them out.
 - `effect.publicCopies` names datasets where the same file is still public. Tell the user its address stays open.
-- The validation warning `asset_private` means a page uses a private file. Ask the user: make it public, or use another file.
+- The validation warning `asset_private` means a page uses a private file. Ask the user: make it public, or use another file. Without the grant a private file answers like one that does not exist (`not_found`, `asset_missing`, `asset_folder_not_found`): ask the user before you upload it again.
 
 ## Replace or delete
 

@@ -14,6 +14,7 @@ import { ANN, toolHelpers, registerGlobalToolProvider } from './registry.ts'
 import { noteUntrusted } from '../lib/read-tracker.ts'
 import { callApi, routeFor, routeTable, type ApiCall } from './dispatch.ts'
 import { SepareError } from '../lib/errors.ts'
+import { routePath } from '../lib/route-path.ts'
 import { changesPublished } from './policy.ts'
 import { can, type Principal } from '../auth/permissions.ts'
 import { PUBLISHING_BULK } from '../content/bulk.ts' // TES-533
@@ -158,10 +159,7 @@ const MOVES_PUBLISHED = /^\/(taxonomies\/[^/]+\/[^/]+\/(import|move)|tree\/[^/]+
 export function parseCall(a: { method?: unknown; path?: unknown; body?: unknown; query?: unknown }, o: { canPublish?: (dataset: string) => boolean } = {}): ParsedCall {
   const method = String(a.method ?? 'GET').toUpperCase() as Method
   if (!METHODS.includes(method)) throw new SepareError(400, 'bad_request', `method must be one of ${METHODS.join(', ')}`)
-  const raw = String(a.path ?? '')
-  if (!raw.startsWith('/') || /[?#\\]|%2[ef]|%5c|\/\.\.?(\/|$)|\/\//i.test(raw)) {
-    throw new SepareError(400, 'invalid_path', `Invalid path "${raw.slice(0, 200)}"`, { hint: 'An absolute route path without query string, e.g. /v1/projects/<project>/members or /p/<project>/v1/data/query/production; pass query parameters in "query"' })
-  }
+  const raw = routePath(a.path) // the one spelling: what is judged here is what the router matches
   // TES-645: the person's own email notifications (they have no tools of their own).
   if (ACCOUNT_PATHS.test(raw)) return { method, path: raw, projectId: '', rest: '/auth/notifications', group: 'settings', readOnly: method === 'GET', account: true }
   const im = INSTANCE_PATHS.exec(raw)

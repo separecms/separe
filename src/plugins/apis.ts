@@ -35,6 +35,7 @@ import { agents } from '../agent/index.ts'
 import { AGENT_ACTIONS, type AgentActionRequest } from '../agent/actions.ts'
 import type { LlmProvider } from '../ai/provider.ts'
 import { canReadPrivate, isPrivateLibraryFile, publicSchema } from '../content/visibility.ts'
+import { parseVisibility } from '../media/visibility.ts' // TES-982
 import { moduleStates } from '../modules.ts'
 import { allowedHosts, hostAllowed, type PluginManifest } from './manifest.ts'
 import type { PluginCache, CacheSetOptions } from './cache.ts'
@@ -129,13 +130,17 @@ export function buildApis(host: ApiHost, lp: ApiPlugin, project: Project, ds: Da
 
   // ---------------------------------------------------------------- ctx.assets
   const makeAssets = (ctx: Ctx) => { const assetsApi = {
-    async upload(input: Uint8Array | ArrayBuffer | string | { url: string }, opts: { kind?: 'image' | 'file'; filename?: string; title?: string; altText?: string } = {}) {
+    async upload(input: Uint8Array | ArrayBuffer | string | { url: string }, opts: { kind?: 'image' | 'file'; filename?: string; title?: string; altText?: string; /** TES-982: a private file */ visibility?: 'private'; /** TES-982: the file these bytes were made from: the new one is private when that one is */ derivedFrom?: string } = {}) {
       const url = typeof input === 'string' ? input : isObj(input) && typeof (input as { url?: unknown }).url === 'string' ? (input as { url: string }).url : null
+      // Read from the stored document, not with the caller's rules: a source the caller lost sight of is private.
+      const from = typeof opts.derivedFrom === 'string' ? app.store.load(ctx.ds).get(opts.derivedFrom) : undefined
+      const closed = parseVisibility(opts.visibility) === 'private' || (!!from && ASSET_TYPES.has(from._type) && (from.private === true || isPrivateLibraryFile(from)))
+      const visibility = closed ? { visibility: 'private' as const } : {}
       // The upload is the plugin's write: the activity log names the plugin, and its own hooks are not run for it.
-      if (url) return host.asPlugin(name, () => app.importAsset(ctx, url, opts), { guard: false })
+      if (url) return host.asPlugin(name, () => app.importAsset(ctx, url, { kind: opts.kind, filename: opts.filename, title: opts.title, altText: opts.altText, ...visibility }), { guard: false })
       const bytes = input instanceof Uint8Array ? input : input instanceof ArrayBuffer ? new Uint8Array(input) : null
       if (!bytes) throw new SepareError(400, 'bad_request', 'ctx.assets.upload takes bytes (Uint8Array, Buffer, ArrayBuffer) or a URL')
-      return host.asPlugin(name, () => app.uploadAsset(ctx, bytes, { kind: opts.kind ?? 'image', filename: opts.filename, title: opts.title, altText: opts.altText }), { guard: false })
+      return host.asPlugin(name, () => app.uploadAsset(ctx, bytes, { kind: opts.kind ?? 'image', filename: opts.filename, title: opts.title, altText: opts.altText, ...visibility }), { guard: false })
     },
     get(id: string) {
       const d = app.content.documentsFor(ctx, [id])[0] ?? null

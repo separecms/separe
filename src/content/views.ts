@@ -14,6 +14,7 @@ import type { SchemaService } from '../schema/service.ts'
 import { ASSET_TYPES, type SchemaIndex } from '../schema/builtins.ts'
 import { SepareError, documentNotFound, forbidden, unauthorized } from '../lib/errors.ts'
 import { eachRef, stableStringify, type Obj } from '../lib/json.ts'
+import { privateFolders } from '../media/visibility.ts' // TES-982
 import { PRIVATE_MEDIA, scopeReads, limitsTypes, limitsReads, isSystemType, namedTypes, typesKey, isWriteOnly, type Access } from '../auth/permissions.ts'
 import { publicView, canReadPrivate, canReadTypeIn, scopeReadsIn, hidesForms, readsSubmissions, privacyOf, isPrivateDoc, isPrivateAsset, isPrivateLibraryFile, hasDocumentVisibility, ownVisibility, visibilityOf, withoutTemplates, type Privacy } from './visibility.ts' // WS-I; TES-455; TES-477
 import { isTemplate } from './templates.ts' // TES-482 (N1)
@@ -412,12 +413,21 @@ export class ContentViews {
     return this.sharing.hidden(ctx)
   }
 
-  /** TES-556: hiddenIn for every dataset of the project the caller reads, by dataset name (project-wide lists). */
+  /**
+   * TES-556: hiddenIn for every dataset of the project the caller reads, by dataset name (project-wide lists: the
+   * activity log, run logs). TES-982: with the private files and folders of the media library, for a caller without the
+   * grant: an entry from before a file or a folder became private still has its name.
+   */
   hiddenByDataset(ctx: Pick<Ctx, 'access' | 'project'>): Map<string, ReadonlySet<string>> {
     const out = new Map<string, ReadonlySet<string>>()
-    if (!this.sharing?.any(ctx.project.id)) return out
+    const restricted = !!this.sharing?.any(ctx.project.id), media = !scopeReads(ctx.access, PRIVATE_MEDIA, true)
+    if (!restricted && !media) return out
     for (const ds of this.admin.datasets(ctx.project.id)) {
-      const h = this.hiddenIn({ ...ctx, ds })
+      const h = new Set(restricted ? this.hiddenIn({ ...ctx, ds }) : NO_IDS)
+      if (media) {
+        for (const id of privateFolders(this.admin.db, ds.id)) h.add(id)
+        if (this.mediaFiles(ds).closed.size) for (const d of this.store.load(ds).values()) if (isPrivateLibraryFile(d)) h.add(d._id)
+      }
       if (h.size) out.set(ds.name, h)
     }
     return out

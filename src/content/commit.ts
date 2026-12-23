@@ -50,7 +50,8 @@ export interface CommitListener {
   /**
    * TES-432: also hear quiet writes (`CommitOptions.quiet`: imports, restores and promotions without notify, retention
    * erasures in read-only projects). For data derived from the content inside the server (the search index), never
-   * for anything that leaves it. Only with `drafts: true`.
+   * for anything that leaves it, except the CDN purge of a file that turned private (TES-982): it names tags of the
+   * project's own CDN and tells nobody about content. Only with `drafts: true`.
    */
   quiet?: boolean
   /** `events`: the published-document changes of the write (empty when it only touched drafts or assets). */

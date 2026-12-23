@@ -929,7 +929,7 @@ class MediaLibrary {
     // earlier versions of a file in use move with it, in the same transaction.
     const folders = assetFolders(this.app)
     const tree = 'folder' in input ? folders.tree(ctx) : null
-    const folderTo = tree ? folders.resolve(tree, input.folder) : undefined
+    const folderTo = tree ? folders.target(ctx, input.folder) : undefined
     const folderPlan = tree ? folders.movePlan(ctx, tree, assets, folderTo ?? null) : null
     // TES-982: a file's own state; its earlier versions follow it.
     const visibility = parseVisibility(input.visibility)

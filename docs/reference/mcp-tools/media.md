@@ -44,7 +44,7 @@ This page lists the MCP tools of the `media` toolset (the `media` and `media.fil
   - Returns `{ images, sizes, cached, queued, pending, dropped, cacheFull, skipped: [{ id, reason }], skippedCount }`. `dryRun: true` returns `toMake` instead and makes nothing.
   - The server already warms on upload and publish. Use it after an import or a restore, or before a launch.
 - **Image optimization** of an image stored before upload optimization existed (`canOptimize` in `get_asset`) is the Studio's **Optimize** button. Agents call its route with `call_api` (`POST …/assets/:dataset/:assetId/optimize`, with `dryRun`).
-- **Folders**: virtual and nested (8 levels), one per file, per dataset ([Folders](../../guides/images-and-media/library.md#folders)). Folder arguments take an id (`fld_…`), a path of names (`Brand/Spring 2026`, case-insensitive) or `root`.
+- **Folders**: virtual and nested (8 levels), one per file, per dataset ([Folders](../../guides/images-and-media/library.md#folders)). Folder arguments take an id (`fld_…`), a path of names (`Brand/Spring 2026`, case-insensitive) or `root`. A private folder is `404 asset_folder_not_found` for a token without the grant.
   - **`update_asset_folder`** `{ action, folder?, name?, parent?, moveTo?, visibility?, dryRun?, dataset? }`. Annotated destructive; `action: "delete"` needs `confirm: true` (or `dryRun`).
     - `visibility`: `folder` and `visibility` (`public` or `private`) → `{ folder, changed, effect }`. A private folder closes the files in it and below it.
     - `create`: `name`, `parent` (default the top level) and `visibility` → `{ folder }`. `409 asset_folder_exists` for a sibling of the same name, `422 asset_folder_too_deep` past the limit.

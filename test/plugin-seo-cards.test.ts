@@ -12,6 +12,7 @@ import { loadConfig } from '../src/config.ts'
 import { App } from '../src/server/context.ts'
 import { createHttpApp } from '../src/server/http.ts'
 import { BUILTIN_PLUGINS } from '../src/plugins/builtin.ts'
+import { datasetTag } from '../src/cache/http.ts'
 import { sendsOut } from '../src/ai/runtime/taint.ts'
 import { decideCall } from '../src/ai/autonomy.ts'
 import { agents } from '../src/agent/index.ts'
@@ -806,4 +807,23 @@ test('TES-471: a card drawn while its image is unreadable is not cached; it is d
   assert.equal(fixed.headers.get('cache-control'), 'public, max-age=31536000, immutable')
   assert.ok(existsSync(join(dir, 'cache', 'plugins', 'seo', pid, `${info.v}.jpg`)))
   assert.equal((await call('GET', path, { token: null })).headers.get('x-separe-card'), 'hit')
+})
+
+test('TES-982: a card drawn before its image turned private is not served again, under its old address either', async () => {
+  const png = await sharp({ create: { width: 640, height: 400, channels: 3, background: '#8a1a5a' } }).png().toBuffer()
+  const id = (await call('POST', `/p/${pid}/v1/assets/images/production?filename=soon.png`, { raw: new Uint8Array(png) as unknown as BodyInit, headers: { 'content-type': 'image/png' } })).json.document._id
+  const r = await act([create('soon', 'post', { title: 'Soon private', slug: { current: 'soon' }, featuredImage: { _type: 'image', asset: { _type: 'reference', _ref: id } } }), publish('soon')])
+  assert.equal(r.status, 200, JSON.stringify(r.json))
+  const info = async () => (await call('GET', `/plugins/seo/${pid}/cards/info?id=soon`, { token: null })).json
+  const before = await info(), old = before.url.replace('http://cms.test', '')
+  const drawn = await call('GET', old, { token: null })
+  assert.equal(drawn.headers.get('cache-control'), 'public, max-age=31536000, immutable')
+  // The purge of the file's change names the dataset, and the card carries that tag.
+  assert.ok((drawn.headers.get('cache-tag') ?? '').split(/[ ,]+/).includes(datasetTag(pid, 'production')), String(drawn.headers.get('cache-tag')))
+  assert.equal((await call('POST', `/p/${pid}/v1/assets/production/bulk`, { body: { action: 'update', ids: [id], visibility: 'private' } })).status, 200)
+  assert.notEqual((await info()).v, before.v)
+  const again = await call('GET', old, { token: null })
+  assert.equal(again.status, 200)
+  assert.notDeepEqual(again.bytes, drawn.bytes, 'the card as it is now, without the picture')
+  assert.notEqual(again.headers.get('cache-control'), 'public, max-age=31536000, immutable')
 })

@@ -165,9 +165,9 @@ test('whatever opens a file needs content:publish; making it private does not', 
     assert.equal(r.status, 403, `${name}: ${r.text}`)
     assert.equal(r.json.error.code, 'media_publish_required', name)
   }
-  // A token that cannot see private files cannot open them either, whatever it may publish.
-  assert.equal((await folder(dir.id, { visibility: 'public' }, { token: plainToken })).json.error.code, 'media_private_hidden')
-  assert.equal((await h.call('DELETE', `${A}/folders/${dir.id}?moveTo=root`, { token: plainToken })).json.error.code, 'media_private_hidden')
+  // A token that cannot see private files cannot open them either, whatever it may publish: their folder is unknown to it.
+  assert.equal((await folder(dir.id, { visibility: 'public' }, { token: plainToken })).json.error.code, 'asset_folder_not_found')
+  assert.equal((await h.call('DELETE', `${A}/folders/${dir.id}?moveTo=root`, { token: plainToken })).json.error.code, 'asset_folder_not_found')
   // A dry run says it, with the numbers.
   const dry = await bulk({ ids: [g.document._id, pub.document._id], visibility: 'public', dryRun: true }, { token: noPublish })
   assert.equal(dry.status, 200, dry.text)

@@ -394,6 +394,7 @@ A folder looks like this:
 - **PATCH `…/assets/:dataset/folders/:folderId`**: `{ name?, parent?, visibility? }` → `{ folder, previous: { name, parent, path }, changed, effect }`. Its files and subfolders stay inside. `effect` is what happens to the [visibility](#visibility-of-files-and-folders) of its files.
 - **DELETE `…/assets/:dataset/folders/:folderId?moveTo=&dryRun=`**: deletes an empty folder. Files are never deleted.
   - A folder with files or subfolders is `409 asset_folder_not_empty` (`details: { id, assets, folders }`) unless `moveTo` names where they go.
+  - `hidden: true` in the details or the answer: private files or folders are inside that the token may not see. They move too; the numbers and lists leave them out.
   - With `moveTo`, its files move there and its subfolders become subfolders there.
 
   ```text
@@ -415,8 +416,8 @@ Dataset copies, promotes, exports and imports, snapshots and restores carry the 
 Errors:
 
 - `400 invalid_folder_name`: empty, too long, or with `/`;
-- `404 asset_folder_not_found`: no such folder in this dataset;
-- `409 asset_folder_exists`: the parent already has a folder of that name (`details: { id, parent }`);
+- `404 asset_folder_not_found`: no such folder in this dataset, or a private one for a token without the grant;
+- `409 asset_folder_exists`: the parent already has a folder of that name (`details: { id, parent }`; without `id` when the token may not see that folder);
 - `409 asset_folder_not_empty`: see DELETE;
 - `413 too_many_folders`: the dataset has 2000 folders;
 - `422 asset_folder_too_deep`: past 8 levels (`details: { maxDepth, depth }`);
@@ -441,7 +442,7 @@ What the library's answers say of a file or a folder:
 
 - `visibility` is what holds, `ownVisibility` what is set on the file itself, and `privateBecauseOf` the folder that makes it private.
 - `publicCopies` names the public datasets that hold the same bytes as a public file. The address stays open while there is one.
-- Callers without the right to a private file get `404 not_found` for it, and lists, counts and facets leave it out. A folder that is private is not in their tree.
+- Callers without the right to a private file get `404 not_found` for it, and lists, counts and facets leave it out. A folder that is private is not in their tree, and naming one in a write is `404 asset_folder_not_found`. Making image sizes ahead skips a private file as `not_found`.
 
 To change it, send `visibility` with an upload, an import, the bulk `update`, or a folder's `POST` or `PATCH`. Making files private needs `assets:write`; whatever makes a private file public also needs `content:publish`, and a token the grant `separe.privateMedia` in `types.read`.
 
@@ -459,7 +460,7 @@ An upload answers with `visibility`. When a private upload finds the same bytes 
 Errors:
 
 - `400 invalid_visibility`: another value than `public` or `private`;
-- `403 media_publish_required`: files would become public, and you may not publish (`details.files`, `details.count`);
+- `403 media_publish_required`: files would become public, and you may not publish (`details.count`, and `details.files` when you may see them);
 - `403 media_private_hidden`: a token without the grant would open files it cannot see;
 - `409 media_visibility_api_only`: a plain mutation of the asset document would open a file. Use the routes above;
 - `409 private_asset_exists`: an upload of a token without the grant has the bytes of a private file.

@@ -15,6 +15,7 @@ import { stmt } from '../store/sqlite/db.ts'
 import { ASSET_TYPES } from '../schema/builtins.ts'
 import { inheritedVisibility, isPrivateLibraryFile, ownVisibility } from '../content/visibility.ts'
 import type { Visibility } from '../forms/types.ts'
+import { headOf } from './versions.ts'
 import { SepareError } from '../lib/errors.ts'
 import { can, PRIVATE_MEDIA, scopeReads } from '../auth/permissions.ts'
 import type { Ctx } from '../content/types.ts'
@@ -62,6 +63,9 @@ export function withOwnVisibility(d: Doc, v: Visibility): Doc {
  * The assets of a write as it stores them. `carry` is for data that comes from somewhere else (an import, a promotion,
  * a restore of a snapshot or from the Trash): a file never ends up more visible than it arrives or than it is here. One
  * whose private folder is not private (or not there) in this dataset becomes private itself.
+ *
+ * The versions of a file have one state: a file replaced by a private one is private too (its `replacedBy` would name a
+ * private file to everyone), and a version that comes in for a file that is private here is private.
  */
 export function stampAssets(upserts: Doc[], folders: () => ReadonlySet<string>, before: (id: string) => Doc | null | undefined, carry = false): void {
   let set: ReadonlySet<string> | undefined
@@ -70,10 +74,18 @@ export function stampAssets(upserts: Doc[], folders: () => ReadonlySet<string>, 
     if (!ASSET_TYPES.has(d._type)) continue
     let next = stampAsset(d, (set ??= folders()))
     if (carry && isLibraryFile(next) && !isPrivateLibraryFile(next)) {
-      const was = before(d._id)
-      if (isPrivateLibraryFile(d) || (was && isPrivateLibraryFile(was))) next = withOwnVisibility(next, 'private')
+      const closedHere = (id: unknown) => { const was = typeof id === 'string' ? before(id) : null; return !!was && isPrivateLibraryFile(was) }
+      if (isPrivateLibraryFile(d) || closedHere(d._id) || closedHere(d.replaces)) next = withOwnVisibility(next, 'private')
     }
     upserts[i] = next
+  }
+  // The file in use decides, as this write leaves it.
+  const written = new Map(upserts.map((d) => [d._id, d]))
+  for (let i = 0; i < upserts.length; i++) {
+    const d = upserts[i]
+    if (!isLibraryFile(d) || typeof d.replacedBy !== 'string' || isPrivateLibraryFile(d)) continue
+    const head = headOf((id) => written.get(id) ?? before(id) ?? undefined, d)
+    if (isPrivateLibraryFile(stampAsset(head, set ?? NONE))) upserts[i] = withOwnVisibility(d, 'private')
   }
 }
 
@@ -120,7 +132,7 @@ export function assertMayOpen(ctx: Pick<Ctx, 'access' | 'ds'>, opened: readonly 
     })
   }
   throw new SepareError(403, 'media_publish_required', `${opened.length === 1 ? 'A private file' : `${opened.length} private files`} would become public, which needs content:publish`, {
-    details: { required: 'content:publish', files: opened.slice(0, 20), count: opened.length },
+    details: { required: 'content:publish', ...(seesPrivate(ctx) ? { files: opened.slice(0, 20) } : {}), count: opened.length },
     hint: 'Making a file public is publishing it, also when a move or a folder does it. Ask someone who may publish, or keep the files private',
   })
 }

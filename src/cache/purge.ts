@@ -15,6 +15,8 @@ interface Pending { projectId: string; dataset: string; settings: PurgeSettings;
 export class CdnPurger {
   /** Debounce window (ms) that collects the commits of a burst into one purge. */
   delayMs = 250
+  /** How long after a file turned private the second purge goes out (purgeAndAgain). */
+  againMs = 10_000
   retries = [1000, 4000, 10000]
   /** Sends one request. WS-S: through outboundRequest() (private-address guard on connect, time and size limits). */
   send: (url: string, init: { method: string; headers: Record<string, string>; body: string }) => Promise<{ status: number; text: string }>
@@ -57,6 +59,15 @@ export class CdnPurger {
     const own = (tags ?? [datasetTag(projectId, dataset)]).filter((t) => inProject(projectId, t))
     if (own.length) await this.#send(projectId, dataset, settings, own, [], 0)
     return this.stats(projectId)
+  }
+
+  /**
+   * TES-982: purge now and once more a moment later. An answer that was on its way when a file turned private can reach
+   * the CDN after the first purge, which would then keep it.
+   */
+  purgeAndAgain(projectId: string, dataset: string, settings: PurgeSettings, tags: string[]): void {
+    void this.purgeNow(projectId, dataset, settings, tags)
+    setTimeout(() => void this.purgeNow(projectId, dataset, settings, tags), this.againMs).unref()
   }
 
   #flush(key: string) {

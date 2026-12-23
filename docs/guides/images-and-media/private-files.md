@@ -37,7 +37,7 @@ export TOKEN=<token>
 
 - **The address stays, the door closes.** The file keeps its id and its URL. Without rights the URL answers `403 invalid_signature`: the original, every size and format, the preview picture and the earlier versions.
 - **Public queries do not find it.** It is not in lists, counts, search or `asset->` of a visitor's query. A field that uses it returns the reference, and the dereferenced file is `null`.
-- **It changes at once.** A configured CDN is purged by the file's tag.
+- **It changes at once.** A configured CDN is purged by the file's tag, and once more ten seconds later for answers that were on their way. An import, a restore or a promotion that closes a file purges it too.
 
 > [!WARNING]
 > Making a file private does not reach copies that already left the server. A browser, a proxy or a person who downloaded the file while it was public can keep it.
@@ -47,7 +47,7 @@ Private files of the library are not the only private files. Files of a private 
 ## Who opens a private file
 
 - **Members:** everybody who may read the dataset's content sees private files in the Studio, with the same signed URLs as in a [private dataset](other-files-and-privacy.md#private-datasets).
-- **API tokens:** only with an explicit grant. Without it the file does not exist for the token, also when it has `content:read`.
+- **API tokens:** only with an explicit grant. Without it the file does not exist for the token, also when it has `content:read`. The same holds for private folders: the token cannot name one, move something into it or change it.
 - **Personal agent tokens:** with **Read private data**.
 - **Preview links:** never. A link is open to everyone who has it.
 
@@ -104,6 +104,8 @@ To publish one file of a private folder, move it to a public folder.
 ## On a published page
 
 Validation warns when a document that reaches the website uses a private file (`asset_private`). Publishing stays possible. A file in a [private field](../access-control/private-content.md) of the document does not count: the website never gets that field.
+
+For a token without the grant the file counts as missing (`asset_missing`), so it cannot put a private file on a page. A page that already uses one stays editable.
 
 When you click **Publish**, the Studio asks:
 
@@ -186,7 +188,14 @@ Agents work with the same rules, over MCP:
 - `list_assets { visibility: "private" }` lists private files, for a token with the grant.
 - Run `dryRun: true` first and show the user `effect`.
 
-**Making media public waits for a person.** Every agent asks first, also one whose policy does not mention it. The effect counts here too: a move out of a private folder waits. An admin turns it off per agent with the switch **Ask before it makes media public** of the agent, which adds the entry `!media.public` ([Agent policies](../../reference/mcp-tools/policies.md#agent-policies)).
+**Making media public waits for a person.** Over MCP every agent asks first, also one whose policy does not mention it. The effect counts here too: a move out of a private folder waits. An admin turns it off per agent with the switch **Ask before it makes media public** of the agent, which adds the entry `!media.public` ([Agent policies](../../reference/mcp-tools/policies.md#agent-policies)).
+
+**The HTTP API does not ask.** The question is part of the agent policy, and policies apply on MCP, for this as for publishing:
+
+- A plain token with `content:publish` and the grant makes a file public over HTTP at once.
+- A token with a policy, or one that acts as a custom agent, cannot write over HTTP at all (`403 agent_policy_requires_mcp`).
+
+To make sure that a person decides, leave `content:publish` or the grant out of the token, or give it a policy.
 
 AI features send a private file to a model only when the project allows it: **AI may send files of private datasets** covers both ([Private datasets and AI](other-files-and-privacy.md#private-datasets-and-ai)).
 
@@ -196,7 +205,8 @@ Dataset copies, promotes, exports and imports, snapshots and copies to another s
 
 - **Nothing opens by accident.** A file that is private here stays private when an older snapshot, an import or a promotion brings it as a public one.
 - **A file whose private folder is gone** becomes private itself, for example after a restore from the Trash.
-- **Versions** follow the file in use. Restoring an earlier version never opens it.
+- **Versions** follow the file in use. Restoring an earlier version never opens it. When you replace a public file with one that is private in the library, the old file becomes private too.
+- **Deleting a dataset** closes its files: their addresses answer `404`, unless another public dataset holds the same file as a public one. The bytes stay in the storage, because a snapshot can need them.
 
 ## What leaves a private file out
 
@@ -204,4 +214,5 @@ Dataset copies, promotes, exports and imports, snapshots and copies to another s
 - **Live updates** go only to listeners who may read the file.
 - **Feeds, sitemaps, structured data and share images** never use one.
 - **Plugins** see `visibility: "private"` on the asset and have to ask for the file explicitly ([ctx.assets](../../reference/plugin-api/context.md)).
-- **The activity log** records the change without the file's name.
+- **The activity log** records a change without the name of the private file or folder. Entries from before it became private are hidden from readers who may not see it.
+- **Images made from it with AI** are private too ([AI images](../../extending/ai-assets.md)).

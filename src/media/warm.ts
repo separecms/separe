@@ -40,6 +40,8 @@ import { dirname, join } from 'node:path'
 import { SepareError, badRequest } from '../lib/errors.ts'
 import { systemCtx } from '../dataops/core.ts'
 import { assertCan } from '../auth/permissions.ts'
+import { isPrivateLibraryFile } from '../content/visibility.ts'
+import { seesPrivate } from './visibility.ts'
 import { IMAGE_WIDTHS, computeRect } from '../../sdk/image.js'
 import { blobLocalPath, canonicalTransform, parseTransform, transformInBackground, variantMissing, type BackgroundResult, type TransformParams } from './media.ts'
 import { deliveryTransform, isAnimated } from './optimize.ts'
@@ -427,7 +429,7 @@ class ImageWarm {
       const img = imageOfId(item.assetId)
       if (!img) { skip(item.assetId, item.assetId.startsWith('private-') ? 'private' : item.assetId.startsWith('image-') ? 'not_found' : 'not_an_image'); continue }
       const doc = raw.get(item.assetId)
-      if (!doc) { skip(item.assetId, 'not_found'); continue }
+      if (!doc || (isPrivateLibraryFile(doc) && !seesPrivate(ctx))) { skip(item.assetId, 'not_found'); continue } // TES-982: the answer does not tell which private files exist
       if (doc.private === true) { skip(item.assetId, 'private'); continue }
       if (img.ext === 'svg') { skip(item.assetId, 'svg'); continue }
       const plan = plans.get(item.assetId) ?? { focuses: [], items: [] }
