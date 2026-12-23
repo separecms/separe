@@ -55,7 +55,8 @@ interface ListQuery {
   mime?: string[]
   tags?: string[]
   uploader?: string[]
-  usage?: 'used' | 'unused'
+  /** TES-983: `unrequested`: documents use the file and nobody but the Studio asked for it in 90 days (needs the traffic: ./traffic.ts). */
+  usage?: 'used' | 'unused' | 'unrequested'
   /** RR: image assets with or without alt text in the default language (other kinds never match). */
   alt?: 'missing' | 'present'
   from?: string
@@ -72,8 +73,6 @@ interface ListQuery {
   /** TES-546: a folder (id, path or "root" for the top level); `subfolders` also lists the folders below it. */
   folder?: string
   subfolders?: boolean
-  /** TES-983: files that documents use and nobody but the Studio asked for in 90 days (needs the traffic: ./traffic.ts). */
-  unrequested?: boolean
   /** TES-982: private files (own or because of a folder), or public ones. */
   visibility?: Visibility
   /** TES-545: "all" also lists earlier versions of replaced files (by default only the file in use). */
@@ -91,6 +90,8 @@ type Facet = 'visibility' | 'kind' | 'tags' | 'uploader' | 'usage' | 'mime' | 'a
 
 export interface Uploader { id: string; kind: 'user' | 'token' | 'system'; name: string }
 export type LibraryAsset = Doc & { kind: AssetKind; usageCount: number; uploadedBy: Uploader | null; /** TES-549: tags AI suggested for the image, waiting for an editor */ suggestedTags?: string[]
+  /** TES-983: requests of the last 90 days, in a list sorted or filtered by them. */
+  requests?: number
   /** TES-982: who may open the file, its own state, and the folder that makes it private (null: no folder does). */
   visibility: Visibility; ownVisibility: Visibility; privateBecauseOf: { id: string; name: string } | null
   /** TES-982: public datasets with the same file as a public one: the address of a private file stays open there. */
@@ -125,8 +126,8 @@ export function parseListQuery(src: Record<string, unknown>): ListQuery {
   refuseOffsetPaging(src) // TES-539: page / pageSize only
   const kind = list(src.kind)
   for (const k of kind ?? []) if (!(ASSET_KINDS as readonly string[]).includes(k)) throw bad(`Unknown kind "${k}"`, `Kinds: ${ASSET_KINDS.join(', ')}`)
-  const usage = src.usage === 'used' || src.usage === 'unused' ? src.usage : undefined
-  if (src.usage && !usage && src.usage !== 'all') throw badRequest('usage must be used, unused or all')
+  const usage = src.usage === 'used' || src.usage === 'unused' || src.usage === 'unrequested' ? src.usage : undefined
+  if (src.usage && !usage && src.usage !== 'all') throw badRequest('usage must be used, unused, unrequested or all')
   const alt = src.alt === 'missing' || src.alt === 'present' ? src.alt : undefined
   if (src.alt && !alt && src.alt !== 'all') throw bad('alt must be missing, present or all', 'alt=missing lists images without alt text in the default language')
   if (src.versions && src.versions !== 'current' && src.versions !== 'all') throw bad('versions must be current or all', 'versions=all also lists the earlier versions of replaced files')
@@ -139,7 +140,6 @@ export function parseListQuery(src: Record<string, unknown>): ListQuery {
     suggested: src.suggested === true || src.suggested === 'true' || src.suggested === '1' || undefined,
     folder: src.folder === undefined || src.folder === null || src.folder === '' ? undefined : String(src.folder),
     subfolders: src.subfolders === true || src.subfolders === 'true' || src.subfolders === '1',
-    unrequested: src.unrequested === true || src.unrequested === 'true' || src.unrequested === '1' || undefined,
     paging: readPaging(src, { sorts: SORTS, defaultSort: 'created', defaultOrder: src.sort === 'name' ? 'asc' : 'desc', ...LIST_PAGE }), // A–Z unless order says otherwise
   }
 }
@@ -284,17 +284,16 @@ class MediaLibrary {
     }
     // TES-983: how often each file was asked for. An earlier version counts with the file in use.
     const get = libraryGet(this.app.store.load(ctx.ds))
-    const traffic = q.unrequested || q.paging.sort === 'requests' ? needTraffic(this.app, ctx).library(this.app, ctx) : null
+    const traffic = q.usage === 'unrequested' || q.paging.sort === 'requests' ? needTraffic(this.app, ctx).library(this.app, ctx) : null
     const withVersions = (d: Doc) => [d, ...earlierVersions(get, d)]
     const requests = traffic && new Map(all.map((d) => [d._id, traffic.requests(withVersions(d))]))
     // Only files that were there the whole period; nothing is said before anything is recorded.
     const old = traffic ? Date.now() - traffic.days * 86400_000 : 0
-    const unrequested = traffic && q.unrequested ? new Set(!traffic.since ? [] : all.filter((d) => usage.get(d._id)! > 0 && Date.parse(String(d._createdAt)) < old && traffic.quiet(withVersions(d))).map((d) => d._id)) : null
+    const unrequested = traffic && q.usage === 'unrequested' ? new Set(!traffic.since ? [] : all.filter((d) => usage.get(d._id)! > 0 && Date.parse(String(d._createdAt)) < old && traffic.quiet(withVersions(d))).map((d) => d._id)) : null
     const inFolder = q.folder === undefined ? undefined : assetFolders(this.app).filter(ctx, q.folder, !!q.subfolders) // TES-546
     const match = (d: Doc, skip?: Facet) => {
       if (inFolder && !inFolder(d)) return false
       if (like && !like.has(d._id)) return false
-      if (unrequested && !unrequested.has(d._id)) return false
       if (skip !== 'duplicates' && dups && !dups.has(d._id)) return false
       if (skip !== 'visibility' && q.visibility && isPrivateLibraryFile(d) !== (q.visibility === 'private')) return false // TES-982
       if (skip !== 'suggested' && q.suggested && !suggested.has(d._id)) return false
@@ -303,7 +302,7 @@ class MediaLibrary {
       if (skip !== 'mime' && mimes && !mimes.some((m) => (m.endsWith('/*') ? mime.startsWith(m.slice(0, -1)) : m === mime))) return false
       if (skip !== 'tags' && tagSet && !((d.tags as string[] | undefined) ?? []).some((t) => tagSet.includes(t.toLowerCase()))) return false
       if (skip !== 'uploader' && q.uploader && !q.uploader.includes(uploaders.get(d._id) ?? '')) return false
-      if (skip !== 'usage' && q.usage && (usage.get(d._id)! > 0) !== (q.usage === 'used')) return false
+      if (skip !== 'usage' && q.usage && (unrequested ? !unrequested.has(d._id) : (usage.get(d._id)! > 0) !== (q.usage === 'used'))) return false
       if (skip !== 'alt' && q.alt && (d._type !== 'separe.imageAsset' || noAlt(d) !== (q.alt === 'missing'))) return false
       if (q.accept && !matchesAccept(d as Obj, q.accept)) return false
       if (from !== undefined || to !== undefined) {
@@ -349,9 +348,9 @@ class MediaLibrary {
       ...(dups ? { nearDuplicates: count('duplicates', (d) => (dups.has(d._id) ? ['yes'] : [])).get('yes') ?? 0 } : {}), // TES-548: with duplicates=1 only
     }
     const assets = this.decorate(ctx, page, uploaders)
-    if (!traffic) return { assets, ...pageInfo(pg, rows.length), facets }
-    const { days, since, coveredDays, complete } = traffic
-    return { assets: assets.map((a) => ({ ...a, requests: requests!.get(a._id) ?? 0 })), ...pageInfo(pg, rows.length), facets, traffic: { days, since, coveredDays, complete } }
+    if (requests) for (const a of assets) a.requests = requests.get(a._id) ?? 0
+    return { assets, ...pageInfo(pg, rows.length), facets,
+      ...(traffic ? { traffic: { days: traffic.days, since: traffic.since, coveredDays: traffic.coveredDays, complete: traffic.complete } } : {}) }
   }
 
   async detail(ctx: Ctx, id: string, opts: { history?: boolean } = {}) {

@@ -28,6 +28,7 @@ export function summary(a: LibraryAsset): Obj {
     _id: a._id, kind: a.kind, mimeType: a.mimeType, filename: a.originalFilename ?? null, title: a.title || null, altText: a.altText || null,
     size: a.size, tags: a.tags ?? [], createdAt: a._createdAt, usageCount: a.usageCount, uploadedBy: a.uploadedBy?.name ?? null, url: a.url,
   }
+  if (a.requests !== undefined) out.requests = a.requests // TES-983
   if (a.suggestedTags) out.suggestedTags = a.suggestedTags // TES-549
   if (m.dimensions) out.dimensions = m.dimensions
   if (m.duration !== undefined) out.duration = m.duration
@@ -123,15 +124,15 @@ registerToolProvider((tc) => {
   return [
     {
       name: 'list_assets', toolset: 'media', title: 'List media assets', perm: 'content:read', group: 'content.read', annotations: { title: 'List media assets', ...ANN.read },
-      description: 'Search and filter the media library (images, SVGs, PDFs, documents, video, audio, archives). Filters combine with AND; '
-        + 'list values with OR. from/to filter the upload time (a YYYY-MM-DD date is the whole UTC day). '
-        + 'Returns { assets, page, pageSize, total, pages, sort, order, facets }: one page (page from 1, pageSize default 20, max 200), sorted by created (upload time, the default), name or size. '
-        + 'Use usage: "unused" to find files no document references. Put an image into a field as { "_type": "image", "asset": { "_type": "reference", "_ref": "<id>" } }.',
+      description: 'Search and filter the media library. Filters combine with AND; '
+        + 'list values with OR. from/to: the upload time (UTC days). '
+        + 'Returns { assets, page, pageSize, total, pages, sort, order, facets }: one page. '
+        + 'usage: "unused" finds files no document references, "unrequested" used files nobody asked for in 90 days (traffic.coveredDays: how many the data covers); that and sort requests (90 days, without the Studio\'s) take analytics:read. Put an image into a field as { "_type": "image", "asset": { "_type": "reference", "_ref": "<id>" } }.',
       inputSchema: obj({
-        kind: { anyOf: [{ type: 'array', items: { type: 'string', enum: [...ASSET_KINDS] } }, { type: 'string' }], description: 'image (raster), vector (SVG), pdf, document (office, text), video, audio, archive, other. The string "image" matches both image and vector.' },
+        kind: { anyOf: [{ type: 'array', items: { type: 'string', enum: [...ASSET_KINDS] } }, { type: 'string' }], description: 'image (raster), vector (SVG), pdf, document (office, text), video, audio, archive, other. The string "image" matches image and vector.' },
         mime: strs('MIME types, wildcards allowed: ["image/png", "video/*"]'), tags: strs('Any of these tags'),
-        uploader: strs('Uploader ids (usr_… or tok_…) from facets.uploaders'), usage: { type: 'string', enum: ['used', 'unused', 'all'] },
-        alt: { type: 'string', enum: ['missing', 'present', 'all'], description: 'Images with or without alt text in the default language (other kinds never match)' },
+        uploader: strs('Uploader ids (usr_… or tok_…) from facets.uploaders'), usage: { type: 'string', enum: ['used', 'unused', 'unrequested', 'all'] },
+        alt: { type: 'string', enum: ['missing', 'present', 'all'], description: 'Images with or without alt text in the default language' },
         from: { type: 'string', description: 'Uploaded on or after (YYYY-MM-DD or ISO timestamp)' }, to: { type: 'string', description: 'Uploaded on or before (YYYY-MM-DD or ISO timestamp)' },
         q: { type: 'string', description: 'Words matched against file name, title, alt text, description, tags and id' },
         accept: { type: 'string', description: 'A field accept list, e.g. "image/*,.pdf"' },
@@ -144,15 +145,15 @@ registerToolProvider((tc) => {
       run: (a: Obj, ctx) => {
         if (a.kind === 'image') a = { ...a, kind: ['image', 'vector'] }
         const r = lib.list(ctx, parseListQuery(a))
-        return { assets: r.assets.map(summary), page: r.page, pageSize: r.pageSize, total: r.total, pages: r.pages, sort: r.sort, order: r.order, facets: r.facets }
+        return { assets: r.assets.map(summary), page: r.page, pageSize: r.pageSize, total: r.total, pages: r.pages, sort: r.sort, order: r.order, facets: r.facets, ...(r.traffic ? { traffic: r.traffic } : {}) }
       },
     },
     {
       name: 'get_asset', toolset: 'media', title: 'Get media asset', perm: 'content:read', group: 'content.read', annotations: { title: 'Get media asset', ...ANN.read },
       description: 'One asset with everything an editor sees: metadata (EXIF, colours, duration, pages), the documents that use it, ready-made URLs (optimized, original, download, presets), '
-        + 'optimization (canOptimize), history and versions (newest first; replace_asset { source: { version } } restores one). '
+        + 'optimization (canOptimize), traffic (90 days, with analytics:read), history and versions (newest first; replace_asset { source: { version } } restores one). '
         + 'A private file (private-image-…, private-file-…) returns { asset, private: true, url, expiresAt }: a signed URL valid 5 minutes (images take transform parameters such as &w=800&auto=format).',
-      inputSchema: obj({ id: { type: 'string', description: 'Asset id (image-…, file-…, or a private file\'s private-image-… / private-file-…); find ids with list_assets or in the documents that use them' }, delivery: { type: 'boolean', description: 'Images: also return what websites receive from the plain URL (format, bytes, dimensions of the optimized rendition)' }, dataset }, ['id']),
+      inputSchema: obj({ id: { type: 'string', description: 'Asset id (image-…, file-…, private-image-… or private-file-…), from list_assets or a document that uses it' }, delivery: { type: 'boolean', description: 'Images: also return what websites receive from the plain URL (format, bytes, dimensions of the optimized rendition)' }, dataset }, ['id']),
       run: async (a: Obj, ctx) => {
         // TES-452: private files are not in the media library; readers get their facts and a short-lived signed URL.
         if (String(a.id).startsWith('private-')) {
@@ -165,6 +166,7 @@ registerToolProvider((tc) => {
         }
         const d: Obj = await lib.detail(ctx, String(a.id))
         if (a.delivery && (d.optimization as Obj | undefined)?.delivery) d.delivered = await lib.rendition(ctx, String(a.id)) // QQ
+        if (d.traffic) delete (d.traffic as Obj).series // TES-983: 90 points; query_analytics { groupBy: ["file"], series: true } has them for the project
         const { lqip: _l, dimensions: _dim, ...metadata } = ((d.asset as LibraryAsset).metadata ?? {}) as Obj // dimensions: in the summary
         return { ...d, asset: { ...summary(d.asset as LibraryAsset), description: (d.asset as Obj).description || null, source: (d.asset as Obj).source ?? null, altTextI18n: (d.asset as Obj).altTextI18n ?? {}, metadata } }
       },
@@ -256,7 +258,7 @@ registerToolProvider((tc) => {
         id: { type: 'string', description: 'Image asset id (image-…); without it, every image that has a near-duplicate' },
         maxDistance: { type: 'number', description: 'With id: how many of 128 bits may differ, 0-32 (default 12; lower finds closer copies only)' },
         tags: strs('Without id: any of these tags'), folder: { type: 'string', description: 'Without id: a folder id, path or "root"' },
-        ...pagingProps(SORTS, LIST_PAGE.defaultPageSize, LIST_PAGE.maxPageSize), dataset,
+        ...pagingProps(SORTS.filter((s) => s !== 'requests'), LIST_PAGE.defaultPageSize, LIST_PAGE.maxPageSize), dataset,
       }),
       run: (a: Obj, ctx) => {
         // TES-548: the "Near-duplicates" filter lives here, not on list_assets (the core tool list stays small).

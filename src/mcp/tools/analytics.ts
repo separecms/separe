@@ -25,7 +25,7 @@ const FILTER_PROPS = {
   tz: str('IANA time zone for calendar ranges and day buckets, e.g. Europe/Bratislava (default UTC)'),
   compare: str('Also return the period to compare with: previous (the same length before) or yearAgo', { enum: ['previous', 'yearAgo'] }),
 }
-const PAGE_PROPS = { page: int('Page number, from 1 (default 1)'), pageSize: int('Items per page (default 20, max 500)') }
+const PAGE_PROPS = { page: int('Page, from 1 (default 1)'), pageSize: int('Items per page (default 20, max 500)') }
 /** Filter arguments to query parameters (filters.x is x, exclude.x is not.x). */
 function filterQuery(a: any): Record<string, string | undefined> {
   return { range: a.range, from: a.from, to: a.to, tz: a.tz, compare: a.compare, ...filterParams(a, DIMS) }
@@ -71,13 +71,13 @@ export const registerAnalyticsTools = () => registerToolProvider((tc): Tool[] =>
     // TES-362 (0.32): explore and usage (0.121: the endpoints and the top values of a dimension are query_analytics { groupBy }).
     apiTool(tc, {
       name: 'query_analytics', toolset: 'analytics', untrustedOutput: true, title: 'Explore analytics', group: 'analytics', module: 'analytics', perm: 'analytics:read', ann: 'read',
-      description: 'Ask any question of this project\'s API traffic: metrics over time and as a table, grouped by up to two dimensions, with any filters and an optional comparison period. ' +
+      description: 'This project\'s API traffic: metrics over time and as a table, grouped by up to two dimensions, with filters and a comparison period. ' +
         'Metrics: requests, errors, errorRate, s4 (4xx), s5 (5xx), avgMs, p50, p95, p99, maxMs, bytes, cacheHitRatio, notModified (304), blocked, rateLimited. ' +
-        `groupBy: ${GROUPABLE.join(', ')}. ` +
+        `groupBy: ${GROUPABLE.join(', ')}; or file alone: the busiest media files by UTC day, with downloads, plays (video starts, estimated), origins, missing and findings; only requests that reached Separe, not a CDN. ` +
         'Examples: "which endpoints are slow or failing" is groupBy ["method", "route"], sort "p95" or "errorRate"; "which website pages are slowest" is groupBy ["tag"], filters { source: "website" }, sort "p95"; "who calls the API" is groupBy ["source", "client"]; "errors by endpoint this week vs last" is groupBy ["route"], metrics ["requests", "errors", "errorRate"], range "7d", compare "previous". ' +
-        'Returns totals, a paged table (items with group values and metrics) and compare (totals and per-group metrics of the compare period); series: true adds the chart (points per interval, one series per top group up to seriesLimit plus "(other)"; large). ' +
-        'A group value "(none)" counts requests without one, "(other)" values past 200 distinct per hour. "where does the traffic come from" is groupBy ["origin"] (or client, tag, source, type): the values to filter on. ' +
-        '"approximate" lists filters that could only be applied to part of the range (grouped statistics exist since the upgrade to 0.32). Statistics are per minute for 48 hours and per hour for 13 months.',
+        'Returns totals, a paged table and compare (totals and per-group metrics of the compare period); series: true adds the chart (points per interval, one series per top group up to seriesLimit plus "(other)"). ' +
+        'A group value "(none)" counts requests without one, "(other)" values past 200 distinct per hour. "where does the traffic come from" is groupBy ["origin"] (or client, tag, source, type). ' +
+        '"approximate" lists filters that could only be applied to part of the range. Statistics are per minute for 48 hours, then per hour.',
       props: { metrics: strs('Metrics to return (default requests, errors, errorRate, p50, p95, bytes, cacheHitRatio)'), groupBy: strs('Up to two dimensions to group by'), range: RANGE, ...FILTER_PROPS,
         interval: int('Chart step in seconds: 60, 300, 900, 3600, 21600 or 86400 (default from the range)', { enum: [60, 300, 900, 3600, 21600, 86400] }),
         sort: str('Table column to sort by: a metric or key (default requests)'), order: str('desc (default) or asc', { enum: ['desc', 'asc'] }), series: bool('Also the points over time (large)'), seriesLimit: int('With series: groups that get their own series (default 10, max 20)'), ...PAGE_PROPS },
