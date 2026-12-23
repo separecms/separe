@@ -43,6 +43,17 @@ Your other devices are signed out. From now on you type a code from the app afte
 
 Open **Account settings**, then **Sessions**. You see your devices and the last sign-ins. If you do not know one, click **Sign out everywhere** and change your password.
 
+## If you cannot get in from here
+
+**You cannot use this server from here** means that your team lets people in only from chosen networks, such as the office or its VPN.
+
+1. Connect to the office network or turn on the VPN.
+2. Click **Try again**. You do not have to sign in again.
+
+If you should have access from where you are, copy **Your address** from the page and send it to the admin of your server.
+
+Were you in the middle of something? Keep the tab open. Your changes are still there, and they are saved when you are back.
+
 ## Common questions
 
 **Can I change my email address?** Not yourself. Ask an admin of the server.

@@ -49,7 +49,8 @@ export function AllowedAddressesPanel() {
   const stepUp = useStepUp()
   const retry = useStepUpRetry()
   const [editing, setEditing] = useState<Entry | { address: string; note: string; isNew: true } | null>(null)
-  const [problem, setProblem] = useState<unknown>(null)
+  /** What was refused, shown at the control it belongs to. */
+  const [problem, setProblem] = useState<{ at: 'enabled' | 'credentials' | 'list'; error: unknown } | null>(null)
   const [checking, setChecking] = useState<string | null>(null)
 
   const send = async (change: Change, proof: StepUpProof = {}) => {
@@ -63,7 +64,7 @@ export function AllowedAddressesPanel() {
       throw e
     }
   }
-  /** Ask the server what a change would do, then confirm it. A refusal (your own address, the proxy) shows on the page. */
+  /** Ask the server what a change would do, then confirm it. A refusal (your own address, the proxy) shows next to it. */
   const guarded = async (id: string, change: Change, ask: { title: string; confirmLabel: string; destructive?: boolean; description: ReactNode; done: string }) => {
     setProblem(null); setChecking(id)
     try {
@@ -72,7 +73,7 @@ export function AllowedAddressesPanel() {
         description: <><div>{ask.description}</div><ShutOutWarning people={dry.shutOut} /></>,
         run: async (proof) => { await send(change, proof); toast.success(ask.done) } })
     } catch (e) {
-      setProblem(e)
+      setProblem({ at: id === 'enabled' || id === 'credentials' ? id : 'list', error: e })
       if (e instanceof ApiError && e.code === 'allowed_addresses_changed') void q.refetch()
     } finally { setChecking(null) }
   }
@@ -81,7 +82,7 @@ export function AllowedAddressesPanel() {
   const toggle = (on: boolean) => guarded('enabled', { enabled: on }, on
     ? { title: 'Limit access to the listed addresses?', confirmLabel: 'Turn on', done: 'Only the listed addresses can use this server now',
       description: `It starts at once and for everybody, administrators included. People connected from another address see a page that says so; they stay signed in.${v?.credentials ? ' Tokens and agents are limited too.' : ''}` }
-    : { title: 'Let people in from every address?', confirmLabel: 'Turn off', destructive: true, done: 'People can use this server from every address now', description: 'The list is kept for when you turn the limit on again.' })
+    : { title: 'Let people in from every address?', confirmLabel: 'Turn off', destructive: true, done: 'People can use this server from every address now', description: `${v?.credentials ? 'Tokens and agents work from every address again too. ' : ''}The list is kept for when you turn the limit on again.` })
   const toggleCredentials = (on: boolean) => {
     if (!v?.enabled) { save.mutate({ change: { credentials: on }, done: on ? 'Tokens and agents are limited too once the limit is on' : 'Tokens and agents are not limited' }); return }
     void guarded('credentials', { credentials: on }, on
@@ -97,8 +98,10 @@ export function AllowedAddressesPanel() {
   }
   const addMine = v?.you.suggestion && !v.you.entry && !v.you.problem ? () => setEditing({ address: v.you.suggestion!, note: '', isNew: true }) : undefined
   // Why the switch cannot be turned on yet, next to it.
-  const blocked = !v || v.enabled || v.you.problem ? null : !v.entries.length ? 'Add an address to the list first.' : !v.you.entry ? 'Add your own address to the list first, so you do not lock yourself out.' : null
+  const blocked = !v || v.enabled || v.you.problem ? null : !v.you.entry ? 'Add it first, so you do not lock yourself out.' : null
   const full = !!v && v.entries.length >= v.limits.entries
+
+  const refusal = (at: 'enabled' | 'credentials' | 'list', className = 'mt-3') => problem?.at === at && <ActionError error={problem.error} title="Nothing was changed" className={className} data-testid="allowed-addresses-error" />
 
   const columns: Column<Entry>[] = [
     { id: 'address', header: 'Address', className: 'whitespace-normal', cell: (e) => (
@@ -134,7 +137,6 @@ export function AllowedAddressesPanel() {
                 <AlertDescription><p>{v.you.problem.message}.</p><p>{v.you.problem.hint}, and open this page again. <Link to="/help/self-hosting/security#allowed-addresses" className="underline underline-offset-2">How to set up a proxy</Link></p></AlertDescription>
               </Alert>
             )}
-            {problem !== null && <ActionError error={problem} title="Nothing was changed" data-testid="allowed-addresses-error" />}
 
             <SectionCard title="Limit people to these addresses" description="For everybody, administrators included. Changes on this page are saved at once."
               actions={(
@@ -144,22 +146,25 @@ export function AllowedAddressesPanel() {
                 </span>
               )}>
               <div id="allowed-addresses-you" className="flex flex-wrap items-center gap-x-2 gap-y-2 text-sm" data-testid="allowed-addresses-you">
-                <span>You are connected from <span className="font-mono text-xs font-medium break-all">{v.you.address}</span>{v.you.entry ? ', which is on the list.' : v.you.problem ? '.' : ', which is not on the list.'}</span>
+                <span>{v.you.problem ? 'Separe cannot see your address yet.' : <>You are connected from <span className="font-mono text-xs font-medium break-all">{v.you.address}</span>, which is {v.you.entry ? 'on the list' : 'not on the list'}.</>}</span>
                 {blocked && <span className="text-muted-foreground">{blocked}</span>}
               </div>
+              {refusal('enabled')}
             </SectionCard>
 
             <SectionCard title="Addresses" description="One address, or a range such as 203.0.113.0/24. An office usually has one address that everybody there shares."
               bodyClassName="p-0 sm:p-0" data-testid="allowed-addresses-list"
               actions={v.entries.length > 0 && <>{addMine && <Button variant="outline" size="sm" onClick={addMine} disabled={full}><MapPinPlus />Add my address</Button>}
                 <Button size="sm" onClick={() => setEditing({ address: '', note: '', isNew: true })} disabled={full} title={full ? `The list holds at most ${v.limits.entries} entries` : undefined}><Plus />Add address</Button></>}>
-              <DataTable label="Allowed addresses" flush hidePager rows={v.entries} rowKey={(e) => e.address} columns={columns} rowProps={(e) => ({ 'data-testid': 'allowed-address-row', 'data-address': e.address })}
-                empty={(
-                  <EmptyState icon={MapPinPlus} title="No addresses yet"
-                    action={<div className="flex flex-wrap justify-center gap-2">{addMine && <Button size="sm" onClick={addMine}><MapPinPlus />Add my address</Button>}<Button size="sm" variant={addMine ? 'outline' : 'default'} onClick={() => setEditing({ address: '', note: '', isNew: true })}><Plus />Add address</Button></div>}>
-                    Start with the address you are connected from now, then add your other offices or your VPN.
-                  </EmptyState>
-                )} />
+              {refusal('list', 'mx-4 my-4 sm:mx-5')}
+              {v.entries.length > 0 ? (
+                <DataTable label="Allowed addresses" flush hidePager className="sm:[&_:is(td,th):first-child]:pl-5 sm:[&_:is(td,th):last-child]:pr-3.5" rows={v.entries} rowKey={(e) => e.address} columns={columns} rowProps={(e) => ({ 'data-testid': 'allowed-address-row', 'data-address': e.address })} />
+              ) : (
+                <EmptyState icon={MapPinPlus} title="No addresses yet"
+                  action={<div className="flex flex-wrap justify-center gap-2">{addMine && <Button size="sm" onClick={addMine}><MapPinPlus />Add my address</Button>}<Button size="sm" variant={addMine ? 'outline' : 'default'} onClick={() => setEditing({ address: '', note: '', isNew: true })}><Plus />Add address</Button></div>}>
+                  Start with the address you are connected from now, then add your other offices or your VPN.
+                </EmptyState>
+              )}
               {v.entries.length > 0 && <TestAddress key={v.revision} />}
             </SectionCard>
 
@@ -171,8 +176,9 @@ export function AllowedAddressesPanel() {
                 </span>
               )}>
               <p id="allowed-addresses-credentials" className="text-sm text-muted-foreground">
-                Leave this off if a website on a hosting platform or an AI tool in the cloud connects with a token. Their addresses change, so they would stop working.
+                Leave this off if a website on a hosting platform or an AI tool in the cloud connects with a token. Their addresses change, so they would stop working.{v.credentials && !v.enabled && ' It counts once the limit above is on.'}
               </p>
+              {refusal('credentials')}
             </SectionCard>
 
             <SectionCard title="If nobody can get in" description="For example when your office gets a new address. Run this on the server: it turns the limit off within a few seconds and keeps the list.">
@@ -229,7 +235,7 @@ function EntryDialog({ entry, view, onClose, save }: { entry: Entry | { address:
           <DialogHeader>
             <DialogTitle>{isNew ? (mine ? 'Add my address' : 'Add an address') : 'Edit address'}</DialogTitle>
             <DialogDescription>{mine ? (entry.address.includes(':') ? 'The network you are connected from now. Devices change their IPv6 address inside it, so the whole network (/64) is added.' : 'The address you are connected from now.')
-              : 'The address your office or VPN has on the internet. People there find it on the page of this server that refuses them.'}</DialogDescription>
+              : 'The address your office or VPN has on the internet. Whoever runs that network can tell you.'}</DialogDescription>
           </DialogHeader>
           <div className="space-y-2">
             <Label htmlFor="allowed-address">Address or range</Label>

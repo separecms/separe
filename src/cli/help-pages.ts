@@ -100,11 +100,11 @@ export const SERVER_HELP_PAGES: Record<string, HelpPage> = {
   },
 
   instance: {
-    title: 'This server: address, modules, sign-in methods, storage',
-    about: ['In the Studio: Server admin. Guides: docs/self-hosting/site-address.md, docs/self-hosting/modules.md, docs/guides/sign-in-methods.md'],
+    title: 'This server: address, modules, sign-in methods, allowed addresses, storage',
+    about: ['In the Studio: Server admin. Guides: docs/self-hosting/site-address.md, docs/self-hosting/modules.md, docs/guides/sign-in-methods.md, docs/self-hosting/security.md#allowed-addresses'],
     usage: [
-      ['separe instance', 'the address, the project hosts, the modules and the sign-in methods'],
-      ['separe instance on|off <name> [<name> …]', 'turn modules (%modules%) and sign-in methods (password, magic_link) on or off for the whole server. on password: the way back in when nobody can sign in; off firewall: the way out when a firewall rule locked everyone out of the Studio'],
+      ['separe instance', 'the address, the project hosts, the modules, the sign-in methods and the allowed addresses'],
+      ['separe instance on|off <name> [<name> …]', 'turn modules (%modules%), sign-in methods (password, magic_link) and the allowed addresses (allowed_addresses) on or off for the whole server. on password: the way back in when nobody can sign in; off allowed_addresses: the way back in when the allowed addresses locked everyone out; off firewall: the way out when a firewall rule locked everyone out of the Studio'],
       ['separe instance address check|set <address> [--grace-days 30]', 'check: DNS and a token round-trip through the address; set: checks, gets the certificate (Caddy, on demand), switches, and the old address redirects (301) for --grace-days'],
       ['separe instance base-domain <domain | off>', 'project hosts: https://<projectId>.<domain>/v1/… serves each project\'s API (needs a wildcard DNS record *.<domain>)'],
       ['separe instance move --to postgres://…|s3', 'copy the data into an empty Postgres database, or upload the stored files to the bucket of SEPARE_S3_*. Stop the server first.'],
@@ -114,7 +114,7 @@ export const SERVER_HELP_PAGES: Record<string, HelpPage> = {
       ['--to <where>', 'move: postgres://… or s3'],
       ['--dry-run', 'address set: what the change affects, and the checks; base-domain: the DNS record; move: what would be copied'],
     ],
-    examples: ['separe instance', 'separe instance on password', 'separe instance address set cms.example.com --dry-run', 'docker compose exec separe separe-server instance off firewall'],
+    examples: ['separe instance', 'separe instance on password', 'separe instance address set cms.example.com --dry-run', 'separe instance off allowed_addresses', 'docker compose exec separe separe-server instance off firewall'],
     advanced: [
       ['--skip-checks', 'address set: store the address without the checks (the installer uses it before the first start)'],
       ['--skip-certificate', 'address set: store the address without getting a certificate'],

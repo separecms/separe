@@ -93,7 +93,7 @@ export function normalizeAddress(input: unknown): { address: string } | { messag
   const r = parseCidr(text)
   if (typeof r === 'string') {
     const prefix = /^[^/]+\/(.*)$/.exec(text)
-    if (prefix && parseIp(text.split('/')[0])) return { message: `${text}: the number after the slash is not a prefix length`, hint: 'Use /0 to /32 after an IPv4 address and /0 to /128 after an IPv6 address, such as 203.0.113.0/24' }
+    if (prefix && parseIp(text.split('/')[0])) return { message: `${text}: the number after the slash is not a prefix length`, hint: `Use /${ADDRESS_LIMITS.v4} to /32 after an IPv4 address and /${ADDRESS_LIMITS.v6} to /128 after an IPv6 address, such as 203.0.113.0/24` }
     return { message: `${text.slice(0, 80)} is not an IP address or a range`, hint: FORMS }
   }
   const bits = r.v === 4 ? 32 - Math.round(Math.log2(r.end - r.start + 1)) : 128 - ((r.end - r.start + 1n).toString(2).length - 1)
@@ -305,8 +305,8 @@ export function assertNoLockout(app: App, c: Context<Env>, next: AllowedAddresse
   if (problem) throw new SepareError(409, problem.code, problem.message, { hint: `${problem.hint}. Guide: ${DOCS}` })
   const ip = clientIp(c)
   if (!next.has(ip)) {
-    throw new SepareError(409, 'address_self_lockout', `Your own address, ${ip}, is not on the list, so you would lock yourself out`, {
-      details: { address: ip, suggestion: suggestedAddress(ip) }, hint: `Add ${suggestedAddress(ip) ?? 'your address'} to the list, or make the change from an address that is on it` })
+    throw new SepareError(409, 'address_self_lockout', `Your own address, ${ip}, would not be on the list, so you would lock yourself out`, {
+      details: { address: ip, suggestion: suggestedAddress(ip) }, hint: `Keep ${suggestedAddress(ip) ?? 'your address'} on the list, or add it first` })
   }
 }
 

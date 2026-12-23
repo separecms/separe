@@ -63,7 +63,8 @@ function Refused({ address }: { address: string }) {
                 </div>
               </div>
               {me && <p className="mt-4 text-sm text-pretty text-muted-foreground" data-testid="address-refused-kept">You are still signed in. Keep this tab open: what you were working on is still here, and unsaved changes are saved when you are back.</p>}
-              <Button ref={button} className="mt-6 w-full" onClick={() => void check(true)} disabled={checking} data-testid="address-retry">{checking ? <Loader2 className="animate-spin" /> : <RefreshCw />}Try again</Button>
+              {/* Not disabled while it asks: a disabled button drops the keyboard focus. */}
+              <Button ref={button} className="mt-6 w-full" onClick={() => void check(true)} aria-busy={checking || undefined} data-testid="address-retry">{checking ? <Loader2 className="animate-spin" /> : <RefreshCw />}Try again</Button>
               <p className="mt-3 min-h-5 text-center text-sm text-muted-foreground" role="status">{!!still && !checking && !error && `${address} is still not allowed.`}</p>
               {error !== null && <ActionError error={error} />}
             </AuthCard>

@@ -8,6 +8,8 @@ Turn on Separe's small built-in firewall when bots or abusive clients show up in
 
 It is off by default. Turn it on per project, or, as an instance admin, for the whole server. Rules are evaluated in memory, so it is cheap. It does not replace a CDN or WAF in front of a busy site ([what belongs there](#what-belongs-at-a-cdn-or-waf)).
 
+To let people into the Studio only from your office or VPN, use [Allowed addresses](security.md#allowed-addresses) instead. It is always there, works without this module, and holds for instance admins too, whom the firewall never blocks.
+
 > **Optional module.** The firewall is off until an instance admin turns it on in **Server admin › Modules & plugins**, with `separe-server instance on firewall` on the server, or with the `modules` section of MCP `update_settings` with `scope: "instance"`, which waits for a person's approval. While it is off, its screens, routes (`404 module_disabled`) and MCP tools are hidden. See [Optional modules](modules.md).
 
 **On this page**

@@ -1070,7 +1070,7 @@ The events behind **Server admin › Live traffic** (its **Sign-ins** and **Traf
 
 - `kind`: `sign_in`, `firewall`, `probe`, `denied`, `ban`. Sign-ins list `sign_in`; traffic lists the other four.
 - `hit`: `person`, `bot`, `agent`, `warning`, `blocked`.
-- `result` (sign-ins): `success`, `password`, `unknown_account`, `account_disabled`, `account_inactive`, `two_factor`, `locked`, `rate_limited`, `link_expired`, `link_used`, `link_invalid`, `other_browser`.
+- `result` (sign-ins): `success`, `password`, `unknown_account`, `account_disabled`, `account_inactive`, `two_factor`, `locked`, `rate_limited`, `link_expired`, `link_used`, `link_invalid`, `other_browser`, `address_not_allowed`.
 - `count` and `lastTime`: repeats from one client within a minute fold into one event.
 - `details`: `remember`, `newDevice`, `newCountry` on sign-ins; `ms`, `bytes`, `group`, `dataset`, `query`, `referer`, `origin`, `reason` on traffic.
 

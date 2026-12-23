@@ -478,7 +478,7 @@ The codes the CLI itself raises, besides the codes of the server's answers ([HTT
 - `nothing_to_deploy`: `deploy` found no part to send, or `--only` named a part this repository does not have. `Next:` says how to add it.
 - `invalid_automation`: an automation file is not a JSON object, or not JSON. Also the server's answer for a definition that is not valid.
 - `invalid_settings_file`: the settings file is not JSON, or the server found problems in it; each one is listed.
-- `unknown_module`: `instance on|off` with a name that is neither a module nor a sign-in method. The details list both.
+- `unknown_module`: `instance on|off` with an unknown name. The details list the modules, the sign-in methods and `allowed_addresses`.
 - `database_unavailable`: `database status` could not open the database. `Next:` names `separe-server doctor --only database`.
 - `not_logged_in`: `whoami` without a stored login for the server.
 - `login_expired`: the stored login could not be refreshed. Sign in again.

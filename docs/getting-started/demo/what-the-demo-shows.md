@@ -398,6 +398,7 @@ Try it: open **Submissions › Quote requests**, pick **In progress**, then sear
   - Mira signs in with an authenticator code, fails it once, and opens an expired sign-in link.
   - `203.0.113.66` sprays passwords: six addresses that have no account (`admin@example.com`, `root@example.com`, …), then Sam's account until it locks. It tops **Addresses**; click it to filter, or open its row and **Look up the client**.
   - Someone asks for a sign-in link and a password reset for addresses with no account; nothing was sent.
+- **Allowed addresses:** **Server admin › Allowed addresses** has an office and a VPN on the list, and is off, so you can sign in from anywhere ([Allowed addresses](../../self-hosting/security.md#allowed-addresses)). Type `203.0.113.7` in **Check an address** to see which entry would let it in.
 - **Two-factor authentication required:** the Demo site requires it of its admins, with 90 days to set it up ([Required by policy](../../guides/access-control/accounts.md#two-factor-authentication-required-by-policy)).
   - The demo's policy starts again every 30 days, so a demo that runs for months still shows 60 to 90 days left. The policy page says so. Saving the policy makes it an ordinary one.
   - Sign in as `priya@example.com` or `jonas@example.com` (password `demo`): after the welcome, the prompt **Set up two-factor authentication** with **Remind me tomorrow**, and the days left in the top bar.
