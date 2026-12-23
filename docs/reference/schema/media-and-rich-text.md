@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-16
+updated: 2026-12-23
 ---
 
 # Schema: media, rich text and other field types

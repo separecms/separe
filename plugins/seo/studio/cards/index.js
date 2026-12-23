@@ -290,7 +290,7 @@ function ShareImageView({ id, document, typeDef }) {
 const wordsOf = (name) => { const s = name.replace(/([a-z0-9])([A-Z])/g, '$1 $2').replace(/_/g, ' ').toLowerCase(); return s.charAt(0).toUpperCase() + s.slice(1) }
 const fromInWords = (expr) => {
   const list = (/^coalesce\((.*)\)$/.exec(expr)?.[1] ?? expr).split(',').map((x) => x.trim())
-  return list.every((x) => /^[\w.]+$/.test(x)) ? list.map((x) => x.split('.').map(wordsOf).join(' › ')).join(', or ') : 'An expression in the schema'
+  return list.every((x) => /^\w+(\[\d*\])?((\.|->)\w+(\[\d*\])?)*$/.test(x)) ? list.map((x) => x.replace(/\[\d*\]/g, '').split(/\.|->/).map(wordsOf).join(' › ')).join(', or ') : 'An expression in the schema'
 }
 
 /**
