@@ -176,6 +176,21 @@ describe('update check', () => {
     assert.equal(hits, 3)
   })
 
+  test('after an upgrade past the cached latest release, the registry is asked again after an hour', async () => {
+    resetUpdateCache()
+    const dataDir = dirFor('check-ahead')
+    reply = { body: packument({ '0.30.0': {}, '0.31.0': {} }, '0.31.0') }
+    hits = 0
+    const now = Date.parse('2026-11-13T10:00:00Z')
+    await checkForUpdates({ env: env(), dataDir, current: '0.30.0', now: () => now })
+    await checkForUpdates({ env: env(), dataDir, current: '0.99.0', now: () => now + 30 * 60_000 })
+    assert.equal(hits, 1, 'within the hour the cached answer is used')
+    await checkForUpdates({ env: env(), dataDir, current: '0.31.0', now: () => now + 2 * 3600_000 })
+    assert.equal(hits, 1, 'a server on the latest release keeps the day')
+    await checkForUpdates({ env: env(), dataDir, current: '0.99.0', now: () => now + 2 * 3600_000 })
+    assert.equal(hits, 2, 'a server newer than the cached latest release asks again')
+  })
+
   test('no update, 404, timeout, malformed, off', async () => {
     const run = async (r: Reply, current = '0.31.0', extra: Record<string, string> = {}) => { resetUpdateCache(); reply = r; return checkForUpdates({ env: { ...env(), ...extra }, current, timeoutMs: 300 }) }
     const none = await run({ body: packument({ '0.30.0': {}, '0.31.0': {} }, '0.31.0') })

@@ -27,6 +27,8 @@ export const RELEASES_API = 'https://api.github.com/repos/separecms/separe/relea
 export const releaseUrl = (version: string) => `https://github.com/separecms/separe/releases/tag/v${version}`
 export const CHECK_INTERVAL_MS = 24 * 60 * 60 * 1000
 export const REFRESH_INTERVAL_MS = 60 * 1000
+/** A cached answer that knows no release as new as this server (it was just upgraded) is asked again after this long. */
+export const OUTDATED_INTERVAL_MS = 60 * 60 * 1000
 const TIMEOUT_MS = 5000
 const MAX_BYTES = 8 * 1024 * 1024
 const MAX_VERSIONS = 20
@@ -233,7 +235,8 @@ export function viewOf(raw: RawCheck | null, opts: { current: string; enabled: b
 }
 
 /**
- * The update check: the cached result while it is younger than a day, else one request (two with release notes).
+ * The update check: the cached result while it is younger than a day (an hour when this server is newer than its latest
+ * release), else one request (two with release notes).
  * `refresh` checks now; it is refused with 429 rate_limited within a minute of the last check. `cachedOnly` reads the
  * cache and never makes a request.
  */
@@ -255,7 +258,8 @@ export async function checkForUpdates(opts: CheckOptions & { refresh?: boolean; 
   // result however old, or "Not checked yet".
   if (opts.cachedOnly) return viewOf(cached, { current, enabled, source })
   let raw = cached
-  if (!cached || opts.refresh || age >= CHECK_INTERVAL_MS || age < 0) {
+  const outdated = !!cached?.ok && !!cached.latestTag && isNewer(current, cached.latestTag)
+  if (!cached || opts.refresh || age >= (outdated ? OUTDATED_INTERVAL_MS : CHECK_INTERVAL_MS) || age < 0) {
     let p = inflight.get(key)
     if (!p) {
       p = fetchRaw(source, current, opts.fetch ?? fetch, now, opts.timeoutMs ?? TIMEOUT_MS).then((r) => { writeCache(key, opts.dataDir, r); return r }).finally(() => inflight.delete(key))

@@ -476,7 +476,7 @@ A release may fold the migrations into a new baseline (a squash). Upgrades keep 
 
 ### Learning about new releases
 
-The server checks for new releases at most once a day:
+The server checks for new releases at most once a day (once an hour while it runs a version newer than the last answer knows, as right after an upgrade):
 
 - **Studio:** instance admins see a quiet dot on **Server admin**. **Server admin › Updates** lists the newer versions with their highlights, a security flag, the release notes link, and the exact steps for this installation (npm, git checkout or Docker). For an [install script](install-script.md#upgrade) install on a server, that is `sudo separe-server upgrade --version v<version>` with its [host command](install-script.md#the-host-command), or the script's `curl` line while the command is missing. **Check now** checks again, at most once a minute. Editors never see it.
 - **Agents and scripts:** [`GET /v1/instance/updates`](../reference/http-api/operations.md#instance-updates) (`?refresh=1` checks now) and the MCP tool [`get_instance_status { part: "updates" }`](../reference/mcp-tools/instance.md#instance-status), for instance admins only.
