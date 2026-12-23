@@ -1,14 +1,14 @@
 {
   "format": 1,
   "kind": "plugins",
-  "version": "0.250.0",
+  "version": "0.251.0",
   "date": "2026-12-23",
   "plugins": [
     {
       "name": "ai-assets",
       "title": "AI Assets",
       "description": "Generate images from a prompt and edit them (variations, background removal, a larger canvas), from the Studio and for agents over MCP.",
-      "version": "2.9.0",
+      "version": "2.10.0",
       "icon": "./icon.svg",
       "iconUrl": "data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHdpZHRoPSIyNCIgaGVpZ2h0PSIyNCIgdmlld0JveD0iMCAwIDI0IDI0IiBmaWxsPSJub25lIiBzdHJva2U9ImN1cnJlbnRDb2xvciIgc3Ryb2tlLXdpZHRoPSIyIiBzdHJva2UtbGluZWNhcD0icm91bmQiIHN0cm9rZS1saW5lam9pbj0icm91bmQiPgogIDxwYXRoIGQ9Ik0yMSAxMnY3YTIgMiAwIDAgMS0yIDJINWEyIDIgMCAwIDEtMi0yVjVhMiAyIDAgMCAxIDItMmg3Ii8+CiAgPHBhdGggZD0ibTIxIDE2LTMuNi0zLjZhMiAyIDAgMCAwLTIuOCAwTDYgMjEiLz4KICA8Y2lyY2xlIGN4PSI4LjUiIGN5PSI5LjUiIHI9IjEuNSIvPgogIDxwYXRoIGQ9Ik0xOCAyLjVRMTggNiAyMS41IDZRMTggNiAxOCA5LjVRMTggNiAxNC41IDZRMTggNiAxOCAyLjVaIi8+Cjwvc3ZnPg==",
       "category": "ai",
@@ -215,6 +215,11 @@
       "source": "plugins/ai-assets",
       "readme": true,
       "changelog": [
+        {
+          "version": "2.10.0",
+          "date": "2026-12-23",
+          "markdown": "### Changed\n- **Private files:** an edit of an image that is private in the media library asks for the project setting \"AI may send files of private datasets\", as for a private dataset.\n\n### Security\n- **An image made from a private one is private:** a variation, a removed background and an extended image, saved at once or later from the candidates, also when only the folder of the source is private."
+        },
         {
           "version": "2.9.0",
           "date": "2026-12-23",
@@ -471,7 +476,7 @@
       "name": "seo",
       "title": "SEO",
       "description": "Search, AI visibility and share images for websites: meta fields and content analysis, sitemap and robots.txt, llms.txt and Markdown pages for AI assistants, structured data, and generated share cards.",
-      "version": "3.31.0",
+      "version": "3.32.0",
       "icon": "./icon.svg",
       "iconUrl": "data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHdpZHRoPSIyNCIgaGVpZ2h0PSIyNCIgdmlld0JveD0iMCAwIDI0IDI0IiBmaWxsPSJub25lIiBzdHJva2U9ImN1cnJlbnRDb2xvciIgc3Ryb2tlLXdpZHRoPSIyIiBzdHJva2UtbGluZWNhcD0icm91bmQiIHN0cm9rZS1saW5lam9pbj0icm91bmQiPgogIDxjaXJjbGUgY3g9IjEwLjUiIGN5PSIxMC41IiByPSI3LjUiLz4KICA8cGF0aCBkPSJtMjEgMjEtNS4yLTUuMiIvPgogIDxwYXRoIGQ9Ik03LjUgMTMuNXYtMSIvPgogIDxwYXRoIGQ9Ik0xMC41IDEzLjV2LTMiLz4KICA8cGF0aCBkPSJNMTMuNSAxMy41di01Ii8+Cjwvc3ZnPg==",
       "category": "seo",
@@ -673,18 +678,21 @@
         {
           "id": "content",
           "title": "Content types",
-          "description": "Which document types get SEO: the SEO tab and score, the SEO field, the site audit and the sitemap.",
+          "description": "Which document types get SEO: the SEO tab and score, the SEO field, the AI readiness panel, the site audit and the sitemap.",
           "scope": "project",
           "icon": "FileText",
           "component": false,
           "tool": null,
           "generated": false,
-          "part": "search"
+          "part": [
+            "search",
+            "ai"
+          ]
         },
         {
           "id": "analysis",
           "title": "Analysis",
-          "description": "The limits of the SEO analysis and score in this project. The defaults follow Google's current limits.",
+          "description": "What the SEO analysis checks and when a score is too low. The limits under Advanced follow Google's current limits.",
           "scope": "project",
           "icon": "Gauge",
           "component": false,
@@ -695,7 +703,7 @@
         {
           "id": "crawling",
           "title": "Sitemap and robots.txt",
-          "description": "What the sitemap lists and what robots.txt allows, for every site or one site.",
+          "description": "How the sitemap describes your pages and what robots.txt allows, for every site or one site.",
           "scope": "project",
           "icon": "Globe",
           "component": false,
@@ -726,6 +734,17 @@
           "part": "search"
         },
         {
+          "id": "crawlers",
+          "title": "AI crawlers",
+          "description": "Which AI crawlers may visit this project's websites, whether their visits are counted, and the Markdown version of every page for AI assistants.",
+          "scope": "project",
+          "icon": "Globe",
+          "component": false,
+          "tool": null,
+          "generated": false,
+          "part": "ai"
+        },
+        {
           "id": "llms",
           "title": "llms.txt",
           "description": "The website's /llms.txt: a short guide to the site for AI assistants, edited with a live preview in SEO › AI visibility › llms.txt.",
@@ -744,39 +763,6 @@
           "icon": "FileText",
           "component": false,
           "tool": "ai#full",
-          "generated": false,
-          "part": "ai"
-        },
-        {
-          "id": "markdown",
-          "title": "Markdown pages",
-          "description": "A Markdown version of every page with a public URL, for agents.",
-          "scope": "project",
-          "icon": "Code",
-          "component": false,
-          "tool": null,
-          "generated": false,
-          "part": "ai"
-        },
-        {
-          "id": "readiness",
-          "title": "AI readiness",
-          "description": "The fields the readiness checks read, and which types show the AI readiness panel.",
-          "scope": "project",
-          "icon": "Gauge",
-          "component": false,
-          "tool": null,
-          "generated": false,
-          "part": "ai"
-        },
-        {
-          "id": "crawlers",
-          "title": "AI crawlers",
-          "description": "Which AI crawlers may visit this project's websites, and whether their visits are counted.",
-          "scope": "project",
-          "icon": "Globe",
-          "component": false,
-          "tool": null,
           "generated": false,
           "part": "ai"
         },
@@ -953,6 +939,11 @@
       "source": "plugins/seo",
       "readme": true,
       "changelog": [
+        {
+          "version": "3.32.0",
+          "date": "2026-12-23",
+          "markdown": "### Changed\n- **Share cards use the project's Brand.** A card without a logo of its own shows the logo of Settings › General › Brand (the one for dark backgrounds on a dark card, else the mark). A logo set under Share images, for all websites or for one, still wins. A website without a name uses the display name of the Brand.\n- **Share images:** a file that is private in the media library is never drawn on a share image; the image is made as if the document had none.\n- The settings have six pages: Content types, Analysis, Sitemap and robots.txt, Structured data, Site verification, and AI crawlers. llms.txt, llms-full.txt, Templates and Brand are links to the tool that edits them. Rare options are under Advanced.\n- The page `content` also holds the fields the AI readiness checks read, and shows while Search or AI visibility is on. The page `crawlers` also holds the Markdown options and the freshness check. The pages `markdown` and `readiness` are gone.\n- The AI readiness panel shows on the types SEO applies to.\n- Whether the sitemap lists a type is set in Settings › Languages & URLs. The sitemap settings show the result and the reason. One site can still leave a type out for itself.\n\n### Removed\n- The option `panelTypes`. A stored value has no effect; `seo_settings_check` reports it.\n\n### Fixed\n- **Site name on the Share images page can be edited again.** What you typed was not shown and not saved.\n- AI visibility › llms.txt: a stored \"several languages in one file\" choice stays visible when the project has one language or one site left.\n- **Share image** names the fields a card value comes from in words (\"Seo › Meta description, or Excerpt\"). The expression is on hover."
+        },
         {
           "version": "3.31.0",
           "date": "2026-12-23",

@@ -6,6 +6,24 @@ Until plugins got their own versions, changes shipped with Separe releases witho
 
 ## [Unreleased]
 
+## [3.32.0] - 2026-12-23
+
+### Changed
+- **Share cards use the project's Brand.** A card without a logo of its own shows the logo of Settings › General › Brand (the one for dark backgrounds on a dark card, else the mark). A logo set under Share images, for all websites or for one, still wins. A website without a name uses the display name of the Brand.
+- **Share images:** a file that is private in the media library is never drawn on a share image; the image is made as if the document had none.
+- The settings have six pages: Content types, Analysis, Sitemap and robots.txt, Structured data, Site verification, and AI crawlers. llms.txt, llms-full.txt, Templates and Brand are links to the tool that edits them. Rare options are under Advanced.
+- The page `content` also holds the fields the AI readiness checks read, and shows while Search or AI visibility is on. The page `crawlers` also holds the Markdown options and the freshness check. The pages `markdown` and `readiness` are gone.
+- The AI readiness panel shows on the types SEO applies to.
+- Whether the sitemap lists a type is set in Settings › Languages & URLs. The sitemap settings show the result and the reason. One site can still leave a type out for itself.
+
+### Removed
+- The option `panelTypes`. A stored value has no effect; `seo_settings_check` reports it.
+
+### Fixed
+- **Site name on the Share images page can be edited again.** What you typed was not shown and not saved.
+- AI visibility › llms.txt: a stored "several languages in one file" choice stays visible when the project has one language or one site left.
+- **Share image** names the fields a card value comes from in words ("Seo › Meta description, or Excerpt"). The expression is on hover.
+
 ## [3.31.0] - 2026-12-23
 
 ### Added

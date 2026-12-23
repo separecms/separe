@@ -4,6 +4,53 @@ All notable changes to Separe, a few lines per release for the people who use it
 
 ## [Unreleased]
 
+## [0.251.0] - 2026-12-23
+
+### Breaking
+- The name and logo of a project's emails are its Brand; `branding.name` and `branding.logoUrl` can no longer be set in the email settings
+- The SEO option `panelTypes` is gone, and the SEO settings pages `markdown` and `readiness` moved into `crawlers` and `content`.
+- The rules for agent suggestions are gone. Every edit a custom agent suggests waits for a person.
+- OpenRouter connections have no site URL and app name (`referer`, `title`).
+- How the assistant answers is set in personas only, and the names of AI actions and Digest summaries are fixed.
+
+### Added
+- **The project's time zone** is a select in Settings › General. The calendar, reminders, digests and formulas follow it.
+- A **Known limits** page: what one server holds, and the limits of queries, writes, files and live connections.
+- Share cards without a logo of their own show the logo of the project's Brand
+- Settings › Email keeps the sandbox, debug mode, the hourly limit and the DKIM selector under Advanced, and a banner says when the sandbox is on
+- Files and folders of the media library can be **private**: only the team and tokens with an explicit grant open them. Existing files stay public.
+- A review rule can also hold unpublishing and deleting a published document, on every path. Off by default.
+- Contributors ask for a review without a rule, and delete their own drafts that were never published.
+- **Copy to a page** lets you pick the parent page.
+
+### Changed
+- **Settings show the choices first.** Media and analytics keep their switches in view and fold the numbers under Advanced; embeds and maps have their own tab.
+- A new database is made from one clean schema file instead of 60 migrations. Existing databases upgrade as before, with all their data
+- Simpler settings: SEO has 6 pages instead of 12, Feeds has two tabs, and Languages & URLs works out what it can by itself.
+- One switch per type decides whether the sitemap lists it, in Settings › Languages & URLs.
+- `separe demo` on a server that has the demo **keeps its projects** and adds only the missing ones.
+- `/llms-full.txt` links to the lists of error codes instead of quoting them.
+- **Settings › Websites is one calm page.** Each website is one line that opens to its fields, rare settings are under Advanced, and one button saves everything.
+
+### Fixed
+- **Connect a website** keeps the project's preview secret, so draft previews of a website that is already connected keep working.
+- Saving General, Media, analytics or backup settings stores only what you changed, not the defaults of the whole page.
+- The docs say how to check a published page as a visitor when the browser has opened Preview.
+- Untitled documents, field names, languages, dates and file types read as words in the Studio, and rules can notify about a sent form.
+- Clearing the preview URL in Settings › Websites no longer deletes the preview secret that the other websites use.
+
+### Security
+- An automation pauses when the person who enabled it may no longer reach every dataset or document type that it reaches.
+- An AI agent could skip an approval in `call_api` with a percent-encoded path. Paths are read in one form for the approval and the call.
+- Making private media public needs the right to publish, and AI agents wait for a person on MCP first.
+- The files of a deleted private dataset could be opened by anyone who knew their address. They answer 404 now.
+
+### Plugins
+- **AI Assets** (`ai-assets`) 2.9.0 → 2.10.0 ([changelog](https://github.com/separecms/separe/blob/v0.251.0/plugins/ai-assets/CHANGELOG.md))
+- **SEO** (`seo`) 3.31.0 → 3.32.0 ([changelog](https://github.com/separecms/separe/blob/v0.251.0/plugins/seo/CHANGELOG.md))
+
+[Detailed notes for 0.251.0](docs/releases/0.251.0.md)
+
 ## [0.250.0] - 2026-12-23
 
 ### Breaking
