@@ -170,7 +170,7 @@ function SettingsForm() {
   )
   return (
     <form onSubmit={save} className="space-y-6" data-testid="preview-links-settings">
-      <div className="divide-y border-y">
+      <div className="divide-y border-b">
         <SettingRow label="Who can share" htmlFor="pl-share" description="Who makes preview links of this project's drafts and releases. Everyone with access to the links still sees and revokes them.">
           <div className="max-w-sm space-y-1.5">
             <Select value={share} onValueChange={(x) => setShare(x as PreviewShare)} disabled={disabled}>

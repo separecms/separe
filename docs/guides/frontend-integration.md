@@ -476,7 +476,7 @@ Rules that apply in every framework:
 - **Cookies inside the Studio.** The Presentation tool frames your site from the CMS origin. Over HTTPS the cookies need `SameSite=None; Secure`, and the SDK sets them so. Over plain `http://localhost` both run on the same site, and `SameSite=Lax` works.
 - **CSRF checks.** The Studio's POST is a cross-origin form submission. Astro's `security.checkOrigin` refuses it, so turn it off and check origins in middleware. SvelteKit accepts it once the CMS origin is in `csrf.trustedOrigins`.
 - **No caching in draft mode.** Answer draft pages with `Cache-Control: private, no-store`. Make sure a page cache keyed by URL cannot serve published HTML to an editor, or draft HTML to a visitor.
-- **Framing.** Do not send `X-Frame-Options: DENY` or a `frame-ancestors` policy that excludes the CMS origin. The Studio allows the origin of the preview URL automatically. Add others under **Settings › Websites › Draft preview → origins**.
+- **Framing.** Do not send `X-Frame-Options: DENY` or a `frame-ancestors` policy that excludes the CMS origin. The Studio allows the origin of the preview URL automatically. Add others under **Settings › Websites › Advanced**.
 - **Leaving draft mode.** A disable route clears the cookie. Show editors a banner with a link to it, so they can [see the page as a visitor](#check-a-page-as-a-visitor).
 - **Static builds** contain only published content. Previews need a server-rendered deployment, or a preview build with `perspective: 'drafts'` behind authentication.
 
