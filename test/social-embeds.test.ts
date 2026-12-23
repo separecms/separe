@@ -397,7 +397,7 @@ test('Meta token settings: admins only, set in the Studio, sealed and write-only
   const agent = await call('PATCH', path, { token: tokens.admin, body: { metaToken: '111|abcdefabcdef0123' } })
   assert.equal(agent.status, 403, JSON.stringify(agent.json))
   assert.equal(agent.json.error.code, 'studio_only')
-  assert.match(agent.json.error.details.url, new RegExp(`/admin/p/${pid}/production/settings/media$`))
+  assert.match(agent.json.error.details.url, new RegExp(`/admin/p/${pid}/production/settings/media/embeds$`))
   assert.equal((await call('PATCH', path, { body: { metaToken: 'has spaces in it' } })).json.error.code, 'invalid_embed_settings')
   assert.equal((await call('PATCH', path, { body: { other: 1 } })).json.error.code, 'invalid_embed_settings')
   const dry = await call('PATCH', path, { body: { metaToken: '111|abcdefabcdef0123', dryRun: true } })
@@ -453,7 +453,7 @@ test('MCP: resolve_embed returns the snapshot; agents read the embed settings, n
   // The token is Studio only (TES-856): an admin agent gets studio_only with the Studio address; the owner sets it.
   const setIt = await rpc(tokens.admin, 'update_settings', { section: 'embeds', value: { metaToken: '555|agent-set-token-0001' } })
   assert.equal(setIt.error?.error?.code, 'studio_only', JSON.stringify(setIt))
-  assert.match(setIt.error.error.details.url, new RegExp(`/admin/p/${pid}/production/settings/media$`))
+  assert.match(setIt.error.error.details.url, new RegExp(`/admin/p/${pid}/production/settings/media/embeds$`))
   assert.equal((await call('PATCH', `/v1/projects/${pid}/embed/settings`, { body: { metaToken: '555|person-set-token-0001' } })).status, 200)
   const read = await rpc(tokens.admin, 'get_settings', { section: 'embeds' })
   assert.equal(read.data?.meta.effective, 'project')

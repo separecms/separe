@@ -258,8 +258,8 @@ export default function GeopointMap(props: GeopointMapProps) {
             <p className="text-sm font-medium">{failure === 'webgl' ? 'This browser cannot show the map' : failure === 'key' ? 'The map style needs an API key' : 'The map could not load'}</p>
             <p className="text-xs text-muted-foreground">
               {failure === 'webgl' ? 'WebGL 2 is turned off or not supported. Enter the coordinates below.'
-                : failure === 'key' ? 'Add the key in Settings › Media, or enter the coordinates below.'
-                : 'Check the connection or the map style in Settings › Media. The coordinates below still work.'}
+                : failure === 'key' ? 'Add the key in Settings › Media › Embeds and maps, or enter the coordinates below.'
+                : 'Check the connection or the map style in Settings › Media › Embeds and maps. The coordinates below still work.'}
             </p>
             {failure === 'style' && <Button type="button" size="sm" variant="outline" onClick={retry}><RotateCw />Try again</Button>}
           </div>

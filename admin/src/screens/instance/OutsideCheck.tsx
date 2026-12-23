@@ -16,7 +16,6 @@ import { Label } from '@/components/ui/label'
 import { useStepUp } from '@/components/identity/StepUp'
 import { Section } from '@/screens/identity/Shell'
 import { FormError } from '@/components/project-setup/parts'
-import { Switch } from '@/components/ui/switch'
 import { toastError } from '@/lib/toast'
 import { confirmDialog } from '@/components/app/confirm'
 
@@ -133,7 +132,7 @@ function ProbeSetting({ probe: p }: { probe: ReachProbeView | undefined }) {
           <div className="space-y-2">
             <Label htmlFor="reach-probe-url">Probe URL</Label>
             <Input id="reach-probe-url" value={url} onChange={(e) => setUrl(e.target.value)} aria-invalid={(!!url.trim() && !validUrl(url)) || undefined} placeholder={p.defaultUrl} autoComplete="off" spellCheck={false} className="font-mono" />
-            <p className="text-xs text-muted-foreground">The default is <span className="break-all font-mono">{p.defaultUrl}</span>. Any Separe server with “Be a probe for other servers” on answers at <span className="font-mono">/v1/reach-probe</span>.</p>
+            <p className="text-xs text-muted-foreground">The default is <span className="break-all font-mono">{p.defaultUrl}</span>. Any Separe server that is a probe for others answers at <span className="font-mono">/v1/reach-probe</span>.</p>
           </div>
           <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
             <Button type="button" variant="ghost" onClick={() => setEditing(false)}>Cancel</Button>
@@ -149,29 +148,29 @@ function ProbeSetting({ probe: p }: { probe: ReachProbeView | undefined }) {
 }
 
 /**
- * TES-888: whether this server answers POST /v1/reach-probe for other Separe servers (their Check from outside), off by
- * default: PUT /v1/instance/site-address/serve-probe { enabled }. Agents ask with call_api; a person approves (a public
- * endpoint of this server).
+ * TES-888: this server answers POST /v1/reach-probe for other Separe servers (their Check from outside). It is turned on
+ * over the API only (PUT /v1/instance/site-address/serve-probe { enabled }; agents ask with call_api, a person approves);
+ * TES-971: while it is on, the card says so and turns it off, because it is a public endpoint.
  */
 function ServeAsProbe({ serve }: { serve: ServeProbeView | undefined }) {
   const qc = useQueryClient()
   const save = useMutation({
-    mutationFn: (on: boolean) => siteAddressApi.serveProbe(on),
-    onSuccess: (r, on) => { qc.setQueryData(siteAddressKey, r.siteAddress); toast.success(on ? 'This server answers checks from other Separe servers' : 'This server no longer answers checks from other servers') },
+    mutationFn: () => siteAddressApi.serveProbe(false),
+    onSuccess: (r) => { qc.setQueryData(siteAddressKey, r.siteAddress); toast.success('This server no longer answers checks from other servers') },
     onError: toastError,
   })
-  if (!serve) return null
-  const toggle = async (on: boolean) => {
-    if (!on && !(await confirmDialog({ title: 'Stop being a probe for other servers?', description: 'Other Separe servers can no longer use this server to check their address from outside. This server\'s own check keeps working.', confirmLabel: 'Turn off' }))) return
-    save.mutate(on)
+  if (!serve?.enabled) return null
+  const turnOff = async () => {
+    if (!(await confirmDialog({ title: 'Stop being a probe for other servers?', description: 'Other Separe servers can no longer use this server to check their address from outside. This server\'s own check keeps working.', confirmLabel: 'Turn off' }))) return
+    save.mutate()
   }
   return (
     <div className="flex items-start gap-3 border-t pt-4" data-testid="reach-probe-serve">
       <div className="min-w-0 flex-1">
-        <Label htmlFor="reach-probe-serve" className="text-sm font-medium">Be a probe for other servers</Label>
-        <p className="mt-0.5 text-sm text-muted-foreground">Other Separe servers can use this one for their Check from outside. Turn it on only on a server that should be someone's probe; this server's own check does not need it.</p>
+        <p className="text-sm font-medium">This server is a probe for other servers</p>
+        <p className="mt-0.5 text-sm text-muted-foreground">Other Separe servers can use this one for their Check from outside, at the public address <span className="font-mono">/v1/reach-probe</span>. This server's own check does not need it.</p>
       </div>
-      <Switch id="reach-probe-serve" checked={serve.enabled} disabled={save.isPending} onCheckedChange={toggle} aria-label="Be a probe for other servers" />
+      <Button type="button" variant="outline" size="sm" disabled={save.isPending} onClick={() => void turnOff()} data-testid="reach-probe-serve-off"><PowerOff />Turn off</Button>
     </div>
   )
 }

@@ -133,7 +133,7 @@ test('point: the map shows a clear error when the style fails, and loads again o
   await page.unroute(MAP_STYLE_HOST)
   const style = (route: Route) => (fail ? route.abort('internetdisconnected') : route.fulfill({ json: MAP_STUB_STYLE }))
   await page.route(MAP_STYLE_HOST, style)
-  // The Settings › Media › Maps test (desktop) may have the shared project on its custom style host for a moment.
+  // The Embeds and maps test (desktop) may have the shared project on its custom style host for a moment.
   await page.route('https://maps.e2e.test/**', style)
   await openShowcase(page, api, 'Relations', { venue: { _type: 'geopoint', lat: 48.1486, lng: 17.1077, zoom: 13 } })
   const venue = page.locator('[data-path="venue"]')
@@ -147,15 +147,16 @@ test('point: the map shows a clear error when the style fails, and loads again o
   await noHorizontalScroll(page)
 })
 
-test('Settings › Media › Maps: a custom style with a key, its host in the CSP, back to the default', async ({ page, api }) => {
+test('Settings › Media › Embeds and maps: a custom map style with a key, its host in the CSP, back to the default', async ({ page, api }) => {
   const style = 'https://maps.e2e.test/styles/streets.json?key={key}'
   const requested: string[] = []
   await page.route('https://maps.e2e.test/**', (route) => { requested.push(route.request().url()); return route.fulfill({ json: MAP_STUB_STYLE }) })
   try {
-    await page.goto(studio('/settings/media#maps')) // TES-517: Maps is a part of Settings › Media
+    await page.goto(studio('/settings/media/embeds')) // TES-961: its own tab of Settings › Media
     const form = page.getByTestId('map-settings')
     await expect(form.getByRole('heading', { name: 'Maps' })).toBeVisible()
     await expect(form.getByText('https://tiles.openfreemap.org/styles/liberty')).toBeVisible()
+    await expect(form.getByLabel('Extra attribution')).toHaveCount(0) // a built-in style brings its own credits
     await form.getByRole('combobox', { name: 'Map style' }).click()
     await page.getByRole('option', { name: 'Custom style URL' }).click()
     await form.getByLabel('Style URL').fill(style)

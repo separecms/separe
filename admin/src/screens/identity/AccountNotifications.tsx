@@ -6,12 +6,12 @@
 // 2026-12-20: a card per group with its summary and Set all, the daily digest first, the Save bar sticky at the bottom.
 // 0.77: the daily digest. Kinds that can wait (mentions, replies, approvals, Submission assignments) can come as one email a
 // day instead of one each ("Right away" or "Daily digest" per kind), at an hour in the person's time zone.
-import { useMemo, useState } from 'react'
+import { useState } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { BellOff, Clock, Info, Zap } from 'lucide-react'
 import { toast } from 'sonner'
 import { api } from '@/lib/api'
-import { browserZone, timeZones } from '@/lib/releases'
+import { browserZone } from '@/lib/releases'
 import { Badge } from '@/components/ui/badge'
 import { Label } from '@/components/ui/label'
 import { Switch } from '@/components/ui/switch'
@@ -22,6 +22,7 @@ import { toastError } from '@/lib/toast'
 import { Section } from './Shell'
 import { SectionCard } from '@/components/app/layout'
 import { SaveBar } from '@/components/app/SaveBar'
+import { TimeZoneItems } from '@/components/app/TimeZoneItems'
 import { cn } from '@/lib/utils'
 
 interface NotificationKind { id: string; label: string; description: string; email: boolean; digestible: boolean; digest?: boolean }
@@ -68,7 +69,6 @@ function NotificationsForm({ data }: { data: NotificationSettings }) {
   // The zone picker shows the person's zone, else the browser's (saved only when they change it or turn a digest on).
   const [zone, setZone] = useState<string>(data.timeZone ?? '')
   const [busy, setBusy] = useState(false)
-  const zones = useMemo(timeZones, [])
   const here = browserZone()
   const changedEmail = Object.fromEntries(Object.entries(email).filter(([k, v]) => data.email[k] !== v))
   const changedDigest = Object.fromEntries(Object.entries(digest).filter(([k, v]) => data.digest[k] !== v))
@@ -126,7 +126,7 @@ function NotificationsForm({ data }: { data: NotificationSettings }) {
               <SelectTrigger id="digest-zone" className="w-full min-w-0 [&>span]:truncate" data-testid="digest-zone"><SelectValue /></SelectTrigger>
               <SelectContent className="max-h-72">
                 <SelectItem value="__default">Default (your projects' zone, else UTC)</SelectItem>
-                {zones.map((z) => <SelectItem key={z} value={z}>{z.replace(/_/g, ' ')}{z === here ? ' (this browser)' : ''}</SelectItem>)}
+                <TimeZoneItems also={zone} />
               </SelectContent>
             </Select>
             {!zone && <p className="text-xs text-muted-foreground">Now {data.digestTimeZone.zone.replace(/_/g, ' ')}, {ZONE_SOURCE[data.digestTimeZone.source]}.</p>}

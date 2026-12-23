@@ -47,6 +47,7 @@ const StructureSettings = named(() => import('@/screens/structure/StructureSetti
 const EmailSettingsSection = named(() => import('@/screens/email/EmailPage'), 'EmailSettingsSection') // 0.17: was the sidebar's Email tool
 const WebsitesSettings = named(() => import('./Websites'), 'WebsitesSettings') // 0.17: one place to connect a website
 const MediaSettingsPage = named(() => import('./MediaSettings'), 'MediaSettingsPage') // QQ
+const EmbedsMapsSettings = named(() => import('./MediaSettings'), 'EmbedsMapsSettings') // TES-961
 const FeedsSettings = named(() => import('./Feeds'), 'FeedsSettings') // 0.99 (TES-557)
 const AiSettings = named(() => import('./AiSettings'), 'AiSettings') // 0.37 (TES-374)
 const ChatAppSettings = named(() => import('./ChatApp'), 'ChatAppSettings') // TES-833
@@ -69,7 +70,8 @@ const SCREENS: Record<string, (sub?: string, item?: string) => React.ReactElemen
   'languages/languages': () => <LanguagesUrlsSettings />, // WS-K
   'languages/redirects': () => <RedirectsSettings />, // WS-K 0.5 (TES-248)
   structure: () => <StructureSettings />, // WS-A owns the screen
-  media: () => <MediaSettingsPage />, // QQ
+  'media/media': () => <MediaSettingsPage />, // QQ
+  'media/embeds': () => <EmbedsMapsSettings />, // TES-961
   'feeds/website': () => <FeedsSettings page="website" />, // the feeds module
   'feeds/custom': () => <FeedsSettings page="custom" />,
   'ai/settings': () => <AiSettings tab="settings" />, // 0.37 (TES-374)

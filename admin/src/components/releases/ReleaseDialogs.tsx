@@ -1,18 +1,19 @@
 // TES-010: dialogs shared by the Releases page and the editor: create/edit a release, and pick a date, time and time
 // zone (stored as an absolute UTC instant; the zone is kept for display).
-import { useEffect, useMemo, useState, type ReactNode } from 'react'
+import { useEffect, useState, type ReactNode } from 'react'
 import { CalendarClock, Globe, Loader2 } from 'lucide-react'
-import { TYPE_LABEL, browserZone, formatInZone, relative, timeZones, utcToZoned, zonedToUtc, type Release, type ReleaseType } from '@/lib/releases'
+import { TYPE_LABEL, browserZone, formatInZone, relative, utcToZoned, zonedToUtc, type Release, type ReleaseType } from '@/lib/releases'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Textarea } from '@/components/ui/textarea'
 import { RadioGroup, RadioGroupItem } from '@/components/ui/radio-group'
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
+import { Select, SelectContent, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { toastError } from '@/lib/toast'
 import { fullDate } from '@/lib/time'
 import { DateTimeInput } from '@/components/app/DateTimeInput'
+import { TimeZoneItems } from '@/components/app/TimeZoneItems'
 
 const inAnHour = () => new Date(Math.ceil((Date.now() + 3600e3) / 900e3) * 900e3).toISOString()
 
@@ -22,7 +23,6 @@ export function DateTimeZone({ value, zone, onChange, onZone, idPrefix, planned 
   /** TES-748: an intended time (a new release), not a schedule: the summary says "Planned for", never "Publishes". */
   planned?: boolean
 }) {
-  const zones = useMemo(timeZones, [])
   const init = utcToZoned(value ?? inAnHour(), zone)
   const [date, setDate] = useState(init.date)
   const [time, setTime] = useState(init.time)
@@ -39,7 +39,7 @@ export function DateTimeZone({ value, zone, onChange, onZone, idPrefix, planned 
         <Label htmlFor={`${idPrefix}-zone`}>Time zone</Label>
         <Select value={zone} onValueChange={onZone}>
           <SelectTrigger id={`${idPrefix}-zone`} className="w-full"><Globe className="size-3.5 opacity-60" /><SelectValue /></SelectTrigger>
-          <SelectContent className="max-h-72">{zones.map((z) => <SelectItem key={z} value={z}>{z.replace(/_/g, ' ')}{z === browserZone() ? ' (this browser)' : ''}</SelectItem>)}</SelectContent>
+          <SelectContent className="max-h-72"><TimeZoneItems also={zone} /></SelectContent>
         </Select>
       </div>
       <p className={past ? 'text-xs text-destructive' : 'text-xs text-muted-foreground'} aria-live="polite" data-testid="release-when-summary">

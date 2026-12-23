@@ -1,5 +1,5 @@
 // TES-430: Server admin › Backups › Settings: frequency (presets, no raw cron), retention with a preview of the next prune,
-// media and compression, encryption (passphrase generated and shown once, or typed), failure emails, the disk warning
+// media, encryption (passphrase generated and shown once, or typed), failure emails, the disk warning
 // and the targets (server disk, S3, rclone, another directory) with a connection test.
 import { DateTimeInput } from '@/components/app/DateTimeInput'
 import { useEffect, useMemo, useState } from 'react'
@@ -26,21 +26,32 @@ import { TargetCards, TargetDialog, describeTarget, type TargetsApi } from '@/co
 import { formatBytes } from '@/lib/format'
 import { SaveBar } from '@/components/app/SaveBar'
 import { fullDate } from '@/lib/time'
+import { changedValues } from '@/lib/changed-values'
 
 interface Form {
   frequency: Frequency; time: string; weekday: number
   keepLast: string; keepDaily: string; keepWeekly: string; keepMonthly: string
-  media: boolean; s3Media: S3Media; compression: CompressionChoice; projectCompression: CompressionChoice
+  media: boolean; s3Media: S3Media
   includeSecretKey: boolean; notify: boolean; diskWarnPercent: string
 }
 const toForm = (v: BackupsView): Form => ({
   frequency: v.settings.frequency, time: v.settings.time, weekday: v.settings.weekday,
   keepLast: String(v.settings.retention.keepLast), keepDaily: String(v.settings.retention.keepDaily ?? ''), keepWeekly: String(v.settings.retention.keepWeekly ?? ''), keepMonthly: String(v.settings.retention.keepMonthly ?? ''),
-  media: v.settings.media, s3Media: v.settings.s3Media, compression: v.settings.compression, projectCompression: v.settings.projectCompression,
+  media: v.settings.media, s3Media: v.settings.s3Media,
   includeSecretKey: v.settings.includeSecretKey, notify: v.settings.notify, diskWarnPercent: String(v.settings.diskWarnPercent),
 })
 const num = (s: string) => (s.trim() === '' ? undefined : Number(s))
 const retentionOf = (f: Form): ServerRetention => ({ keepLast: Number(f.keepLast) || 0, ...(num(f.keepDaily) ? { keepDaily: num(f.keepDaily) } : {}), ...(num(f.keepWeekly) ? { keepWeekly: num(f.keepWeekly) } : {}), ...(num(f.keepMonthly) ? { keepMonthly: num(f.keepMonthly) } : {}) })
+
+const sent = (f: Form) => ({ frequency: f.frequency, time: f.time, weekday: f.weekday, media: f.media, s3Media: f.s3Media, notify: f.notify, diskWarnPercent: Number(f.diskWarnPercent) })
+/** What a save sends: only what changed. The retention goes whole, so a cleared number is cleared. */
+const changes = (f: Form, before: Form) => ({
+  ...changedValues(sent(f), sent(before)),
+  ...(JSON.stringify(retentionOf(f)) === JSON.stringify(retentionOf(before)) ? {} : { retention: retentionOf(f) }),
+})
+
+/** A compression someone chose, instead of Automatic. */
+const own = (c: CompressionChoice) => c !== 'auto'
 
 export function BackupsSettingsPage() {
   const q = useBackupsView()
@@ -71,7 +82,7 @@ function SettingsForm({ v }: { v: BackupsView }) {
   const save = async () => {
     setBusy(true)
     try {
-      await backupsApi.settings({ frequency: f.frequency, time: f.time, weekday: f.weekday, retention, media: f.media, s3Media: f.s3Media, compression: f.compression, projectCompression: f.projectCompression, notify: f.notify, diskWarnPercent: Number(f.diskWarnPercent) })
+      await backupsApi.settings(changes(f, toForm(v)))
       await qc.invalidateQueries({ queryKey: ['backups'] })
       toast.success('Backup settings saved')
     } catch (e) { toastError(e) } finally { setBusy(false) }
@@ -123,16 +134,12 @@ function SettingsForm({ v }: { v: BackupsView }) {
                 Automatic makes a full copy when the bucket is on this server and a list when it is elsewhere. The bucket is {v.environment.s3Local ? 'on this server' : 'elsewhere'}{f.s3Media === 'auto' && v.environment.s3MediaInUse ? `, so backups make ${v.environment.s3MediaInUse === 'copy' ? 'a full copy' : 'a list'}` : ''}.
               </p></div>
           )}
-          <div className="grid gap-4 sm:grid-cols-2">
-            <div className="space-y-2"><Label htmlFor="bk-compression">Compression</Label>
-              <Select value={f.compression} onValueChange={(x) => set('compression', x as CompressionChoice)}><SelectTrigger id="bk-compression" className="w-full"><SelectValue /></SelectTrigger>
-                <SelectContent>{(Object.keys(COMPRESSION_LABEL) as CompressionChoice[]).filter((c) => c !== 'zstd' || v.environment.zstd).map((c) => <SelectItem key={c} value={c}>{COMPRESSION_LABEL[c]}</SelectItem>)}</SelectContent></Select>
-              <p className="text-xs text-muted-foreground">Databases and JSON are compressed; images, video and archives are stored as they are. In use: {v.environment.compressionInUse}.</p></div>
-            <div className="space-y-2"><Label htmlFor="bk-pcompression">Project snapshots</Label>
-              <Select value={f.projectCompression} onValueChange={(x) => set('projectCompression', x as CompressionChoice)}><SelectTrigger id="bk-pcompression" className="w-full"><SelectValue /></SelectTrigger>
-                <SelectContent>{(Object.keys(COMPRESSION_LABEL) as CompressionChoice[]).filter((c) => c !== 'zstd' || v.environment.zstd).map((c) => <SelectItem key={c} value={c}>{COMPRESSION_LABEL[c]}</SelectItem>)}</SelectContent></Select>
-              <p className="text-xs text-muted-foreground">The documents of every project snapshot. Copies to another server always use gzip.</p></div>
-          </div>
+          {/* TES-970: Automatic picks the best this server can do; another choice, set over the API, is said here. */}
+          {(own(v.settings.compression) || own(v.settings.projectCompression)) && (
+            <p className="text-sm text-muted-foreground" data-testid="backups-compression">
+              Compression is set over the API: {COMPRESSION_LABEL[v.settings.compression]} for server backups, {COMPRESSION_LABEL[v.settings.projectCompression]} for project snapshots.
+            </p>
+          )}
         </div>
       </Section>
 
