@@ -7,7 +7,7 @@
 // alert rules and their history are a section of the project's analytics settings (…/analytics/settings/alerts).
 import { useState, type ReactNode } from 'react'
 import { Navigate, useLocation, useNavigate, useParams } from 'react-router'
-import { BarChart3, CalendarRange, Lock, ScrollText, Sparkles, type LucideIcon } from 'lucide-react'
+import { BarChart3, CalendarRange, Images, Lock, ScrollText, Sparkles, type LucideIcon } from 'lucide-react'
 import { useProject } from '@/lib/project'
 import { REQUEST_DIM_KEYS, setDisplayTz, VIEW_PARAMS } from '@/lib/analytics'
 import { PageTabs, SETTINGS_TAB } from '@/components/app/PageTabs' // TES-824
@@ -21,13 +21,15 @@ import { QueryDetailPage } from './QueryDetail' // TES-358
 import { RequestsTab, useRequestsView } from './Requests'
 import { RequestDetailPage } from './RequestDetail' // TES-357
 import { UsageTab } from './Usage'
+import { MediaTab } from './Media' // TES-983
 import { SettingsTab } from './Settings'
 
-export type TabId = 'overview' | 'requests' | 'queries' | 'usage'
+export type TabId = 'overview' | 'requests' | 'queries' | 'media' | 'usage'
 export const ALL_TABS: { id: TabId; label: string; icon: LucideIcon; hint: string }[] = [
   { id: 'overview', label: 'Overview', icon: BarChart3, hint: 'Health, traffic by source, top endpoints and recent errors' },
   { id: 'requests', label: 'Requests', icon: ScrollText, hint: 'The request log: as a list, grouped by endpoint, source, client, tag, tool or who, or live' },
   { id: 'queries', label: 'Queries', icon: Sparkles, hint: 'GROQ queries by fingerprint' },
+  { id: 'media', label: 'Media', icon: Images, hint: 'The files websites ask for: requests, data, downloads, errors and which websites show them' },
   { id: 'usage', label: 'Usage', icon: CalendarRange, hint: 'Monthly requests, data and content' },
 ]
 
@@ -94,6 +96,7 @@ export function AnalyticsView({ tabs, tab: tabParam, item, title, description, s
     : tab === 'requests' ? (requestId !== null
       ? <RequestDetailPage id={requestId} listPath={src.path('requests')} detailPath={(id) => src.path('requests', String(id))} queryPath={(fp) => src.path('queries', fp)} />
       : <RequestsTab />)
+    : tab === 'media' ? <MediaTab go={go} />
     : <UsageTab />
   return (
     <ExportProvider value={setExportSpec}>
@@ -105,6 +108,7 @@ export function AnalyticsView({ tabs, tab: tabParam, item, title, description, s
         <div className="flex flex-col gap-2 lg:flex-row lg:items-start">
           {extraFilters}
           <FilterBar exportSpec={exportSpec} className="min-w-0 flex-1" requestLog={tab === 'requests' && !view.groupBy && requestId === null}
+            searchFor={tab === 'media' ? { placeholder: 'File, address, website…', label: 'Search files' } : undefined}
             periodNote={tab === 'usage' ? 'Calendar months in this time zone' : tab === 'requests' && view.live ? 'Requests as they arrive, times in this zone' : undefined} />
         </div>
       )}

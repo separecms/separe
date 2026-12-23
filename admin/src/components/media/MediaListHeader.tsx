@@ -5,6 +5,7 @@
 // them to and from the header's dimensions. The upload date's chip is its own (DateFilter: presets and a calendar).
 import { useMemo, type ReactNode } from 'react'
 import { ChartPie, LayoutGrid, List, X } from 'lucide-react'
+import { useProject } from '@/lib/project'
 import { ListHeader, type ListDim, type ListDisplay, type ListSort, type ListViewApi } from '@/components/app/list-header'
 import type { DimFilter } from '@/lib/list-view'
 import { ASSET_KINDS, NO_FILTERS, type AssetKind, type DatePreset, type Facets, type MediaFilters, type Sort } from './api'
@@ -31,9 +32,12 @@ const DIMS: ListDim[] = [
 /** Each sort of the library as a field and an order (the menu's choices in api.ts SORTS). */
 const SORT_OF: Record<Sort, { sort: string; order: 'asc' | 'desc' }> = {
   newest: { sort: 'created', order: 'desc' }, oldest: { sort: 'created', order: 'asc' }, name: { sort: 'name', order: 'asc' }, 'name-desc': { sort: 'name', order: 'desc' },
-  size: { sort: 'size', order: 'desc' }, 'size-asc': { sort: 'size', order: 'asc' },
+  size: { sort: 'size', order: 'desc' }, 'size-asc': { sort: 'size', order: 'asc' }, requests: { sort: 'requests', order: 'desc' }, 'requests-asc': { sort: 'requests', order: 'asc' },
 }
 const SORTS: ListSort[] = [{ id: 'created', label: 'Uploaded', kind: 'time' }, { id: 'name', label: 'Name', kind: 'text', firstOrder: 'asc' }, { id: 'size', label: 'Size', kind: 'number' }]
+/** TES-983: for people who read analytics, while the module is on. */
+const REQUESTS_SORT: ListSort = { id: 'requests', label: 'Requests in 90 days', kind: 'number' }
+const UNREQUESTED = { value: 'unrequested', label: 'Used, no request in 90 days' }
 const LAYOUTS = [{ id: 'grid', label: 'Grid', icon: LayoutGrid }, { id: 'list', label: 'List', icon: List }, { id: 'storage', label: 'Storage', icon: ChartPie }]
 
 const one = (v: DimFilter | null) => v?.in[0] ?? ''
@@ -55,10 +59,13 @@ export function MediaListHeader({ value, facets, total, onChange, view, onView, 
   dialog?: boolean
   className?: string
 }) {
+  const p = useProject()
+  const traffic = p.moduleOn('analytics') && p.can('analytics:read')
   // TES-824: Uploaded picks one choice in the shared DateChoice (presets and a custom range), in the menu and its chip.
   const dims = useMemo(() => DIMS.map((d) => (d.id === 'kind' && lockedKinds ? { ...d, values: d.values!.filter((x) => lockedKinds.includes(x.value as AssetKind)) }
     : d.id === 'date' ? { ...d, editor: (done: () => void) => <DateChoice anyTime label="Upload date" value={null} onChange={(v) => { onChange({ date: v?.preset ?? '', from: v?.from ?? '', to: v?.to ?? '' }); done() }} /> }
-    : d)), [lockedKinds, onChange])
+    : d.id === 'usage' && traffic ? { ...d, hint: 'Used in documents, not used anywhere, or used but not asked for', values: [...d.values!, UNREQUESTED] }
+    : d)), [lockedKinds, onChange, traffic])
   const api: ListViewApi = useMemo(() => {
     const dims: Partial<Record<string, DimFilter>> = {}
     const list = (xs: string[]) => (xs.length ? { in: xs, not: [] } : undefined)
@@ -115,8 +122,8 @@ export function MediaListHeader({ value, facets, total, onChange, view, onView, 
   }
   return (
     <ListHeader id={dialog ? 'media-picker' : 'media'} className={className} view={api} dims={dims} facets={facetsOf} search={{ placeholder: 'Search name, title, alt text, tags…', label: 'Search assets' }}
-      valueLabel={(dim, v) => (dim === 'uploader' ? facets?.uploaders.find((u) => u.id === v)?.name ?? v : DIMS.find((d) => d.id === dim)?.values?.find((x) => x.value === v)?.label ?? v)}
-      sort={{ state: sortState, options: SORTS, defaultSort: 'created' }} display={display} shortcuts={!dialog} copyLink={!dialog}
+      valueLabel={(dim, v) => (dim === 'uploader' ? facets?.uploaders.find((u) => u.id === v)?.name ?? v : dims.find((d) => d.id === dim)?.values?.find((x) => x.value === v)?.label ?? v)}
+      sort={{ state: sortState, options: traffic ? [...SORTS, REQUESTS_SORT] : SORTS, defaultSort: 'created' }} display={display} shortcuts={!dialog} copyLink={!dialog}
       layout={view && onView ? { value: view, options: LAYOUTS, onChange: (v) => onView(v as MediaView) } : undefined}
       count={total !== undefined ? `${total.toLocaleString()} ${total === 1 ? 'file' : 'files'}` : undefined}
       linkDrop={['asset']}

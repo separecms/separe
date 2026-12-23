@@ -175,6 +175,16 @@ test('the library sorts by requests and finds used files nobody asks for', async
   assert.equal((await list('sort=name')).assets[0].requests, undefined)
 })
 
+test('a search narrows the list by file name, address or website, and says so', async () => {
+  const all = await report(), one = all.items[0]
+  const r = await report(`&q=${encodeURIComponent(one.asset._id.slice(6, 30).toUpperCase())}`)
+  assert.deepEqual(r.items.map((x: any) => x.asset._id), [one.asset._id])
+  assert.equal(r.totals.requests, all.totals.requests)
+  assert.match(r.approximate.find((a: any) => a.filter === 'q').reason, /narrows the list/)
+  assert.deepEqual((await report('&list=origins&q=stranger')).items.map((x: any) => x.origin), ['https://stranger.example'])
+  assert.equal((await report('&q=nothing-is-called-this')).total, 0)
+})
+
 test('explore groups by file, alone and only for a project; the export has the lists', async () => {
   const r = ok(await call('GET', `${V}/explore?range=7d&groupBy=file&metrics=requests,p95&pageSize=5`))
   assert.deepEqual(r.metrics, ['requests', 'downloads', 'plays'])

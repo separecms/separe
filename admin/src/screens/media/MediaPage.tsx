@@ -24,6 +24,7 @@ import { Skeleton } from '@/components/ui/skeleton'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import { DataTable, type Column } from '@/components/app/data-table'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
+import { Notice } from '@/components/app/Notice'
 import { EmptyState, NoMatches, ErrorState, PageHeader } from '@/components/app/common'
 import { Page } from '@/components/app/layout'
 import { PaneHeader, SidePane } from '@/components/structure/PaneFrame' // TES-701: the Content desk's pane
@@ -31,7 +32,7 @@ import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from '@/components/ui/sheet'
 import { Switch } from '@/components/ui/switch'
 import { FolderBreadcrumb, FolderTree, MoveToDialog, SubfolderTiles, isAssetDrag, startAssetDrag, useFolderActions, useFolderIndex } from '@/components/media/folders' // TES-546
-import { EMPTY_FILTERS, NO_FILTERS, ROOT_FOLDER, downloadZip, filtersFromParams, filtersToParams, mediaApi, useInvalidateMedia, useMediaList, type LibraryAsset, type MediaFilters, type Visibility } from '@/components/media/api'
+import { EMPTY_FILTERS, NO_FILTERS, ROOT_FOLDER, activeFilterCount, downloadZip, filtersFromParams, filtersToParams, mediaApi, needsTraffic, useInvalidateMedia, useMediaList, type LibraryAsset, type MediaFilters, type TrafficCover, type Visibility } from '@/components/media/api'
 import { NEEDS_PUBLISH, PrivateLock, useVisibility } from '@/components/media/visibility' // TES-982
 import { ViewToggle, type MediaView } from '@/components/media/MediaToolbar'
 import { MediaListHeader } from '@/components/media/MediaListHeader' // TES-779
@@ -66,7 +67,12 @@ export function MediaPage() {
     for (const k of [...n.keys()]) if (k.startsWith('of.') || k === 'file' || k === 'files') n.delete(k)
     return n
   })
-  const filters = useMemo(() => filtersFromParams(params), [params])
+  // TES-983: a link with the sort or the filter of the traffic opens the plain list for people who cannot read analytics.
+  const traffic = p.moduleOn('analytics') && p.can('analytics:read')
+  const filters = useMemo(() => {
+    const f = filtersFromParams(params)
+    return traffic || !needsTraffic(f) ? f : { ...f, usage: f.usage === 'unrequested' ? '' as const : f.usage, sort: f.sort.startsWith('requests') ? 'newest' as const : f.sort }
+  }, [params, traffic])
   const setFilters = useCallback((patch: Partial<MediaFilters>) => setParams((cur) => filtersToParams({ ...filtersFromParams(cur), ...patch }, cur), { replace: true }), [setParams])
   const [storedView, setStoredView] = useStoredState<'grid' | 'list'>('media.view', 'grid')
   const viewParam = params.get('view')
@@ -240,7 +246,7 @@ export function MediaPage() {
   const onDragEnter = (e: DragEvent) => { if (!canWrite || other || !hasFiles(e)) return; e.preventDefault(); dragDepth.current++; setDrag(true) }
   const onDragLeave = () => { dragDepth.current = Math.max(0, dragDepth.current - 1); if (!dragDepth.current) setDrag(false) }
   const onDrop = (e: DragEvent) => { if (!canWrite || other || !hasFiles(e)) return; e.preventDefault(); dragDepth.current = 0; setDrag(false); upload(e.dataTransfer.files) }
-  const narrowed = !!(filters.kind.length || filters.mime.length || filters.tags.length || filters.uploader.length || filters.usage || filters.visibility || filters.alt || filters.duplicates || filters.similarTo || filters.date)
+  const narrowed = activeFilterCount(filters) > 0
   const filtered = !!filters.q || narrowed
   const clearAll = () => setFilters({ q: '', ...NO_FILTERS })
   // TES-825: an empty library is only its empty state: no toolbar, no folder row (nothing to filter, sort or select).
@@ -320,13 +326,14 @@ export function MediaPage() {
       {!emptyLibrary && <MediaListHeader className="sticky top-0 z-20 -mx-1 bg-background px-1 py-1.5" value={filters} facets={first?.facets} total={total} onChange={setFilters} view={view} onView={setView} display={view === 'list' ? display : undefined}
         selection={{ count: selectedAssets.length, total: assets.length, onSelectAll: () => setSelected(new Set(assets.map((a) => a._id))), onClear: () => setSelected(new Set()),
           actions: <BulkActions selected={selectedAssets} canWrite={canWrite} onDelete={() => setDeleteOpen(true)} onMove={() => setMoveIds(selectedAssets.map((a) => a._id))} /> }} />}
+      {first?.traffic && <TrafficCoverNote cover={first.traffic} unrequested={filters.usage === 'unrequested'} />}
       <SubfolderTiles value={folder} onSelect={setFolder} canWrite={canWrite} />
 
       {list.error ? <ErrorState error={list.error} onRetry={() => { void list.refetch(); if (folderQuery.error) void folderQuery.refetch() }} />
         : list.isLoading ? <LoadingGrid view={view} />
         : assets.length === 0 ? (
           filtered
-            ? <NoMatches query={filters.q} filtered={narrowed} onClear={clearAll} />
+            ? <NoMatches query={filters.q} filtered={narrowed} onClear={clearAll}>{filters.usage === 'unrequested' ? 'A file is listed here when documents use it, it is at least 90 days old and only the Studio asked for it since.' : undefined}</NoMatches>
             : folder ? <EmptyState icon={FolderOpen} title={folder === ROOT_FOLDER ? 'Every file is in a folder' : folders.children.get(folder)?.length ? 'No files directly in this folder' : 'This folder is empty'} variant="card" className="py-12"
                 action={canWrite && folder !== ROOT_FOLDER && <Button onClick={() => pickFiles()}><Upload />Upload here</Button>}>
                 {folder === ROOT_FOLDER ? 'Files you upload outside a folder show here.' : 'Drag files here from another folder, use “Move to…” on a selection, or upload new ones.'}</EmptyState>
@@ -402,6 +409,18 @@ const MEDIA_DISPLAY = {
   properties: [{ id: 'kind', label: 'Kind' }, { id: 'size', label: 'Size' }, { id: 'dimensions', label: 'Dimensions' }, { id: 'uploaded', label: 'Uploaded' }, { id: 'visibility', label: 'Visibility' }, { id: 'used', label: 'Used by' }],
 } satisfies ListDisplaySpec
 
+/** TES-983: the sort and the filter by requests look back 90 days; say so while the recording covers less. */
+function TrafficCoverNote({ cover, unrequested }: { cover: TrafficCover; unrequested: boolean }) {
+  if (cover.complete) return null
+  return (
+    <Notice tone="info" size="sm" data-testid="media-traffic-cover" title={cover.since ? `The numbers cover ${cover.coveredDays} of ${cover.days} days` : 'No request for a file is recorded yet'}>
+      {!cover.since ? 'Requests are counted from now on. Come back in a few days.'
+        : unrequested ? `Requests are recorded since ${dateOnly(cover.since)}. A file in this list may have been asked for before that, so do not delete it for this reason alone.`
+        : `Requests are recorded since ${dateOnly(cover.since)}.`}
+    </Notice>
+  )
+}
+
 function MediaTable({ assets, display, selected, focusIdx, onSelect, onClick, onKey, onDragStart }: {
   assets: LibraryAsset[]; display: ListDisplay; selected: Set<string>; focusIdx: number
   onSelect: (next: Set<string>) => void; onClick: (i: number, e: MouseEvent) => void; onKey: (i: number, e: KeyboardEvent<HTMLElement>) => void
@@ -432,6 +451,7 @@ function MediaTable({ assets, display, selected, focusIdx, onSelect, onClick, on
         } },
         { id: 'uploaded', header: 'Uploaded', width: '9rem', showFrom: 'lg', className: 'text-muted-foreground', cell: (a) => <span title={fullDate(a._createdAt)}>{dateOnly(a._createdAt)}</span> },
         { id: 'visibility', header: 'Visibility', width: '6rem', showFrom: '3xl', className: 'text-muted-foreground', cell: (a) => (a.visibility === 'private' ? <span className="text-foreground">Private</span> : 'Public') }, // TES-982
+        ...(assets.some((a) => a.requests !== undefined) ? [{ id: 'requests', header: 'Requests', title: 'Requests in the last 90 days, without the Studio', width: '6rem', align: 'right' as const, className: 'tabular-nums', cell: (a: LibraryAsset) => <span className={cn(!a.requests && 'text-muted-foreground')}>{(a.requests ?? 0).toLocaleString('en')}</span> }] : []), // TES-983
         { id: 'used', header: <><span className="sr-only @lg:not-sr-only">Used by</span><span className="@lg:hidden" aria-hidden>Used</span></>, width: '5rem', align: 'right', className: 'tabular-nums',
           cell: (a) => <span className={cn(!a.usageCount && 'text-muted-foreground')}>{a.usageCount || '—'}</span> },
       ] satisfies Column<LibraryAsset>[])} />

@@ -30,13 +30,15 @@ const REQUEST_LOG_DIMS = [DURATION]
 const NONE: FilterDimDef[] = []
 const split = (v: string | null) => (v ? v.split(',').filter(Boolean) : [])
 
-export function FilterBar({ exportSpec, periodNote, requestLog, className }: {
+export function FilterBar({ exportSpec, periodNote, requestLog, searchFor, className }: {
   exportSpec: ExportSpec | null
   /** TES-820: the period does not apply here (Usage counts calendar months, Live shows what arrives): the bar shows only
    *  the time zone, with this note, instead of the period and comparison pickers. */
   periodNote?: string
   /** The request log (Requests, not grouped): its own dimensions (duration) join the Filter menu. */
   requestLog?: boolean
+  /** What the search looks at when that is not the requests (TES-983: the files of Media). */
+  searchFor?: { placeholder: string; label: string }
   className?: string
 }) {
   const src = useAnalyticsSource()
@@ -62,7 +64,7 @@ export function FilterBar({ exportSpec, periodNote, requestLog, className }: {
             <span className="hidden text-xs text-muted-foreground xl:inline">{periodNote}</span>
           </div>
         ) : <><DateRangePicker f={f} /><CompareSelect f={f} /></>}
-        <SearchBox />
+        <SearchBox {...searchFor} />
         <AddFilter extra={requestLog ? REQUEST_LOG_DIMS : NONE} extraValue={(d) => (d === 'ms' ? ms ?? undefined : undefined)} onExtra={(_, v) => setMs(v)} />
         <HiddenSources f={f} onChange={(h, show) => set({ [h]: show ? 'show' : null })} />
         <div className="flex items-center gap-2 sm:ml-auto">
@@ -142,9 +144,9 @@ function CompareSelect({ f }: { f: AnalyticsFilters }) {
 }
 
 // ------------------------------------------------------------------------------------------------ search
-function SearchBox() {
+function SearchBox({ placeholder = 'Path, route, tag, error…', label = 'Search requests' }: { placeholder?: string; label?: string }) {
   const { f, set } = useFilters()
-  return <SearchInput value={f.q} onChange={(q) => set({ q })} placeholder="Path, route, tag, error…" label="Search requests" />
+  return <SearchInput value={f.q} onChange={(q) => set({ q })} placeholder={placeholder} label={label} />
 }
 
 // ------------------------------------------------------------------------------------------------ dimension filters

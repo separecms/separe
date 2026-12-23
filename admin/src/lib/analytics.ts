@@ -1,6 +1,7 @@
 // WS-N: analytics API client and types (GET /v1/projects/:pid/analytics/* and, WS-A, the instance-wide /v1/instance/analytics/*).
 // 0.32 (TES-362, TES-363): filters on every dimension (comma = OR, not.<dim> excludes), any period with a time zone and
 // a comparison, paged lists, facets, explore, live (SSE), usage and exports.
+import type { AssetKind } from '@separecms/media-kinds'
 import { api } from './api'
 export * from './analytics-filters'
 import { fmtBytes, fmtCount, fmtMs, fmtPct, toPaged, type ApiQuery, type Approximate, type Paged } from './analytics-filters'
@@ -153,8 +154,30 @@ export interface Explore extends ResponseMeta {
 export interface UsageMonth { month: string; requests: number; bySource: Record<string, number>; cachedShare: number | null; bytes: number; mcpCalls: number; current?: boolean }
 export interface UsageDataset { dataset: string; documents: number | null; assets: number | null; assetBytes: number | null; date?: string }
 export interface Usage extends ResponseMeta { months: UsageMonth[]; datasets: UsageDataset[]; snapshotAt?: string | null }
+/** TES-983: the numbers of a media file, a website or a whole period (GET …/analytics/media). */
+export interface MediaCounts { requests: number; bytes: number; downloads: number; errors: number; notModified: number; plays: number }
+export type MediaListId = 'files' | 'large' | 'missing' | 'origins'
+export interface MediaAsset { _id: string; _type: string; name: string; kind: AssetKind; mimeType: string | null; extension: string | null; size: number; url: string | null; metadata?: { dimensions?: { width: number; height: number; aspectRatio: number } | null; thumbnail?: { url: string } | null; frames?: number } }
+export interface MediaRow extends MediaCounts {
+  share: number; lastDay?: string; dataset?: string | null
+  /** files and large */ asset?: MediaAsset; large?: { requests: number; bytes: number }
+  /** missing */ address?: string
+  /** origins: the website; `known`: named in the project's settings (null: the project names none) */ origin?: string; known?: boolean | null; files?: number
+  /** the websites that ask most for the file or the address */ origins?: { origin: string; requests: number }[]
+}
+export interface MediaReport extends ResponseMeta {
+  days: { from: string; to: string }; since: string | null; recording: boolean; mediaHost: string | null
+  totals: MediaCounts & { files: number }
+  previous: (MediaCounts & { change: Record<'requests' | 'bytes' | 'downloads' | 'errors', number | null> }) | null
+  studio: MediaCounts; unnamed: MediaCounts; other: MediaCounts
+  series: (MediaCounts & { t: number })[]
+  findings: Insight[]
+  missing: { addresses: number; requests: number; unnamed: number }
+  lists: Record<MediaListId, number>
+  list: MediaListId; items: MediaRow[]; page: number; pageSize: number; total: number; pages: number
+}
 export interface LiveStats { rps: number; errors: number; p95: number | null; t?: number }
-export type ExportView = 'requests' | 'queries' | 'explore' | 'timeseries' | 'usage'
+export type ExportView = 'requests' | 'queries' | 'explore' | 'timeseries' | 'usage' | 'media'
 export type ExportFormat = 'csv' | 'ndjson' | 'json'
 
 const num = (v: unknown): number | null => (typeof v === 'number' && Number.isFinite(v) ? v : v == null || v === '' ? null : Number.isFinite(Number(v)) ? Number(v) : null)
@@ -257,6 +280,7 @@ export function analyticsApi(base: string) {
     facets: (dim: string, q: ApiQuery, limit = 20) => get<Record<string, unknown>>('/facets', { ...q, dim, limit }).then(toFacets),
     explore: ({ groupBy, metrics, ...rest }: ExploreQuery) =>
       get<Record<string, unknown>>('/explore', { ...(rest as ApiQuery), groupBy: groupBy.join(',') || undefined, metrics: metrics.join(',') }).then((r) => toExplore(r, { groupBy, metrics, page: rest.page as number | undefined, pageSize: rest.pageSize as number | undefined })),
+    media: (q: PageQ) => get<MediaReport>('/media', q), // TES-983
     usage: (q: ApiQuery) => get<Record<string, unknown>>('/usage', q).then(toUsage),
     /** Server-Sent Events: `request` rows, `stats` every second; same filters, `after` to resume. */
     liveUrl: (q: ApiQuery) => `${base}/live?${qs(q)}`,

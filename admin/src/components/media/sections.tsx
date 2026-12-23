@@ -5,7 +5,7 @@
 // the page as tabs under the preview and cards beside it, the quick look as one tab of the side cards plus the tabs.
 import type { ComponentType, ReactNode } from 'react'
 import { Link as RouterLink } from 'react-router'
-import { Accessibility, Copy, Crop, Eye, FileText, FileUp, Gauge, History, Info, Link2, Scale, Tag, Trash2, Waypoints } from 'lucide-react'
+import { Accessibility, ChartColumn, Copy, Crop, Eye, FileText, FileUp, Gauge, History, Info, Link2, Scale, Tag, Trash2, Waypoints } from 'lucide-react'
 import { useProject } from '@/lib/project'
 import { Button } from '@/components/ui/button'
 import { PluginBoundary } from '@/components/plugins/PluginBoundary'
@@ -17,6 +17,7 @@ import { AssetUrlsTab } from './AssetUrlsTab'
 import { AssetOptimization, hasOptimization } from './AssetOptimization'
 import { SimilarAssets } from './SimilarAssets'
 import { AssetVersions } from './AssetVersions'
+import { AssetTraffic } from './AssetTraffic'
 import { FileVisibility } from './visibility'
 import { UsageList } from './dialogs'
 import { TimeAgo } from '@/components/app/TimeAgo'
@@ -79,6 +80,8 @@ export const CORE_ASSET_SECTIONS: AssetSection[] = [
   // ---- tabs: what a person looks up
   { id: 'file', title: 'File', icon: Info, placement: 'tab', order: 10, render: (c) => <AssetFacts detail={c.detail} /> },
   { id: 'usage', title: 'Usage', icon: Waypoints, placement: 'tab', order: 20, badge: (c) => c.detail.usage.count || null, render: (c) => <UsageSection c={c} /> },
+  // TES-983: only in the answer for people who read analytics, while the module is on.
+  { id: 'traffic', title: 'Traffic', icon: ChartColumn, placement: 'tab', order: 25, when: (c) => !!c.detail.traffic, render: (c) => <AssetTraffic traffic={c.detail.traffic!} createdAt={c.asset._createdAt} /> },
   { id: 'urls', title: 'URLs and sizes', icon: Link2, placement: 'tab', order: 30, render: (c) => <AssetUrlsTab detail={c.detail} /> },
   { id: 'versions', title: 'Versions', icon: FileUp, placement: 'tab', order: 40, when: (c) => versionsOf(c) > 1, badge: versionsOf, testId: 'asset-versions-tab',
     render: (c) => <AssetVersions detail={c.detail} canWrite={c.canWrite} onRestored={(id) => c.gone(id)} onNavigate={c.navigate} /> },

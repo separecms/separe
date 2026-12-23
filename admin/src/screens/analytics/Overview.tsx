@@ -170,10 +170,8 @@ export function OverviewTab({ go, alertsPath }: { go: Go; /** The project's aler
 function NoGroupedData({ error, onRetry }: { error: unknown; onRetry: () => void }) {
   if (error) return <ErrorState className="h-[240px] justify-center py-0" title="Requests by source could not be loaded" description="The totals above and the errors and latency charts still cover the period." error={error} onRetry={onRetry} />
   return (
-    <EmptyState icon={BarChart3} variant="card" role="status" className="h-[240px] py-0" title={error ? 'Requests by source could not be loaded' : 'No requests grouped by source in this period'}
-      action={!!error && <Button variant="outline" size="xs" onClick={onRetry}>Try again</Button>}>
-      {error ? 'The totals above and the errors and latency charts still cover the period.'
-        : 'Grouped statistics start with the upgrade to 0.32; older traffic is in the totals, the errors and latency charts and the request log.'}
+    <EmptyState icon={BarChart3} variant="card" role="status" className="h-[240px] py-0" title="No source is recorded for these requests">
+      The totals above, the errors and latency charts and the request log still show them. Choose a shorter or a later period to see the sources.
     </EmptyState>
   )
 }
@@ -196,7 +194,7 @@ function FacetPanel({ dim, title, description, go }: { dim: Dim; title: string; 
   const total = rows.reduce((a, r) => a + r.count, 0)
   return (
     <Panel title={title} description={description} actions={<Button variant="ghost" size="xs" onClick={() => go('requests', { groupBy: dim })}>Details<ArrowRight /></Button>}>
-      {q.isLoading ? <ListSkeleton /> : q.isError ? <p className="text-sm text-muted-foreground">Not available on this server yet.</p> : !rows.length ? <p className="text-sm text-muted-foreground">Nothing recorded in this period.</p> : (
+      {q.isLoading ? <ListSkeleton /> : q.isError ? <ErrorState size="compact" title="This list could not be loaded" error={q.error} onRetry={() => q.refetch()} /> : !rows.length ? <p className="text-sm text-muted-foreground">Nothing recorded in this period.</p> : (
         <RankedBars label={title} onSelect={(k, e: MouseEvent) => drill(dim, k, e.altKey)}
           rows={rows.map((r) => ({ key: r.value, title: `Filter to ${r.value || '(none)'} (Alt-click to exclude)`, label: <span className={cn(dim !== 'source' && 'font-mono text-xs')}>{r.value === '' ? <span className="text-muted-foreground">(none)</span> : r.label ?? dimValueLabel(dim, r.value)}</span>,
             value: r.count, display: fmtCount(r.count), extra: total ? <span className="ml-2 inline-block w-9 text-right text-xs">{fmtPct(r.count / total, 0)}</span> : null }))} />
@@ -238,7 +236,7 @@ const LEVEL = {
   warning: { icon: AlertTriangle, cls: 'border-amber-500/40 bg-amber-500/5', ic: 'text-amber-600 dark:text-amber-400', label: 'Warning' },
   info: { icon: Info, cls: 'border-sky-500/30 bg-sky-500/5', ic: 'text-sky-600 dark:text-sky-400', label: 'Note' },
 }
-function Insights({ items, go }: { items: Insight[]; go: Go }) {
+export function Insights({ items, go }: { items: Insight[]; go: Go }) {
   return (
     <ul className="grid gap-2 md:grid-cols-2" aria-label="Insights">
       {items.map((i, n) => {

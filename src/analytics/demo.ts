@@ -15,6 +15,7 @@
 // the request volume and the 0.31 numbers stay what they were.
 import { fingerprint } from './fingerprint.ts'
 import { add as addHist } from './hist.ts'
+import { demoMediaTraffic, type DemoMediaFile } from './demo-media.ts' // TES-983
 import { AnalyticsStore, SEP, addTo, emptyRollup, newBatch, type Batch } from './store.ts'
 import { addCallerHour, addQueryError, groupOf } from './collector.ts'
 import { joinTypes, queryTypes, sourceOf } from './dims.ts' // TES-361
@@ -78,6 +79,8 @@ interface DemoOptions {
   historyDays?: number
   /** 0.32: the content today (per dataset); a daily snapshot history that grows towards it is written for usage. */
   content?: { dataset: string; documents: number; assets: number; assetBytes: number }[]
+  /** TES-983: the library's files, for 100 days of media traffic (./demo-media.ts). */
+  files?: DemoMediaFile[]
 }
 
 /** The mark in the analytics database of a project whose demo history was written (src/cli/seed/made.ts knows an older Demo site by it). */
@@ -235,6 +238,7 @@ export function generateDemoHistory(store: AnalyticsStore, o: DemoOptions): numb
     if (b.raw.length > 5000 || b.minute.size > 20000 || b.routeMinute.size > 20000 || b.dimMinute!.size > 40000 || b.dimHour!.size > 40000) { store.write(b); clear(b) }
   }
   store.write(b)
+  if (o.files?.length) store.write({ ...newBatch(), media: demoMediaTraffic({ projectId: o.projectId, files: o.files, now, days: 100, rnd: prng(0x3ed1a) }) })
   if (o.content?.length) demoContent(store, o.projectId, o.content, histStart, now)
   store.setMeta(demoHistoryMark(o.projectId), new Date(now).toISOString())
   return total

@@ -97,6 +97,9 @@ export function AssetVisual({ asset, size = 300, className, iconClassName, play 
 
 export const checker = 'bg-[repeating-conic-gradient(var(--muted)_0_25%,transparent_0_50%)] bg-[length:14px_14px]'
 
+/** TES-983: a list sorted by requests says them where the size stands. */
+export const requestsText = (n: number) => (n ? `${n.toLocaleString('en')} ${n === 1 ? 'request' : 'requests'}` : 'No requests')
+
 export interface AssetTileProps {
   asset: LibraryAsset | AssetDoc
   selected?: boolean
@@ -189,7 +192,7 @@ export function AssetTile({ asset, selected, onClick, checked, onCheck, selectin
           {badge}
         </span>
         <span className="mt-2 truncate px-1 text-[13px] font-medium">{assetName(asset)}</span>
-        <span className="truncate px-1 pb-0.5 text-xs text-muted-foreground">{assetFacts(asset)}</span>
+        <span className="truncate px-1 pb-0.5 text-xs text-muted-foreground">{(asset as LibraryAsset).requests === undefined ? assetFacts(asset) : requestsText((asset as LibraryAsset).requests!)}</span>
       </button>
       {animated && <AnimationBadge asset={asset} playing={playing} onToggle={() => setPinned(!playing)} />}
       {overlay}

@@ -192,7 +192,7 @@ interface View { c: Collector; f: Filter; r: ResolvedRange; approx: Approx; acce
 const NOT_KEPT = 'Media traffic is kept per day, dataset, file, source and website: this filter is not applied'
 /** What the numbers of a period cannot say: filters that are not kept, whole days, days before the recording began. */
 function noteLimits(v: View, since: number | null, days: Range, capped: boolean) {
-  for (const d of unfilteredDims(v.f)) v.approx.add(d, NOT_KEPT, 'media')
+  for (const d of unfilteredDims(v.f)) v.approx.add(d, d === 'q' ? 'The search narrows the list by file name, address or website; the totals cover every file' : NOT_KEPT, 'media')
   if (days.from !== v.r.from || v.r.to - v.r.from < DAY * 1000) v.approx.add('range', `Media traffic is kept per day (UTC): these are the whole days from ${iso(days.from).slice(0, 10)} to ${iso(days.to - 1).slice(0, 10)}`, 'media')
   if (since !== null && since > days.from) v.approx.add('range', `Media traffic is recorded since ${iso(since).slice(0, 10)}`, 'media')
   if (capped) v.approx.add('file', `Once a day is over, its ${nf.format(MEDIA_CAPS.files)} busiest files keep their own numbers; the rest is counted as other files`, 'media')
@@ -201,6 +201,14 @@ function noteLimits(v: View, since: number | null, days: Range, capped: boolean)
 const lineSort: Record<typeof MEDIA_SORTS[number], (x: any) => number | string> = {
   requests: (x) => x.n, bytes: (x) => x.bytes, downloads: (x) => x.downloads, errors: (x) => x.errors, plays: (x) => x.plays, large: (x) => x.largeBytes,
   name: (x) => (x.file ? nameOf(x.file.doc) : x.address ?? x.origin).toLowerCase(), last: (x) => x.lastDay ?? 0,
+}
+
+/** The lines whose file name, address or website has the searched text. */
+function searched(lines: any[], f: Filter): any[] {
+  const words = (f.dims?.q?.in ?? []).map((w) => w.toLowerCase())
+  if (!words.length) return lines
+  const text = (l: any) => (l.file ? `${nameOf(l.file.doc)}\n${l.file.doc.originalFilename ?? ''}\n${l.file.doc._id}` : l.address ?? l.origin).toLowerCase()
+  return lines.filter((l) => { const t = text(l); return words.some((w) => t.includes(w)) })
 }
 
 function read(v: View) {
@@ -246,7 +254,7 @@ export function mediaReport(v: View, o: { list: MediaList; paging: Paging; all?:
   const top = (k: string) => (websites.get(k) ?? []).sort((a, b) => b.requests - a.requests).slice(0, 3)
 
   const lines = o.list === 'files' ? sorted.files : o.list === 'large' ? largeLines(sorted) : o.list === 'missing' ? sorted.missing : origins
-  const page = sortPage<any>(lines as any[], o.paging, lineSort[o.paging.sort as keyof typeof lineSort], (l) => l.n)
+  const page = sortPage<any>(searched(lines, v.f), o.paging, lineSort[o.paging.sort as keyof typeof lineSort], (l) => l.n)
   const out = (l: any) => {
     const n = { ...countsOut(l), share: totals.n ? Math.round((l.n / totals.n) * 1000) / 1000 : 0 }
     if (o.list === 'origins') return { origin: l.origin, known: l.known, files: l.files, ...n }

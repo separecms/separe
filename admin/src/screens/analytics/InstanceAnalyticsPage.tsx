@@ -22,7 +22,7 @@ export function InstanceAnalyticsPanel() {
   return (
     <div className="space-y-5" data-testid="analytics-page">
       <AnalyticsSourceProvider value={source}>
-        <AnalyticsView tabs={ALL_TABS.map((t) => t.id)} tab={sub} item={item} extraFilters={<ProjectPicker projects={projects.data ?? []} names={names} />}
+        <AnalyticsView tabs={ALL_TABS.map((t) => t.id).filter((t) => t !== 'media') /* TES-983: files belong to a project */} tab={sub} item={item} extraFilters={<ProjectPicker projects={projects.data ?? []} names={names} />}
           title="Analytics" description="Every request this server answered: all projects, sign-in, MCP and the management API. Narrow to one project with the project filter; a project's alert rules are in its own analytics settings." />
       </AnalyticsSourceProvider>
     </div>

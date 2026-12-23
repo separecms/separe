@@ -7,6 +7,7 @@ import type { AssetDoc, SimilarAsset } from '@/lib/types'
 import { ASSET_KINDS, type AssetKind } from '@separecms/media-kinds'
 import { saveResponse } from '@/lib/download'
 import { DATE_PRESETS, type DatePreset } from '@/lib/datefilter'
+import type { MediaCounts } from '@/lib/analytics'
 
 export type { AssetKind, SimilarAsset }
 export { ASSET_KINDS }
@@ -38,6 +39,8 @@ export interface LibraryAsset extends AssetDoc, WithVisibility {
   uploadedBy: Uploader | null
   /** TES-549: tags AI suggested for the image, waiting for an editor. */
   suggestedTags?: string[]
+  /** TES-983: requests of the last 90 days, in a list sorted by them or filtered to files nobody asked for. */
+  requests?: number
   creditLine?: string
   license?: string
   source?: { name?: string; url?: string; id?: string; /** 0.18: AI-generated assets (plugins/ai-assets) */ prompt?: string; model?: string } | null
@@ -70,7 +73,14 @@ export interface Facets {
   nearDuplicates?: number
 }
 
-export interface ListPage { assets: LibraryAsset[]; page: number; pageSize: number; total: number; pages: number; sort: string; order: 'asc' | 'desc'; facets: Facets }
+/** TES-983: how much of the 90 days the recording covers. */
+export interface TrafficCover { days: number; since: string | null; coveredDays: number; complete: boolean }
+/** TES-983: who asked for a file in the last 90 days (its earlier versions count with it). */
+export interface FileTraffic {
+  days: number; since: string | null; mediaHost: string | null; totals: MediaCounts; lastDay: string | null; large: { requests: number; bytes: number } | null
+  series: (MediaCounts & { t: number })[]; sources: { source: string; requests: number }[]; origins: { origin: string; requests: number }[]; versions: number
+}
+export interface ListPage { traffic?: TrafficCover; assets: LibraryAsset[]; page: number; pageSize: number; total: number; pages: number; sort: string; order: 'asc' | 'desc'; facets: Facets }
 export interface UsageDoc { id: string; type: string; typeTitle: string; title: string | null; draft: boolean; published: boolean }
 export interface Exif { make?: string; model?: string; lens?: string; software?: string; takenAt?: string; exposureTime?: string; fNumber?: number; iso?: number; focalLength?: number; gps?: { lat: number; lng: number; altitude?: number } }
 export interface HistoryEntry { rev: string; kind: string; createdAt: string; author: Uploader | null; agent: { label?: string } | null }
@@ -91,6 +101,8 @@ export interface AssetDetail {
   similar?: SimilarAsset[]
   /** TES-545: the versions of the file, newest first (the file in use is `current`). */
   versions?: AssetVersion[]
+  /** TES-983: for people who read analytics, while the module is on. */
+  traffic?: FileTraffic
 }
 /** TES-545: one version of a file (a deleted one has only its id). */
 export interface AssetVersion { _id: string; current: boolean; deleted: boolean; originalFilename?: string | null; mimeType?: string | null; size?: number | null; dimensions?: { width: number; height: number } | null; url?: string | null; thumbnail?: string | null; createdAt?: string | null; replacedAt?: string | null }
@@ -150,12 +162,14 @@ export const SORTS = [
   { value: 'newest', label: 'Newest first' }, { value: 'oldest', label: 'Oldest first' },
   { value: 'name', label: 'Name A–Z' }, { value: 'name-desc', label: 'Name Z–A' },
   { value: 'size', label: 'Largest first' }, { value: 'size-asc', label: 'Smallest first' },
+  { value: 'requests', label: 'Most requested' }, { value: 'requests-asc', label: 'Least requested' }, // TES-983
 ] as const
 export type Sort = typeof SORTS[number]['value']
 /** TES-539: each menu choice as the list's sort and order. */
-const SORT_QUERY: Record<Sort, { sort: 'created' | 'name' | 'size'; order: 'asc' | 'desc' }> = {
+const SORT_QUERY: Record<Sort, { sort: 'created' | 'name' | 'size' | 'requests'; order: 'asc' | 'desc' }> = {
   newest: { sort: 'created', order: 'desc' }, oldest: { sort: 'created', order: 'asc' }, name: { sort: 'name', order: 'asc' }, 'name-desc': { sort: 'name', order: 'desc' },
   size: { sort: 'size', order: 'desc' }, 'size-asc': { sort: 'size', order: 'asc' },
+  requests: { sort: 'requests', order: 'desc' }, 'requests-asc': { sort: 'requests', order: 'asc' },
 }
 /** TES-824: the date presets are lib/datefilter.ts's, the document lists' too. */
 export type { DatePreset }
@@ -165,7 +179,8 @@ export interface MediaFilters {
   mime: string[]
   tags: string[]
   uploader: string[]
-  usage: '' | 'used' | 'unused'
+  /** TES-983: `unrequested`: used in documents, no request in 90 days. */
+  usage: '' | 'used' | 'unused' | 'unrequested'
   visibility: '' | Visibility
   /** RR: images without alt text in the default language. */
   alt: '' | 'missing'
@@ -194,7 +209,7 @@ export function filtersFromParams(p: URLSearchParams): MediaFilters {
   return {
     kind: csv(p.get('kind')).filter((k): k is AssetKind => (ASSET_KINDS as readonly string[]).includes(k)),
     mime: csv(p.get('mime')), tags: csv(p.get('tag')), uploader: csv(p.get('uploader')),
-    usage: p.get('usage') === 'used' || p.get('usage') === 'unused' ? (p.get('usage') as 'used' | 'unused') : '',
+    usage: (['used', 'unused', 'unrequested'] as const).find((u) => u === p.get('usage')) ?? '',
     visibility: p.get('visibility') === 'private' ? 'private' : p.get('visibility') === 'public' ? 'public' : '',
     alt: p.get('alt') === 'missing' ? 'missing' : '', suggested: p.get('suggested') === '1',
     duplicates: p.get('duplicates') === '1', similarTo: p.get('similarTo') ?? '',
@@ -226,6 +241,8 @@ export function filtersToParams(f: MediaFilters, base: URLSearchParams): URLSear
   if (f.folder && !f.subfolders) p.set('sub', '0')
   return p
 }
+/** TES-983: does the list need the traffic (the Analytics module and analytics:read)? */
+export const needsTraffic = (f: MediaFilters) => f.usage === 'unrequested' || f.sort.startsWith('requests')
 export const activeFilterCount = (f: MediaFilters) => [f.kind.length, f.mime.length, f.tags.length, f.uploader.length, f.usage, f.visibility, f.alt, f.suggested, f.duplicates, f.similarTo, f.date].filter(Boolean).length
 /** Resets every filter (search and sort stay). */
 export const NO_FILTERS: Partial<MediaFilters> = { kind: [], mime: [], tags: [], uploader: [], usage: '', visibility: '', alt: '', suggested: false, duplicates: false, similarTo: '', date: '', from: '', to: '' }

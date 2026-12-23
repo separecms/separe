@@ -22,6 +22,10 @@ import type { Structure } from '../structure/types.ts'
 import { structureService } from '../structure/service.ts'
 import { analytics } from '../analytics/index.ts' // WS-N
 import { generateDemoHistory } from '../analytics/demo.ts' // WS-N
+import type { DemoMediaFile } from '../analytics/demo-media.ts' // TES-983
+import { mediaLibrary, parseListQuery } from '../media/library.ts'
+import { fileVisibility } from '../media/visibility.ts'
+import { kindOf } from '../media/kinds.ts'
 import { contentSnapshot } from '../analytics/explore.ts' // 0.32: usage history
 import { generateDemoActivity } from '../activity/demo.ts' // 0.34 (TES-365)
 import { seedOrganizationSignIns, seedSecurityLog } from './seed/security.ts' // TES-767
@@ -1376,7 +1380,7 @@ async function seedDemo(app: App, opts: { quiet?: boolean; previewSecret?: strin
   {
     const col = analytics(app)
     requests = generateDemoHistory(col.store(), { projectId: project.id, tokens: { read: { id: read.token.id, label: read.token.label }, agent: { id: agentTok.id, label: agentTok.label }, forms: { id: forms.token.id, label: forms.token.label } },
-      users: [{ id: owner.id, email: owner.email }], days: 31, historyDays: 160, content: contentSnapshot(app, project.id) })
+      users: [{ id: owner.id, email: owner.email }], days: 31, historyDays: 160, content: contentSnapshot(app, project.id), files: demoMediaFiles(app, ctx) })
     col.close()
   }
   // 0.34 (TES-365): an activity history (Studio editors, an MCP agent, an automation, a plugin, denied attempts, a bulk publish).
@@ -1750,6 +1754,13 @@ export function seedInstructions(app: App, projectId: string, owner: User, opts:
   // TES-966: the assistant takes no instructions of its own; one of the project limited to it says what holds in every persona.
   add({ level: 'project', projectId }, { slug: 'assistant-answers', title: 'How the assistant answers', appliesTo: { surfaces: ['assistant'] },
     body: 'You help the editors of the Demo site (its blog posts, pages and media). Answer briefly and in plain English. Follow the editorial handbook (search the knowledge base) for style, SEO fields and publishing rules, and cite its pages. Suggest changes as drafts; never invent facts, prices or dates.' })
+}
+
+/** TES-983: the public files of the library, for the demo's media traffic. */
+function demoMediaFiles(app: App, ctx: Ctx): DemoMediaFile[] {
+  const lib = mediaLibrary(app)
+  const used = new Set((lib.list(ctx, parseListQuery({ usage: 'used', pageSize: '500' })).assets as { _id: string }[]).map((a) => a._id))
+  return lib.assets(ctx).filter((d) => fileVisibility(d).visibility === 'public').map((d) => ({ dataset: ctx.ds.name, hash: String(d.assetId), size: Number(d.size) || 0, kind: kindOf(String(d.mimeType ?? '')), used: used.has(d._id) }))
 }
 
 /**

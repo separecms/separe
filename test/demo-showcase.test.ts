@@ -33,6 +33,8 @@ import { analytics } from '../src/analytics/index.ts' // TES-766, TES-764
 import { ANALYTICS_DEFAULTS } from '../src/analytics/settings.ts'
 import { AnalyticsStore } from '../src/analytics/store.ts' // TES-919
 import { generateDemoHistory } from '../src/analytics/demo.ts'
+import { mediaReport } from '../src/analytics/media.ts' // TES-983
+import { Approx, parsePaging, parseRange } from '../src/analytics/filters.ts'
 import { dataops } from '../src/dataops/service.ts'
 import { organizationBackups } from '../src/backups/organization.ts' // TES-925
 import { withView } from '../src/dataops/snapshot-view.ts' // TES-736
@@ -767,6 +769,24 @@ test('TES-766, TES-764: Analytics has slow requests for the Slow chip and scanne
   assert.ok(count("source = 'scanner' AND status IN (403, 404)") >= 10, 'scanner probes, blocked or not found')
   assert.equal(count("source = 'scanner' AND route != '(unmatched)'"), 0, 'only probes of addresses Separe never serves')
   assert.ok(count("source = 'scanner' AND path = '/.env'") > 0)
+})
+
+test('TES-983: Analytics › Media has traffic per file: busy files, downloads, websites and a file that is gone', () => {
+  const col = analytics(app)
+  const report = (list: 'files' | 'large' | 'missing' | 'origins') => mediaReport({ c: col, f: { project: pid, scope: null }, r: parseRange({ range: '30d' }), approx: new Approx(), access: ctx.access },
+    { list, paging: parsePaging({}, { sorts: ['requests'], sort: 'requests' }) })
+  const files = report('files')
+  assert.ok(files.totals.requests > 5000 && files.totals.downloads > 20, JSON.stringify(files.totals))
+  assert.ok(files.lists.files > 20)
+  assert.equal(files.unnamed.requests, 0, 'every file of the demo traffic is in the library')
+  assert.ok(files.previous, 'the period before is covered too')
+  assert.deepEqual(report('missing').items.map((x) => (x as { requests: number }).requests > 5), [true])
+  assert.ok(files.findings.some((f) => f.code === 'missing_files'))
+  assert.equal(report('origins').total, 3)
+  const lib = mediaLibrary(app).list(ctx, parseListQuery({ sort: 'requests', order: 'desc' }))
+  assert.equal((lib as { traffic: { complete: boolean } }).traffic.complete, true, 'the sort covers 90 days')
+  assert.ok((lib.assets[0] as { requests: number }).requests > 1000)
+  assert.equal(lib.assets.filter((a) => a.visibility === 'private' && (a as { requests?: number }).requests).length, 0, 'no traffic for private files')
 })
 
 test('TES-919: the demo traffic has slow requests whatever the time of the seed', () => {
