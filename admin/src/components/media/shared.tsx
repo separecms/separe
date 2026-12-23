@@ -157,8 +157,8 @@ export function AssetTile({ asset, selected, onClick, checked, onCheck, selectin
           (selected || checked) && 'border-primary/60 ring-2 ring-primary/30')}>
         <span className={cn('relative flex aspect-square items-center justify-center overflow-hidden rounded-lg', checker)}>
           <AssetVisual asset={asset} play={playing} className="transition-transform duration-200 group-hover/tile:scale-[1.02] motion-reduce:transition-none" />
-          <span className="absolute right-1.5 bottom-1.5 flex items-center gap-1">
-            {/* TES-982: always visible, not only under the pointer. */}
+          <span className="absolute right-1.5 bottom-1.5 flex flex-col items-end gap-1">
+            {/* TES-982: always visible, not only under the pointer; above the pages, so it never meets the kind on the left. */}
             <PrivateLock of={asset} className="h-6 rounded-md bg-background/90 px-1.5 text-foreground shadow-sm backdrop-blur-sm" />
             {(m?.duration || m?.pages) && (
               <span className="rounded-md bg-black/65 px-1.5 py-0.5 text-[11px] font-medium text-white tabular-nums">

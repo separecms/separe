@@ -63,9 +63,8 @@ function added(a: EffectNumbers | null, e: VisibilityEffect<string[]>): EffectNu
   }
 }
 
-/** The effect in words: what becomes private or public, what stays, and which published documents lose a file. */
-export function EffectSummary({ effect: e, asked }: { effect: EffectNumbers; asked?: Visibility }) {
-  const p = useProject()
+/** The effect in words (`project` as a prop: the confirmation is drawn outside the project's context): what becomes private or public, what stays, and which published documents lose a file. */
+export function EffectSummary({ effect: e, asked, project: p }: { effect: EffectNumbers; asked?: Visibility; project: { to: (...parts: string[]) => string } }) {
   const lines: ReactNode[] = []
   if (e.toPublic) lines.push(<><strong className="font-medium text-foreground">{files(e.toPublic)} {e.toPublic === 1 ? 'becomes' : 'become'} public.</strong> Anyone with the address can open {e.toPublic === 1 ? 'it' : 'them'}, and public queries list {e.toPublic === 1 ? 'it' : 'them'}.</>)
   if (e.toPrivate) lines.push(<><strong className="font-medium text-foreground">{files(e.toPrivate)} {e.toPrivate === 1 ? 'becomes' : 'become'} private.</strong> The website and public queries no longer get {e.toPrivate === 1 ? 'it' : 'them'}. Copies that browsers already keep can stay there.</>)
@@ -119,7 +118,7 @@ export function useVisibility() {
       } finally { if (progress !== undefined) toast.dismiss(progress) }
     }
     const ask = (effect: EffectNumbers, title: string, confirmLabel: string, asked?: Visibility) =>
-      confirmDialog({ title, description: <EffectSummary effect={effect} asked={asked} />, confirmLabel, testId: 'visibility-dialog', confirmTestId: 'visibility-confirm' })
+      confirmDialog({ title, description: <EffectSummary effect={effect} asked={asked} project={p} />, confirmLabel, testId: 'visibility-dialog', confirmTestId: 'visibility-confirm' })
     const refused = (e: EffectNumbers | null | undefined) => {
       if (!e || e.allowed) return false
       toast.error(`This would make ${files(e.toPublic)} public`, { description: NEEDS_PUBLISH })
@@ -158,7 +157,7 @@ export function useVisibility() {
           const quiet = !effect.toPrivate && !effect.toPublic && !effect.stayPrivate.own && !effect.stayPrivate.byFolder
           const description = <div className="space-y-2">
             <p>{to === 'private' ? 'Every file in it and in the folders below it is private, also the ones added later.' : 'Files added to it later are public, unless they are set to private.'}{quiet && folder.totalCount === 0 ? ' It is empty now.' : ''}</p>
-            <EffectSummary effect={effect} asked={to} />
+            <EffectSummary effect={effect} asked={to} project={p} />
           </div>
           if (!(await confirmDialog({ title: `Make the folder “${folder.name}” ${to}?`, description, confirmLabel: to === 'private' ? 'Make private' : 'Make public', testId: 'visibility-dialog', confirmTestId: 'visibility-confirm' }))) return false
           const r = await m.updateFolder(folder.id, { visibility: to })
@@ -184,7 +183,8 @@ export function FileVisibility({ detail, canWrite, onNavigate }: { detail: Asset
   const set = async (to: Visibility) => { setBusy(true); await access.setFiles([a._id], to, name); setBusy(false) }
   // A file of a private document is no library file: it is private as long as the document is.
   const follows = a.private ? detail.usage.documents[0] : undefined
-  const changeable = canWrite && !a.private && !detail.replacedBy
+  // In a private folder the file's own state changes nothing now, so the page offers no button that seems to.
+  const changeable = canWrite && !a.private && !detail.replacedBy && !by
   return (
     <div className="space-y-3 text-sm" data-testid="file-visibility" data-visibility={a.visibility}>
       <div className="flex items-start justify-between gap-3">
@@ -221,7 +221,8 @@ export function usePrivateFilesCheck() {
     const ids = [...new Set(warnings.filter((w) => w.code === 'asset_private' && typeof w.received === 'string').map((w) => String(w.received)))].slice(0, BATCH)
     if (!ids.length) return true
     const m = mediaApi(p.papi.base, p.ds)
-    const { effect } = await m.bulk({ action: 'update', ids, visibility: 'public', dryRun: true })
+    // Who may not change media still gets the warning, without the offer to open the files.
+    const effect = p.can('assets:write') ? (await m.bulk({ action: 'update', ids, visibility: 'public', dryRun: true })).effect : undefined
     const opens = effect && effect.allowed ? effect.toPublic.length : 0
     const stuck = effect?.stayPrivate.byFolder ?? 0
     const choice = await choiceDialog({
@@ -231,7 +232,7 @@ export function usePrivateFilesCheck() {
         {stuck > 0 && <p>{files(stuck)} {stuck === 1 ? 'is' : 'are'} in a private folder. Move {stuck === 1 ? 'it' : 'them'} out of the folder in Media to publish {stuck === 1 ? 'it' : 'them'}.</p>}
         {effect && !effect.allowed && <p>{NEEDS_PUBLISH}</p>}
       </div>,
-      choices: [{ value: 'keep', label: 'Publish without', primary: !opens }, ...(opens ? [{ value: 'open', label: `Make public and publish`, primary: true }] : [])],
+      choices: [{ value: 'keep', label: 'Publish anyway', primary: !opens }, ...(opens ? [{ value: 'open', label: 'Make public and publish', primary: true }] : [])],
     })
     if (choice === null) return false
     if (choice === 'open') { await m.bulk({ action: 'update', ids, visibility: 'public' }); void invalidate() }

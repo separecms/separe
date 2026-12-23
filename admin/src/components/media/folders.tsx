@@ -430,7 +430,7 @@ function DeleteFolderDialog({ open, onOpenChange, folder, onDeleted }: { open: b
             <Label className="flex items-center gap-3 rounded-lg border p-3 font-normal has-[[data-state=checked]]:border-primary/60"><RadioGroupItem value={ROOT_FOLDER} />Move them to the top level</Label>
           </RadioGroup>
         )}
-        {!empty && changesAccess(plan.data) && <EffectSummary effect={plan.data} />}
+        {!empty && changesAccess(plan.data) && <EffectSummary effect={plan.data} project={p} />}
         {blocked && <p className="text-sm text-destructive" role="alert">{NEEDS_PUBLISH} Choose another folder.</p>}
         <DialogFooter>
           <Button variant="outline" onClick={() => onOpenChange(false)}>Cancel</Button>
