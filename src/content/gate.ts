@@ -8,7 +8,7 @@
 //   409 freeze_lost              this operation lost its freeze of the dataset
 //
 // and, at the commit only: documents of a locked type (409 type_locked, ./type-lock.ts) and published versions that
-// are still embargoed (./embargo.ts), and published content a review rule covers that did not pass the review gate of
+// are still embargoed (./embargo.ts), and what goes live or is taken down under a review rule that did not pass the review gate of
 // the write pipeline (409 review_required, src/inbox/document-reviews.ts). The form retention job's erasures (deletes only) pass: private submissions must
 // not outlive their retention period because the project is read-only.
 import type { App } from '../server/context.ts'
@@ -44,7 +44,13 @@ export function installWriteGate(app: App) {
     // TES-584: the write pipeline checked the reviews (w.reviewed); a commit that did not come through it is checked here.
     if (!w.reviewed) {
       const live = w.upserts.filter((d) => !d._id.startsWith('drafts.') && !String(d._type).startsWith('separe.'))
-      if (live.length) { let raw: ReturnType<typeof app.store.load> | undefined; app.content.reviews?.assertChecked(ds.projectId, ds.name, live, (id) => (w.previous ? w.previous.get(id) : (raw ??= app.store.load(ds)).get(id))) }
+      const down = w.deletes.filter((id) => !id.startsWith('drafts.'))
+      if (live.length || down.length) {
+        const raw = app.store.load(ds)
+        const was = (id: string) => (w.previous ? w.previous.get(id) : raw.get(id))
+        const draftStays = (id: string) => w.upserts.some((d) => d._id === `drafts.${id}`) || (raw.has(`drafts.${id}`) && !w.deletes.includes(`drafts.${id}`))
+        app.content.reviews?.assertChecked(ds.projectId, ds.name, live, was, down.flatMap((id) => { const doc = was(id); return doc && !String(doc._type).startsWith('separe.') ? [{ doc, how: draftStays(id) ? 'unpublish' as const : 'delete' as const }] : [] }))
+      }
     }
     // TES-559: no commit stores a published version that is still embargoed (the write pipeline checked it already;
     // this catches promotions and system writes). A restore brings the data back as it was (w.embargo).

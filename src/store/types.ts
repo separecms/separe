@@ -338,7 +338,7 @@ export interface Webhook {
 export interface RetentionCandidate { documentId: string; rev: string; kind: string; createdAt: string }
 
 /** TES-935: one write of the write log (transactions). */
-export interface WriteLogEntry { transactionId: string; author: string; agent: AgentTag | null; createdAt: string }
+export interface WriteLogEntry { transactionId: string; author: string; agent: AgentTag | null; createdAt: string; /** The published versions the write stored or removed (base ids). */ published: ReadonlySet<string> }
 export interface RevisionMeta { rev: string; transactionId: string; author: string; kind: string; createdAt: string; deleted: boolean; agent?: AgentTag | null
   /** Which version of the document the row is about: a publish writes two rows with one rev (the published version stored, the draft removed). */
   version?: 'draft' | 'published' }

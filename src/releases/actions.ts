@@ -6,6 +6,7 @@ import type { Action, Ctx, WriteResult } from '../content/service.ts'
 import type { ReviewOptions } from '../content/types.ts'
 import type { VersionInput } from './service.ts'
 import { releases } from './service.ts'
+import { REVIEW_ACTIONS, type ReviewAction } from '../inbox/document-reviews.ts'
 import { SepareError } from '../lib/errors.ts'
 import { baseOf } from '../lib/names.ts'
 
@@ -45,7 +46,7 @@ function publishedIdOf(a: Obj, i: number): string {
 
 type Step =
   | { kind: 'doc'; action: Action }
-  | { kind: 'review'; id: string; releaseId?: string; note?: unknown }
+  | { kind: 'review'; id: string; releaseId?: string; action?: ReviewAction; note?: unknown }
   | { kind: 'version'; release: string; documentId: string; input: VersionInput; discard?: boolean }
   | { kind: 'release'; actionType: string; releaseId: string; a: Obj }
 
@@ -121,8 +122,9 @@ function translateAction(raw: unknown, i: number): Step {
       return { kind: 'doc', action: { actionType: 'restore', id: publishedIdOf(a, i), revision: str(a, 'revision', i)!, fields: a.fields, block: a.block } } // TES-482 (N4): fields, block
     case 'separe.action.document.review': // TES-560: a person marks AI-written content as reviewed
       return { kind: 'doc', action: { actionType: 'review', id: publishedIdOf(a, i) } }
-    case 'separe.action.document.requestReview': // TES-584: ask for the review a rule wants before it is published
-      return { kind: 'review', id: publishedIdOf(a, i), releaseId: str(a, 'releaseId', i, false), note: a.note }
+    case 'separe.action.document.requestReview': // TES-584: ask for the review a rule wants before it is published (TES-973: or taken down)
+      if (a.action !== undefined && !REVIEW_ACTIONS.includes(a.action)) throw bad(i, 'action must be "publish" (the default), "unpublish" or "delete"', '{ "actionType": "separe.action.document.requestReview", "publishedId": "post-1", "action": "unpublish", "note": "The offer ended" }')
+      return { kind: 'review', id: publishedIdOf(a, i), releaseId: str(a, 'releaseId', i, false), action: a.action, note: a.note }
     case 'separe.action.document.visibility': // TES-455
       if (!('visibility' in a)) throw bad(i, 'visibility needs "visibility": "public", "private" or null (the type default)')
       return { kind: 'doc', action: { actionType: 'setVisibility', id: publishedIdOf(a, i), visibility: a.visibility } }

@@ -334,7 +334,7 @@ test('releases and schedules: the approval is for what goes out, checked when pl
   assert.equal(live('rv'), 'Old')
 })
 
-test('unpublish and delete are not held; publishing again of approved content passes; Trash', async () => {
+test('unpublish and delete are not held without takedown; publishing again of approved content passes; Trash', async () => {
   await set([RULE])
   await edit(ann, 'u1', 'Kept')
   const a = await ask(ann, 'u1')
