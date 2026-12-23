@@ -1,6 +1,8 @@
 // TES-551 (M1, design §9.3): structured truncation of tool results. A result over the tool's limit is shortened as
 // data, never cut mid-JSON: a long list keeps its first items and says how many there were; long texts inside keep
 // their start. The model always gets valid JSON with `truncated` facts and a hint to ask for less.
+import { pictureOf } from '../../mcp/picture.ts'
+
 const HINT = 'The result is longer than the tool may return: ask for less (a narrower query, fewer ids, a projection or a slice).'
 
 export interface Shaped { text: string; truncated: boolean; chars: number }
@@ -30,7 +32,8 @@ function fit(items: unknown[], max: number, wrap: (kept: unknown[]) => unknown):
 }
 
 /** A tool result for the model, at most `max` characters (strings: their start; JSON: structured, see above). */
-export function shapeResult(data: unknown, max: number): Shaped {
+export function shapeResult(raw: unknown, max: number): Shaped {
+  const data = pictureOf(raw).result
   if (typeof data === 'string') {
     if (data.length <= max) return { text: data, truncated: false, chars: data.length }
     const tail = `\n…(truncated: ${data.length} characters in all. ${HINT})`

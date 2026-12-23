@@ -56,6 +56,7 @@ import { countApiRequest, apiRequestsThisMonth } from '../organizations/usage.ts
 import { organizationsOf, quotaExceeded } from '../organizations/access.ts' // 0.18 (WS-O1); TES-873
 import { routePathOf } from '../lib/route-path.ts'
 import { FOLDER_ID } from '../media/fields.ts'
+import { pictureOf } from './picture.ts'
 
 /**
  * TES-551: the project's compiled instructions for MCP clients (surface mcp, at most 12,000 characters; the rest is in
@@ -1189,9 +1190,9 @@ async function handleOne(app: App, cred: McpCredential, req: any, toolsets: Set<
       // TES-747: an error carries the same object as structuredContent, like a success (the spec allows it with isError;
       // no tool declares an outputSchema it would have to match).
       if (r.error) return reply({ content: [{ type: 'text', text: JSON.stringify({ error: r.error }) }], structuredContent: { error: r.error }, isError: true })
-      const result = r.result
+      const { result, image } = pictureOf(r.result)
       const text = typeof result === 'string' ? result : JSON.stringify(result)
-      return reply({ content: [{ type: 'text', text }], ...(typeof result === 'object' && result !== null && !Array.isArray(result) ? { structuredContent: result } : {}), isError: false })
+      return reply({ content: [{ type: 'text', text }, ...(image ? [image] : [])], ...(typeof result === 'object' && result !== null && !Array.isArray(result) ? { structuredContent: result } : {}), isError: false })
     }
     // WS-D (TES-053) resources and prompts; WS-G (TES-207): of every project a multi-project credential can read,
     // as separe://<project>/… (archived projects are not listed but stay readable), paginated with a cursor.

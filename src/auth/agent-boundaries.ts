@@ -309,6 +309,10 @@ export const ROUTE_RULES: RouteRule[] = [
   ...each(A, C, 'access/**', 'agent/**', 'ai/assistant/**', 'assets/**', 'automations/**', 'calendar/**', 'chat/**', 'comments/**', 'data/**', 'email/**', 'forms/**',
     'i18n/**', 'import/**', 'notes/**', 'preview/**', 'releases/**', 'routes/**', 'schedules/**', 'search/**', 'structure/**', 'taxonomies/**', 'trash/:dataset/restore', 'tree/**'),
   [W, '/v1/projects', A], // create_project
+  // Settings of a plugin saved through its own routes are plugin settings; a dry run changes nothing.
+  ['PUT', '/plugins/seo/:pid/cards/settings', ({ body }) => (dry(body) ? AGENT : approval('plugins'))],
+  ['PUT', '/plugins/seo/:pid/cards/templates/:name', ({ body }) => (dry(body) ? AGENT : approval('plugins'))],
+  ['DELETE', '/plugins/seo/:pid/cards/templates/:name', approval('plugins')],
   [W, '/plugins/:name/:pid/**', A], // plugin routes (each checks its own permission)
 ]
 
@@ -406,7 +410,7 @@ const BY_CALL: Record<string, (args: Obj, app?: App) => Boundary> = {
 const APPROVAL_TOOLS: Record<string, AreaId> = {
   promote_dataset: 'promote', import_project_settings: 'settings-file',
   // the bundled plugins' configuration tools are plugin settings
-  seo_card_types: 'plugins', seo_card_font: 'plugins', seo_configure: 'plugins', seo_llms_txt_update: 'plugins',
+  seo_card_types: 'plugins', seo_card_font: 'plugins', seo_card_template: 'plugins', seo_configure: 'plugins', seo_llms_txt_update: 'plugins',
 }
 
 /**

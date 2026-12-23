@@ -577,11 +577,16 @@ test('MCP: the share-image tools are listed with annotations; preview returns th
   const full = (await mcp(readToken, 'tools/call', { name: 'seo_card_templates', arguments: { detail: true } })).result.structuredContent
   assert.ok(full.types.every((t: any) => 'mapping' in t) && Array.isArray(full.googleFonts.suggested))
   assert.ok(JSON.stringify(short).length < JSON.stringify(full).length / 2)
-  const r = (await mcp(readToken, 'tools/call', { name: 'seo_card_preview', arguments: { id: 'brew', perspective: 'published', includeImage: true } })).result
+  const r = (await mcp(readToken, 'tools/call', { name: 'seo_card_preview', arguments: { id: 'brew', perspective: 'published' } })).result
   assert.ok(!r.isError, JSON.stringify(r))
   const out = r.structuredContent
   assert.equal(out.image.mimeType, 'image/jpeg')
-  assert.ok(Buffer.from(out.image.base64, 'base64').length === out.bytes)
+  // The picture is an image block, so a model sees it; the JSON does not repeat its bytes.
+  assert.equal(out.image.base64, undefined)
+  const block = r.content.find((x: any) => x.type === 'image')
+  assert.deepEqual([block.mimeType, Buffer.from(block.data, 'base64').length], ['image/jpeg', out.bytes])
+  const quiet = (await mcp(readToken, 'tools/call', { name: 'seo_card_preview', arguments: { id: 'brew', includeImage: false } })).result
+  assert.deepEqual([quiet.content.length, quiet.structuredContent.image], [1, undefined])
   const denied = (await mcp(readToken, 'tools/call', { name: 'seo_card_regenerate', arguments: { all: true } })).result ?? (await mcp(readToken, 'tools/call', { name: 'seo_card_regenerate', arguments: { all: true } }))
   assert.ok(denied.isError || denied.error, JSON.stringify(denied))
   // Agents read which types get cards (seo_card_templates types[]) and switch them with seo_card_types.
@@ -624,12 +629,12 @@ function fakeGoogle(log: { url: string; init: any }[]) {
 test('TES-551: every share-image tool but seo_card_font is egress: false (rendering never goes online); a tainted run calls them without a person', () => {
   const token = app.admin.createToken({ projectId: pid, label: 'og-egress', permissions: ['admin'] }).token
   const tools = app.plugins.tools(app.project(pid)!, app.identity.access({ kind: 'token', token }, pid), '').filter((t) => /^seo_card_/.test(t.name))
-  assert.deepEqual(tools.map((t) => t.name).sort(), ['seo_card_font', 'seo_card_preview', 'seo_card_regenerate', 'seo_card_templates', 'seo_card_types'])
+  assert.deepEqual(tools.map((t) => t.name).sort(), ['seo_card_font', 'seo_card_preview', 'seo_card_regenerate', 'seo_card_template', 'seo_card_templates', 'seo_card_types'])
   for (const t of tools) {
     const out = t.name === 'seo_card_font'
     assert.equal(sendsOut(t, {}), out, t.name)
     const d = decideCall('auto', { name: t.name, group: 'plugins.tools', annotations: t.annotations, egress: sendsOut(t, {}) }, { tainted: true })
-    assert.equal(d.kind === 'approval', out, t.name)
+    assert.equal(d.kind === 'approval', out || t.name === 'seo_card_template', t.name) // it can delete a template
   }
 })
 

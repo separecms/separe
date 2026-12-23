@@ -2,8 +2,10 @@
 
 /** A value a template binds: a card value or a theme token. */
 export type OgBinding =
-  | 'title' | 'subtitle' | 'eyebrow' | 'image' | 'logo' | 'alt' | 'date' | 'site.name' | 'site.host' | 'type.title'
+  | 'title' | 'subtitle' | 'eyebrow' | 'image' | 'logo' | 'alt' | 'date' | 'author' | 'site.name' | 'site.host' | 'type.title'
   | `theme.${OgThemeKey}`
+  /** A public top-level field of the document, as text (a price, a date, the title of a reference). */
+  | `field.${string}`
   /** The text colour that can be read on the accent colour (no token of its own). */
   | 'theme.onAccent'
 export type OgThemeKey = 'background' | 'text' | 'muted' | 'accent' | 'fallbackBackground' | 'headingFont' | 'bodyFont' | 'logo' | 'fallbackImage'
@@ -24,20 +26,54 @@ export interface OgElement {
   props: { style?: OgStyle; children?: OgNode | OgNode[]; src?: string; width?: number; height?: number; alt?: string; $if?: OgBinding; $unless?: OgBinding }
 }
 
-export interface OgTemplateDefinition {
+/** One block of a layout. Top and bottom rows take one line per block; the title and the subtitle go in the middle. */
+export type OgBlock =
+  | { block: 'logo' | 'siteName' | 'eyebrow' | 'author' | 'date' | 'siteAddress' | 'line' }
+  /** Default: size "m", at most 3 lines (fewer when the other blocks need the room). */
+  | { block: 'title'; size?: 's' | 'm' | 'l'; lines?: number }
+  | { block: 'subtitle'; lines?: number }
+  /** A public field of the document by name. Private fields are never drawn; a type without the field shows nothing. */
+  | { block: 'field'; field: string; before?: string; after?: string }
+  | { block: 'text'; text: string }
+
+/** A card made of blocks: what the Studio's builder saves. */
+export interface OgLayout {
+  /** Where the page's picture stands (default: none), and its share of the width (default: a third). */
+  image?: { place: 'right' | 'left' | 'behind' | 'none'; size?: 'third' | 'half' }
+  /** The colour behind the text (default: the background colour). */
+  ground?: 'background' | 'accent'
+  /** At most three blocks, side by side. */
+  top?: OgBlock[]
+  /** At most six blocks, one under the other. */
+  middle?: OgBlock[]
+  bottom?: OgBlock[]
+}
+
+interface OgTemplateBase {
   /** ^[a-z][a-zA-Z0-9-]{0,47}$. A name used by two types must have one body. */
   name: string
   title?: string
   description?: string
-  /** Default 1200 × 630. */
-  size?: { width: number; height: number }
   /** "jpeg" (default, quality 82) or "png". */
   format?: 'jpeg' | 'png'
   /** Tokens the template fixes. Editors cannot change them in the Studio. */
   theme?: OgTheme
-  /** The card: one element. */
-  root: OgElement
 }
+export type OgTemplateDefinition = OgTemplateBase & (
+  | {
+    /** The card: one element. */
+    root: OgElement
+    /** Default 1200 × 630. */
+    size?: { width: number; height: number }
+    layout?: undefined
+  }
+  | {
+    /** The card as blocks, drawn at 1200 × 630. */
+    layout: OgLayout
+    root?: undefined
+    size?: undefined
+  }
+)
 export type OgTemplate = OgTemplateDefinition & { readonly _og: 1 }
 
 /**
@@ -69,6 +105,8 @@ export declare const OG_BINDINGS: readonly string[]
 export declare const OG_ELEMENTS: readonly string[]
 export declare const OG_SIZE: { width: 1200; height: 630 }
 export declare const OG_LIMITS: { nodes: number; depth: number; bytes: number }
+export declare const OG_BLOCKS: readonly OgBlock['block'][]
+export declare const OG_LAYOUT_LIMITS: { row: number; middle: number; text: number; affix: number; titleLines: number; subtitleLines: number }
 export declare const Fragment: unique symbol
 
 export interface OgIssue { path: string; message: string }
@@ -81,6 +119,13 @@ export function fit(value: OgBinding, steps: [number, number][]): OgFit
 /** Checks the template now; a mistake throws with every problem and its path. */
 export function defineOgTemplate<const T extends OgTemplateDefinition>(def: T): T & { readonly _og: 1 }
 export function checkOgTemplate(def: unknown): OgIssue[]
+export function checkOgLayout(layout: unknown): OgIssue[]
+/** The tree a layout stands for. */
+export function ogLayoutRoot(layout: OgLayout): OgElement
+/** The tree a template draws: its `root`, or the one its `layout` stands for. */
+export function ogTemplateRoot(def: OgTemplateDefinition): OgElement
+/** The names of the values a tree binds (`title`, `field.price`, `theme.accent`). */
+export function ogValuesIn(root: unknown): Set<string>
 export function checkOgTheme(theme: unknown): OgIssue[]
 export function checkOgTypeOptions(value: unknown, opts?: { checkExpression?: (expr: string) => string | null }): OgIssue[]
 /** The template with bindings applied (what Satori renders). A style value whose bound text holds `url()` or `image-set()` (or a backslash from a value) is left out. */

@@ -34,10 +34,14 @@ import { privateBlobKey } from '../forms/signed.ts'
 import { agents } from '../agent/index.ts'
 import { AGENT_ACTIONS, type AgentActionRequest } from '../agent/actions.ts'
 import type { LlmProvider } from '../ai/provider.ts'
-import { canReadPrivate, isPrivateLibraryFile, publicSchema } from '../content/visibility.ts'
+import { canReadPrivate, isPrivateDoc, isPrivateLibraryFile, privacyOf, publicSchema } from '../content/visibility.ts'
+import { conditionFields, evaluateCondition } from '../schema/fields/shared/conditions.ts'
+import { safeRegexTest } from '../lib/safe-regex.ts'
 import { parseVisibility } from '../media/visibility.ts' // TES-982
 import { moduleStates } from '../modules.ts'
 import { allowedHosts, hostAllowed, type PluginManifest } from './manifest.ts'
+import { purger } from '../cache/index.ts'
+import { pluginCustomTag } from '../cache/tags.ts'
 import type { PluginCache, CacheSetOptions } from './cache.ts'
 import type { PluginDataStore } from './store.ts'
 import { aiProvider, aiStatus } from '../ai/access.ts' // 0.37 (TES-372)
@@ -391,6 +395,19 @@ export function buildApis(host: ApiHost, lp: ApiPlugin, project: Project, ds: Da
     return { options: r.options, secrets: r.secrets }
   }
 
+  // ---------------------------------------------------------------- ctx.purge
+  // The CDN keeps public answers of the plugin's routes by tag, and a publish drops them. For what changes them without a
+  // publish (new addresses of share cards). Quiet: without a purge target, or for a private dataset, nothing is sent.
+  const purge = (tags: string[]) => {
+    const a = needPrincipal(access, 'ctx.purge')
+    if (a.principal.kind === 'anonymous') throw unauthorized('Emptying the CDN needs a session or a token')
+    const settings = project.settings.cache?.purge
+    const own = (Array.isArray(tags) ? tags : []).filter((t) => typeof t === 'string' && /^[\w:.-]{1,200}$/.test(t)).slice(0, 100).map((t) => pluginCustomTag(pid, t))
+    if (!settings || !ds || ds.visibility !== 'public' || !own.length) return false
+    purger(app).purgeAndAgain(pid, ds.name, settings, own)
+    return true
+  }
+
   // ---------------------------------------------------------------- ctx.plugins
   const plugins = {
     enabled: (other: string) => host.isEnabled(project, other),
@@ -440,9 +457,24 @@ export function buildApis(host: ApiHost, lp: ApiPlugin, project: Project, ds: Da
       if (!isObj(doc) || typeof doc._type !== 'string') return []
       return authorsOf(doc, schemaFor().expanded.types.find((x) => x.name === doc._type), { fallback: typeof opts?.fallback === 'string' ? opts.fallback : undefined })
     },
+    // What a plugin may put in public (a share card), whoever asks: a person who sees private fields gets the same list
+    // as an anonymous visitor. With a document, a field its `hidden` hides there is left out; a condition on a field the
+    // public cannot see counts as hidden.
+    publicFields: (typeName: string, doc?: unknown) => {
+      const t = publicSchema(app.schemas.get(pid)).expanded.types.find((x) => x.name === typeName && x.type === 'document')
+      if (!t) return []
+      const names = new Set(t.fields.map((f) => f.name))
+      const shows = (f: (typeof t.fields)[number]) => {
+        if (!isObj(doc) || !f.hidden) return f.hidden !== true
+        if (f.hidden === true || conditionFields(f.hidden).some((p) => !names.has(p.replace(/^\//, '').split('.')[0]))) return false
+        return !evaluateCondition(f.hidden, { parents: [doc], root: doc, match: (pattern, value) => safeRegexTest(pattern, value) !== false })
+      }
+      return structuredClone(t.fields.filter(shows))
+    },
+    isPublic: (doc: unknown) => isObj(doc) && typeof doc._type === 'string' && !isPrivateDoc(doc as { _type: string }, privacyOf(app.schemas.get(pid))),
   }
 
-  return { routes, assets, llm, fetch: pluginFetch, audit, cache, configure, can: canDo, plugins, schema }
+  return { routes, assets, llm, fetch: pluginFetch, audit, cache, purge, configure, can: canDo, plugins, schema }
 }
 
 /** `ctx.project.modules`: which optional modules are on in the project (the SEO plugin reads whether the firewall is on). */

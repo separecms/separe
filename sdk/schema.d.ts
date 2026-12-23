@@ -715,6 +715,13 @@ export interface PluginSchemaApi {
   authorship(type: string, opts?: { fallback?: string }): { field: string; kind: 'byline' | 'reference' | 'references'; /** the people's document types */ to: string[]; roles: { value: string; title: string }[] } | null
   /** TES-569: the credits of a document in display order (each person once per role); a single author field gives role "author". */
   authorsOf(doc: { _type: string; [key: string]: unknown }, opts?: { fallback?: string }): { ref: string; role: string; roleTitle: string }[]
+  /**
+   * The top-level fields of a document type anyone may see, whoever asks: without private fields and what reads them.
+   * With a document, the fields its `hidden` conditions hide are left out too. For what a plugin draws or sends in public.
+   */
+  publicFields(type: string, doc?: Record<string, unknown>): FieldDef[]
+  /** Whether anyone may read the document: a public type, and its own visibility when the type has one. */
+  isPublic(doc: { _type: string; [key: string]: unknown }): boolean
 }
 
 export interface PluginCacheApi {
@@ -791,6 +798,11 @@ export interface PluginContext<O = Record<string, unknown>> {
   audit(action: string, details?: Record<string, unknown>, target?: { type: string; id: string }): void
   /** v2: a cache per plugin and project. */
   cache: PluginCacheApi
+  /**
+   * Drop public answers of this project from its CDN by tag, e.g. `['seo', 'doc:hello']`, now and once more a moment
+   * later. For a change that is no publish. False when the project has no purge target or the dataset is private.
+   */
+  purge(tags: string[]): boolean
   /** v2: merge into the plugin's project options (callers with admin), validated against the options schema. */
   configure(patch: { options: Record<string, unknown> }): { options: Record<string, unknown>; secrets: Record<string, { set: boolean }> }
   /**
@@ -970,6 +982,7 @@ export interface PluginTool<O = Record<string, unknown>> {
    */
   confirm?: boolean
   confirmFor?(args: any): boolean
+  /** The result, as JSON. `image: { mimeType: 'image/jpeg', base64 }` in it reaches the MCP client as a picture. */
   run(args: any, ctx: PluginContext<O>): unknown | Promise<unknown>
 }
 

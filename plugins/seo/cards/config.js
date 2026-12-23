@@ -2,9 +2,10 @@
 // schema, and the template's own theme) wins over the Studio settings (the plugin's options), which win over the
 // defaults. Every value carries its source, so the Studio can lock what the code owns and agents can explain it.
 import { createHash } from 'node:crypto'
-import { OG_SIZE, OG_THEME_KEYS, checkOgTypeOptions } from '../../../sdk/og.js'
+import { OG_SIZE, OG_THEME_KEYS, checkOgLayout, checkOgTypeOptions, ogTemplateRoot } from '../../../sdk/og.js'
 import { BUILTIN_TEMPLATES } from './templates.js'
 import { cardApplies, isPrivateType } from '../studio/lib/applies.js'
+import { MAX_TEMPLATES, TEMPLATE_NAME, storedTemplates } from '../studio/lib/templates.js'
 import { isDark, parseColour, readableOn } from './colour.js'
 
 /** Bump when the renderer's output changes for the same template and data: every cached card renders again. */
@@ -61,7 +62,7 @@ export function checkTypeOption(value, { type, types, checkExpression }) {
   if (!isObj(value)) return issues
   const t = value.template
   if (typeof t === 'string' && !BUILTIN_TEMPLATES[t] && !codeTemplates(types).has(t)) {
-    issues.push({ path: 'template', message: `Unknown template "${t}". Built in: ${Object.keys(BUILTIN_TEMPLATES).join(', ')}; or pass defineOgTemplate(...) from separe/og` })
+    issues.push({ path: 'template', message: `Unknown template "${t}". Built in: ${Object.keys(BUILTIN_TEMPLATES).join(', ')}; or pass defineOgTemplate(...) from separe/og. A template made in the Studio is chosen on the Share images page, not in the schema` })
   }
   if (isObj(t) && typeof t.name === 'string') {
     if (BUILTIN_TEMPLATES[t.name]) issues.push({ path: 'template.name', message: `"${t.name}" is a built-in template; give yours another name` })
@@ -74,16 +75,76 @@ export function checkTypeOption(value, { type, types, checkExpression }) {
 
 // ------------------------------------------------------------------ per type
 
-/** Every template this project can use: the built-ins and the schema's own, with their source and version. */
-export function allTemplates(types) {
+/**
+ * Every template this project can use: the built-ins, the schema's own and the ones made in the Studio (`cardTemplates`),
+ * with their source and version. `def.root` is the tree to draw, also for a layout. A name the schema uses too is the
+ * schema's; a stored layout that is not valid (written by hand into an instance config) is no template.
+ */
+export function allTemplates(types, options = {}) {
   const out = []
-  for (const [name, def] of Object.entries(BUILTIN_TEMPLATES)) out.push({ name, title: def.title ?? name, description: def.description ?? '', source: 'builtin', def, version: templateVersion(def) })
-  for (const [name, { def, type }] of codeTemplates(types)) out.push({ name, title: def.title ?? name, description: def.description ?? '', source: 'code', type, def, version: templateVersion(def) })
+  const add = (name, def, source, version, more = {}) => out.push({ name, title: def.title || name, description: def.description ?? '', source, ...more, def, version })
+  const drawn = (def) => (def.layout && !def.root ? { ...def, root: ogTemplateRoot(def) } : def)
+  for (const [name, def] of Object.entries(BUILTIN_TEMPLATES)) add(name, def, 'builtin', templateVersion(def))
+  for (const [name, { def, type }] of codeTemplates(types)) { const d = drawn(def); add(name, d, 'code', templateVersion(d), { type }) }
+  for (const t of storedTemplates(options)) {
+    if (out.some((x) => x.name === t.name) || checkOgLayout(t.layout).length) continue
+    // The version is what is drawn: another title or description leaves every card as it is.
+    const root = ogTemplateRoot(t)
+    add(t.name, { title: t.title, description: t.description, layout: t.layout, root }, 'studio', templateVersion({ root }))
+  }
   return out
+}
+
+const oneLine = (v, max) => typeof v === 'string' && v.length <= max && !/[\u0000-\u001f]/.test(v)
+
+/** What is wrong with one stored template: `[{ path, message }]`, paths relative to it. */
+export function checkStoredTemplate(t) {
+  if (!isObj(t)) return [{ path: '', message: 'A template is { name, title, layout }' }]
+  const issues = []
+  for (const k of Object.keys(t)) if (!['name', 'title', 'description', 'layout', '_key', '_type'].includes(k)) issues.push({ path: k, message: `Unknown key "${k}" (use name, title, description, layout)` })
+  if (typeof t.name !== 'string' || !TEMPLATE_NAME.test(t.name)) issues.push({ path: 'name', message: 'name starts with a small letter and has letters, digits and hyphens, at most 48, e.g. "price-tag"' })
+  else if (BUILTIN_TEMPLATES[t.name]) issues.push({ path: 'name', message: `"${t.name}" is a built-in template; give yours another name` })
+  if (t.title !== undefined && !oneLine(t.title, 80)) issues.push({ path: 'title', message: 'title is one line of at most 80 characters' })
+  if (t.description !== undefined && !oneLine(t.description, 300)) issues.push({ path: 'description', message: 'description is one line of at most 300 characters' })
+  return [...issues, ...checkOgLayout(t.layout).map((i) => ({ ...i, path: i.path ? `layout.${i.path}` : 'layout' }))]
+}
+
+/** The plugin's `checkOptions` for `cardTemplates` and `cardPages`, on every write path (Studio, agents, settings file). */
+export function cardOptionIssues({ options } = {}) {
+  const issues = []
+  const list = Array.isArray(options?.cardTemplates) ? options.cardTemplates : []
+  if (list.length > MAX_TEMPLATES) issues.push({ path: 'cardTemplates', message: `A project keeps at most ${MAX_TEMPLATES} templates` })
+  else list.forEach((t, i) => {
+    issues.push(...checkStoredTemplate(t).map((x) => ({ ...x, path: `cardTemplates[${i}]${x.path ? `.${x.path}` : ''}`, hint: 'The blocks and keys of a layout: docs/reference/share-images.md' })))
+    if (isObj(t) && list.findIndex((x) => x?.name === t.name) !== i) issues.push({ path: `cardTemplates[${i}].name`, message: `Two templates are named "${t.name}"` })
+  })
+  const pages = Array.isArray(options?.cardPages) ? options.cardPages : []
+  pages.forEach((p, i) => {
+    if (!isObj(p) || !PAGE_KEY.test(p.page ?? '')) issues.push({ path: `cardPages[${i}].page`, message: 'page is "start", "archive:<type>" or "app:</path>"', hint: 'seo_card_templates lists the pages of the website (pages[])' })
+    else if (pages.findIndex((x) => x?.page === p.page) !== i) issues.push({ path: `cardPages[${i}].page`, message: `"${p.page}" is listed twice` })
+  })
+  return issues
+}
+
+/** A page that is no document: the start page of a website without one, a type's archive, a page of the app. */
+export const PAGE_KEY = /^(start|archive:[a-zA-Z][a-zA-Z0-9_]{0,63}|app:\/[^\s{}[\]*]{0,200})$/
+
+/** The template of a page that is no document, and whether it gets a card (`cardPages`: off unless listed). */
+export function pageConfig({ page, types, options = {} }) {
+  const row = (Array.isArray(options.cardPages) ? options.cardPages : []).find((p) => isObj(p) && p.page === page)
+  const templates = allTemplates(types, options)
+  const byName = (n) => (stringOpt(n) ? templates.find((t) => t.name === n) : null)
+  const lost = stringOpt(row?.template) && !byName(row.template) ? row.template : stringOpt(options.template) && !row?.template && !byName(options.template) ? options.template : null
+  const template = byName(row?.template) ?? byName(options.template) ?? byName('standard')
+  return {
+    page, covered: !!row, reason: row ? 'turned_on' : 'turned_off', template: { ...template, source: byName(row?.template) || byName(options.template) ? 'settings' : 'default' },
+    problem: lost ? unknownTemplate(lost, row?.template ? `The setting for ${page}` : 'The default template', row?.template ? 'cardPages' : 'template', templates) : null,
+  }
 }
 
 export const templateVersion = (def) => hash({ r: RENDER_VERSION, def }, 12)
 
+const unknownTemplate = (name, where, path, templates) => ({ code: 'unknown_template', template: name, path, message: `${where} names the template "${name}", which does not exist`, hint: `Templates: ${templates.map((t) => t.name).join(', ')}` })
 const stringOpt = (v) => (typeof v === 'string' && v.trim() ? v.trim() : '')
 
 /**
@@ -103,12 +164,12 @@ export function typeConfig({ typeDef, types, options = {}, settings = {} }) {
   const o = isObj(og) ? og : {}
   const rows = Array.isArray(options.typeTemplates) ? options.typeTemplates.filter(isObj) : []
   const row = rows.find((r) => r.type === name)
-  const templates = allTemplates(types)
+  const templates = allTemplates(types, options)
   const byName = (n) => templates.find((t) => t.name === n)
   let template
   // A template somebody named and nobody defines: the card is drawn with the next one in line, and everything that
   // shows the type says so (the Share images page and tab, seo_card_templates, seo_card_preview).
-  const missing = (name, where, path) => ({ code: 'unknown_template', template: name, path, message: `${where} names the template "${name}", which does not exist`, hint: `Templates: ${templates.map((t) => t.name).join(', ')}` })
+  const missing = (name, where, path) => unknownTemplate(name, where, path, templates)
   const problem = typeof o.template === 'string' ? (byName(o.template) ? null : missing(o.template, `The schema (options.og.template of ${name})`, 'options.og.template'))
     : isObj(o.template) ? null
       : stringOpt(row?.template) ? (byName(row.template) ? null : missing(row.template, `The setting for ${base.title}`, 'typeTemplates'))

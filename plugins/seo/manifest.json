@@ -117,9 +117,13 @@
       "GET /plugins/seo/:pid/hits",
       "POST /plugins/seo/:pid/hits",
       "GET /plugins/seo/:pid/card/:dataset/:file",
+      "GET /plugins/seo/:pid/card-page/:dataset/:file",
       "GET /plugins/seo/:pid/cards/info",
       "GET /plugins/seo/:pid/cards/preview",
       "GET /plugins/seo/:pid/cards/templates",
+      "PUT /plugins/seo/:pid/cards/templates/:name",
+      "DELETE /plugins/seo/:pid/cards/templates/:name",
+      "PUT /plugins/seo/:pid/cards/settings",
       "POST /plugins/seo/:pid/cards/regenerate",
       "POST /plugins/seo/:pid/cards/fonts/google"
     ],
@@ -137,6 +141,7 @@
       "seo_robots",
       "seo_crawler_hits",
       "seo_card_templates",
+      "seo_card_template",
       "seo_card_preview",
       "seo_card_regenerate",
       "seo_card_types",
@@ -393,7 +398,14 @@
           "title": "Layout",
           "fields": [
             "template",
-            "typeTemplates"
+            "typeTemplates",
+            "cardTemplates"
+          ]
+        },
+        {
+          "title": "Lists and app pages",
+          "fields": [
+            "cardPages"
           ]
         }
       ]
@@ -2016,6 +2028,75 @@
               "name": "type",
               "type": "string",
               "title": "Document type"
+            },
+            {
+              "name": "template",
+              "type": "string",
+              "title": "Template"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "cardTemplates",
+      "type": "array",
+      "title": "Templates made here",
+      "description": "Cards made of blocks: the picture, the colour behind the text, and what stands at the top, in the middle and at the bottom. Made in SEO › Share images › Templates, or by an agent with seo_card_template.",
+      "of": [
+        {
+          "type": "object",
+          "name": "ogCardTemplate",
+          "title": "Template",
+          "fields": [
+            {
+              "name": "name",
+              "type": "string",
+              "title": "Name",
+              "validation": {
+                "required": true
+              }
+            },
+            {
+              "name": "title",
+              "type": "string",
+              "title": "Title"
+            },
+            {
+              "name": "description",
+              "type": "string",
+              "title": "Description"
+            },
+            {
+              "name": "layout",
+              "type": "json",
+              "title": "Layout",
+              "validation": {
+                "required": true
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "cardPages",
+      "type": "array",
+      "title": "Lists and app pages",
+      "description": "Pages that are no document and get a card: \"archive:<type>\" (the list of a type, such as /journal), \"app:</path>\" (a page of your app, such as /search) and \"start\" (the start page when it is no document). None gets a card unless it is listed.",
+      "of": [
+        {
+          "type": "object",
+          "name": "ogCardPage",
+          "title": "Page",
+          "fields": [
+            {
+              "name": "page",
+              "type": "string",
+              "title": "Page",
+              "validation": {
+                "required": true
+              }
             },
             {
               "name": "template",

@@ -1,36 +1,93 @@
-// Drawing cards ahead of a visitor: again on request (seo_card_regenerate), and after a publish.
+// Drawing cards ahead of a visitor (after a publish), and giving cards a new address on request (seo_card_regenerate,
+// Redraw in the Studio). Networks keep a picture by its address: only one they never saw makes them fetch it again.
 import { SeoError } from '../server/error.js'
-import { clear, stats } from './cache.js'
+import { cardApplies } from '../studio/lib/applies.js'
+import { sitesOf } from '../server/data.js'
+import { clear } from './cache.js'
 import { publishedCard } from './draw.js'
+import { planPage } from './pages.js'
 import { cardPlan, cardUrl } from './plan.js'
+import { renew } from './renew.js'
+
+const MAX_IDS = 500
+/** How many cards of a type or a website are drawn right away, the latest pages first; the others when they are asked for. */
+const AHEAD = 20
+
+const coveredTypes = (ctx) => cardApplies.appliesRows(ctx.schema?.types?.() ?? [], { options: ctx.options ?? {}, settings: ctx.project.settings ?? {} }).filter((r) => r.on)
+const isPublished = (id) => typeof id === 'string' && !id.startsWith('drafts.')
+
+/** The published documents of these types that a website shows (`site`: null for every website): how many, and the latest. */
+function pagesOf(ctx, types, site) {
+  const where = `_type in $types${site ? ' && (!defined(_sites) || $site in _sites)' : ''}`
+  const args = { types, ...(site ? { site } : {}) }
+  return { count: ctx.content.query(`count(*[${where}])`, args, 'published') ?? 0, latest: (ctx.content.query(`*[${where}] | order(_updatedAt desc)[0...${AHEAD}]._id`, args, 'published') ?? []).filter(isPublished) }
+}
+
+/** Publishing rights decide, type by type: a new address changes what a live page says. */
+function needPublish(ctx, types) {
+  const no = types.filter((t) => !ctx.can('content:publish', { type: t }))
+  if (no.length) throw new SeoError(403, 'forbidden', `You may not publish ${no.slice(0, 5).join(', ')}, so you cannot give those pages a new share image address`, 'Ask somebody who may publish these types')
+}
+
+/** Which one kind of target the call names. */
+function targetOf(ctx, { ids, type, site, page, all }) {
+  const list = [...new Set((Array.isArray(ids) ? ids : []).filter((x) => typeof x === 'string' && x).map((x) => x.replace(/^drafts\./, '')))]
+  const named = [list.length && 'ids', type && 'type', page && 'page', site && !page && 'site', all === true && 'all'].filter(Boolean)
+  if (named.length !== 1) throw new SeoError(400, 'bad_request', named.length ? `Say one of ids, type, page, site and all, not ${named.join(' and ')}` : 'Say which cards to redraw', 'Pass ids, a type, a page, a site, or all: true')
+  if (list.length > MAX_IDS) throw new SeoError(400, 'bad_request', `At most ${MAX_IDS} pages in one call`, 'Redraw the type or the website instead')
+  if (named[0] === 'site' && !sitesOf(ctx).some((s) => s.id === site)) throw new SeoError(404, 'seo_unknown_site', `Unknown site "${site}"`, `Sites of this project: ${sitesOf(ctx).map((s) => s.id).join(', ') || 'none (use all: true)'}`)
+  if (named[0] === 'type' && !coveredTypes(ctx).some((r) => r.type === type)) {
+    const known = (ctx.schema?.types?.() ?? []).some((t) => t.name === type && t.type === 'document')
+    if (!known) throw new SeoError(404, 'seo_unknown_type', `Unknown document type "${type}"`, 'seo_card_templates lists the document types (types[])')
+    throw new SeoError(422, 'seo_no_card', `Documents of type ${type} get no share cards, so there is nothing to redraw`, 'Turn cards on for the type first: seo_card_types { "types": { "<type>": true } }')
+  }
+  return { kind: named[0], list }
+}
 
 /**
- * Drop cached cards and render them again: the documents in `ids`, the published documents of `type`, or (`all`)
- * every file in the cache. `dryRun` lists what would happen. Renders at most `limit` cards (default 50).
+ * Give cards an address they never had: the pages in `ids`, one `page` that is no document (with its `site`), or every
+ * card of a `type`, a `site` or the project (`all`). `dryRun` says how many pages change. Single pages (up to 20) are drawn
+ * before the answer; of a type or a website the latest pages are drawn in the background and the others when somebody asks.
  */
-export async function regenerate(ctx, { ids, type, all = false, dryRun = false, limit = 50 } = {}) {
-  let targets = Array.isArray(ids) ? ids.filter((x) => typeof x === 'string' && x) : []
-  const n = Math.max(1, Math.min(500, Number.isInteger(limit) ? limit : 50))
-  if (!targets.length && type) targets = (ctx.content.query(`*[_type == $type] | order(_updatedAt desc)[0...${n}]._id`, { type }, 'published') ?? [])
-  if (!targets.length && !all) throw new SeoError(400, 'bad_request', 'Say which cards to regenerate', 'Pass ids, a type, or all: true')
-  const plans = []
-  const skipped = []
-  for (const id of targets.slice(0, n)) {
-    try {
-      const p = cardPlan(ctx, { id, perspective: 'published' })
-      if (p.covered) plans.push(p); else skipped.push({ id, reason: p.reason })
-    } catch (e) { skipped.push({ id, reason: e.code ?? 'error', message: e.message }) }
+export async function regenerate(ctx, { ids, type, site, page, all = false, dryRun = false } = {}) {
+  const { kind, list } = targetOf(ctx, { ids, type, site, page, all })
+  if (kind === 'ids' || kind === 'page') {
+    const plan = (id) => (kind === 'page' ? planPage(ctx, { page: id, site }) : cardPlan(ctx, { id, perspective: 'published' }))
+    const plans = [], skipped = []
+    for (const id of kind === 'page' ? [page] : list) {
+      try {
+        const p = plan(id)
+        if (p.covered) plans.push([id, p]); else skipped.push({ id, reason: p.reason })
+      } catch (e) { skipped.push({ id, reason: e.code ?? 'error', message: e.message }) }
+    }
+    needPublish(ctx, [...new Set(plans.map(([, p]) => p.type).filter(Boolean))])
+    if (dryRun) return { dryRun: true, pages: plans.length, render: plans.map(([id, p]) => ({ id, template: p.template.name, url: cardUrl(ctx, p) })), skipped }
+    const fresh = plans.map(([id, p]) => {
+      renew(ctx, kind === 'page' ? { page: id, site: p.site } : { id })
+      return [id, plan(id)]
+    })
+    clear(ctx.cacheDir, new Set(plans.map(([, p]) => p.key)))
+    if (plans.length) {
+      ctx.purge(['seo', ...plans.slice(0, 90).map(([id]) => `doc:${id}`)])
+      ctx.audit('regenerate', { pages: plans.length, ids: plans.slice(0, 20).map(([id]) => id) })
+    }
+    const rendered = []
+    for (const [id, p] of fresh.slice(0, AHEAD)) rendered.push({ id, template: p.template.name, url: cardUrl(ctx, p), bytes: (await publishedCard(ctx, p, { ahead: true })).bytes.length })
+    rendered.push(...fresh.slice(AHEAD).map(([id, p]) => ({ id, template: p.template.name, url: cardUrl(ctx, p) })))
+    return { dryRun: false, pages: plans.length, rendered, skipped }
   }
-  const cache = stats(ctx.cacheDir)
-  if (dryRun) return { dryRun: true, cleared: all ? cache.count : plans.length, render: plans.map((p) => ({ id: p.id, template: p.template.name, url: cardUrl(ctx, p) })), skipped }
-  const cleared = clear(ctx.cacheDir, all ? undefined : new Set(plans.map((p) => p.key)))
-  const rendered = []
-  for (const p of plans) {
-    const { bytes } = await publishedCard(ctx, p, { ahead: true })
-    rendered.push({ id: p.id, template: p.template.name, bytes: bytes.length, url: cardUrl(ctx, p) })
-  }
-  ctx.audit('regenerate', { cleared, rendered: rendered.length, all })
-  return { dryRun: false, cleared, rendered, skipped }
+  const types = kind === 'type' ? [type] : coveredTypes(ctx).map((r) => r.type)
+  needPublish(ctx, types)
+  const { count, latest } = pagesOf(ctx, types, kind === 'site' ? site : null)
+  const scope = { ...(kind === 'type' ? { type } : kind === 'site' ? { site } : { all: true }), types }
+  if (dryRun) return { dryRun: true, pages: count, ...scope }
+  renew(ctx, kind === 'type' ? { type } : kind === 'site' ? { site } : { all: true })
+  if (kind === 'all') clear(ctx.cacheDir)
+  ctx.purge(['seo', 'seo-cards', ...types.map((t) => `type:${t}`)])
+  ctx.audit('regenerate', { pages: count, ...scope })
+  // Nobody waits for these: a restart loses only the head start.
+  void warm(ctx, latest.map((id) => ({ _id: id })), { max: AHEAD }).catch((e) => ctx.log.warn(`share cards not drawn ahead: ${e.message}`))
+  return { dryRun: false, pages: count, ...scope, drawingAhead: latest.length }
 }
 
 /** Warm the cards of published documents (onPublish). Quiet: a missing renderer or a failing card is only logged. */

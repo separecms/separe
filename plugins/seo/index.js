@@ -26,7 +26,7 @@ import { schemaTypes as answerTypes, validators as answerValidators } from './ai
 import { routes as aiRoutes } from './ai/routes.js'
 import { tools as aiTools } from './ai/tools.js'
 import { dashboardWidgets as aiWidgets } from './ai/widgets.js'
-import { checkTypeOption } from './cards/config.js'
+import { cardOptionIssues, checkTypeOption } from './cards/config.js'
 import { routes as cardRoutes } from './cards/routes.js'
 import { mcpTools as cardTools } from './cards/tools.js'
 import { warm } from './cards/redraw.js'
@@ -44,7 +44,7 @@ export default {
   typeOptions: { seo: checkSeoTypeOption, og: checkTypeOption },
   /** 0.121: types newly listed in appliesTo and cardTypes are checked on every write path (unknown, private, decided by
    *  the schema). TES-558: so are the paywalled-section class and the news types (never a private type). */
-  checkOptions: (e) => [...appliesToIssues(e), ...cardApplies.appliesToIssues(e), ...structuredDataIssues(e)],
+  checkOptions: (e) => [...appliesToIssues(e), ...cardApplies.appliesToIssues(e), ...structuredDataIssues(e), ...cardOptionIssues(e)],
   parts: {
     search: { schemaTypes, validators, routes: searchRoutes, mcpTools: searchTools, dashboardWidgets: searchWidgets },
     ai: { schemaTypes: answerTypes, validators: answerValidators, routes: aiRoutes, mcpTools: aiTools, dashboardWidgets: aiWidgets },

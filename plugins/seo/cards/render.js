@@ -37,7 +37,8 @@ export async function rendererStatus() {
 // ------------------------------------------------------------------ the words
 
 /** The card values that are words (the others are pictures, colours and fonts). */
-const WORDS = ['title', 'subtitle', 'eyebrow', 'alt', 'date', 'site.name', 'site.host', 'type.title']
+const WORDS = ['title', 'subtitle', 'eyebrow', 'alt', 'date', 'author', 'site.name', 'site.host', 'type.title']
+const wordsIn = (values) => [...WORDS, ...Object.keys(values).filter((k) => k.startsWith('field.'))]
 
 function literals(node, out = []) {
   if (typeof node === 'string') out.push(node)
@@ -52,10 +53,10 @@ function literals(node, out = []) {
  */
 export function wordsOf(values, { root = null, uploads = [] } = {}) {
   const heading = values['theme.headingFont'], body = values['theme.bodyFont']
-  const fonts = fontsFor([heading, body], uploads, [...WORDS.map((k) => values[k] ?? ''), ...literals(root)].join(' ').normalize('NFC'))
+  const fonts = fontsFor([heading, body], uploads, [...wordsIn(values).map((k) => values[k] ?? ''), ...literals(root)].join(' ').normalize('NFC'))
   const drawn = drawnBy(fonts)
   const out = { ...values }, left = {}
-  for (const k of WORDS) {
+  for (const k of wordsIn(values)) {
     if (values[k] === undefined || k === 'alt') continue // the alt text is read, not drawn
     const { text, emoji, missing } = drawable(values[k], drawn)
     out[k] = text
