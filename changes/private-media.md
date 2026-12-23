@@ -7,7 +7,7 @@ Summary:
 - **Private files and folders.** A file is private when it is private itself or a folder above it is. Its id and URL stay the same: without rights the URL answers 403, and public queries do not find the file ([Private files and folders](docs/guides/images-and-media/private-files.md)).
 - **In the Studio:** a lock on private files and folders, **Visibility** on the file's page, **Make private** and **Make public** for a selection and a folder, private uploads and folders, a **Visibility** filter and column. A confirmation says how many files change and which published documents lose one, and **Undo** takes it back.
 - **Publishing a page with a private file** asks first and offers **Make public and publish**. Validation reports it as the warning `asset_private`.
-- **`settings.media.newFiles`**: `private` makes new files of a project private. The default is `public`.
+- **New files are public or private:** an admin chooses it for the project in **Settings › Media** (`settings.media.newFiles`). The default is public.
 - **API and MCP:** `visibility` in uploads, imports, `list_assets`, `update_assets` and `update_asset_folder` (with the action `visibility`). A change answers with `effect`, in a dry run too.
 - **Plugins:** `ctx.assets.get` returns `visibility: "private"`, and `ctx.assets.read` takes `allowPrivate`.
 

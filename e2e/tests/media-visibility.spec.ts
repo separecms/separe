@@ -105,6 +105,42 @@ test('an upload as private files is closed from the start', async ({ page, api }
   expect(await asVisitor((await find())!.url)).toBe(403)
 })
 
+test('Settings › Media: New files are private; an upload starts closed and the menu offers public files', async ({ page, api }) => {
+  // A project of its own: the setting would close the uploads of other specs.
+  const created = await api.post('/v1/projects', { data: { name: uid('Private media ') } })
+  expect(created.status()).toBe(201)
+  const pid = (await created.json()).project.id as string
+  await page.goto(`/admin/p/${pid}/production/settings/media`)
+  const form = page.getByTestId('media-settings'), choice = form.getByRole('combobox', { name: 'New files are' })
+  await expect(choice).toHaveText('Public')
+  await choice.click()
+  await page.getByRole('option', { name: 'Private' }).click()
+  await expect(form).toContainText('until someone who may publish makes them public')
+  await form.getByRole('button', { name: 'Save settings' }).click()
+  await expect(page.getByText('Media settings saved')).toBeVisible()
+  expect((await (await api.get(`/v1/projects/${pid}`)).json()).project.settings.media).toEqual({ newFiles: 'private' })
+
+  await page.goto(`/admin/p/${pid}/production/media`)
+  const [chooser] = await Promise.all([page.waitForEvent('filechooser'), page.getByRole('button', { name: 'Upload', exact: true }).first().click()])
+  await chooser.setFiles({ name: 'closed.svg', mimeType: 'image/svg+xml', buffer: Buffer.from(svg('#0f766e')) })
+  await expect(page.getByTestId('media-private')).toBeVisible()
+  const list = (await (await api.get(`/p/${pid}/v1/assets/production`)).json()).assets as { url: string; visibility: string }[]
+  expect(list.map((a) => a.visibility)).toEqual(['private'])
+  expect(await asVisitor(list[0].url)).toBe(403)
+  await page.getByTestId('media-upload-menu').click()
+  await expect(page.getByTestId('media-upload-other')).toContainText('Upload as public files')
+
+  // Back to the default: the next file is public, the first one stays private.
+  await page.goto(`/admin/p/${pid}/production/settings/media`)
+  await choice.click()
+  await page.getByRole('option', { name: 'Public' }).click()
+  await form.getByRole('button', { name: 'Save settings' }).click()
+  await expect(page.getByText('Media settings saved')).toBeVisible()
+  const next = await api.post(`/p/${pid}/v1/assets/images/production?filename=open.svg`, { data: Buffer.from(svg('#7c3aed')), headers: { 'content-type': 'image/svg+xml' } })
+  expect((await next.json()).visibility).toBe('public')
+  expect(await asVisitor(list[0].url)).toBe(403)
+})
+
 test('publishing a post with a private image asks, and makes it public', async ({ page, api }) => {
   const tag = uid()
   const f = await upload(api, `vp-${tag}.svg`, '&visibility=private')

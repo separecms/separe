@@ -40,6 +40,8 @@ To close many files, tick them and click **Make private** in the bar. For a whol
 
 To upload a private file, click the arrow next to **Upload**.
 
+An admin can make every new file private: **Settings › Media › New files are**. The arrow next to **Upload** then uploads public files.
+
 **Make public** opens the file again. You need the permission to publish.
 
 ## Find a file

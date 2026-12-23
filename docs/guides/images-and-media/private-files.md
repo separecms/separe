@@ -118,15 +118,21 @@ An upload that asks for a private file says when the same bytes are already in t
 
 ## New files are private
 
-A project can make every new file private, for example a handbook or an archive:
+A project can make every new file private, for example for a handbook or a launch:
+
+1. Open **Settings › Media**. Only admins change it.
+2. Under **Uploads**, set **New files are** to **Private**.
+3. Click **Save settings**.
+
+Files that are already in the library keep their state. The arrow next to **Upload** then offers **Upload as public files…**, which needs `content:publish`.
+
+Over the API it is `settings.media.newFiles`, `public` (the default) or `private`:
 
 ```bash
 curl -X PATCH "$SEPARE/v1/projects/$PROJECT" \
   -H "Authorization: Bearer $TOKEN" -H 'Content-Type: application/json' \
   -d '{ "settings": { "media": { "newFiles": "private" } } }'
 ```
-
-`newFiles` is `public` (the default) or `private`. Files that are already in the library keep their state. The arrow next to **Upload** then offers **Upload as public files…**, which needs `content:publish`.
 
 ## Over the API
 

@@ -130,7 +130,7 @@ Invalid values are refused with `400 invalid_media_settings`. Its `hint` lists e
   - `optional`: not flagged;
   - `warn`: a validation warning, publishing works;
   - `required`: publishing fails.
-- **`newFiles`** (default `"public"`): `private` makes files uploaded from now on [private](images-and-media/private-files.md#new-files-are-private).
+- **`newFiles`** (default `"public"`, **New files are** in the Studio): `private` makes files uploaded from now on [private](images-and-media/private-files.md#new-files-are-private).
 - **`inlinePdf`** (default `false`): show PDFs inline when linked from other sites ([Files, PDFs and video](images-and-media/video-and-audio.md#files-pdfs-and-video)).
 - **`presets`** (default none): [named presets](images-and-media/images.md#named-presets), `{ "<name>": "<parameters>" }`.
 - **`transforms.mode`** (default `"any"`): `"presets"` serves public images through [presets only](images-and-media/images.md#presets-only).
