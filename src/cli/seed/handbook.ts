@@ -9,7 +9,7 @@ import type { User } from '../../store/types.ts'
 import { resolveAccess } from '../../auth/permissions.ts'
 import { ViewService } from '../../views/service.ts'
 import { HANDBOOK_SNIPPETS, snippetId } from './handbook-pages.ts' // TES-482 (N4)
-import { HANDBOOK_DEFAULT_TEMPLATE, HANDBOOK_FILES, HANDBOOK_IMAGES, HANDBOOK_PAGES, HANDBOOK_BACKLOG, HANDBOOK_TEMPLATES, HANDBOOK_VIEW_TEMPLATES, HANDBOOK_VIEWS, handbookId, readingTime, backlogId, type HandbookMeeting, type HandbookPage, type HandbookPerson } from './handbook-pages.ts'
+import { type LibraryFile, HANDBOOK_DEFAULT_TEMPLATE, HANDBOOK_FILES, HANDBOOK_IMAGES, HANDBOOK_PAGES, HANDBOOK_BACKLOG, HANDBOOK_TEMPLATES, HANDBOOK_VIEW_TEMPLATES, HANDBOOK_VIEWS, handbookId, readingTime, backlogId, type HandbookMeeting, type HandbookPage, type HandbookPerson } from './handbook-pages.ts'
 import { templates } from '../../templates/service.ts' // TES-482 (N1)
 import { demoChimeWav } from './audio.ts' // TES-722
 import { automations } from '../../automations/service.ts'
@@ -35,7 +35,7 @@ function meetingFields(m: HandbookMeeting, userId: (k: HandbookPerson) => string
   return { meetingDate: m.date, meetingType: m.type, facilitator: m.facilitator === '@me' ? '@me' : userId(m.facilitator), decisions: m.decisions, actionItemsDone: m.done }
 }
 
-export async function seedHandbook(app: App, { ctx, owner, people, pdf }: { ctx: Ctx; owner: User; people: Record<string, User>; /** TES-722: a PDF of one page for the attachments. */ pdf: (title: string) => Uint8Array }) {
+export async function seedHandbook(app: App, { ctx, owner, people, library, pdf }: { ctx: Ctx; owner: User; people: Record<string, User>; /** TES-982: files of the media library the pages use, by key. */ library: Record<LibraryFile, string>; /** TES-722: a PDF of one page for the attachments. */ pdf: (title: string) => Uint8Array }) {
   const pid = ctx.project.id
   const hctx: Ctx = ctx // production
   const user = (k: HandbookPerson): User => (k === 'admin' ? owner : people[k] ?? owner)
@@ -79,6 +79,7 @@ export async function seedHandbook(app: App, { ctx, owner, people, pdf }: { ctx:
   const block = (b: unknown): unknown => {
     if (typeof b === 'string') return md(b)
     const o = b as Record<string, unknown>
+    if (typeof o.library === 'string') { const { library: key, ...rest } = o; return { ...rest, asset: { _type: 'reference', _ref: library[key as LibraryFile] } } }
     if (o._type === 'inlineImage') { const { image: key, ...rest } = o; return { ...image(key as string), ...rest, _type: 'inlineImage' } }
     if (o._type === 'gallery') return { ...o, images: (o.images as { image: string }[]).map(({ image: key, ...rest }) => ({ ...image(key), ...rest })) }
     if ((o._type === 'file' || o._type === 'audio') && typeof o.file === 'string') { const { file: key, ...rest } = o; return { ...rest, asset: { _type: 'reference', _ref: files[key as string] } } }

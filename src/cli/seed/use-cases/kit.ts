@@ -4,6 +4,7 @@
 // Every content write goes through ContentService (app.content.actions), the releases service or the form intake, as
 // the person the helper names, so the history, the inbox and the activity read like a team's work. Pictures are drawn
 // here from SVG (no files in the repository, no network) and uploaded like an editor's upload.
+import { assetFolders } from '../../../media/folders.ts'
 import sharp from 'sharp'
 import type { App } from '../../../server/context.ts'
 import type { Ctx } from '../../../content/service.ts'
@@ -98,7 +99,9 @@ export interface UseCaseKit {
   /** Draws SVG pictures (width × height of the SVG) and uploads them in parallel; returns image values by key. */
   pictures(list: Record<string, Picture>, opts?: { private?: boolean }): Promise<Record<string, ImageValue>>
   /** A one-page PDF with a title, uploaded as a file (a datasheet, a policy); returns the file value. */
-  pdfFile(title: string, filename: string, opts?: { private?: boolean }): Promise<{ _type: 'file'; asset: { _type: 'reference'; _ref: string } }>
+  pdfFile(title: string, filename: string, opts?: { private?: boolean; /** A media folder's id (`folder`). */ folder?: string }): Promise<{ _type: 'file'; asset: { _type: 'reference'; _ref: string } }>
+  /** A folder at the top of the media library; `private`: the files in it are for the team only. Returns its id. */
+  folder(name: string, opts?: { private?: boolean }): string
   /**
    * A comment thread on a document as `by`, with replies; `@admin` in a body mentions the demo's owner (Waiting for me),
    * `@mira` and the others the demo people. The first post may anchor to a field, a block of it and the words quoted.
@@ -214,9 +217,10 @@ export function useCaseKit(app: App, project: Project, owner: User, people: Part
       return Object.fromEntries(entries.map(([k, p], i) => [k, { _type: 'image' as const, asset: { _type: 'reference' as const, _ref: docs[i].document._id }, alt: p.alt }]))
     },
     async pdfFile(title, filename, opts = {}) {
-      const r = await app.uploadAsset(ctx, onePagePdf(title), { kind: 'file', filename, title, ...(opts.private ? { private: true } : {}) })
+      const r = await app.uploadAsset(ctx, onePagePdf(title), { kind: 'file', filename, title, ...(opts.private ? { private: true } : {}), ...(opts.folder ? { folder: opts.folder } : {}) })
       return { _type: 'file', asset: { _type: 'reference', _ref: r.document._id } }
     },
+    folder: (name, opts = {}) => assetFolders(app).create(ctx, { name, ...(opts.private ? { visibility: 'private' as const } : {}) }).folder.id,
     enabled: (m) => moduleEnabled(app, m, project.id),
     comment(documentId, thread, opts) {
       if (!moduleEnabled(app, 'workspace.comments', project.id)) return

@@ -78,6 +78,10 @@ const embed = (url: string, provider: string, title: string) => ({ _type: 'embed
 const video = (alt: string, description: string) => ({ _type: 'video', url: SAMPLE_VIDEO, alt, description })
 /** TES-722: an attachment (a file block): `file: '<key>'` becomes an uploaded private PDF from HANDBOOK_FILES. */
 const attachment = (file: keyof typeof HANDBOOK_FILES) => ({ _type: 'file', file })
+/** TES-982: a file of the media library that is private there: the page shows it, the lock says who else does not. */
+export type LibraryFile = 'home-draft' | 'summit-budget'
+const libraryImage = (library: LibraryFile, alt: string) => ({ _type: 'inlineImage', library, alt })
+const libraryFile = (library: LibraryFile) => ({ _type: 'file', library })
 /** TES-722: an audio block with the demo's synthesized chime, uploaded as a private file. */
 const chime = (title: string, description: string) => ({ _type: 'audio', file: 'chime', title, description })
 
@@ -1132,7 +1136,13 @@ Start a new one from the *Meeting notes* template: **New ▾** in the page sideb
 
 - **Mira**: update the publishing schedule page (by 13 November).
 - **Leo**: finish the [Buddy system](page:buddy-system) draft (by 20 November).
-- **Sam**: check [Accounts and access](page:accounts-and-access) against the member list (by 16 November).`],
+- **Sam**: check [Accounts and access](page:accounts-and-access) against the member list (by 16 November).
+
+## The new home page
+
+Not public before spring. The picture is private in the media library, so the website does not show it. Mira makes it public when she publishes the post about it.`, libraryImage('home-draft', 'The new home page in green, built from sections'), `## The summit budget
+
+The first draft, for the team only. Comments by Friday.`, libraryFile('summit-budget')],
   },
   {
     id: 'meeting-2026-11-02', parent: 'meeting-notes', order: 20, title: 'Weekly editorial, 2 November 2026', icon: '📝',

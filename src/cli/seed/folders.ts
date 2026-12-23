@@ -13,7 +13,7 @@ export interface DemoFolderFiles {
   documents: string[]
 }
 
-/** The folder tree of the demo: Brand › Client logos, Illustrations › People, Documents, Studio › Section previews; TES-982: Documents › Contracts is private. Returns the two folders of the documents. */
+/** The folder tree of the demo: Brand › Client logos, Illustrations › People, Documents, Studio › Section previews; TES-982: Documents › Contracts is private. Returns the folders later uploads go to. */
 export async function seedMediaFolders(app: App, ctx: Ctx, files: DemoFolderFiles) {
   const folders = assetFolders(app)
   const mk = (name: string, parent?: string) => folders.create(ctx, { name, parent }).folder.id
@@ -29,5 +29,5 @@ export async function seedMediaFolders(app: App, ctx: Ctx, files: DemoFolderFile
   const contracts = folders.create(ctx, { name: 'Contracts', parent: documents, visibility: 'private' }).folder.id
   const previews = mediaLibrary(app).assets(ctx).filter((d) => String(d.originalFilename ?? '').startsWith('section-preview-')).map((d) => d._id)
   await put(previews, mk('Section previews', mk('Studio')))
-  return { documents, contracts }
+  return { documents, illustrations, contracts }
 }

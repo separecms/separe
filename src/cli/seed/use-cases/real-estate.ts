@@ -143,6 +143,7 @@ const LISTING = {
       of: [{ type: 'image', options: { hotspot: true }, fields: [{ name: 'alt', type: 'string' }, { name: 'caption', type: 'string' }] }] },
     { name: 'agent', type: 'reference', group: 'mandate', to: [{ type: 'agent' }], inverse: { name: 'listings', title: 'Listings' } },
     { name: 'listedUntil', type: 'date', group: 'mandate', description: 'The end of the mandate. The listing goes offline that day.' },
+    { name: 'mandateFile', type: 'file', title: 'Signed mandate', group: 'mandate', visibility: 'private', options: { accept: 'application/pdf' }, description: 'For the agency only: the website never gets this field, and the file is in the private folder Mandates.' }, // TES-982
     { name: 'soldAt', type: 'date', group: 'mandate', readOnly: true, description: 'Set when the status becomes Sold or Let.' },
     { name: 'priceHistory', type: 'array', group: 'mandate', readOnly: true,
       of: [{ type: 'object', name: 'priceChange', fields: [
@@ -489,6 +490,9 @@ const LISTINGS: Listing[] = [
     ] },
 ]
 
+/** The listings whose signed mandate is on file, by reference number. */
+const SIGNED_MANDATES = ['LV-2041', 'LV-2038']
+
 /** Harbour Gardens, a new build in Riverside: [label, floor, rooms, m², status, price | null (on request)]. */
 const UNITS: [string, number, number, number, string, number | null][] = [
   ['A-101', 1, 2, 54, 'sold', 192000], ['A-102', 1, 3, 71, 'reserved', 238000], ['A-201', 2, 2, 52, 'available', 189000], ['A-202', 2, 3, 74, 'available', 247000],
@@ -517,7 +521,7 @@ const REQUESTS = [
     fields: { listing: 'listing-warehouse-office-floor', name: 'Ivana Kováčová', email: 'ivana@example.com', message: 'We are a design studio of 12. Can we see the second floor this week?' } },
 ]
 
-function listingDoc(k: UseCaseKit, l: Listing, pic: Record<Photo, ImageValue>, certificate: unknown): Doc {
+function listingDoc(k: UseCaseKit, l: Listing, pic: Record<Photo, ImageValue>, certificate: unknown, mandateFile?: unknown): Doc {
   const validUntil = k.day(365 * 7 + (l.reference.charCodeAt(5) % 7) * 41)
   const energy = l.energy === null ? {} : l.energy === 'exempt' ? { energy: { _type: 'energyCertificate', exempt: true } }
     : { energy: { _type: 'energyCertificate', class: l.energy[0], indicator: l.energy[1], validUntil, ...(l.id === 'listing-riverside-loft' ? { document: certificate } : {}) } }
@@ -530,7 +534,7 @@ function listingDoc(k: UseCaseKit, l: Listing, pic: Record<Photo, ImageValue>, c
     amenities: l.amenities, transport: l.transport, location: point(l.lat, l.lng), district: ref(l.district), ...energy,
     featuredImage: { ...pic[l.photos[0]], hotspot: { x: 0.5, y: 0.45, width: 0.5, height: 0.5 }, crop: { top: 0, bottom: 0, left: 0, right: 0 } },
     gallery: l.photos.map((p, i) => ({ ...pic[p], _key: `g${i}`, caption: PHOTOS[p].title, ...(i === 0 ? { hotspot: { x: 0.5, y: 0.45, width: 0.5, height: 0.5 }, crop: { top: 0, bottom: 0, left: 0, right: 0 } } : {}) })),
-    agent: ref(l.agent), listedUntil: k.day(l.listedUntil), ...(l.soldAt !== undefined ? { soldAt: k.day(l.soldAt) } : {}),
+    agent: ref(l.agent), listedUntil: k.day(l.listedUntil), ...(mandateFile ? { mandateFile } : {}), ...(l.soldAt !== undefined ? { soldAt: k.day(l.soldAt) } : {}),
   }
 }
 
@@ -556,6 +560,10 @@ export const realEstate: UseCase = {
     k.schema(REAL_ESTATE_SCHEMA)
     k.formSettings('viewingRequest', { retentionDays: 180, notify: { emails: ['office@example.com'] },
       statuses: [{ value: 'new', title: { en: 'New' }, color: 'blue' }, { value: 'in_progress', title: { en: 'In progress' }, color: 'amber' }, { value: 'resolved', title: { en: 'Resolved' }, color: 'green' }, { value: 'spam', title: { en: 'Spam' }, color: 'gray' }] })
+    // TES-982: the sellers' signed mandates are next to the public photos, in a private folder: agents open them, the website does not.
+    const mandates = k.folder('Mandates', { private: true })
+    const mandate = async (ref: string) => [ref, await k.pdfFile(`Agency mandate, signed by the seller: ${ref}`, `${ref.toLowerCase()}-mandate.pdf`, { folder: mandates })] as const
+    const signed = Object.fromEntries(await Promise.all(SIGNED_MANDATES.map(mandate)))
     const [pic, certificate, planB301, planB401] = await Promise.all([
       k.pictures(PHOTOS) as Promise<Record<Photo, ImageValue>>,
       k.pdfFile('Energy performance certificate: Riverside loft, LV-2041', 'lv-2041-energy-certificate.pdf'),
@@ -574,7 +582,7 @@ export const realEstate: UseCase = {
     // The listings, each published by the person who keeps it (the office manager for agents without an account).
     const by = (l: Listing): PersonKey => AGENTS.find((a) => a.id === l.agent)?.user ?? (OFFICES.find((o) => o.id === AGENTS.find((a) => a.id === l.agent)?.office)?.manager ?? 'priya')
     for (const who of ['priya', 'mira', 'henrik', 'amara'] as PersonKey[]) {
-      k.publish(LISTINGS.filter((l) => by(l) === who).map((l) => listingDoc(k, l, pic, certificate)), who)
+      k.publish(LISTINGS.filter((l) => by(l) === who).map((l) => listingDoc(k, l, pic, certificate, signed[l.reference])), who)
     }
 
     // Harbour Gardens and its eight units (the price list of the developer).

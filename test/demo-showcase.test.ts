@@ -852,6 +852,42 @@ test('TES-982: a private folder and a private file: the team finds them, the web
   assert.deepEqual(app.content.query(anonymous, '*[_id in $ids]._id', { ids: [contract._id, budget._id] }, 'published').result, [])
 })
 
+test('TES-982: a private picture in use: meeting notes show it, a draft post waits with it, the published website has none', async () => {
+  const lib = mediaLibrary(app)
+  const picture = lib.list(ctx, parseListQuery({ q: 'new-home-page-draft' })).assets[0] as unknown as { _id: string; url: string; kind: string; visibility: string }
+  assert.deepEqual([picture.kind, picture.visibility], ['image', 'private'])
+  // Used in: the notes and the draft, and in no published document a visitor reads.
+  const users = app.content.referrers(ctx.ds, picture._id)
+  assert.deepEqual([...users].sort(), ['drafts.new-home-page', 'handbook-meeting-2026-11-09'])
+  assert.equal(q('count(*[_id == "new-home-page"])', 'raw'), 0, 'the post stays a draft')
+  const checked = app.content.validateDocs(ctx, [app.store.load(ctx.ds).get('drafts.new-home-page') as never], { forPublish: true })[0]
+  assert.deepEqual(checked.warnings.filter((w) => w.code === 'asset_private').map((w) => w.received), [picture._id])
+  // No published document of the website uses a private file (the example site would show a broken picture).
+  for (const f of lib.assets(ctx).filter((d) => (d as { _visibility?: string })._visibility === 'private' || (d as { _inheritedVisibility?: string })._inheritedVisibility === 'private')) {
+    const published = [...app.content.referrers(ctx.ds, f._id)].filter((id) => !id.startsWith('drafts.') && !id.startsWith('handbook-'))
+    assert.deepEqual(published, [], String(f.originalFilename))
+  }
+  // The roles: Mira (editor) and Inês (viewer) find it with a signed address; a visitor and the website's token do not.
+  const http = createHttpApp(app)
+  const open = async (url: string, token?: string) => (await http.request(new URL(url, 'http://localhost:4400').href, token ? { headers: { authorization: `Bearer ${token}` } } : {})).status
+  for (const [email, role] of [['mira@example.com', 'editor'], ['ines@example.com', 'viewer']] as const) {
+    const user = app.admin.userByEmail(email)!
+    assert.equal(app.identity.store.members(pid).find((m) => m.id === user.id)?.role, role)
+    const cookie = app.admin.createSession(user.id).cookie
+    const headers = { cookie: `separe_session_4400=${cookie}` }
+    const list = await http.request(`http://localhost:4400/p/${pid}/v1/assets/production?q=new-home-page-draft`, { headers })
+    const seen = ((await list.json()) as { assets: { _id: string; url: string; visibility: string }[] }).assets[0]
+    assert.deepEqual([list.status, seen._id, seen.visibility], [200, picture._id, 'private'], email)
+    assert.match(seen.url, /[?&]sig=/, email)
+    assert.equal(await open(seen.url), 200, `${email}: the signed address`)
+  }
+  const plain = picture.url.split('?')[0]
+  assert.equal(await open(plain), 403)
+  assert.equal(await open(plain, seeded.readToken), 403)
+  const read = await http.request(`http://localhost:4400/p/${pid}/v1/data/query/production?query=${encodeURIComponent(`*[_id == "${picture._id}"]`)}`, { headers: { authorization: `Bearer ${seeded.readToken}` } })
+  assert.deepEqual(((await read.json()) as { result: unknown[] }).result, [])
+})
+
 test('TES-545, TES-544: the Northwind logo has an earlier version; a media webhook is set up', () => {
   const lib = mediaLibrary(app)
   const logo = (q('*[_type == "separe.imageAsset" && title == "Northwind logo" && !defined(replacedBy)][0]', 'raw') as { _id: string })
