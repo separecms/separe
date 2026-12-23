@@ -159,7 +159,7 @@ export function WebsitesSettings() {
         </fieldset>
       </section>
 
-      <Advanced title="Advanced" hint={several ? 'Shared preview URL, other preview addresses' : 'Other preview addresses'} inUse={!!stored.preview?.origins?.length || (!!stored.preview?.url && !!stored.sites?.some((s) => !s.previewUrl))} testId="websites-advanced">
+      <Advanced title="Advanced" hint={several ? 'Shared preview URL, other preview addresses' : 'Other preview addresses'} inUse={!!stored.preview?.origins?.length || (several && !!stored.preview?.url)} testId="websites-advanced">
         <fieldset disabled={ro} className="-my-4 divide-y">
           {several && (
             <SettingRow label="Shared preview URL" htmlFor="preview-url-shared" description={<>Used when a website above has no preview URL. <code className="text-xs">{'{site}'}</code> is replaced with its ID.</>}>

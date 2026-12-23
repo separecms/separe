@@ -417,6 +417,8 @@ export function TypeOptions({ draft, ctx, readOnly, multiLocale, update, addOpti
         </SettingsSection>
       )}
 
+      {has.has('websites') && <WebsitesOption t={t} readOnly={readOnly} update={update} />}
+
       {has.has('featured') && (
         <SettingsSection id="featured" title="Featured image" hint="The document's presentation image: lists, references and the share image for social networks."
           state={featured.choice === 'none' ? 'Off' : featured.choice === 'builtin' ? 'Built in' : titleOf(featured.choice) ?? featured.choice}>
@@ -462,8 +464,6 @@ export function TypeOptions({ draft, ctx, readOnly, multiLocale, update, addOpti
           )}
         </SettingsSection>
       )}
-
-      {has.has('websites') && <WebsitesOption t={t} readOnly={readOnly} update={update} />}
 
       {has.has('comments') && <CommentsOption t={t} readOnly={readOnly} update={update} />}
 
