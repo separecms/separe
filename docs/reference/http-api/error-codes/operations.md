@@ -170,7 +170,7 @@ Server admin › Live traffic (its Sign-ins and Traffic tabs), and blocking a cl
 
 | Status | Code | When it happens · what to do |
 |---|---|---|
-| 400 | `invalid_security_settings` | `PATCH /v1/instance/security/settings` with an unknown key or a bad value: `retentionDays` 1–90, `reverseDns` and `traffic` `true` or `false`. |
+| 400 | `invalid_security_settings` | `PATCH /v1/instance/security/settings` with an unknown key or a bad value: `retentionDays` 1–90, `alertMinutes` 5–60, `alertServerFailures` 5–10000, `alertAccountFailures` 3–1000; `reverseDns`, `traffic` and `alerts` `true` or `false`. |
 | 400 | `invalid_client_address` | `GET …/clients/:ip` with a value that is not an address or a range. |
 | 400 | `invalid_block_target` | A block, unblock or allow `target` that is not an address or a range (`203.0.113.7`, `203.0.113.0/24`, `2001:db8::/48`). |
 | 400 | `invalid_block` | A block with a bad `duration` (`1h`, `24h`, `7d`, `permanent`), `scope`, `mode` or `reason` (at most 200 characters). `details.field` names it. |

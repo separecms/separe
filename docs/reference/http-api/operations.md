@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-22
+updated: 2026-12-23
 ---
 
 # HTTP API: operations
@@ -1028,7 +1028,7 @@ The events behind **Server admin › Live traffic** (its **Sign-ins** and **Traf
 
 | Method | Path | Description |
 |---|---|---|
-| GET, PATCH | `/v1/instance/security/settings` | Retention, reverse DNS, traffic recording. |
+| GET, PATCH | `/v1/instance/security/settings` | Retention, reverse DNS, traffic recording, the alert on failed sign-ins. |
 | GET | `/v1/instance/security/sign-ins` | A page of sign-in events. |
 | GET | `/v1/instance/security/sign-ins/summary` | Totals, timeline, top values. |
 | GET | `/v1/instance/security/sign-ins/facets` | The values of one dimension (`?dim=`). |
@@ -1116,6 +1116,17 @@ A value that is not an address or range: `400 invalid_client_address`.
 
 **GET `/v1/instance/firewall/bans/all`** answers `{ bans: [{ scope, target, reason, auto, since, until, hits }] }`, newest first.
 
-**PATCH `/v1/instance/security/settings`** takes `{ retentionDays?, reverseDns?, traffic?, dryRun? }`: `retentionDays` 1 to 90 (default 7), the others `true` or `false` (default `true`); `null` puts a value back to its default. Invalid values: `400 invalid_security_settings`. Recorded in Activity as `instance.security_log_updated`.
+**PATCH `/v1/instance/security/settings`** takes any of these, and `dryRun`:
+
+- `retentionDays`: 1 to 90 (default 7).
+- `reverseDns`, `traffic`: `true` or `false` (default `true`).
+- `alerts`: the [alert on failed sign-ins](../../self-hosting/security.md#alert-on-failed-sign-ins), `true` or `false` (default `true`).
+- `alertServerFailures`: 5 to 10000 failures on the whole server (default 30).
+- `alertAccountFailures`: 3 to 1000 failures against one account (default 15).
+- `alertMinutes`: 5 to 60, how long the failures are counted (default 10).
+
+`null` puts a value back to its default. Invalid values: `400 invalid_security_settings`. Recorded in Activity as `instance.security_log_updated`. An alert is recorded as `security.sign_in_alert`, and as `organization.sign_in_alert` in each organization of the account.
+
+The sign-ins of one organization's members are at [`GET /v1/organizations/:oid/sign-ins`](organizations.md#sign-ins-of-members).
 
 An event id that is gone (older than the retention): `404 security_event_not_found`.

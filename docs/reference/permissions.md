@@ -426,7 +426,7 @@ An approval-tier call over MCP answers `status: "approval_required"` with the re
 
 - The firewall of projects and of the server: its settings, tests, bans and curated lists.
 - Security traffic, blocking and unblocking clients.
-- Sign-in attempts, users' sign-ins and sessions.
+- Sign-in attempts, users' sign-ins and sessions, and the sign-ins of an organization's members.
 - Other people's AI preferences.
 
 A website's firewall helper keeps its two token routes (`GET …/firewall/snapshot` and `POST …/firewall/report`).

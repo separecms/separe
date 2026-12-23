@@ -3,7 +3,7 @@
 // Server admin › Organizations share, who may see what, and the friendly texts for quota and suspension errors.
 // A server without organizations answers 404 on GET /v1/organizations: the Studio then hides every organization UI.
 import { useQuery } from '@tanstack/react-query'
-import { DatabaseBackup, Blocks, Fingerprint, FolderKanban, Gauge, Hand, History, KeyRound, Mail, Settings2, ShieldCheck, Sparkles, Users, BellRing, Trash2 } from 'lucide-react'
+import { DatabaseBackup, Blocks, Fingerprint, FolderKanban, Gauge, Hand, History, KeyRound, Mail, LogIn, Settings2, ShieldCheck, Sparkles, Users, BellRing, Trash2 } from 'lucide-react'
 import { api, ApiError } from './api'
 import { useAuth } from './auth'
 import { storage } from './hooks'
@@ -247,7 +247,7 @@ export function orgAccess(role: OrgRole | null | undefined, superadmin: boolean)
 /** May the person create projects in the organization (and move projects into it)? */
 export const canCreateIn = (o: Pick<OrgSummary, 'role' | 'suspended'>, superadmin: boolean) => !o.suspended && orgAccess(o.role, superadmin).developer
 
-export type OrgSectionId = 'general' | 'members' | 'roles' | 'projects' | 'tokens' | 'approvals' | 'two-factor' | 'modules' | 'email' | 'usage' | 'activity' | 'ai' | 'client-details' | 'backups' | 'notifications' | 'deleted-projects'
+export type OrgSectionId = 'general' | 'members' | 'roles' | 'projects' | 'tokens' | 'approvals' | 'two-factor' | 'sign-ins' | 'modules' | 'email' | 'usage' | 'activity' | 'ai' | 'client-details' | 'backups' | 'notifications' | 'deleted-projects'
 /**
  * TES-881: the Server admin page that is the same thing at the server level (Email, API, AI…). While the server has one
  * organization the two are one page there: the server's part, then the organization's (single-organization mode).
@@ -301,6 +301,8 @@ export const ORGANIZATION: NavTree<NavEnv, OrgNode> = {
     { id: 'approvals', label: 'Approvals', icon: Hand, group: 'Access', hint: 'Rules for every project of the organization: who must approve what, how many people, and which calls of agents wait', perm: 'administrator', server: { item: 'approvals' } },
     // TES-835: required two-factor authentication for the organization's members.
     { id: 'two-factor', label: 'Two-factor', icon: ShieldCheck, group: 'Access', hint: 'Require two-factor authentication of members or some roles', perm: 'administrator' },
+    // The members' part of the server's security log. No `server` pair: Server admin › Live traffic › Sign-ins is everybody's.
+    { id: 'sign-ins', label: 'Sign-ins', adminLabel: 'Member sign-ins', icon: LogIn, group: 'Access', hint: 'Sign-ins and failed attempts of the organization\'s members', perm: 'administrator' },
     { id: 'modules', label: 'Modules & plugins', icon: Blocks, group: 'Resources', hint: 'Optional modules and plugins for the organization\'s projects', perm: 'administrator', server: { item: 'modules' } },
     { id: 'email', label: 'Email', icon: Mail, group: 'Resources', hint: 'The email transport of the organization\'s projects and invitations', perm: 'administrator', server: { item: 'email' } }, // 0.22 (TES-333)
     // TES-925: one backup policy for every project. No `server` pair: Server admin › Backups is the whole server's archives.

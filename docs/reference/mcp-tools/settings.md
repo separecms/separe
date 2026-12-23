@@ -216,7 +216,7 @@ The value of each instance section:
 - **`embeds`**: `{ metaToken }`, the default Meta app token of every project. Studio only.
 - **`searchEngines`**: `{ hideMedia? }`, what search engines may index ([Security: Search engines](../../self-hosting/security.md#search-engines)). The administration (Studio, APIs, MCP, sign-in) is always `noindex` and disallowed in `robots.txt`; public files are always `noindex`. `hideMedia: true` adds `noindex` to images, thumbnails and share cards, which stay crawlable for link previews. Reading also returns `paths` (what each kind of path answers) and `robotsTxt`.
 - **`clientDetails`**: the server's client details settings, the same value as the project section. Its `ip` and `retentionDays` are the most any organization or project may choose. Needs `confirm: true`.
-- **`security`**: `{ retentionDays?, reverseDns?, traffic? }`, the [security log](../../self-hosting/security.md#sign-ins-and-live-traffic) (sign-ins and live traffic). Studio only.
+- **`security`**: `{ retentionDays?, reverseDns?, traffic?, alerts?, alertMinutes?, alertServerFailures?, alertAccountFailures? }`, the [security log](../../self-hosting/security.md#sign-ins-and-live-traffic) (sign-ins and live traffic) and its [alert on failed sign-ins](../../self-hosting/security.md#alert-on-failed-sign-ins). Studio only.
 
 ### Brand images
 

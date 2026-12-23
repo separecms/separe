@@ -2,8 +2,9 @@
 // search, Filter +, chips with include and exclude, export) bound to the security filters in the URL. Suggestions come
 // from GET …/facets with the other filters applied.
 import { useMemo, type ReactNode } from 'react'
-import { useIsFetching, useQueryClient } from '@tanstack/react-query'
+import { useIsFetching, useQueries, useQueryClient } from '@tanstack/react-query'
 import { RefreshCw } from 'lucide-react'
+import { api } from '@/lib/api'
 import { AddFilter, ExportMenu, FilterChip, PeriodPicker, SearchInput, TextChip, type DimSource } from '@/components/app/filter-bar'
 import { Button } from '@/components/ui/button'
 import { cn } from '@/lib/utils'
@@ -12,7 +13,11 @@ import { useSecurityUi } from './parts'
 
 function useDimSource(): DimSource {
   const { screen, filters } = useSecurityUi()
-  const { query } = filters
+  const { query, f } = filters
+  // A user filter holds an id (an alert's link); its chip shows the address.
+  const ids = [...(f.dims.user?.in ?? []), ...(f.dims.user?.not ?? [])]
+  const users = useQueries({ queries: ids.map((id) => ({ queryKey: securityKeys.of('user', id), queryFn: () => api<{ user: { email: string } }>(`/v1/instance/users/${encodeURIComponent(id)}`), retry: false, staleTime: 60_000 })) })
+  const names = ids.map((_, i) => users[i]?.data?.user.email ?? '').join('\n')
   return useMemo<DimSource>(() => ({
     dims: securityDims(screen),
     facets: (dim) => {
@@ -20,8 +25,8 @@ function useDimSource(): DimSource {
       delete sq[dim]; delete sq[`not.${dim}`]
       return { queryKey: securityKeys.of(screen, 'facets', dim, sq), queryFn: () => securityApi.facets(screen, dim, sq) }
     },
-    label: (dim, v) => securityValueLabel(dim, v),
-  }), [screen, query])
+    label: (dim, v) => (dim === 'user' && names.split('\n')[ids.indexOf(v)]) || securityValueLabel(dim, v),
+  }), [screen, query, names]) // eslint-disable-line react-hooks/exhaustive-deps
 }
 
 export function SecurityFilterBar({ exportLabel, live, children }: { exportLabel: string | null; /** live lists have no period */ live?: boolean; children?: ReactNode }) {

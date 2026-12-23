@@ -23,15 +23,21 @@ export type Screen = 'sign_ins' | 'traffic'
 export const SCREEN_KINDS: Record<Screen, readonly string[]> = { sign_ins: ['sign_in'], traffic: ['sign_in', ...TRAFFIC_KINDS] }
 const MAX_RANGE_MS = 90 * 86_400_000
 
-/** The period and filters of a request (range=24h by default; the log keeps at most 90 days). */
-export function readScope(q: Record<string, string | undefined>, screen: Screen): { range: ResolvedRange; dims: SecurityDims; query: SecurityQuery } {
+/** The period of a request (range=24h by default; the log keeps at most 90 days), and as the store's bounds. */
+export function readPeriod(q: Record<string, string | undefined>): { range: ResolvedRange; from: string; to: string | null } {
   const range = parseRange(q)
   if (range.to - range.from > MAX_RANGE_MS) throw new SepareError(400, 'bad_request', 'The period is longer than the security log keeps (90 days at most)', { hint: 'Pass range=24h, 7d or 30d, or from/to at most 90 days apart' })
-  const dims = parseSecurityDims(q)
-  const kinds = dims.kind?.in.length ? dims.kind.in.filter((k) => SCREEN_KINDS[screen].includes(k)) : SCREEN_KINDS[screen]
   // A period that ends now stays open: event times of one busy millisecond step ahead of the clock (strictly increasing).
   const open = range.to >= Date.now() - 1000
-  return { range, dims, query: { kinds: kinds.length ? kinds : ['-'], dims, from: new Date(range.from).toISOString(), to: open ? null : new Date(range.to).toISOString() } }
+  return { range, from: new Date(range.from).toISOString(), to: open ? null : new Date(range.to).toISOString() }
+}
+
+/** The period and filters of a request. */
+export function readScope(q: Record<string, string | undefined>, screen: Screen): { range: ResolvedRange; dims: SecurityDims; query: SecurityQuery } {
+  const { range, from, to } = readPeriod(q)
+  const dims = parseSecurityDims(q)
+  const kinds = dims.kind?.in.length ? dims.kind.in.filter((k) => SCREEN_KINDS[screen].includes(k)) : SCREEN_KINDS[screen]
+  return { range, dims, query: { kinds: kinds.length ? kinds : ['-'], dims, from, to } }
 }
 
 const viewer = (app: App) => {

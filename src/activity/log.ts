@@ -123,8 +123,9 @@ export interface ContentEventInput extends ActivityInput {
 }
 
 export const COALESCE_IDLE_MS = 10 * 60_000
-/** TES-485: recorded whatever a level's categories say (changes to what is logged, exports of the logs). */
-export const ALWAYS_RECORDED_ACTIONS = new Set(['activity.settings_updated', 'analytics.settings_updated', 'instance.logging_limits_updated', 'activity.exported', 'analytics.exported', 'security.exported', 'instance.security_log_updated'])
+/** TES-485: recorded whatever a level's categories say (changes to what is logged, exports of the logs), and the alerts about failed sign-ins. */
+export const ALWAYS_RECORDED_ACTIONS = new Set(['activity.settings_updated', 'analytics.settings_updated', 'instance.logging_limits_updated', 'activity.exported', 'analytics.exported', 'security.exported', 'instance.security_log_updated',
+  'security.sign_in_alert', 'organization.sign_in_alert'])
 
 export class ActivityLog {
   store: ActivityStore

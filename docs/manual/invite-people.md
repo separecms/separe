@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-22
+updated: 2026-12-23
 ---
 
 # Invite people and change roles
@@ -48,5 +48,7 @@ The tab **Invitations** shows who has not joined yet and until when the link wor
 **A client should only read a draft.** They need no account. See [Share a preview](share-a-preview.md).
 
 **Can I ask everybody to use two-factor?** Yes, on the tab **Two-factor**.
+
+**A colleague cannot sign in. Where do I see why?** An administrator of the organization opens **Organization settings**, then **Sign-ins**. Choose the person under **Person**. The column **Result** says what went wrong, for example **Wrong password** or **Locked out**. If nothing is there, the person probably types another email address.
 
 For developers and admins: [Access control](../guides/access-control.md), [Permissions reference](../reference/permissions.md).

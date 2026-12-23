@@ -52,8 +52,10 @@ export const NOTIFICATION_KINDS: NotificationKind[] = [
   { id: 'webhooks.failing', label: 'Failing webhooks', description: 'A webhook of a project you administer has failed for 24 hours', audience: 'projectAdmin' },
   { id: 'organizations.quota', label: 'Organization quotas', description: 'Storage or API requests of an organization you administer near the limit', audience: 'organization' },
   { id: 'organizations.backups', label: 'Organization backups', description: 'Backups of websites of an organization you administer failed or are late (organizations with a backup policy)', audience: 'organization' }, // TES-925
+  { id: 'organizations.signins', label: 'Failed sign-ins of members', description: 'Many failed sign-ins in a short time against a member of an organization you administer', audience: 'organization' },
   { id: 'server.alerts', label: 'Server alerts', description: 'A failed server backup, a disk almost full, a certificate about to expire, the site address no longer pointing at the server', audience: 'instance' },
   { id: 'server.security', label: 'Security releases', description: 'A new Separe release fixes security issues', audience: 'instance' },
+  { id: 'server.signins', label: 'Failed sign-ins', description: 'Many failed sign-ins in a short time, on the whole server or against one account', audience: 'instance' },
   { id: 'server.updates', label: 'Server updates', description: 'An update started from the Studio or by an agent finished, was rolled back or failed', audience: 'instance' }, // TES-775
 ]
 const KNOWN = new Set(NOTIFICATION_KINDS.map((k) => k.id))

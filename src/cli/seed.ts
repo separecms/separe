@@ -24,7 +24,7 @@ import { analytics } from '../analytics/index.ts' // WS-N
 import { generateDemoHistory } from '../analytics/demo.ts' // WS-N
 import { contentSnapshot } from '../analytics/explore.ts' // 0.32: usage history
 import { generateDemoActivity } from '../activity/demo.ts' // 0.34 (TES-365)
-import { seedSecurityLog } from './seed/security.ts' // TES-767
+import { seedOrganizationSignIns, seedSecurityLog } from './seed/security.ts' // TES-767
 import { seedTwoFactorPolicy } from './seed/two-factor.ts' // TES-835
 import { seedClientDetails } from '../client-details/record.ts' // TES-700
 import { instanceClientDetails, setInstanceClientDetails } from '../client-details/settings.ts' // TES-888
@@ -1397,6 +1397,7 @@ async function seedDemo(app: App, opts: { quiet?: boolean; previewSecret?: strin
   if (demoOrg) orgs.setMember(demoOrg.id, owner.id, 'administrator')
   await seedDemoBrand(app, app.project(project.id), ctx.access, { organization: !!demoOrg }) // TES-830: logos and marks of the Demo site and its organization
   if (demoOrg && showcase) seedDemoOrganizationRoles(app, demoOrg.id) // TES-492: a second administrator, two developers
+  if (demoOrg && showcase) seedOrganizationSignIns(app, demoOrg.id, { ownerId: owner.id, team: DEMO_TEAM.flatMap((p) => app.admin.userByEmail(p.email)?.id ?? []), attacked: ownOrg ? null : app.admin.userByEmail('sam@example.com')?.id ?? null })
   if (demoOrg && showcase) await seedClientEditor(app, demoOrg.id, project.id) // feat/org-roles: the organization role "Client editor"
   // TES-694: an agent's call that waits outside projects. The owner's connection "Ops assistant" asks before admin
   // changes; it asked to create the project "Spring campaign", which waits in Needs you of the administrators.

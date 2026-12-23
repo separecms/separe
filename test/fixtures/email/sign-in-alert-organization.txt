@@ -1,0 +1,15 @@
+subject: 15 failed sign-ins in 10 minutes against one account · Acme & "Partners"
+tag: organizations.signins
+to: a@example.com
+
+Many failed sign-ins against one account
+
+There were 15 failed sign-ins in 10 minutes against the member ana@example.com of Acme & "Partners", from 2 addresses. Attempts that were refused because of too many tries are counted too.
+
+If it is not the person themselves, someone may be guessing the password. Ask the person whether they tried to sign in, and check that their account has two-factor authentication on.
+
+Open the failed sign-ins: https://cms.example.com/admin/organizations/org1/settings/sign-ins?user=usr_1
+
+--
+You receive this because you administer Acme & "Partners". The next notice about the same account comes after an hour at the earliest.
+Turn off these emails: https://cms.example.com/admin/account/notifications

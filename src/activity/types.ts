@@ -96,6 +96,7 @@ const BY_ACTION: Record<string, Category> = {
   'request.denied': 'security',
   'instance.sign_in_methods_updated': 'security', // TES-537: which ways to sign in are on
   'instance.security_log_updated': 'security', 'security.exported': 'data', // TES-767: Security › Sign-ins and Live traffic
+  'organization.sign_in_alert': 'security',
   'instance_token.denied': 'security', // TES-475: a refused use (expired, revoked, outside the IP allowlist)
   'ai.settings_updated': 'settings', // 0.37 (TES-372)
   'plugin_settings.updated': 'plugins', // 2026-11-17: a project's plugin settings page
@@ -116,7 +117,7 @@ const BY_PREFIX: Record<string, Category> = {
   plugin: 'plugins',
   automation: 'automations', automation_secret: 'automations',
   dataops: 'data', snapshot: 'data', backup_schedule: 'data', backup_target: 'data', items: 'data', activity: 'settings',
-  auth: 'security', firewall: 'security', see_as: 'security',
+  auth: 'security', firewall: 'security', see_as: 'security', security: 'security',
   mcp: 'agents', agent: 'agents', agent_approval: 'agents', ai: 'agents', chat: 'agents' /* TES-833 */,
   project: 'settings', dataset: 'settings', webhook: 'settings', notification: 'settings', email: 'settings', analytics: 'settings', instance: 'settings', organization: 'settings',
   // TES-485

@@ -148,8 +148,10 @@ The kinds:
 - `tokens.expiring`: a token you created expires in 7 days.
 - `organizations.quota`: organization administrators only. Storage or API requests near the quota.
 - `organizations.backups`: organization administrators only. A backup of a project by the organization's policy failed or is late.
+- `organizations.signins`: organization administrators only. Many failed sign-ins against a member's account.
 - `webhooks.failing`: people who administer a project (owners and admins, organization administrators, instance admins). A webhook has failed for 24 hours.
 - `server.alerts`: instance admins only. A failed server backup, a disk almost full, the site's certificate about to expire, the site address no longer pointing at the server.
+- `server.signins`: instance admins only. Many failed sign-ins on the server or against one account.
 - `server.security`: instance admins only. A newer Separe release fixes security issues.
 - `server.updates`: instance admins only. An update through the [updater](../self-hosting/updater.md) finished: updated, rolled back, stopped before it changed anything, or failed.
 - `comments.mention`: someone mentions you in a comment ([Comments](../guides/comments.md)).
@@ -375,6 +377,16 @@ Source `system`, logged in Server admin › Email. Sent through the server's tra
 - **Link:** Server admin › Database & storage (sizes by area).
 - **Opt-out:** `server.alerts`.
 - **Deduplication:** once per episode, host and directory: several hosts on one database each report their own disk once. Processes on the same host share the episode.
+
+#### Many failed sign-ins
+
+- **Trigger:** the [alert on failed sign-ins](../self-hosting/security.md#alert-on-failed-sign-ins): 30 failures on the server or 15 against one account in 10 minutes, by default.
+- **Recipients:** every active instance admin. For an account of a member, also the active administrators of each organization the person is in, except those who got the server's notice about it.
+- **Level and transport:** server; to an organization's administrators, the organization's transport when it has one.
+- **Template:** `signInAlertEmail`, tag `server.signins` or `organizations.signins`. Subject: `42 failed sign-ins in 10 minutes · <host>` or `15 failed sign-ins in 10 minutes against one account · <host or organization>`.
+- **Link:** the sign-ins in Server admin or in Organization settings, filtered to those attempts.
+- **Opt-out:** the server-wide switch in Server admin › Live traffic › Sign-ins › Settings; per person, `server.signins` and `organizations.signins`. Not in the digest.
+- **Deduplication:** once an hour for the server and for each account; at most 20 accounts an hour per organization, and 20 for the server.
 
 #### Token expires soon
 

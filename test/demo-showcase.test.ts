@@ -1899,6 +1899,17 @@ test('TES-767: the security log: sign-ins with a new device and two-factor, unkn
   assert.ok(firewall(app).bans('*').some((b) => b.ip === DEMO_BANNED_IP), 'the sprayer is banned')
 })
 
+test('Organization settings › Sign-ins shows the members of the demo organization, and the attack on Sam is an alert in the Inbox', async () => {
+  const { organizationSignIns } = await import('../src/security/organization.ts')
+  const oid = app.project(pid).organizationId!
+  const all = organizationSignIns(app, oid, { pageSize: '200' }).signIns
+  assert.ok(new Set(all.filter((e) => e.result === 'success').map((e) => e.user.email)).size >= 4, 'sign-ins of several members')
+  const failed = organizationSignIns(app, oid, { result: 'failed' }).signIns
+  for (const r of ['password', 'locked', 'rate_limited', 'two_factor', 'link_expired']) assert.ok(failed.some((e) => e.result === r), r)
+  assert.deepEqual([...new Set(failed.filter((e) => e.user.email === 'sam@example.com').map((e) => e.address))], ['203.0.113.0'], 'addresses are shortened')
+  assert.ok(inboxList(app, ctx.access, { tab: 'updates', limit: 200 }).items.some((i) => i.title === '16 failed sign-ins against sam@example.com'))
+})
+
 test('members and profiles: Mira\'s page has her email, a private phone and emergency contact; the list exports', async () => {
   const http = createHttpApp(app)
   const res = await http.request('http://localhost:4400/v1/auth/login', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ email: DEMO_ADMIN.email, password: DEMO_ADMIN.password }) })
