@@ -158,6 +158,7 @@ POST /p/:pid/:ver/notes/:dataset  module=workspace.notes tier=agent dry anonymou
 DELETE /p/:pid/:ver/notes/:dataset/:id  module=workspace.notes tier=agent dry anonymous=401:unauthorized reader=403:notes_forbidden
 GET /p/:pid/:ver/notes/:dataset/:id  module=workspace.notes tier=open anonymous=401:unauthorized reader=403:notes_forbidden
 PATCH /p/:pid/:ver/notes/:dataset/:id  module=workspace.notes tier=agent dry anonymous=401:unauthorized reader=403:notes_forbidden
+POST /p/:pid/:ver/notes/:dataset/:id/copy  module=workspace.notes tier=agent dry anonymous=401:unauthorized reader=403:notes_forbidden
 POST /p/:pid/:ver/notes/:dataset/:id/follow  module=workspace.notes tier=agent anonymous=401:unauthorized reader=403:notes_forbidden
 GET /p/:pid/:ver/notes/:dataset/:id/people  module=workspace.notes tier=open anonymous=401:unauthorized reader=403:notes_forbidden
 POST /p/:pid/:ver/notes/:dataset/:id/read  module=workspace.notes tier=agent anonymous=401:unauthorized reader=403:notes_forbidden

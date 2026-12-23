@@ -2,7 +2,7 @@
 // Notes are private: every route needs a person (a Studio session, a person's agent credential) with content:read, or
 // a project token with content:write. Personal notes exist for their author only (404 note_not_found for everyone else).
 // Data-plane routes of a dataset:
-//   GET    /p/:pid/:ver/notes/:dataset                       notes: notebook? (id | none), visibility? (personal | shared), pinned?, q?, linkedTo?, page?, pageSize?, sort? (created), order?
+//   GET    /p/:pid/:ver/notes/:dataset                       notes: notebook? (id | none), visibility? (personal | shared), pinned?, q?, linkedTo?, withPages? (the pages you work with, as workedOn), page?, pageSize?, sort? (created), order?
 //   POST   /p/:pid/:ver/notes/:dataset                       { title?, body? (Portable Text or Markdown), icon?, cover?, properties?, notebook?, visibility?, pinned?, links?, subscribers?, dryRun? }   (201)
 //   GET    /p/:pid/:ver/notes/:dataset/notebooks             the notebooks
 //   POST   /p/:pid/:ver/notes/:dataset/notebooks             { title, description?, icon?, dryRun? }   (201)
@@ -12,6 +12,7 @@
 //   GET    /p/:pid/:ver/notes/:dataset/:id                   one note: body, subscribers, reminders
 //   PATCH  /p/:pid/:ver/notes/:dataset/:id                   { title?, body?, icon?, cover?, properties?, notebook?, visibility?, pinned?, links?, ifRevisionID?, dryRun? }
 //   DELETE /p/:pid/:ver/notes/:dataset/:id                   ?dryRun= to the Trash; cancels its reminders
+//   POST   /p/:pid/:ver/notes/:dataset/:id/copy              { type, parent?, site?, lang?, personal?, leaveOut?, dryRun? } copy your note into a new draft page   (201)
 //   POST   /p/:pid/:ver/notes/:dataset/:id/revisions/restore { revision, fields?: ["title", "body", "icon", "cover", "properties"], block?: { field: "body", key }, dryRun? }
 //   POST   /p/:pid/:ver/notes/:dataset/:id/follow            { following?: true | false, userIds? } follow or unfollow it (you), or add or remove people
 //   GET    /p/:pid/:ver/notes/:dataset/:id/people            the people who may be added as subscribers
@@ -49,7 +50,7 @@ export function registerNotes(http: Http, app: App, h: Helpers) {
   r.get('/notes/:dataset', (c) => {
     const q = c.req.query()
     refuseOffsetPaging(q)
-    return c.json(svc.list(nctx(c), { notebook: q.notebook, visibility: q.visibility, pinned: q.pinned, q: q.q, linkedTo: q.linkedTo, page: q.page, pageSize: q.pageSize, sort: q.sort, order: q.order }))
+    return c.json(svc.list(nctx(c), { notebook: q.notebook, visibility: q.visibility, pinned: q.pinned, q: q.q, linkedTo: q.linkedTo, withPages: q.withPages, page: q.page, pageSize: q.pageSize, sort: q.sort, order: q.order }))
   })
   r.post('/notes/:dataset', { dryRun: true }, async (c) => {
     const ctx = nctx(c)
@@ -80,6 +81,13 @@ export function registerNotes(http: Http, app: App, h: Helpers) {
     return c.json('dryRun' in out ? out : { note: out })
   })
   r.delete('/notes/:dataset/:id', { dryRun: true }, (c) => c.json(svc.remove(nctx(c), c.req.param('id'), { dryRun: dry(c) })))
+  // TES-891: the note stays as it is; the dry run says who will read the page and what does not fit.
+  r.post('/notes/:dataset/:id/copy', { dryRun: true }, async (c) => {
+    const ctx = nctx(c)
+    const b = await object(c, 'Body: { "type": "<page type>", "parent"?: "<page id>", "site"?, "lang"?, "personal"?: true (a personal note), "leaveOut"?: true (what the type does not take), "dryRun"?: true }')
+    const out = svc.copy(ctx, c.req.param('id'), { type: b.type, parent: b.parent, site: b.site, lang: b.lang, personal: b.personal, leaveOut: b.leaveOut }, { dryRun: dry(c, b) })
+    return c.json(out, 'dryRun' in out ? 200 : 201)
+  })
   r.post('/notes/:dataset/:id/revisions/restore', { dryRun: true }, async (c) => {
     const ctx = nctx(c)
     const b = await object(c, 'Body: { "revision": "<rev>", "fields"?: ["title", "body", "icon", "cover", "properties"], "block"?: { "field": "body", "key": "<_key>" }, "dryRun"?: true }')

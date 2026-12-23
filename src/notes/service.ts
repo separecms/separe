@@ -14,6 +14,7 @@
 //   - a new note without a visibility is personal; a reminder for a day alone is at 09:00 in the project's time zone.
 //   - delete: the author, or a project admin for a shared note. A deleted note goes to the Trash (TES-649: the Trash
 //     screen, restore with POST …/trash/<dataset>/restore { kind: "notes", id }) and its pending reminders are cancelled.
+//   - copy a note into a page of the project (TES-891, ./pages.ts): the author only; a personal note only when asked for.
 //   - notebooks: create and rename with content:write; delete with admin, or as the person who created it. Notes of a
 //     deleted notebook stay, without a notebook.
 // Writes go through ContentService with `notes: true` (history, revisions grouped per author and minute, validation,
@@ -55,6 +56,7 @@ import { collectRefs } from '../content/views.ts'
 import { MAX_EXTRA_PROPERTIES, MAX_PROPERTY_NAME, PROPERTY_KINDS } from '../editor/expand.ts'
 import { canReadNote, isSeeAs, usesNotes } from './access.ts'
 import { noteState, notesNotify } from './notify.ts'
+import { copyNote, workedOnPages, type CopyInput, type PageView } from './pages.ts' // TES-891
 import type { ActivityAction } from '../activity/actions.ts'
 
 export interface PersonRef { id: string; name: string; avatar?: string; former?: true }
@@ -121,7 +123,7 @@ export interface NoteInput {
   subscribers?: unknown
 }
 
-export interface ListQuery { notebook?: unknown; visibility?: unknown; pinned?: unknown; q?: unknown; linkedTo?: unknown; page?: unknown; pageSize?: unknown; sort?: unknown; order?: unknown }
+export interface ListQuery { notebook?: unknown; visibility?: unknown; pinned?: unknown; q?: unknown; linkedTo?: unknown; /** TES-891: also the pages the caller works with */ withPages?: unknown; page?: unknown; pageSize?: unknown; sort?: unknown; order?: unknown }
 
 const ID = /^[A-Za-z0-9_][A-Za-z0-9_.-]{0,127}$/
 const notFound = (id: string) => new SepareError(404, 'note_not_found', `Note ${id} not found`, { details: { id }, hint: 'List the notes you may read with GET …/notes/<dataset> (MCP list_notes). Personal notes exist for their author only.' })
@@ -252,8 +254,10 @@ export class NotesService {
    * The notes the caller may read: pinned first, then the newest (by when they were written). Filters: notebook (an id, or "none"),
    * visibility, pinned, q (words in the title or the text), linkedTo (a document id). TES-638: `page` and `pageSize`
    * (default and max 200), the one sort `created` (pinned notes stay first) and `order`, with the paging answer.
+   * TES-891: `withPages` adds `workedOn`, the pages the caller works with (q applies to their titles; empty with a
+   * filter only notes have).
    */
-  list(ctx: Ctx, q: ListQuery = {}): { notes: NoteView[]; notebooks: NotebookView[] } & PageInfo {
+  list(ctx: Ctx, q: ListQuery = {}): { notes: NoteView[]; notebooks: NotebookView[]; workedOn?: PageView[] } & PageInfo {
     this.check(ctx)
     const all = this.#readable(ctx)
     const notebook = typeof q.notebook === 'string' && q.notebook ? q.notebook : null
@@ -281,7 +285,8 @@ export class NotesService {
     const books = this.notebooks(ctx, all)
     const names = new Map(books.map((b) => [b.id, { title: b.title, icon: b.icon }]))
     const counts = this.#counts(ctx, page.map((d) => d._id))
-    return { notes: page.map((d) => this.view(ctx, d, { counts, labels, notebooks: names })), notebooks: books, ...pageInfo(paging, hit.length) }
+    return { notes: page.map((d) => this.view(ctx, d, { counts, labels, notebooks: names })), notebooks: books,
+      ...(q.withPages === true || q.withPages === 'true' ? { workedOn: notebook || vis || pinned !== null || linked ? [] : workedOnPages(this.app, ctx, { words }) } : {}), ...pageInfo(paging, hit.length) }
   }
 
   /** One note with its body, subscribers and reminders. */
@@ -531,6 +536,14 @@ export class NotesService {
     if (extra.length) subs.subscribe(ctx, d, extra, me, { check: true })
     this.#record(ctx, 'note.created', d, `Wrote the note${d.title ? ` “${d.title}”` : ''}`)
     return this.get(ctx, id)
+  }
+
+  /** TES-891: copy the caller's own note into a new draft page (./pages.ts). The note stays as it is. */
+  copy(ctx: Ctx, id: unknown, input: CopyInput, o: { dryRun?: boolean } = {}): ReturnType<typeof copyNote> {
+    this.check(ctx, { write: true })
+    const d = this.note(ctx, id)
+    if (!this.#isAuthor(ctx, d)) throw new SepareError(403, 'note_not_yours', 'Only the author copies a note into a page', { hint: 'Ask the author: more people may read a page than the note' })
+    return copyNote(this.app, ctx, d, input, o)
   }
 
   #ids(v: unknown): string[] {

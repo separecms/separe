@@ -17,10 +17,11 @@ import { TimeAgo } from '@/components/app/TimeAgo'
 import { EmptyState, ErrorState, RowStatus } from '@/components/app/common'
 import { ShortcutKeys } from '@/components/app/ShortcutKeys'
 import { NewDocument, useCreatableTypes } from '@/components/templates/NewDocument'
-import { newDocAttributes } from '@/components/sites/DeskExtras'
 import { invalidateDesk } from '@/components/structure/api'
-import { invalidatePageTree, newPageAttributes, type PageNode } from '@/components/tree/api'
-import { createDocument } from './actions'
+import { invalidatePageTree } from '@/components/tree/api'
+import { useNewPage } from '@/components/templates/useNewPage'
+import { isPageType } from '@/lib/pages'
+import { createDocument, newDocumentPlace } from './actions'
 
 const ROWS = 8
 
@@ -57,14 +58,15 @@ export function ContentRecent({ title, scope, initialValues, hrefFor, order, lis
   const create = async (t: TypeDef) => {
     setBusy(true)
     try {
-      // A page of a tree goes after the last page at its top level, as in the tree's own New.
-      const last = t.tree && t.tree.orderable !== false ? await p.papi.query<number | null>(p.ds, '*[_type == $t && !defined(parent)] | order(order desc)[0].order', { t: t.name }, 'drafts', 'studio.desk.last-page') : null
-      const place = t.tree ? newPageAttributes(t, [{ order: last ?? 0 } as PageNode], null, '', p.defaultLocale, undefined, p.site) : newDocAttributes(p, t)
+      const place = await newDocumentPlace(p, t)
       await opened(await createDocument(p, t.name, { ...initialValues, ...place }), t)
     } catch (e) { toastError(e) } finally { setBusy(false) }
   }
-  const only = offered.length === 1 ? offered[0] : null
-  const add = !listed && offered.length > 0 && <NewDocument types={offered} create={create} onCreated={(id, t) => void opened(id, t)} hrefFor={(id, t) => hrefFor(id, t.name)} busy={busy} label={only ? `New ${only.title ?? only.name}` : 'New'} testId="content-recent-new" />
+  // TES-891: at the root of Content, where pages are made too, New offers a note as well: one place to start writing.
+  const page = useNewPage()
+  const notes = !title && page.notes && offered.some(isPageType) ? page.createNote : undefined
+  const only = offered.length === 1 && !notes ? offered[0] : null
+  const add = !listed && offered.length > 0 && <NewDocument types={offered} create={create} onCreated={(id, t) => void opened(id, t)} hrefFor={(id, t) => hrefFor(id, t.name)} notes={notes} busy={busy || page.busy} label={only ? `New ${only.title ?? only.name}` : 'New'} testId="content-recent-new" />
   const heading = title ? `Recently edited in ${title}` : 'Recently edited'
 
   return (

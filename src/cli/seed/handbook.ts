@@ -114,7 +114,11 @@ export async function seedHandbook(app: App, { ctx, owner, people, pdf }: { ctx:
   const published = HANDBOOK_PAGES.filter((p) => p.draft?.kind !== 'new')
   const mentionsQuiet = { quietEmails: true } // TES-482 (N3): mentions notify under the bell, no email from the seed
   app.content.actions(hctx, published.map((p) => ({ actionType: 'create' as const, type: 'handbook', id: handbookId(p.id), attributes: attributes(p) })), mentionsQuiet)
-  app.content.actions(hctx, published.map((p) => ({ actionType: 'publish' as const, id: handbookId(p.id) })))
+  // TES-891: the demo admin publishes one page on its own, so it is among the pages they work with on the Notes screen (a
+  // batch is one entry of the activity log, without its documents).
+  const own = 'monthly-review'
+  app.content.actions(hctx, published.filter((p) => p.id !== own).map((p) => ({ actionType: 'publish' as const, id: handbookId(p.id) })))
+  app.content.actions(hctx, [{ actionType: 'publish', id: handbookId(own) }])
   for (const p of HANDBOOK_PAGES) {
     if (p.draft?.kind === 'new') app.content.actions(as(p.draft.by), [{ actionType: 'create', type: 'handbook', id: handbookId(p.id), attributes: attributes(p) }], mentionsQuiet)
   }

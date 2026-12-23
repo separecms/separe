@@ -1654,6 +1654,11 @@ test('TES-586: notes: three notebooks, eight notes (pinned, with pictures, perso
   assert.equal(mine.visibility, 'personal')
   assert.equal(mine.author?.id, owner.id, 'the demo admin\'s personal note')
   assert.deepEqual(svc.list(ctx, { linkedTo: 'hello-world' }).notes.map((n) => n.id), ['note-winter-launch'], 'the note linked to the post')
+  // TES-891: one list with the three kinds: a personal note, shared notes and pages, of the private handbook and of the website.
+  const pages = svc.list(ctx, { withPages: true }).workedOn!
+  assert.ok(pages.some((p) => p.type === 'handbook' && p.readers === 'project'), 'a knowledge base page the demo admin works with')
+  assert.ok(pages.some((p) => p.type === 'page' && p.readers === 'website'), 'a page the website shows')
+  assert.deepEqual((svc.copy(ctx, 'note-acme-kickoff', { type: 'handbook' }, { dryRun: true }) as { page: { leftOut: { what: string }[] } }).page.leftOut.map((x) => x.what), ['property'], 'their shared note can become a handbook page')
   assert.equal(app.email.store.listMessages({ projectId: pid, source: ['notification'], limit: 200 }).filter((m) => String(m.tag ?? '').startsWith('notes.')).length, 0, 'the seed sends no note email')
 })
 

@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-22
+updated: 2026-12-23
 ---
 
 # Studio
@@ -171,7 +171,7 @@ The tools, by section (the sections of **More**):
 - **Work**:
   - **Inbox**: always shown. What needs you, your updates, your work in flight and **All tasks** ([Inbox](inbox.md)). It has no number: the bell carries the count.
   - **Submissions**: shown when the schema has a [form](forms/submissions.md#submissions) type you may read. It shows the number of unread submissions.
-  - **Notes**: when [notes](../self-hosting/modules.md#workspace-workspace-on-by-default) are on, with `content:read`. The team's notes in notebooks ([Notes](notes.md)).
+  - **Notes**: when [notes](../self-hosting/modules.md#workspace-workspace-on-by-default) are on, with `content:read`. Notes in notebooks and the pages you work with, in one list ([Notes](notes.md)).
   - **Discussions**: when [discussions](../self-hosting/modules.md#workspace-workspace-on-by-default) are on, with `discussions:read`. The project's forum, with the number of unread discussions ([Discussions](discussions.md)).
   - [Automations](#automations): when the automations module is on, with `automations:read`.
 - **Insights**:

@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-22
+updated: 2026-12-23
 ---
 
 # Workspace
@@ -12,15 +12,51 @@ In the Studio: [Comments and mentions](../manual/comments.md).
 - **[Discussions](discussions.md)**: a forum for the project's team, with categories, answers and followers. Use them for questions that belong to no document.
 - **[Notes](notes.md)**: notes in notebooks, written in the page editor, personal or shared with the project, with reminders. Use them for meeting notes, decisions and checklists.
 
-For a handbook or a wiki that people read and link to, use pages: a private document type with a tree ([Knowledge base](knowledge-base.md)).
+For a handbook or a wiki that people read and link to, use pages of a [knowledge base](knowledge-base.md). [Note or page](#note-or-page) says which one to write.
 
 **On this page**
 
+- [Note or page](#note-or-page)
 - [Turn the parts on](#turn-the-parts-on)
 - [How the switches work](#how-the-switches-work)
 - [What the parts share](#what-the-parts-share)
 - [Who sees what](#who-sees-what)
 - [Agents](#agents)
+
+## Note or page
+
+**New page** starts all three kinds of writing. Pick by who it is for:
+
+- **Personal note**: only you read it, also not a project admin. Use it for drafts, ideas and your own to-dos.
+- **Shared note**: everyone in the project who uses notes reads it. Use it for a meeting, a decision or a checklist that matters for a few weeks.
+- **Page in a knowledge base or page tree**: the people whose role reads its type. Use it for what the team looks up again: a handbook, a process, documentation. A page has a place in the tree, drafts and publishing. A page of a public type is on the website once you publish it.
+
+When you are not sure, start with a personal note. You can share it later, or copy it into a page.
+
+### Start one
+
+**New page** is on the **Notes** screen, and the `⌘K` palette lists the choices when you type "new page". **New** in Content has the two kinds of notes too. Each choice says who will read it.
+
+You see only what you may create. A project without a page type offers the notes only, and with notes off, pages are created in Content. With one choice left, the button creates it at once.
+
+### See them together
+
+The **Notes** screen lists your notes, the shared notes and the pages you work with: the pages you created or changed in the last 90 days, at most 50. Each card says what it is and who reads it. A page opens in Content.
+
+### Copy a note to a page
+
+When a note turns into something the team looks up, its author copies it:
+
+1. On the note's card or page, open **⋯** and pick **Copy to a page…**.
+2. Choose the type of page.
+3. Read who will be able to read the copy, and what of the note does not fit.
+4. Click **Copy to a page**.
+
+The copy is a new draft with the title, the text and what the type takes of the icon, the cover and the properties. The note stays as it is, with its comments, reminders, followers and linked documents.
+
+- **More people may read the page than the note.** A page follows the roles of the project. For a personal note, you confirm that others will read the copy.
+- **Nothing is dropped silently.** Blocks the page type does not take are listed first, and the copy is made only when you agree to leave them out.
+- **Files of a note are private.** A page the website can show does not take them. Add them again on the page.
 
 ## Turn the parts on
 

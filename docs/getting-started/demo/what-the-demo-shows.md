@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-22
+updated: 2026-12-23
 ---
 
 # What the demo shows
@@ -110,7 +110,9 @@ What `separe demo` creates, the logins and how to reset the demo are on [The dem
   - **Notes** are working notes: a launch checklist, a client call, a moodboard, someone's plan for the week. A note belongs to the person who wrote it and stays personal until they share it. It has reminders, subscribers and a discussion. Notes are not content: no website, query or knowledge source reads them, and the assistant reads them only when you ask about notes.
   - A note that becomes a rule moves to the handbook: *Editorial style decisions* links *Style rules*, the page it became.
 - **Notes:** **Notes** under **Work** has three notebooks with icons (Team, Clients, Scratchpad) and the team's notes as cards grouped by date ([Notes](../../guides/notes.md)).
-  - Notes are pages like the handbook's: four notes have an emoji icon, three a cover and their own properties ([Icon, cover and properties](../../guides/notes.md#icon-cover-and-properties)).
+  - The list also has the pages the demo admin works with, such as *Monthly content review* of the handbook and *Home* of the website. Each card says who reads it, and **New page** starts any of the kinds ([Note or page](../../guides/workspace.md#note-or-page)).
+  - The demo admin's *Acme Corp: kickoff call* has **Copy to a page…** in its **⋯** menu. For a handbook page the dialog says who will read the copy and that one property does not fit.
+  - Notes look like the handbook's pages: four notes have an emoji icon, three a cover and their own properties ([Icon, cover and properties](../../guides/notes.md#icon-cover-and-properties)).
   - *Winter campaign launch checklist* (Team) is pinned and shared. Its cover is a library picture; its properties are *Status*, *Launch* and *Owner*. It links to *Hello world* and the home page (`list_notes { linkedTo }` finds it from them), has four subscribers, a reminder in three days, a discussion with a reply and reactions, and two versions: **Versions › Click to compare** shows the two checks the developer added.
   - *Moodboard for the spring redesign* has two pictures drawn by the demo (private files of the note). The palette is its cover too, as private as the note; *Stage* and *Tags* are its properties.
   - *Acme Corp: kickoff call* and *Northwind: content audit findings* are client notes. The Acme call has a cover and the properties *Client*, *Call* and *Brand guidelines received*. *Ideas for the December newsletter* has no notebook.

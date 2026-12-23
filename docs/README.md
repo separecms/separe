@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-22
+updated: 2026-12-23
 ---
 
 # Separe documentation
@@ -138,11 +138,11 @@ For the people who write, check and publish. Short pages, one task each, no code
 | [Page builder](guides/page-builder.md) | Arrays of section objects with previews and presets; rendering them. |
 | [Maps](guides/maps.md) | The map field: a point, points, a line or an area, address search and bounds; the map style in Settings › Media › Maps; querying with `geo::*` and rendering with MapLibre or Leaflet. |
 | [User profiles and author pages](guides/profiles.md) | A profile per person with an audience per field, custom profile fields, public profiles and author archives. |
-| [Workspace](guides/workspace.md) | The module with comments, discussions and notes: its three switches, what they share and who sees what. |
+| [Workspace](guides/workspace.md) | The module with comments, discussions and notes: when to write a note and when a page, its three switches, what they share and who sees what. |
 | [Comments](guides/comments.md) | Private comment threads on a document, a field or a block: replies, `@mentions`, reactions, the side panel, Waiting for me, notifications, MCP tools. An optional module, turned on per type. |
 | [Inbox](guides/inbox.md) | Needs you, Updates, My work and All tasks in one place, opened from the bell: the one count, snooze, done, review requests, followed views, email per kind, approval rules (two approvers for publishing) and reminders. |
 | [Collaboration](guides/collaboration.md) | Several people and agents in one document: who is here and in which field, carets in rich text, presence in document lists, live edits, merging edits made at the same time, conflicts with "Use theirs", offline. |
-| [Notes](guides/notes.md) | Team notes in notebooks, written in the page editor: personal or shared with the project, pinned, linked to documents, with subscribers, reminders, versions and a discussion. An optional module; never on a website. |
+| [Notes](guides/notes.md) | Notes and the pages you work with in one list. Notes in notebooks, written in the page editor: personal or shared with the project, pinned, linked to documents, with subscribers, reminders, versions and a discussion. An optional module; never on a website. |
 | [Discussions](guides/discussions.md) | A forum for each project's team: discussions with a title and replies, categories, pin, lock and the answer, `@mentions`, files and reactions, follow and unread, Waiting for me, emails, MCP tools. An optional module. |
 | [Preview links](guides/preview-links.md) | Share a draft or a release with someone without an account: a read-only page on the CMS, with an expiry, a label and a QR code; lists of links, revoke, extend, settings with who can share, MCP tools. |
 | [Publishing calendar](guides/calendar.md) | What is scheduled, planned and published, by day: month, week and list, filters, colours by status, drag to reschedule, plan a draft on a day, empty days, MCP tools and a private iCal feed. |

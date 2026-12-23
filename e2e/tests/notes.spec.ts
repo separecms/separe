@@ -1,6 +1,6 @@
 // TES-586: project notes (the `notes` module) in the Studio, at desktop width and at 375 px (the mobile project). Each
 // run creates its own project. Covered: the Notes entry in the sidebar (the sheet on phones), the empty state, Create
-// notebook (with an icon), Write a note (title and text saved as you type), the page's icon, cover (a private upload) and
+// notebook (with an icon), New page › Personal note (title and text saved as you type), the page's icon, cover (a private upload) and
 // a property of this note (no New property), the card in its date group with the icon, the ⋯ menu (pin: the Pinned
 // group first; share with the project), the note page's side column (notebook, Pinned, who can read it, subscribers,
 // a reminder), a numbered comment in the discussion below the note, Versions with Click to compare, the note's
@@ -52,8 +52,10 @@ test('notes: notebooks, write a note, cards by date, pin and share, the note pag
     await expect(page.locator('[data-testid="notebook-filter"][data-notebook="Team"]')).toHaveAttribute('data-state', 'on')
     await expect(page.locator('[data-testid="notebook-filter"][data-notebook="Team"]')).toContainText('💼')
 
-    // Write a note: a personal note in the notebook, its title focused; text saves as you type.
-    await page.getByTestId('notes-write').click()
+    // New page (TES-891): without a page type it offers the two notes; a personal one opens in the notebook, its title focused.
+    await page.getByTestId('notes-new').click()
+    await expect(page.getByRole('menuitem')).toHaveText([/Personal note.*Only you can read it/, /Shared note.*Everyone in the project/])
+    await page.getByTestId('notes-new-personal').click()
     await expect(page.getByTestId('note-page')).toBeVisible()
     const title = page.getByTestId('page-title')
     await expect(title).toBeFocused() // a new note focuses its title
@@ -141,6 +143,59 @@ test('notes: notebooks, write a note, cards by date, pin and share, the note pag
     expect((await api.get(N)).status()).toBe(404)
     expect((await api.patch(`/v1/projects/${PID}/modules`, { data: { modules: { 'workspace.notes': true } } })).ok()).toBe(true)
     expect((await (await api.get(N)).json()).total).toBe(1)
+  } finally {
+    await api.delete(`/v1/projects/${PID}?confirm=${PID}`)
+  }
+})
+
+// TES-891: one "New page" and one list for notes and pages, and the copy of a note into a page tree.
+test('new page: the kinds with who reads them, pages in the list, a personal note copied to a page', async ({ page, api }) => {
+  const created = await api.post('/v1/projects', { data: { name: uid('Pages ') } })
+  expect(created.status(), await created.text()).toBe(201)
+  const PID = (await created.json()).project.id as string
+  const studio = (path = '') => `/admin/p/${PID}/production${path}`
+  const N = `/p/${PID}/v1/notes/production`
+  try {
+    const schema = await api.put(`/v1/projects/${PID}/schema`, { data: { types: [{ name: 'wiki', type: 'document', title: 'Wiki page', visibility: 'private', tree: {}, fields: [
+      { name: 'title', type: 'string' }, { name: 'body', type: 'array', of: [{ type: 'block' }] },
+    ] }] } })
+    expect(schema.ok(), await schema.text()).toBe(true)
+
+    // A page from the Notes screen opens in Content, and joins the list with its type and readers.
+    await page.goto(studio('/notes'))
+    await page.getByTestId('notes-new').first().click()
+    await expect(page.getByTestId('notes-new-wiki')).toContainText('Everyone in the project whose role reads it')
+    await page.getByTestId('notes-new-wiki').click()
+    await expect(page).toHaveURL(/\/content\/wiki\/[^/?]+/)
+    await expect(page.getByTestId('editor-footer')).toBeVisible()
+    await page.goto(studio('/notes'))
+    await expect(page.getByTestId('page-card')).toHaveCount(1)
+    await expect(page.getByTestId('page-card').getByTestId('card-kind')).toHaveText('Wiki page: everyone in the project whose role reads it')
+
+    // A personal note with a table the type does not take: the dialog says both, and waits for the author's word.
+    const note = await api.post(N, { data: { title: 'Naming rules', body: 'Keep names short.\n\n| A | B |\n| - | - |\n| 1 | 2 |', visibility: 'personal' } })
+    expect(note.status(), await note.text()).toBe(201)
+    const id = (await note.json()).note.id as string
+    await page.reload()
+    const card = page.locator(`[data-testid="note-card"][data-note="${id}"]`)
+    await expect(card.getByTestId('card-kind')).toHaveText('Personal note: only you can read it')
+    await card.getByTestId('note-card-menu').click()
+    await page.getByTestId('note-copy').click()
+    await expect(page.getByTestId('note-copy-readers')).toContainText('Everyone in the project whose role reads this type')
+    await expect(page.getByTestId('note-copy-left-out')).toContainText('1 table')
+    await expect(page.getByTestId('note-copy-submit')).toBeDisabled()
+    await page.getByTestId('note-copy-agree').click()
+    await page.getByTestId('note-copy-submit').click()
+    await expect(page).toHaveURL(/\/content\/wiki\/[^/?]+/)
+    await expect(page.getByTestId('editor-footer')).toBeVisible()
+    expect((await (await api.get(`${N}/${id}`)).json()).note.visibility, 'the note stays as it was').toBe('personal')
+
+    // The filter leaves the pages: the empty one and the copy.
+    await page.goto(studio('/notes'))
+    await page.getByTestId('notes-filter-pages').click()
+    await expect(page.getByTestId('page-card')).toHaveCount(2)
+    await expect(page.getByTestId('note-card')).toHaveCount(0)
+    await expect(page.getByTestId('page-card').first()).toContainText('Naming rules')
   } finally {
     await api.delete(`/v1/projects/${PID}?confirm=${PID}`)
   }

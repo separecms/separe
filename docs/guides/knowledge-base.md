@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-22
+updated: 2026-12-23
 ---
 
 # Knowledge base
@@ -9,6 +9,8 @@ Keep a **knowledge base** in a project: a handbook, internal docs, support answe
 - Editors browse it as a tree in the Studio.
 - The [AI assistant](ai-assistant.md) answers questions from it, with citations.
 - External agents search and read it over MCP.
+
+For when a note is enough and when to write a page, read [Note or page](workspace.md#note-or-page).
 
 To cite the exact paragraph an answer came from, or to search the text of uploaded PDF and Word files, read [Passages and file text](passages.md).
 

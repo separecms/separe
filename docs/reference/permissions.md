@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-22
+updated: 2026-12-23
 ---
 
 # Permissions reference
@@ -770,6 +770,7 @@ What each operation needs:
 
 - **Write notes, notebooks and reminders:** `content:write`. A personal note: its author.
 - **Share a note or make it personal:** its author.
+- **Copy a note to a page:** its author, with the permission to create and read documents of the page type. The page then follows the project's roles.
 - **Delete a note:** its author, or `admin` for a shared note.
 - **Delete a notebook:** `admin`, or who created it.
 - **Subscribe and unsubscribe yourself:** a person who reads the note. Adding or removing other subscribers needs edit access.

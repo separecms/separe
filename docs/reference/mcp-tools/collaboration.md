@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-22
+updated: 2026-12-23
 ---
 
 # MCP: forms and collaboration
@@ -179,7 +179,7 @@ These tools are offered while notes are on, in the toolset `collaboration` (`?to
 
 **Note access**: a person's credential acts as that person and reads that person's personal notes. A project token needs `content:write` and writes shared notes only. Other people's personal notes never exist for an agent (`404 note_not_found`).
 
-- **`list_notes`** (group `content.read`, read-only) `{ notebook?, visibility?, pinned?, q?, linkedTo?, page?, pageSize?, sort?, order?, dataset? }` → `{ notes, notebooks, page, pageSize, total, pages, sort, order }`. Pinned first, then the newest (`sort` is `created`; `order: "asc"` lists the oldest first; at most 200 per page). Each note: `id, title, icon, excerpt, notebook, visibility, pinned, author, createdAt, updatedAt, rev, comments, links, subscribed, subscribers, reminder, studioUrl, can`; `notebook` is `{ id, title, icon }`.
+- **`list_notes`** (group `content.read`, read-only) `{ notebook?, visibility?, pinned?, q?, linkedTo?, withPages?, page?, pageSize?, sort?, order?, dataset? }` → `{ notes, notebooks, page, pageSize, total, pages, sort, order }`. `withPages: true` adds `workedOn`: the pages your person created or changed in the last 90 days, each with its type and who reads it (`readers`). Pinned first, then the newest (`sort` is `created`; `order: "asc"` lists the oldest first; at most 200 per page). Each note: `id, title, icon, excerpt, notebook, visibility, pinned, author, createdAt, updatedAt, rev, comments, links, subscribed, subscribers, reminder, studioUrl, can`; `notebook` is `{ id, title, icon }`.
 - **`get_note`** (group `content.read`, read-only) `{ id, people?, dataset? }` → `{ note }` with `body` (Portable Text), `cover` (an image value, or `null`), `properties` (`[{ _key, name, kind, value, options?, to? }]`), `subscriberList` and `reminders`. `people: true` adds `people`: who may be added as subscribers.
 - **`write_note`** (group `content.write`, not destructive) `{ title?, body?, icon?, cover?, properties?, visibility?, notebook?, pinned?, links?, subscribers?, dryRun?, dataset? }`
   - `body` is Markdown (mentions `@[Name](user:<id>)` or `<@user id>`) or Portable Text.
@@ -188,6 +188,7 @@ These tools are offered while notes are on, in the toolset `collaboration` (`?to
   - `cover` is an image asset id, or `{ asset: { _ref }, hotspot? }`. Upload it with `upload_asset { private: true }`, so it is as private as the note.
   - `properties` are the note's own properties, `[{ name, kind, value?, options?, to? }]`. `kind` is `text`, `number`, `checkbox`, `date`, `url`, `select`, `multiSelect`, `person` or `relation`. At most 50, with names unique ignoring case.
 - **`update_note`** (group `content.write`, idempotent) `{ id, title?, body?, icon?, cover?, properties?, notebook?, visibility?, pinned?, links?, ifRevisionID?, dryRun?, dataset? }`: the body and the properties are replaced as a whole (a property keeps its `_key` by name); `null` removes the icon, the cover or the properties; `visibility` is the author's to change.
+  - `copyTo: { type, parent?, site?, lang?, personal?, leaveOut? }`, sent alone, copies the author's note into a new draft of a page type ([Copy a note to a page](../../guides/workspace.md#copy-a-note-to-a-page)). Use `dryRun: true` first: it says who can read the copy and what does not fit. `personal: true` and `leaveOut: true` confirm them.
 - **`delete_note`** (group `content.write`, destructive) `{ id, dryRun?, confirm, dataset? }`: `dryRun: true` first, then `confirm: true`. The note goes to the Trash (`restore_deleted_document { kind: "notes", id }` brings it back; deleting it for good is Studio only) and its reminders are cancelled. AI agents wait for a person's approval (the fixed floor).
 - **Notebooks**: `list_notes` returns them (`notebooks`, each with its `icon`). `call_api` `POST /p/<project>/v1/notes/<dataset>/notebooks` with `body: { title, description?, icon? }` creates one (`dryRun: true` checks it first); `PATCH /p/<project>/v1/notes/<dataset>/notebooks/<id>` changes the name or the icon.
 - **Following a note**: `call_api` `POST /p/<project>/v1/notes/<dataset>/<id>/follow` with `body: { following, userIds? }` follows (`true`; the Studio's **Follow**) or unfollows (`false`), like a discussion; `userIds` adds or removes other people who may read the note instead (needs edit access). Without `userIds` it is your person (`403 notes_people_only` for a project token). Commenting and being @mentioned subscribe a person too.
