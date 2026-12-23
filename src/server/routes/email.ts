@@ -340,7 +340,7 @@ export function registerEmail(http: Http, app: App, h: Helpers) {
 
   // ---------------------------------------------------------------- provider webhooks (public)
   // whileReadOnly (WS-O3): bounces and complaints keep being recorded, so nobody is mailed again at a dead address later.
-  http.post('/p/:pid/:ver/email/events/:provider', { whileReadOnly: true }, async (c) => {
+  http.post('/p/:pid/:ver/email/events/:provider', { whileReadOnly: true, fromAnywhere: true }, async (c) => {
     const provider = c.req.param('provider')
     if (!(EVENT_PROVIDERS as readonly string[]).includes(provider)) throw new SepareError(404, 'not_found', 'Not found', { hint: `Providers: ${EVENT_PROVIDERS.join(', ')}` })
     const declared = Number(c.req.header('content-length'))
@@ -583,13 +583,13 @@ export function registerEmail(http: Http, app: App, h: Helpers) {
     invalidLinks.hit(ip)
     return { ok: false as const, limited: false }
   }
-  http.get(`${UNSUBSCRIBE_PATH}:token`, (c) => {
+  http.get(`${UNSUBSCRIBE_PATH}:token`, { fromAnywhere: true }, (c) => {
     const t = unsubscribeTarget(c)
     if (!t.ok) return page(c, t.limited ? 429 : 404, unsubscribePage({ state: 'invalid', settings: notificationsUrl(app) }))
     const digestName = DEFINED_DIGEST.test(t.kind) ? digests(app).store.get(t.kind.slice('digest:'.length))?.definition.name ?? null : null
     return page(c, 200, unsubscribePage({ state: 'confirm', kind: t.kind, action: `${UNSUBSCRIBE_PATH}${t.token}`, settings: notificationsUrl(app), digestName }))
   })
-  http.post(`${UNSUBSCRIBE_PATH}:token`, async (c) => {
+  http.post(`${UNSUBSCRIBE_PATH}:token`, { fromAnywhere: true }, async (c) => {
     const html = (c.req.header('accept') ?? '').includes('text/html')
     const t = unsubscribeTarget(c)
     if (!t.ok) {

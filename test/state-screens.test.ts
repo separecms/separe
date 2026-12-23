@@ -209,6 +209,7 @@ const ACTION_KEPT: Record<string, [number, string]> = {
   'screens/email/TransportStatusCard.tsx': [1, 'a status: the saved transport cannot send (the server, an organization, a project)'],
   'screens/firewall/ListsCard.tsx': [1, 'the sources that failed, inside an update’s result'],
   'screens/i18n/RedirectsSettings.tsx': [1, 'a redirect loop found in the rules (validation)'],
+  'screens/instance/AllowedAddressesPage.tsx': [1, 'the answer to an address that is none, at its field (validation)'],
   'screens/instance/LlmConnections.tsx': [1, 'a status: the saved model cannot answer'],
   'screens/instance/MessageLog.tsx': [1, 'the error column of a failed message'],
   'screens/instance/UpdatesPage.tsx': [1, 'a status: the running version is deprecated'],

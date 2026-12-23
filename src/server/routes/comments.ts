@@ -89,7 +89,7 @@ export function registerComments(http: Http, app: App, h: Helpers) {
     await att.removePending(ctx, c.req.param('aid'))
     return c.json({ removed: c.req.param('aid') })
   })
-  r.get('/comments/:dataset/attachments/:aid', async (c) => {
+  r.get('/comments/:dataset/attachments/:aid', { fromAnywhere: true }, async (c) => {
     const pid = c.req.param('pid')!, dataset = c.req.param('dataset')!, aid = c.req.param('aid')
     const ds = app.admin.project(pid) ? app.admin.dataset(pid, dataset) : undefined
     const row = att.row(aid)

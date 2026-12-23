@@ -126,6 +126,7 @@ export const RESULTS: { value: string; label: string; tone: Tone }[] = [
   { value: 'link_used', label: 'Link reused', tone: 'warn' },
   { value: 'link_invalid', label: 'Link invalid', tone: 'warn' },
   { value: 'other_browser', label: 'Link in another browser', tone: 'warn' },
+  { value: 'address_not_allowed', label: 'Address not allowed', tone: 'bad' },
 ]
 export const RESULT = Object.fromEntries(RESULTS.map((r) => [r.value, r])) as Record<string, (typeof RESULTS)[number]>
 

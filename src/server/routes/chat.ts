@@ -41,7 +41,7 @@ export function registerChat(http: Http, app: App, h: Helpers) {
 
   // The platform's events. Authorization carries the platform's token, not a Separe credential (src/server/http.ts
   // lets it through for this path only); the connection's adapter verifies it before the body is used.
-  http.post('/p/:pid/:ver/chat/:id/events', { ownCredential: true }, async (c) => {
+  http.post('/p/:pid/:ver/chat/:id/events', { ownCredential: true, fromAnywhere: true }, async (c) => {
     const pid = c.req.param('pid')!
     app.project(pid)
     requireChat(app, pid)

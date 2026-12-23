@@ -14,13 +14,13 @@
 import { useMemo } from 'react'
 import { useLocation } from 'react-router'
 import { useQuery } from '@tanstack/react-query'
-import { Activity, BellRing, Blocks, Bot, Hand, BrickWallShield, Building2, ChartNoAxesCombined, CircleArrowUp, Database, DatabaseBackup, Fingerprint, Globe, HeartPulse, History, KeyRound, LogIn, Mail, MailSearch, UsersRound, Trash2 } from 'lucide-react'
+import { Activity, BellRing, Blocks, Bot, Hand, BrickWallShield, Building2, ChartNoAxesCombined, CircleArrowUp, Database, DatabaseBackup, Fingerprint, Globe, HeartPulse, History, KeyRound, LogIn, Mail, MailSearch, MapPinCheck, UsersRound, Trash2 } from 'lucide-react'
 import { useAuth } from '@/lib/auth'
 import { useInstanceModules } from '@/lib/modules'
 import { ORGANIZATION, orgAccess, orgApi, orgEnv, orgKeys, orgModuleOn, useOrganizations, useSingleOrganization, type OrgSectionId } from '@/lib/organizations'
 import { destinations, visible, type NavEnv, type NavNode, type NavTree } from '@/lib/nav-tree'
 
-export type AdminSection = 'users' | 'organizations' | 'deleted-projects' | 'activity' | 'health' | 'database' | 'analytics' | 'messages' | 'site' | 'updates' | 'modules' | 'plugins' | 'firewall' | 'traffic' | 'sign-in' | 'tokens' | 'approvals' | 'client-details' | 'email' | 'ai' | 'backups' | 'notifications'
+export type AdminSection = 'allowed-addresses' | 'users' | 'organizations' | 'deleted-projects' | 'activity' | 'health' | 'database' | 'analytics' | 'messages' | 'site' | 'updates' | 'modules' | 'plugins' | 'firewall' | 'traffic' | 'sign-in' | 'tokens' | 'approvals' | 'client-details' | 'email' | 'ai' | 'backups' | 'notifications'
 
 /** What decides whether a page shows: the server's modules, and whether it has organizations. Everyone here is an instance admin. */
 export interface ServerEnv extends NavEnv { organizations: boolean }
@@ -77,6 +77,7 @@ export const SERVER_ADMIN: NavTree<ServerEnv, ServerNode> = {
     { id: 'sign-in', label: 'Sign-in methods', icon: LogIn, group: 'security', hint: 'How people sign in (email and password, magic link) and how long they stay signed in', keywords: 'login password magic link passwordless email link authentication providers sessions timeout logout sign out remember me idle inactivity', parts: [
       { id: 'sessions', label: 'Sessions', hint: 'How long people stay signed in: idle timeout, Remember me, maximum', keywords: 'timeout logout sign out remember me idle inactivity step-up confirm' },
     ] },
+    { id: 'allowed-addresses', label: 'Allowed addresses', icon: MapPinCheck, group: 'security', hint: 'Let people use this server only from chosen IP addresses, such as your office or VPN', keywords: 'ip address allowlist whitelist restrict limit access office vpn network range cidr lock out' }, // TES-993
     // TES-475. TES-881: "API" at every level (a project's Settings › API, an organization's API).
     { id: 'tokens', label: 'API', icon: KeyRound, group: 'security', hint: 'Instance tokens: service credentials that read every project or the server\'s operations', keywords: 'instance token tokens tsi service credential api key monitoring read ops' },
     { id: 'approvals', label: 'Approvals', icon: Hand, group: 'security', hint: 'Rules for the whole server: who must approve what, how many people, and which calls of agents wait', keywords: 'approve approval rules agent request held call wait policy two approvers four eyes' }, // TES-890

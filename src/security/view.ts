@@ -72,6 +72,12 @@ function sentenceOf(e: StoredEvent, ua: UaInfo & { label: string }, name?: strin
       case 'link_invalid': return `An invalid sign-in link was opened ${from}${times}.`.replace(/\s+/g, ' ')
       case 'other_browser': return `A sign-in link for ${who(e, name)} was opened in another browser than the one that asked for it ${from}.`.replace(/\s+/g, ' ')
     }
+    if (e.result === 'address_not_allowed') { // TES-993: Allowed addresses
+      const via = e.details?.via, token = typeof e.details?.token === 'string' ? `the token ${e.details.token}` : 'a token or an agent'
+      return via === 'token' ? `A request with ${token} was refused ${from}: the address is not allowed${times}.`.replace(/\s+/g, ' ')
+        : via === 'session' ? `${who(e, name)} was refused ${from}: the address is not allowed${times}. They are still signed in.`.replace(/\s+/g, ' ')
+        : `An attempt to sign in was refused ${from} before the password was checked: the address is not allowed${times}.`.replace(/\s+/g, ' ')
+    }
     if (e.action === 'auth.logout') return `${who(e, name)} signed out ${from}.`.replace(/\s+/g, ' ')
     if (e.action === 'auth.magic_link_sent') return `A sign-in link was sent to ${who(e, name)}, asked for ${from}.`.replace(/\s+/g, ' ')
     if (e.action === 'auth.magic_link_requested') return `A sign-in link was asked for ${e.account ?? 'an address'} ${from}; no link was sent.`.replace(/\s+/g, ' ')

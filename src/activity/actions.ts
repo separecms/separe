@@ -238,6 +238,8 @@ const SUMMARIES = {
   'auth.step_up_remember_ended': (d) => `Is asked to confirm sensitive changes again${REMEMBER_ENDS[String(d.reason)] ? ` (${REMEMBER_ENDS[String(d.reason)]})` : ''}`, // TES-693
   'auth.magic_link_sent': (d) => `Asked for a sign-in link${d.email ? ` for ${d.email}` : ''}`, // TES-537
   'auth.magic_link_requested': (d) => `Asked for a sign-in link${d.email ? ` for ${d.email}` : ''}; none was sent (no active account)`, // TES-767: the security log only
+  'auth.address_refused': () => 'Refused outside the allowed addresses', // TES-993: the security log only
+  'auth.token_address_refused': (d) => `Refused ${d.token ? `the token "${d.token}"` : 'a token or an agent'} outside the allowed addresses`, // TES-993: the security log only
   'auth.2fa.enabled': () => 'Turned on two-factor authentication',
   'auth.2fa.disabled': () => 'Turned off two-factor authentication',
   'auth.2fa.recovery_regenerated': () => 'Made new two-factor recovery codes',
@@ -253,6 +255,14 @@ const SUMMARIES = {
   'auth.password.reset_requested': (d) => `Asked for a password reset link${d.email ? ` for ${d.email}` : ''}`,
   'auth.session.revoked': () => 'Signed out a session',
   'instance.sign_in_methods_updated': (d) => { const ch = (d.changes ?? {}) as Record<string, boolean>; const name = (k: string) => (k === 'magic_link' ? 'the magic link' : k === 'password' ? 'password sign-in' : k); return `Turned ${Object.entries(ch).map(([k, v]) => `${name(k)} ${v ? 'on' : 'off'}`).join(' and ') || 'sign-in methods'}` },
+  // TES-993: how many addresses, never which: agents may read the activity log and not the list.
+  'instance.allowed_addresses_updated': (d) => {
+    const parts = [
+      d.enabled !== undefined ? `turned the limit ${d.enabled ? 'on' : 'off'}` : null, d.credentials !== undefined ? `${d.credentials ? 'extended it to' : 'took it off'} tokens and agents` : null,
+      num(d.added) ? `added ${count(d.added, 'entry', 'entries')}` : null, num(d.removed) ? `removed ${count(d.removed, 'entry', 'entries')}` : null, num(d.notes) ? `changed ${count(d.notes, 'note')}` : null,
+    ].filter(Boolean)
+    return `Changed the allowed addresses${parts.length ? `: ${parts.join(', ')}` : ''}${num(d.entries) !== null ? ` (${count(d.entries, 'entry', 'entries')} on the list)` : ''}`
+  },
   ...family('user', {
     created: (d, l) => `Created the account of ${person(d, l)}${d.instanceAdmin ? ' (instance admin)' : ''}`,
     deleted: (d, l) => `Deleted the account of ${person(d, l)}`,

@@ -35,6 +35,8 @@ Agents and tokens get `403 studio_only` on every write under `/v1/auth/` except 
 | POST | `/v1/auth/magic-link` | A | Ask for a sign-in link by email ([Sign-in links](#sign-in-links)). |
 | POST | `/v1/auth/magic-link/verify` | link + browser | Use a sign-in link: a session, or the two-factor step. |
 | GET, PATCH | `/v1/instance/sign-in-methods` | instance admin | The [sign-in methods](#sign-in-methods) of the server. |
+| GET, PATCH | `/v1/instance/allowed-addresses` | instance admin | The [allowed addresses](#allowed-addresses) of the server. |
+| POST | `/v1/instance/allowed-addresses/test` | instance admin | Would one address get in? |
 
 - **GET `/v1/auth/status`**:
 
@@ -290,7 +292,7 @@ The magic link sign-in method. Guide: [Sign-in methods](../../guides/sign-in-met
   - an administrator changing the account's address;
   - an instance admin turning it off (`stepUpMinutes: 0`) or shortening it.
 - **POST `/v1/auth/step-up/link`**: `{ action? }` → `{ ok, expiresInMinutes: 10, message }`. It emails a single-use link (`/admin/step-up#ticket=…`) to the person's address, bound to this browser (the cookie `separe_stepup`) and this session.
-  - `action` names the change in the email: `restore`, `download`, `two-factor`, `email`, `password`, `site-address`, `sign-in-methods`, `backups`, `server-email`, `database`, `instance-admin`, `instance-token` or `agent-access`.
+  - `action` names the change in the email: `restore`, `download`, `two-factor`, `email`, `password`, `site-address`, `sign-in-methods`, `allowed-addresses`, `backups`, `server-email`, `database`, `instance-admin`, `instance-token` or `agent-access`.
   - `503 step_up_link_unavailable` without an email transport that sends (the dev inbox works on a development server). The magic link sign-in method is not needed.
   - Also unavailable for 24 hours after the server's email transport changed (`details.reason: "transport_changed"`). The first setting of the transport is not a change.
   - Limits: 3 links per session in 10 minutes and 10 per person a day (`429 rate_limited`).
@@ -315,6 +317,27 @@ Server admin › Sign-in methods. Instance admins. Agents read them (MCP `get_se
   - While password sign-in is off, `PATCH /v1/instance/email` to the dev inbox or the server log, any save without `verify: true`, and `DELETE /v1/instance/email`, answer `409 sign_in_lockout` too.
   - The `test_email` check counts only a test of the saved instance transport (`POST /v1/instance/email/test`, or a saved `PATCH /v1/instance/email` with `testTo`) that went out after the last change to Server admin › Email: never a dry run and never an organization's test.
   - Recorded as `instance.sign_in_methods_updated`. The way back on the server: `separe-server instance on password` ([CLI](../cli/server.md#instance)).
+
+### Allowed addresses
+
+Server admin › Allowed addresses. Instance admins with a Studio session. Agents and tokens can neither read nor change them (`403 studio_only`). Guide: [Allowed addresses](../../self-hosting/security.md#allowed-addresses).
+
+- **GET `/v1/instance/allowed-addresses`** → `{ enabled, credentials, revision, updatedAt, updatedBy, entries, you, recovery, limits }`:
+  - `enabled`: the limit for people. `credentials`: the limit for tokens and agents too; it counts only while `enabled` is `true`.
+  - `entries`: `[{ address, note, addedAt, addedBy }]`.
+  - `you`: `{ address, entry, suggestion, problem }`: the caller's own address, the entry that covers it (or `null`), what to add for it, and `{ code, message, hint }` when Separe cannot tell who connects.
+  - `recovery`: the command that turns the limit off on the server.
+- **PATCH `/v1/instance/allowed-addresses`**: `{ enabled?, credentials?, entries?: [{ address, note? }], revision?, dryRun? }` → the view plus `changed`.
+  - `entries` is the whole list. An entry that was there keeps when it was added and by whom.
+  - `revision`: the value you read. Another one answers `409 allowed_addresses_changed`.
+  - `dryRun: true` runs the same checks, saves nothing, and adds `shutOut`: the instance admins whose recent sessions the change would refuse.
+  - `400 invalid_allowed_address` lists every problem in `details.problems` (`index`, `field`, `message`, `hint`).
+  - `409 allowed_addresses_empty`, `address_self_lockout` or `client_address_unknown` when the change would lock people out.
+  - A change while the limit is on, and turning it on, need a [step-up confirmation](#step-up-confirmation).
+  - Recorded as `instance.allowed_addresses_updated`. The way back on the server: `separe-server instance off allowed_addresses` ([CLI](../cli/server.md#instance)).
+- **POST `/v1/instance/allowed-addresses/test`**: `{ address }` → `{ address, allowed, entry }`: whether the saved list has the address, and the entry that lets it in. It changes nothing.
+
+While the limit is on, a session or a way to get one from another address answers `403 address_not_allowed` on every route, before any password, code or link is read. `/oauth/token` answers `403` with the OAuth error `access_denied`.
 
 ### Sessions
 

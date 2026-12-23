@@ -9,10 +9,11 @@
 import { useEffect } from 'react'
 import { useQueryClient, type QueryClient } from '@tanstack/react-query'
 import { qk } from './queries'
-import { isOwnTransaction } from './api'
+import { api, isOwnTransaction } from './api'
 import { invalidateDesk } from '@/components/structure/api'
 import { PRESENCE_SESSION, emitPresence, emitWelcome, type PresenceEvent } from './realtime/presence' // TES-434
 import { applyListPresence, seedListPresence } from './realtime/list-presence' // TES-434: avatars in document lists
+import { addressStore } from './address-gate'
 import { onTabVisible, tabVisible } from './tab-visible'
 
 /** A change event (docs/reference/http-api/querying.md#live-content). */
@@ -132,7 +133,15 @@ export function useLiveUpdates(pid: string, ds: string | undefined, enabled = tr
       es.addEventListener('goaway', () => { gone = true; es?.close() })
       es.onerror = () => {
         // EventSource retries on its own while the connection drops; a refused stream (401, 429) ends in CLOSED.
-        if (es?.readyState === EventSource.CLOSED && !stopped) { clearTimeout(retry); retry = setTimeout(connect, 15_000) }
+        if (es?.readyState !== EventSource.CLOSED || stopped) return
+        clearTimeout(retry)
+        // TES-993: refused because of this address? The question waits until it is allowed again, then the stream opens at once.
+        const mine = es, before = addressStore.returns()
+        void api('/v1/auth/status', { passive: true }).catch(() => { /* connect says more */ }).then(() => {
+          if (stopped || es !== mine) return // the tab was away meanwhile: coming back opened a stream
+          clearTimeout(retry)
+          retry = setTimeout(connect, addressStore.returns() !== before ? 0 : 15_000)
+        })
       }
     }
     const off = onTabVisible((visible) => {

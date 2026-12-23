@@ -549,13 +549,13 @@ It prints:
 
 - **The site address**: the address, where it comes from (the setting, or `SEPARE_PUBLIC_URL`, which locks it), the previous address and its redirect, the media host, the server's addresses and how certificates are made.
 - **Project hosts**: the pattern, or `off`.
-- **One table of the switches**: every module and every sign-in method, whether it is on, its kind (`module` or `sign-in`), and a note. A module's note says whether its state is the default or set for the server. A sign-in method that is on but cannot be used (for example the magic link without an email transport) says why.
+- **One table of the switches**: every module, every sign-in method and the allowed addresses, whether it is on, its kind (`module`, `sign-in` or `access`), and a note. A module's note says whether its state is the default or set for the server. A sign-in method that is on but cannot be used (for example the magic link without an email transport) says why.
 
-`--json` prints `{ siteAddress, modules: [{ name, enabled, source }], signIn: [...] }`. `source` is `default` or `instance`; `signIn` is the list `GET /v1/instance/sign-in-methods` answers.
+`--json` prints `{ siteAddress, modules: [{ name, enabled, source }], signIn: [...], access: [{ id, enabled, entries, credentials }] }`. `source` is `default` or `instance`; `signIn` is the list `GET /v1/instance/sign-in-methods` answers. `access` has the allowed addresses: `entries` is how many are on the list.
 
-### Modules and sign-in methods on or off
+### Modules, sign-in methods and allowed addresses on or off
 
-The [optional modules](../../self-hosting/modules.md) and the [sign-in methods](../../guides/sign-in-methods.md) (`password`, `magic_link`) go on and off with the same two commands. One command can name several.
+The [optional modules](../../self-hosting/modules.md) and the [sign-in methods](../../guides/sign-in-methods.md) (`password`, `magic_link`) and the [allowed addresses](../../self-hosting/security.md#allowed-addresses) (`allowed_addresses`) go on and off with the same two commands. One command can name several.
 
 ```bash
 npx separe-server instance on automations analytics
@@ -563,22 +563,24 @@ npx separe-server instance off firewall
 npx separe-server instance on password
 npx separe-server instance on magic_link
 npx separe-server instance off magic_link
+npx separe-server instance off allowed_addresses
 ```
 
 - **`on <name> [<name> …]`**: turns modules or sign-in methods on for the whole server. A name that is neither (`calendar`, `type_locks`, `preview_links`, `reach_probe`, `client_details`, `knowledge`) answers `not_a_module` with where it is set ([Not modules](../../self-hosting/modules.md#not-modules)). An organization or a project can still turn a module off for itself.
 - **`off <name> [<name> …]`**: turns them off for the whole server.
 - **`--json`**: the resulting state, as `instance --json` prints it without the address.
 
-Two ways back in:
+Three ways back in:
 
 - **`instance off firewall`** is the way out when a [firewall](../../self-hosting/firewall.md#safety) rule locked everyone out of the Studio.
+- **`instance off allowed_addresses`** is the way back in when the [allowed addresses](../../self-hosting/security.md#if-nobody-can-get-in) locked everyone out, for example because the office got a new address. The list is kept. `instance on allowed_addresses` turns the limit on again; an empty list answers `allowed_addresses_empty`.
 - **`instance on password`** is the way back in when sign-in is by link only and email stopped working: everyone signs in with the password they had. When every instance admin signs in without a password, turn password sign-in on, then print a one-time link that sets a password with [`users reset-link`](#users-reset-link).
 
 Rules:
 
-- An unknown name stops the command before anything changes: `unknown_module`. The error lists the modules and the sign-in methods in its details.
+- An unknown name stops the command before anything changes: `unknown_module`. The error lists the modules, the sign-in methods and `allowed_addresses` in its details.
 - Turning a sign-in method off runs the same lock-out guard as the Studio (`sign_in_lockout`, exit code `1`, with the missing checks). Password sign-in goes off only while the magic link is on, a delivering transport sent a test email, and an active instance admin has a verified address. The magic link cannot go off while password sign-in is off.
-- Changes are in the activity log as `instance.modules` and `instance.sign_in_methods_updated`.
+- Changes are in the activity log as `instance.modules`, `instance.sign_in_methods_updated` and `instance.allowed_addresses_updated`.
 
 ### Address and project hosts
 

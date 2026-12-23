@@ -228,7 +228,7 @@ export class SecurityLog implements SecuritySink {
   observe(c: Context, started: number) {
     if (this.closed) return
     const path = c.req.path
-    if (path === '/healthz') return
+    if (path === '/healthz' || c.get('addressRefused')) return // TES-993: a refused address has its own event
     const status = c.res?.status ?? 200
     const fw = c.get('firewall') as { action: string; ruleId: string; reason?: string } | undefined
     const principal = c.get('principal') as { kind: string; agent?: unknown } | undefined

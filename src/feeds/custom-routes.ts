@@ -43,7 +43,7 @@ async function serve(c: Context<Env>, app: App, kit: FeedRouteKit, r: Reader, ca
 }
 
 export function registerCustomFeedRoutes(p: Http, app: App, kit: FeedRouteKit) {
-  p.get('/feeds/:dataset/custom/:file', async (c) => {
+  p.get('/feeds/:dataset/custom/:file', { fromAnywhere: true }, async (c) => {
     const r = kit.reader(c)
     const m = /^([a-z0-9-]+)\.([a-z]+)$/.exec(c.req.param('file'))
     const { custom, index, stamp } = await customFeeds(app).catalog(r)

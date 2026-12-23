@@ -108,8 +108,8 @@ export function registerAuth(http: Http, app: App, h: Helpers) {
   const { userOf, body } = h
   const id = app.identity
   // ---------------------------------------------------------------- meta
-  http.get('/', (c) => c.redirect('/admin/'))
-  http.get('/healthz', (c) => {
+  http.get('/', { fromAnywhere: true }, (c) => c.redirect('/admin/'))
+  http.get('/healthz', { fromAnywhere: true }, (c) => {
     // P (TES-013): on Postgres the database is a network service; an unreachable database makes the instance unhealthy.
     if (app.database === 'postgres') { try { app.admin.userCount() } catch { return c.json({ ok: false, database: app.database, version: VERSION }, 503) } }
     // TES-441: during a Studio restore the process is healthy (200, so container health checks do not kill it half way)
@@ -122,11 +122,11 @@ export function registerAuth(http: Http, app: App, h: Helpers) {
   // (http links to the public pages, /llms/<path>.md in routes/docs.ts), and /llms-full.txt with the pages in full.
   const ecosystem = `${app.config.publicUrl}/llms/getting-started/ecosystem.md`
   const text = (body: string) => new Response(body, { headers: { 'Content-Type': 'text/plain; charset=utf-8', 'Cache-Control': 'public, max-age=300' } })
-  http.get('/llms.txt', () => text(`${instanceLlmsTxt(app.config.publicUrl)}\n${skillsLlms(app.config.publicUrl, { compact: true, ecosystem })}`))
-  http.get('/llms-full.txt', () => text(`${instanceLlmsFull(app.config.publicUrl)}\n${skillsLlms(app.config.publicUrl, { ecosystem })}`))
+  http.get('/llms.txt', { fromAnywhere: true }, () => text(`${instanceLlmsTxt(app.config.publicUrl)}\n${skillsLlms(app.config.publicUrl, { compact: true, ecosystem })}`))
+  http.get('/llms-full.txt', { fromAnywhere: true }, () => text(`${instanceLlmsFull(app.config.publicUrl)}\n${skillsLlms(app.config.publicUrl, { ecosystem })}`))
   // TES-344: the quickstart written for AI coding agents, public like /llms.txt (it is in every image and on GitHub),
   // so an agent can follow it before it has signed in or connected MCP.
-  http.get('/llms/ai-coding-agents.md', (c) => new Response(agentQuickstart(app.config.publicUrl), { headers: { 'Content-Type': 'text/markdown; charset=utf-8', 'Cache-Control': 'public, max-age=300' } }))
+  http.get('/llms/ai-coding-agents.md', { fromAnywhere: true }, (c) => new Response(agentQuickstart(app.config.publicUrl), { headers: { 'Content-Type': 'text/markdown; charset=utf-8', 'Cache-Control': 'public, max-age=300' } }))
 
   // ---------------------------------------------------------------- auth
   // TES-758: the hint says where this server's token is (the .env file, the environment or the log), as the wizard does.

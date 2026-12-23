@@ -315,7 +315,7 @@ export class Firewall {
     const status = c.res?.status ?? 200
     if (status < 400 || status >= 500) return
     const fw = c.get('firewall') as FirewallContextDecision | undefined
-    if (fw?.ruleId === 'auto-ban') return
+    if (fw?.ruleId === 'auto-ban' || c.get('addressRefused') === 'person') return // TES-993: a person with an open tab outside the allowed addresses is no attacker
     const p = c.get('principal') as Principal | undefined
     if (p && p.kind !== 'anonymous') return
     for (const scope of [inst, proj]) {

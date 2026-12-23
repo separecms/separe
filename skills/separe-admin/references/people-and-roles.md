@@ -95,6 +95,14 @@ How people sign in to the Studio: **Email and password** (`password`) and **Magi
 - Sensitive changes in the Studio (a restore, downloading an archive with the secret key, two-factor authentication, an email change, a password) need a person's "Confirm it's you" ([step-up](../../../docs/self-hosting/security.md#step-up-confirmation)): you get `403 step_up_people_only`. Tell the user to do it in the Studio. You change the site address with `confirm: true`, without it.
 - A person locked out without a password: an admin on the server runs `separe-server instance on password`, then `separe-server users reset-link <address>`.
 
+## Allowed addresses (people only)
+
+**Server admin › Allowed addresses** can limit the Studio to chosen IP addresses, for everybody on the server ([guide](../../../docs/self-hosting/security.md#allowed-addresses)). You can neither read nor change it (`403 studio_only`).
+
+- `403 address_not_allowed` on your own call: the limit covers tokens and agents too, and you connect from an address that is not on the list. Do not retry. Tell the user `details.address`, so an instance admin can add it or turn **Limit tokens and agents too** off.
+- A person who cannot get in connects from the office or its VPN, or sends the address the page shows to an instance admin.
+- When nobody can get in, an admin on the server runs `separe-server instance off allowed_addresses`. The list is kept.
+
 ## See as another user (people only)
 
 An admin can use the Studio as a chosen person to check what a role really shows: **Server admin › Users › (a user) › See as this user**, or **⋯ › See as this user** in a project's Members and an organization's members. It is read-only unless the admin allows changes, time-limited and recorded in the activity log as "Admin as User".

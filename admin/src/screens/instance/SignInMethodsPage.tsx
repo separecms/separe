@@ -6,7 +6,7 @@
 // section: "signin" }.
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Link } from 'react-router'
-import { ArrowRight, CircleAlert, CircleCheck, KeyRound, Loader2, Mail, Send, Terminal } from 'lucide-react'
+import { ArrowRight, CircleAlert, CircleCheck, KeyRound, Loader2, Mail, Send } from 'lucide-react'
 import { toast } from 'sonner'
 import { api } from '@/lib/api'
 import { toastError } from '@/lib/toast'
@@ -16,7 +16,8 @@ import { Button } from '@/components/ui/button'
 import { Skeleton } from '@/components/ui/skeleton'
 import { Switch } from '@/components/ui/switch'
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
-import { CopyButton, ErrorState } from '@/components/app/common'
+import { ErrorState } from '@/components/app/common'
+import { RecoveryCommand } from '@/components/app/RecoveryCommand'
 import { PageHeader, SectionCard } from '@/components/app/layout'
 import { useStepUp, type StepUpProof } from '@/components/identity/StepUp'
 import { cn } from '@/lib/utils'
@@ -142,14 +143,7 @@ export function SignInMethodsPanel() {
             <TwoFactorPolicyCard level="instance" canManage />{/* TES-835: required two-factor authentication */}
 
             <SectionCard title="If nobody can sign in" description="For example when sign-in is by link only and email stopped working. Run this on the server: it turns password sign-in back on for everyone, with the passwords they had.">
-              <div className="space-y-2">
-                <div className="flex items-center gap-2 rounded-lg border bg-muted/40 px-3 py-2">
-                  <Terminal className="size-4 shrink-0 text-muted-foreground" aria-hidden />
-                  <code className="min-w-0 flex-1 font-mono text-xs break-all" data-testid="sign-in-recovery-command">{v.passwordOff.recovery}</code>
-                  <CopyButton text={v.passwordOff.recovery} size="icon-sm" variant="ghost" label="Copy command" />
-                </div>
-                <p className="text-xs text-muted-foreground">Docker: <code className="font-mono break-all">docker compose exec separe {v.passwordOff.recovery}</code></p>
-              </div>
+              <RecoveryCommand command={v.passwordOff.recovery} testId="sign-in-recovery-command" />
             </SectionCard>
           </div>
         )}

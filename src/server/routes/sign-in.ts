@@ -31,6 +31,7 @@ const STEP_UP_ACTIONS: Record<string, string> = {
   'instance-admin': 'give someone instance admin rights or change another person\'s sign-in', 'instance-token': 'create an instance token', 'agent-access': 'give an agent instance-wide access', 'admin-token': 'create a token that can administer', 'admin-role': 'give a role that administers', // TES-596
   sessions: 'make "Don\'t ask again" last longer', // TES-693
   'server-update': 'update this server to a new Separe version', // TES-775
+  'allowed-addresses': 'change which addresses people can use this server from', // TES-993
 }
 
 /** "Firefox on macOS" for the email, or null when the user agent says nothing useful. */

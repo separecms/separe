@@ -131,7 +131,7 @@ export function registerMedia(http: Http, app: App, h: Helpers) {
     const num = (k: string) => (c.req.query(k) === undefined ? undefined : Number(c.req.query(k)))
     return c.json(await lib.similar(pctx(c), c.req.param('assetId'), { maxDistance: num('maxDistance'), limit: num('limit') }))
   })
-  m.get('/assets/:dataset/:assetId/rendition', async (c) => {
+  m.get('/assets/:dataset/:assetId/rendition', { fromAnywhere: true }, async (c) => {
     const ctx = pctx(c)
     noStore(c)
     return c.json(await lib.rendition(ctx, c.req.param('assetId')))

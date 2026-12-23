@@ -42,6 +42,12 @@ Every code, with the page it is on, is listed on [Error codes](../error-codes.md
 | 403 | `magic_link_other_browser` | A sign-in link opened in another browser than the one that asked for it. Open it there, or ask for a new link in this browser. |
 | 503 | `magic_link_unavailable` | Asking for a sign-in link while the server cannot send email. Sign in with the password, or see the recovery hint. |
 | 409 | `sign_in_lockout` | A change of the sign-in methods (or of the email transport) that could lock everyone out. `details.checks` lists what is missing. The way back on the server: `separe-server instance on password`. |
+| 403 | `address_not_allowed` | A person's session, a sign-in, or (when the limit covers them) a token or an agent from outside the [allowed addresses](../accounts.md#allowed-addresses). `details.address` is the address you came from. Connect from an allowed network, or ask an instance admin to add it. The session stays valid. |
+| 400 | `invalid_allowed_address` | An entry that is not an address or a range, too wide, on the list twice, or with a note that is too long. `details.problems` names each entry and its fix. |
+| 409 | `allowed_addresses_empty` | Turning the allowed addresses on with an empty list, which would let nobody in. Add an address first. |
+| 409 | `allowed_addresses_changed` | The list changed since you read it (`details.revision`). Load it again, then make the change once more. |
+| 409 | `address_self_lockout` | A change of the allowed addresses that would leave out your own address (`details.address`, `details.suggestion`). Keep it on the list. |
+| 409 | `client_address_unknown` | Turning the allowed addresses on while Separe sees only a proxy's address. Name the proxy in `SEPARE_TRUSTED_PROXIES` and restart ([Behind a proxy](../../../self-hosting/security.md#behind-a-proxy)). |
 | 409 | `role_exists` | Creating or renaming a custom role to a name the project (or, for an organization role, the organization) already uses. |
 | 409 | `role_in_use` | Deleting an organization role that is still assigned (`details.projects` with their `members`, `details.invitations`). Pass `?reassign=<role>` to move them first. |
 | 409 | `last_owner` | A member change (one member or several) that would leave a project without an owner. Leave one owner out of the change, or make someone else owner first. |

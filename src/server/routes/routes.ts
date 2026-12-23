@@ -321,7 +321,7 @@ export function registerRoutes(http: Http, app: App, h: Helpers) {
     return { r, scope, base: sitemapBase(c, scope), hit: cache(c, r, pluginStamp(r, scope.site)) }
   }
   const XML = { 'content-type': 'application/xml; charset=utf-8' }
-  p.get('/routes/:dataset/sitemap.xml', async (c) => {
+  p.get('/routes/:dataset/sitemap.xml', { fromAnywhere: true }, async (c) => {
     const { r, scope, base, hit } = sitemapRequest(c)
     if (hit) return hit
     const view = await sitemapOf(r, scope)
