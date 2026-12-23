@@ -312,6 +312,18 @@ test('an archived project: the removal works, the hand-over does not', async () 
   assert.equal((await h.call('DELETE', `/v1/projects/${other}/members/${a.user.id}`)).status, 200)
 })
 
+test('a suspended organization: the removal works, the hand-over does not', async () => {
+  const oid = (await h.call('POST', '/v1/organizations', { body: { name: 'Paused' } })).json.organization.id
+  const other = (await h.call('POST', '/v1/projects', { body: { name: 'Paused site', organizationId: oid } })).json.project.id
+  const a = await h.member('pause1@over.test', 'editor', other), b = await h.member('pause2@over.test', 'editor', other)
+  assert.equal((await h.call('PATCH', `/v1/organizations/${oid}`, { body: { suspended: true } })).status, 200)
+  const view = await h.call('GET', `/v1/projects/${other}/hand-over?users=${a.user.id}`)
+  assert.deepEqual([view.json.projects[0].canHandOver, view.json.candidates], [false, []])
+  const r = await h.call('DELETE', `/v1/projects/${other}/members/${a.user.id}`, { body: { handOver: { to: b.user.id } } })
+  assert.deepEqual([r.status, r.json.error.code], [423, 'organization_suspended'])
+  assert.equal((await h.call('DELETE', `/v1/projects/${other}/members/${a.user.id}`)).status, 200)
+})
+
 test('Set a field: replace one person with another in user fields, bylines and references', async () => {
   const p = await person(), q = await person()
   const jana = await doc('author', {}, { publish: true }), peter = await doc('author', {}, { publish: true })

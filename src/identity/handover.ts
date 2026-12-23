@@ -21,6 +21,7 @@ import { SepareError, badRequest } from '../lib/errors.ts'
 import { isObj, type Obj } from '../lib/json.ts'
 import { mentionable, people, replacePerson } from '../content/people.ts'
 import { baseOf } from '../content/types.ts'
+import { assertContentWritable } from '../content/gate.ts'
 import { documentTitle } from '../schema/title.ts'
 import { authorshipTargets } from '../schema/byline.ts'
 import { isNoteDoc } from '../notes/model.ts'
@@ -236,7 +237,9 @@ export async function handOver(app: App, access: Access, from: string[], input: 
   const dryRun = o.dryRun === true
   const pid = access.projectId
   const taker = target(app, pid, from, input.to)
+  // The removal routes run on read-only projects too (access can always be taken away); what is handed over is a change.
   if (app.admin.isArchived(pid)) throw new SepareError(409, 'project_archived', 'The project is archived (read-only)', { hint: 'Unarchive it first, or remove the person without handing over' })
+  assertContentWritable(app.admin, pid)
   const svc = releases(app)
   const schema = app.schemas.get(pid)
   const name = userView(app, access, input.to).name
@@ -303,7 +306,7 @@ export async function handOverEverywhere(app: App, accessIn: (projectId: string)
     if (!p) continue
     const project = { id, name: p.name }
     try { out.push({ project, people: await handOver(app, accessIn(id), [uid], input, o) }) } catch (e) {
-      if (!(e instanceof SepareError) || !['forbidden', 'hand_over_target', 'project_archived'].includes(e.code)) throw e
+      if (!(e instanceof SepareError) || !['forbidden', 'hand_over_target', 'project_archived', 'organization_suspended'].includes(e.code)) throw e
       out.push({ project, people: [], skipped: { code: e.code, message: e.message } })
     }
   }
@@ -312,7 +315,7 @@ export async function handOverEverywhere(app: App, accessIn: (projectId: string)
 
 /** What GET …/hand-over answers at every level: the projects where something is left or could be, and who can take it. */
 export interface HandOverView {
-  projects: { project: { id: string; name: string; /** One the caller reads, for links. */ dataset: string | null }; /** The caller is a project admin and the project is not archived. */ canHandOver: boolean; people: Leaves[] }[]
+  projects: { project: { id: string; name: string; /** One the caller reads, for links. */ dataset: string | null }; /** The caller is a project admin and the project is not read-only (archived, or its organization suspended). */ canHandOver: boolean; people: Leaves[] }[]
   /** Who can take over, with the projects they are in; empty when the caller may hand over nowhere. */
   candidates: { id: string; name: string; email?: string; projects: string[] }[]
   /** Personal notes are in use on this server: they stay private (nothing about them is counted). */
@@ -322,7 +325,7 @@ export function handOverView(app: App, places: Access[], uids: string[]): HandOv
   const by = new Map<string, HandOverView['candidates'][number]>()
   const projects = places.map((access) => {
     const p = app.project(access.projectId)
-    const canHandOver = can(access, 'admin') && !app.admin.isArchived(p.id)
+    const canHandOver = can(access, 'admin') && !app.admin.isArchived(p.id) && !app.admin.suspendedOrganization(p.id)
     if (canHandOver) for (const c of candidates(app, access, uids)) { const hit = by.get(c.id); if (hit) hit.projects.push(p.id); else by.set(c.id, { ...c, projects: [p.id] }) }
     return { project: { id: p.id, name: p.name, dataset: contexts(app, access)[0]?.ds.name ?? null }, canHandOver, people: uids.map((u) => leaves(app, access, u)) }
   })

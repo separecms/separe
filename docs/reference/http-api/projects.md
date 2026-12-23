@@ -363,7 +363,7 @@ curl -X POST "$SEPARE/v1/projects/$PROJECT/hand-over" \
 
 - `documents: true` also replaces the person in `user` fields, as drafts. The default is `false`.
 - `planned`, `documents` and `access` are how many moved (dry run: would move). `kept` is what stays with the reason: `hand_over_not_allowed`, or the write's own code. `kind` is `planned`, `document` or `access`.
-- Errors: `403 forbidden` without `admin`, `400 hand_over_target`, `409 project_archived`.
+- Errors: `403 forbidden` without `admin`, `400 hand_over_target`, `409 project_archived`, `423 organization_suspended`.
 - Agents and tokens may read the list. Handing over is Studio only (`403 studio_only`).
 
 The same step is part of a removal, as `handOver: { to, documents? }` in the body:
