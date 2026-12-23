@@ -11,7 +11,7 @@ import type { App } from '../context.ts'
 import type { Access } from '../../auth/permissions.ts'
 import { CUSTOM_ROLE_PERMISSIONS } from '../../auth/permissions.ts'
 import type { Role } from '../../store/types.ts'
-import { SepareError, badRequest, notFound } from '../../lib/errors.ts'
+import { SepareError, badRequest, notFound, unauthorized } from '../../lib/errors.ts'
 import { orgCaller, knownToOrganization, type OrgCaller } from '../../organizations/access.ts'
 import { isEmail } from '../../email/mailer.ts'
 import { checkQuota } from '../../organizations/usage.ts'
@@ -19,8 +19,9 @@ import { isOrganizationRole, ORGANIZATION_ROLES, type OrganizationRole } from '.
 import { BUILTIN_ROLES, isOwnerRef, mustSignIn, type RoleRef } from '../../identity/service.ts'
 import type { Invitation, ProjectGrant } from '../../store/sqlite/identity-store.ts'
 import { applyPlan, inviteSummary, planError, planMembers, planProjectInvites, readEmails, readMemberOp, readUserIds, type InviteLine, type MemberOp, type ProjectPlan } from '../../identity/bulk-members.ts'
+import { handOver, handOverView, readHandOver, readPeople } from '../../identity/handover.ts' // TES-985
 import { organizationPrincipal } from './organizations.ts'
-import type { Env, Http, Helpers } from './shared.ts'
+import { noStore, type Env, type Http, type Helpers } from './shared.ts'
 import { confirmAdminRole, noticeAdminRole, orgRoleAdministers, roleAdministers } from '../../auth/credential-power.ts' // TES-596 (third review)
 
 /** 409 role_in_use: an organization role is still assigned (the details say where). */
@@ -148,14 +149,35 @@ export function registerMembersBulk(http: Http, app: App, h: Helpers) {
     const b = await body(c)
     const userIds = readUserIds(b.userIds)
     const op = readMemberOp(b)
-    const plan = planMembers(app, a, a.projectId, userIds, op, { adding: true })
-    if (dry(c, b)) return c.json({ dryRun: true, changed: false, ...planOut(plan) })
+    const over = readHandOver(b.handOver) // TES-985: a removal may hand over first
+    if (over && op.kind !== 'remove') throw badRequest('handOver goes with remove: true', undefined, 'To hand over without a removal: POST /v1/projects/<id>/hand-over')
+    let plan = planMembers(app, a, a.projectId, userIds, op, { adding: true })
+    if (dry(c, b)) return c.json({ dryRun: true, changed: false, ...planOut(plan), ...(over && plan.ok ? { handedOver: await handOver(app, a, userIds, over, { dryRun: true }) } : {}) })
     if (!plan.ok) throw planError(plan)
+    const handed = over ? { handedOver: await handOver(app, a, userIds, over) } : {}
+    if (over && !(plan = planMembers(app, a, a.projectId, userIds, op, { adding: true })).ok) throw planError(plan) // the members may have changed while it handed over
     const powerful = grantsAdmin(plan) // TES-596 (third review): owner or admin, from the plan that is applied
     if (powerful) await confirmAdminRole(c, app, h, b, `Giving the ${plan.role?.label} role`)
     applyPlan(app, a, plan, op)
     if (powerful) noticeAdminRole(app, a.principal.kind === 'user' ? a.principal.user : null, `${grantees(plan)} the ${plan.role?.label} role in ${plan.project.name}`, { projects: [a.projectId] })
-    return c.json({ dryRun: false, changed: plan.changes.some((x) => x.action !== 'unchanged' && x.action !== 'skip'), ...planOut(plan), members: store.members(a.projectId) })
+    return c.json({ dryRun: false, changed: plan.changes.some((x) => x.action !== 'unchanged' && x.action !== 'skip'), ...planOut(plan), ...handed, members: store.members(a.projectId) })
+  })
+
+  // ---------------------------------------------------------------- what somebody leaves (TES-985, src/identity/handover.ts)
+  http.get('/v1/projects/:pid/hand-over', (c) => {
+    const a = access(c, c.req.param('pid')); need(a, 'content:read')
+    // Never an anonymous reader of a public dataset: the list says who works on what.
+    if (a.principal.kind === 'anonymous') throw unauthorized('Sign in to the Studio or send a token')
+    noStore(c)
+    return c.json(handOverView(app, [a], readPeople(c.req.query('users'))))
+  })
+  http.post('/v1/projects/:pid/hand-over', { dryRun: true }, async (c) => {
+    const a = access(c, c.req.param('pid')); need(a, 'admin')
+    const b = await body(c)
+    const from = readPeople(Array.isArray(b.from) ? b.from : typeof b.from === 'string' ? [b.from] : [])
+    const over = readHandOver({ to: b.to, documents: b.documents })!
+    const dryRun = dry(c, b)
+    return c.json({ dryRun, people: await handOver(app, a, from, over, { dryRun }) })
   })
 
   http.patch('/v1/organizations/:oid/members', { dryRun: true }, async (c) => {

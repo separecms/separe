@@ -639,7 +639,7 @@ Sent through the project's transport (its own, else its organization's, else the
 - **Trigger:** a scheduled publish or unpublish of one document fails, or a scheduled release fails to publish.
 - **Recipients:** the person who scheduled the document or the release, while they are a member who reads the dataset. A schedule made by a token sends nothing.
 - **Template:** `publishFailedEmail`, tag `publishing.failed`. Subject: `Scheduled publish failed: <document or release> · <project>`.
-- **Link:** All tasks › Failed schedules, or the release.
+- **Link:** All tasks › Planned publishing, or the release.
 - **Private data:** the document's title and the error only when the recipient may read the document; otherwise "a document" and no error.
 - **Opt-out:** `publishing.failed`.
 - **Deduplication:** once per schedule and time.

@@ -58,6 +58,6 @@
     "builtin": true
   },
   "dependencies": {
-    "satori": "0.33.5"
+    "satori": "0.67.1"
   }
 }

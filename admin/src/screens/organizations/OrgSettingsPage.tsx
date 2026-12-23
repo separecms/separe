@@ -12,8 +12,7 @@ import { Link, Navigate, useNavigate, useParams } from 'react-router'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { Building2, LogOut } from 'lucide-react'
 import { toast } from 'sonner'
-import { confirmDialog } from '@/components/app/confirm'
-import { toastError } from '@/lib/toast'
+import { handOverDialog, leaveOrganizationRequest } from '@/components/identity/HandOver'
 import { useAuth } from '@/lib/auth'
 import { ApiError } from '@/lib/api'
 import { ORG_ROLE_INFO, ORGANIZATION, isLastAdminError, lastOrgStore, useOrganizations, orgApi, orgEnv, orgHomePath, orgKeys, orgSettingsPath, type OrgSectionId } from '@/lib/organizations'
@@ -71,17 +70,15 @@ export function OrgSettingsPage() {
   const leave = async () => {
     if (!q.data || !me) return
     const name = q.data.organization.name
-    if (!(await confirmDialog({ title: `Leave “${name}”?`, destructive: true, confirmLabel: 'Leave organization',
-      description: 'You lose your organization role and your memberships in its projects. An administrator can invite you again.' }))) return
-    try {
-      await orgApi.removeMember(oid, me.user.id)
-      toast.success(`You left ${name}`)
-      await Promise.all([qc.invalidateQueries({ queryKey: orgKeys.list }), qc.invalidateQueries({ queryKey: ['projects'] }), refresh()])
-      navigate('/projects')
-    } catch (e) {
-      if (isLastAdminError(e)) toast.error('An organization needs at least one administrator', { description: 'Make another member an administrator first, then leave.' })
-      else toastError(e)
-    }
+    const done = await handOverDialog(leaveOrganizationRequest({ id: oid, name }, me.user, true, (e) => {
+      if (!isLastAdminError(e)) return false
+      toast.error('An organization needs at least one administrator', { description: 'Make another member an administrator first, then leave.' })
+      return true
+    }))
+    if (!done) return
+    toast.success(`You left ${name}`, { description: done.note })
+    await Promise.all([qc.invalidateQueries({ queryKey: orgKeys.list }), qc.invalidateQueries({ queryKey: ['projects'] }), refresh()])
+    navigate('/projects')
   }
 
   const home: Crumb = { label: summary?.name ?? q.data?.organization.name ?? 'Organization', to: orgHomePath(oid), testId: 'crumb-organization' }

@@ -19,7 +19,8 @@ import { networkKey } from '../../lib/rate-limit.ts' // TES-598: IPv6 by /64
 import { normalizeClient, uaClient, originOf, sourceOf } from '../../analytics/dims.ts' // 0.34 (TES-365): the request's surface
 import { isEmail } from '../../email/mailer.ts'
 import { checkNewAccount, createAccount } from '../../identity/accounts.ts' // TES-673
-import { type Env, type Http, type Helpers, queryInt } from './shared.ts'
+import { type Env, type Http, type Helpers, noStore, queryInt } from './shared.ts'
+import { handOver, handOverEverywhere, handOverView, readHandOver } from '../../identity/handover.ts' // TES-985
 import { checkProjectJoin } from '../../organizations/usage.ts' // 0.18 (WS-O1)
 import { knownToOrganization } from '../../organizations/access.ts' // WS-O3 (O3-03)
 import { securityNoticeEmail } from '../../email/templates.ts'
@@ -427,18 +428,35 @@ export function registerIdentity(http: Http, app: App, h: Helpers) {
     if ((named.name !== undefined && named.name !== u.name) || named.names !== undefined) app.activity.record({ action: 'user.updated', actor: actor(c), target: { type: 'user', id: u.id }, details: { name: named.name ?? u.name, ...(named.names !== undefined ? { nameParts: named.names ? Object.keys(named.names).filter((k) => k !== 'display') : null } : {}) } })
     return c.json({ user: app.admin.userById(u.id), ...(rec ? recoveryAnswer(rec) : {}) })
   })
-  http.delete('/v1/instance/users/:id', (c) => {
+  /** TES-985: the projects an account reaches as a member (or as an administrator of their organization), with the caller's access. */
+  const placesOf = (c: Context<Env>, u: User) => app.admin.listProjects().filter((p) => id.grantFor(p.id, u.id)).map((p) => access(c, p.id))
+  http.get('/v1/instance/users/:id/hand-over', (c) => {
+    instanceAdmin(c)
+    const u = findUser(c.req.param('id'))
+    noStore(c)
+    return c.json(handOverView(app, placesOf(c, u), [u.id]))
+  })
+  http.delete('/v1/instance/users/:id', { dryRun: true }, async (c) => {
     const me = instanceAdmin(c)
     const u = findUser(c.req.param('id'))
-    if (me.id === u.id) throw badRequest('You cannot delete yourself')
-    if (u.isInstanceAdmin && u.status === 'active' && store.instanceAdminCount() <= 1) throw badRequest('The instance needs at least one active instance admin')
-    const soleOwner = store.userProjects(u.id).filter((p) => p.role === 'owner' && !p.roleId && store.ownerCount(p.id) <= 1)
-    if (soleOwner.length && !bool(c.req.query('force'))) {
-      throw new SepareError(409, 'sole_owner', `${u.email} is the only owner of ${soleOwner.length} project(s)`, { details: { projects: soleOwner.map((p) => ({ id: p.id, name: p.name })) }, hint: 'Make someone else owner first, or pass ?force=true (instance admins keep access)' })
+    const b = await body(c)
+    const over = readHandOver(b.handOver)
+    const dryRun = b.dryRun === true || bool(c.req.query('dryRun'))
+    const assertDeletable = () => {
+      if (me.id === u.id) throw badRequest('You cannot delete yourself')
+      if (u.isInstanceAdmin && u.status === 'active' && store.instanceAdminCount() <= 1) throw badRequest('The instance needs at least one active instance admin')
+      const soleOwner = store.userProjects(u.id).filter((p) => p.role === 'owner' && !p.roleId && store.ownerCount(p.id) <= 1)
+      if (soleOwner.length && !bool(c.req.query('force'))) {
+        throw new SepareError(409, 'sole_owner', `${u.email} is the only owner of ${soleOwner.length} project(s)`, { details: { projects: soleOwner.map((p) => ({ id: p.id, name: p.name })) }, hint: 'Make someone else owner first, or pass ?force=true (instance admins keep access)' })
+      }
     }
+    assertDeletable()
+    const handed = over ? { handedOver: await handOverEverywhere(app, (pid) => access(c, pid), placesOf(c, u).map((a) => a.projectId), u.id, over, { dryRun }) } : {}
+    if (dryRun) return c.json({ dryRun: true, ...handed })
+    if (over) assertDeletable() // again: owners may have changed while it handed over
     app.admin.deleteUser(u.id)
     app.activity.record({ action: 'user.deleted', actor: actor(c), target: { type: 'user', id: u.id }, details: { email: u.email } })
-    return c.json({ ok: true })
+    return c.json({ ok: true, ...handed })
   })
   http.post('/v1/instance/users/:id/reset-link', async (c) => {
     const me = instanceAdmin(c)
@@ -693,13 +711,20 @@ export function registerIdentity(http: Http, app: App, h: Helpers) {
     if (powerful) noticeAdminRole(app, a.principal.kind === 'user' ? a.principal.user : null, `${app.admin.userById(uid)?.email ?? uid} the ${ref.label} role in ${app.project(a.projectId).name}`, { projects: [a.projectId] })
     return c.json({ ok: true, member: memberOut(a.projectId).find((m) => m.id === uid) })
   })
-  http.delete('/v1/projects/:pid/members/:uid', { whileReadOnly: true }, (c) => {
+  // TES-985: { handOver: { to, documents } } hands over what the person has here first; the removal comes last.
+  http.delete('/v1/projects/:pid/members/:uid', { whileReadOnly: true, dryRun: true }, async (c) => {
     const a = access(c, c.req.param('pid')); need(a, 'admin')
+    const b = await body(c)
+    const uid = c.req.param('uid')
+    const over = readHandOver(b.handOver)
     const op: MemberOp = { kind: 'remove' }
-    const plan = planMembers(app, a, a.projectId, [c.req.param('uid')], op)
-    if (!plan.ok) throw planError(plan)
-    applyPlan(app, a, plan, op, { single: true })
-    return c.json({ ok: true })
+    const checked = () => { const plan = planMembers(app, a, a.projectId, [uid], op); if (!plan.ok) throw planError(plan); return plan }
+    checked()
+    const dryRun = b.dryRun === true || bool(c.req.query('dryRun'))
+    const handed = over ? { handedOver: await handOver(app, a, [uid], over, { dryRun }) } : {}
+    if (dryRun) return c.json({ dryRun: true, ...handed })
+    applyPlan(app, a, checked(), op, { single: true }) // checked again: the members may have changed while it handed over
+    return c.json({ ok: true, ...handed })
   })
 
   // invitations

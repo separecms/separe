@@ -39,7 +39,7 @@ export const SKIP_REASONS: Record<string, string> = {
   already_published: 'Already published',
   not_published: 'Not published',
   already_in_release: 'Already in the release',
-  unchanged: 'Already has this value',
+  unchanged: 'Nothing to change',
   unknown_field: 'Type has no such field',
   field_not_settable: 'Field cannot be set in bulk',
   validation_failed: 'Validation errors',
@@ -55,7 +55,7 @@ export const SKIP_REASONS: Record<string, string> = {
 export const reasonLabel = (code: string | undefined) => (code && SKIP_REASONS[code]) || (code ? code.replace(/_/g, ' ').replace(/^./, (c) => c.toUpperCase()) : 'Skipped')
 
 /** Field types "Set a field" writes (the server's SETTABLE_FIELD_TYPES; taxonomy terms pick from a tree, so not here). */
-const SETTABLE = new Set(['string', 'text', 'number', 'boolean', 'date', 'datetime', 'url', 'email', 'reference'])
+const SETTABLE = new Set(['string', 'text', 'number', 'boolean', 'date', 'datetime', 'url', 'email', 'reference', 'user', 'byline'])
 export const settableFields = (t: TypeDef): FieldDef[] =>
   t.fields.filter((f) => SETTABLE.has(f.type) && f.readOnly !== true && f.hidden !== true && !(f as { taxonomy?: unknown }).taxonomy && !f.name.startsWith('_'))
 

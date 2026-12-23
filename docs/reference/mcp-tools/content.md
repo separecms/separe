@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-22
+updated: 2026-12-23
 ---
 
 # MCP: content tools
@@ -287,7 +287,7 @@ The translation workflow read `list_translation_jobs` is in this group too ([Tra
   - `params` by action:
     - `publish`: `{ correction?: { kind, text } }`, a note for readers on the selected documents that are already published and whose type keeps a corrections log. The results mark them `correction: true`, and the dry run says which would get it.
     - `addToRelease`: `{ releaseId }` or `{ release: { title } }`.
-    - `setField`: `{ field, value, locale? }`. `value: null` clears.
+    - `setField`: `{ field, value, locale? }`. `value: null` clears. Or `{ field, replace: { from, with } }`: one person or document for another in a user, byline or reference field.
     - `runAction`: `{ actionId, input?, locale? }`, a [saved AI action](ai.md#saved-ai-actions).
   - Run it with `dryRun: true` first. The answer is `{ total, ok, skipped, reasons, results: [{ id, type, title, status: ok | skipped, code, message, hint }] }`. Then run it on the ids marked `ok`.
   - One failure does not stop the others. `runAction` calls the model once per document in a run (at most 25 documents per run, none in a dry run); its drafts wait in All tasks like other agent drafts.

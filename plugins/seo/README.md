@@ -21,7 +21,7 @@ One robots.txt serves Search and AI visibility: `server/robots.js` builds it fro
 Share cards are drawn with [Satori](https://github.com/vercel/satori), this plugin's only dependency. It loads on the first card, never while Share images is off. The Docker image includes it. Next to an npm install of `@separecms/server`:
 
 ```bash
-npm install satori@0.33.5
+npm install satori@0.67.1
 ```
 
 In a Separe checkout:
@@ -29,6 +29,8 @@ In a Separe checkout:
 ```bash
 npm --prefix plugins/seo install
 ```
+
+The version is exact: a newer one can move the layout of every card. To raise it, change `SATORI_VERSION` in `cards/render.js`, `package.json` and the `Dockerfile` together, run the picture tests, and bump `RENDER_VERSION` in `cards/config.js`.
 
 ## Website
 
@@ -49,8 +51,8 @@ It gives metadata, JSON-LD, robots, the sitemaps, `llms.txt`, Markdown pages and
 - `ai/`: AI visibility on the server. `cards/`: Share images on the server, the built-in templates and the fonts.
 - `studio/`: the Studio module (plain ES modules, no build), with `ai/` and `cards/` for the two parts. `studio/lib/` and `studio/ai/lib/` hold the pure code the server, the Studio and the tests share.
 - `skills/seo/`: the agent skill, one topic file per part.
-- `scripts/build-previews.mjs`: draws the previews of the settings page.
+- `scripts/build-previews.mjs`: draws the previews of the settings page. `scripts/build-references.mjs`: draws the references of the picture tests.
 
 ## License
 
-AGPL-3.0-only, like the Separe server ([LICENSING.md](../../LICENSING.md)); `next.js` and `next.d.ts` are MIT. The analysis engine contains no Yoast code. The bundled fonts (Inter, Funnel Display, Source Serif 4) are under the SIL Open Font License, see `cards/fonts/`. Google Fonts an admin installs are under the SIL Open Font License or Apache 2.0.
+AGPL-3.0-only, like the Separe server ([LICENSING.md](../../LICENSING.md)); `next.js` and `next.d.ts` are MIT. The analysis engine contains no Yoast code. The bundled fonts (Inter, Funnel Display, Source Serif 4, Noto Sans Hebrew, Noto Sans Thai) are under the SIL Open Font License, see `cards/fonts/`. Google Fonts an admin installs are under the SIL Open Font License or Apache 2.0.

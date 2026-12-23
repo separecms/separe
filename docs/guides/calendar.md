@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-22
+updated: 2026-12-23
 ---
 
 # Publishing calendar
@@ -42,7 +42,7 @@ The address holds the layout, the day and the filters, so you can link a view:
 
 Each entry is one dated thing in the dataset.
 
-- **Scheduled publish** and **Scheduled unpublish**: a [single-document schedule](releases.md#scheduling-one-document), at the time it runs. A failed schedule stays on its day, marked **Failed**.
+- **Scheduled publish** and **Scheduled unpublish**: a [single-document schedule](releases.md#scheduling-one-document), at the time it runs. A failed schedule stays on its day, marked **Failed**. One whose planner may not publish it at its time stays there too, marked **Waiting for a person** ([Whose right it runs with](releases.md#whose-right-it-runs-with)).
 - **Release**: a [release](releases.md) at its planned or scheduled time. A published release shows at the time it went live.
 - **Planned draft**: a draft with a planned date. See [the planned date of a draft](#the-planned-date-of-a-draft).
 - **Published**: a published document at its published date. A type without a published date field shows at the time of its last publish.
@@ -106,7 +106,7 @@ Times are in your browser's time zone.
 **Filter** narrows the calendar. Each group is "any of", and the groups combine with "and".
 
 - **Type**: document types.
-- **Status**: planned, scheduled, failed, published.
+- **Status**: planned, scheduled, waiting for a person, failed, published.
 - **Kind**: scheduled publish, scheduled unpublish, release, planned draft, published, embargo ends.
 - **Author**: people. **Me** is whoever looks at the calendar.
 - **Site** and **Language**: for projects with several.
@@ -124,7 +124,7 @@ A saved database view brings its own filters, including `@me` and relative dates
 
 ## Colours
 
-Entries are coloured by their status: **Planned**, **Scheduled**, **Failed** and **Published**. The legend above the calendar names the statuses in use.
+Entries are coloured by their status: **Planned**, **Scheduled**, **Waiting for a person**, **Failed** and **Published**. The legend above the calendar names the statuses in use.
 
 ## Move an entry
 

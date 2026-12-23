@@ -18,10 +18,12 @@ import { TimeZoneItems } from '@/components/app/TimeZoneItems'
 const inAnHour = () => new Date(Math.ceil((Date.now() + 3600e3) / 900e3) * 900e3).toISOString()
 
 /** Date + time + time zone inputs. Calls onChange with the UTC instant (null while incomplete). */
-export function DateTimeZone({ value, zone, onChange, onZone, idPrefix, planned }: {
+export function DateTimeZone({ value, zone, onChange, onZone, idPrefix, planned, takesDown }: {
   value: string | null; zone: string; onChange: (iso: string | null) => void; onZone: (z: string) => void; idPrefix: string
   /** TES-748: an intended time (a new release), not a schedule: the summary says "Planned for", never "Publishes". */
   planned?: boolean
+  /** The document is taken offline at that time: "Unpublishes". */
+  takesDown?: boolean
 }) {
   const init = utcToZoned(value ?? inAnHour(), zone)
   const [date, setDate] = useState(init.date)
@@ -43,18 +45,19 @@ export function DateTimeZone({ value, zone, onChange, onZone, idPrefix, planned 
         </Select>
       </div>
       <p className={past ? 'text-xs text-destructive' : 'text-xs text-muted-foreground'} aria-live="polite" data-testid="release-when-summary">
-        {!iso ? 'Pick a date and a time.' : past ? 'This time is in the past.' : <>{planned ? 'Planned:' : 'Publishes'} {relative(iso)} · {fullDate(iso)}{zone !== browserZone() ? ' your time' : ''}</>}
+        {!iso ? 'Pick a date and a time.' : past ? 'This time is in the past.' : <>{planned ? 'Planned:' : takesDown ? 'Unpublishes' : 'Publishes'} {relative(iso)} · {fullDate(iso)}{zone !== browserZone() ? ' your time' : ''}</>}
       </p>
     </div>
   )
 }
 
 /** Pick when something publishes. `children` adds controls above the time (e.g. publish vs unpublish). */
-export function ScheduleDialog({ open, onOpenChange, title, description, initial, initialZone, submitLabel = 'Schedule', onSubmit, children, after }: {
+export function ScheduleDialog({ open, onOpenChange, title, description, initial, initialZone, submitLabel = 'Schedule', onSubmit, children, after, takesDown }: {
   open: boolean; onOpenChange: (o: boolean) => void; title: string; description?: ReactNode; initial?: string | null; initialZone?: string | null
   submitLabel?: string; onSubmit: (iso: string, zone: string) => Promise<void>; children?: ReactNode
   /** TES-688: below the time (the optional note for readers of a scheduled publish). */
   after?: ReactNode
+  takesDown?: boolean
 }) {
   const [zone, setZone] = useState(initialZone || browserZone())
   const [iso, setIso] = useState<string | null>(initial ?? null)
@@ -75,7 +78,7 @@ export function ScheduleDialog({ open, onOpenChange, title, description, initial
         </DialogHeader>
         <form className="space-y-4" onSubmit={(e) => { e.preventDefault(); submit() }}>
           {children}
-          {open && <DateTimeZone key={String(open)} value={iso && Date.parse(iso) > Date.now() ? iso : null} zone={zone} onChange={setIso} onZone={setZone} idPrefix="schedule" />}
+          {open && <DateTimeZone key={String(open)} value={iso && Date.parse(iso) > Date.now() ? iso : null} zone={zone} onChange={setIso} onZone={setZone} idPrefix="schedule" takesDown={takesDown} />}
           {after}
           <DialogFooter>
             <Button type="button" variant="outline" onClick={() => onOpenChange(false)}>Cancel</Button>

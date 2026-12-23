@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-22
+updated: 2026-12-23
 ---
 
 # Publish several things together
@@ -39,6 +39,8 @@ Open the release under the tab **Published**. In its **⋯** menu:
 ## Common questions
 
 **I cannot change a scheduled release.** It is locked. Unschedule it, change it and schedule it again.
+
+**It says "Not published as planned".** The person who scheduled the release may not publish it any more. Click **Publish now**, or **Plan again** for another time.
 
 **A client wants to see it first.** Open the **⋯** menu of the release and choose **Share…**. See [Share a preview](share-a-preview.md).
 

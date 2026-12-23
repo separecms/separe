@@ -19,7 +19,7 @@ registerToolProvider((tc): Tool[] => {
     ({ name, title, group, perm, toolset: 'releases', annotations: { title, ...ANN[ann] }, description, inputSchema: toolHelpers.obj({ ...props, dataset: ds }, required), run, ...extra }) // TES-551 (M3), TES-713: the toolset "releases"
   return [
     t('list_releases', 'List releases', 'content.read', 'content:read', 'read',
-      'Content releases of the dataset: id, title, releaseType (asap | scheduled | undecided), state (active | scheduled | published | archived), publishAt, documentCount and the query perspective ("release:<id>"). ' +
+      'Content releases of the dataset: id, title, releaseType (asap | scheduled | undecided), state (active | scheduled | published | archived), publishAt, documentCount and the query perspective ("release:<id>"). waiting: why its time passed and nothing was published. ' +
       'Query a release with the query tool and perspective "release:<id>" to see the site as it will be once the release publishes.',
       { state: strs('Only these states', { enum: STATES }) }, [],
       (a, ctx) => svc.list(ctx, { states: a.state })),
@@ -64,18 +64,19 @@ registerToolProvider((tc): Tool[] => {
       (a, ctx) => draftReleaseSummary(tc.app, ctx, a.id),
       { covers: ['POST /p/:pid/:ver/releases/:dataset/:id/summary/draft'], module: 'ai', annotations: { title: 'Draft a release summary', ...ANN.read, idempotentHint: false, openWorldHint: true } }),
     t('schedule_document', 'Schedule publish/unpublish', 'content.publish', 'content:publish', 'write',
-      'Publish (the draft as it is at that time) or unpublish one document at a given time, without a release. Use it for a future published date (options.dates.published): set the date on the draft, then schedule the publish at that time. ' +
+      'Publish (the draft as it is at that time) or unpublish one document at a given time, without a release. For a future published date (options.dates.published), set it on the draft first. ' +
       'Types with options.schedule false refuse it (422 scheduling_disabled); get_schema shows "no scheduling". A publish before the draft\'s embargo (options.embargo) is refused (409 embargoed, details.until): schedule it at or after that time. ' +
-      'Optional correction { kind, text } (types with a corrections log): a note for readers, added to the draft now and dated the scheduled time; a refused schedule adds none.',
+      'Optional correction { kind, text } (types with a corrections log): a note for readers, added to the draft now and dated the scheduled time; a refused schedule adds none. ' +
+      'It runs while you may still publish the document; else it waits for a person.',
       { documentId: str('Document id'), action: str('publish (default) or unpublish', { enum: ['publish', 'unpublish'] }), at: at('When'), timezone: tz,
         correction: { type: 'object', description: 'Optional note for readers', properties: { kind: str('Kind of change', { enum: [...CORRECTION_KINDS] }), text: str('What changed', { maxLength: CORRECTION_TEXT_MAX }) }, required: ['kind', 'text'], additionalProperties: false } }, ['documentId', 'at'],
       (a, ctx) => svc.scheduleDocument(ctx, a), { covers: ['POST /p/:pid/:ver/schedules/:dataset'] }),
     t('list_schedules', 'List document schedules', 'content.read', 'content:read', 'read',
-      'Single-document schedules (scheduled, done, failed, cancelled), optionally for one document.',
+      'Single-document schedules (scheduled, done, failed, cancelled), optionally for one document. plannedBy: whose right to publish it runs with. waiting: why nothing ran at its time, and what to do.',
       { documentId: str('Only this document'), state: strs('Only these states', { enum: ['scheduled', 'done', 'failed', 'cancelled'] }) }, [],
       (a, ctx) => svc.listSchedules(ctx, { documentId: a.documentId, states: a.state })),
     t('cancel_schedule', 'Cancel document schedule', 'content.publish', 'content:publish', 'update',
-      'Cancel a pending (or failed) single-document schedule.',
+      'Cancel a pending, waiting or failed schedule.',
       { id: str('Schedule id (sch_…)') }, ['id'],
       (a, ctx) => svc.cancelSchedule(ctx, a.id), { covers: ['DELETE /p/:pid/:ver/schedules/:dataset/:id'] }),
   ]

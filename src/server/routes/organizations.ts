@@ -35,7 +35,8 @@ import { checkQuota, normalizeQuotas, usageFor, usageDetail, flushUsage, project
 import { organizationOverview } from '../../organizations/overview.ts' // TES-416
 import { pluginState, switchRows, setOrganizationPlugins } from '../../plugins/enablement.ts'
 import type { Invitation } from '../../store/sqlite/identity-store.ts'
-import { type Env, type Http, type Helpers } from './shared.ts'
+import { type Env, type Http, type Helpers, noStore } from './shared.ts'
+import { handOverEverywhere, handOverView, readHandOver } from '../../identity/handover.ts' // TES-985
 import { tokenPage } from './projects.ts'
 import { readPaging, MAX_PAGE_SIZE, pageArray } from '../../lib/paging.ts' // TES-364
 import { normalizePolicy, describePolicy } from '../../mcp/policy.ts' // 0.20 (WS-V, R-05)
@@ -391,36 +392,58 @@ export function registerOrganizations(http: Http, app: App, h: Helpers) {
     return c.json({ member: { userId: m.userId, email: m.email, name: m.name, role: m.role } })
   })
 
-  http.delete('/v1/organizations/:oid/members/:userId', { whileReadOnly: true }, (c) => {
+  /** TES-985: the organization's projects a person reaches, with the caller's access there. */
+  const placesOf = (p: Principal, oid: string, uid: string) => orgs.projectIds(oid).filter((pid) => id.grantFor(pid, uid, oid)).map((pid) => id.access(p, pid))
+  http.get('/v1/organizations/:oid/members/:userId/hand-over', (c) => {
     const p = P(c)
     const uid = c.req.param('userId')
+    const self = p.kind === 'user' && !p.agent && p.user.id === uid
+    const oid = orgCaller(app, p, c.req.param('oid'), self ? 'read' : 'administrator').organization.id
+    if (!orgs.role(oid, uid)) throw notFound('Member', 'GET /v1/organizations/<id>/members lists the members with their user ids')
+    noStore(c)
+    return c.json(handOverView(app, placesOf(p, oid, uid), [uid]))
+  })
+  http.delete('/v1/organizations/:oid/members/:userId', { whileReadOnly: true, dryRun: true }, async (c) => {
+    const p = P(c)
+    const uid = c.req.param('userId')
+    const b = await body(c)
+    const over = readHandOver(b.handOver)
+    const dryRun = b.dryRun === true || bool(c.req.query('dryRun'))
     // Members may leave on their own; removing someone else needs an administrator.
     const self = p.kind === 'user' && !p.agent && p.user.id === uid
     const caller = orgCaller(app, p, c.req.param('oid'), self ? 'read' : 'administrator', { write: 'removes' })
     const oid = caller.organization.id
-    const cur = orgs.role(oid, uid)
-    if (!cur) throw notFound('Member', 'GET /v1/organizations/<id>/members lists the members with their user ids')
-    if (cur === 'administrator' && !self) human(caller, 'Removing an organization administrator') // WS-O3 (O3-07)
-    if (cur === 'administrator' && orgs.administratorCount(oid) <= 1) throw lastAdministrator()
-    // TES-603: leaving the organization ends the person's project memberships there, owner roles included. As in
-    // PATCH …/members (src/identity/bulk-members.ts), a project keeps one owner, and only an owner removes an owner.
-    const owned = id.store.userProjects(uid).filter((x) => x.organizationId === oid && x.role === 'owner' && !x.roleId)
-    const sole = owned.filter((x) => id.store.ownerCount(x.id) <= 1)
-    if (sole.length) {
-      const who = app.admin.userById(uid)?.email ?? uid
-      throw new SepareError(409, 'sole_owner', `${self ? 'You are' : `${who} is`} the only owner of ${sole.length} project(s) in this organization`, { details: { projects: sole.map((x) => ({ id: x.id, name: x.name })) },
-        hint: 'Make someone else owner of those projects first (PATCH /v1/projects/<id>/members/<userId> { "role": "owner" }), then remove the member' })
+    /** Everything that keeps the person in; asked again after a hand-over, when the members may have changed. */
+    const assertRemovable = (): OrganizationRole => {
+      const cur = orgs.role(oid, uid)
+      if (!cur) throw notFound('Member', 'GET /v1/organizations/<id>/members lists the members with their user ids')
+      if (cur === 'administrator' && !self) human(caller, 'Removing an organization administrator') // WS-O3 (O3-07)
+      if (cur === 'administrator' && orgs.administratorCount(oid) <= 1) throw lastAdministrator()
+      // TES-603: leaving the organization ends the person's project memberships there, owner roles included. As in
+      // PATCH …/members (src/identity/bulk-members.ts), a project keeps one owner, and only an owner removes an owner.
+      const owned = id.store.userProjects(uid).filter((x) => x.organizationId === oid && x.role === 'owner' && !x.roleId)
+      const sole = owned.filter((x) => id.store.ownerCount(x.id) <= 1)
+      if (sole.length) {
+        const who = app.admin.userById(uid)?.email ?? uid
+        throw new SepareError(409, 'sole_owner', `${self ? 'You are' : `${who} is`} the only owner of ${sole.length} project(s) in this organization`, { details: { projects: sole.map((x) => ({ id: x.id, name: x.name })) },
+          hint: 'Make someone else owner of those projects first (PATCH /v1/projects/<id>/members/<userId> { "role": "owner" }), then remove the member' })
+      }
+      if (owned.length && !self) {
+        human(caller, 'Removing a project owner from the organization')
+        const mine = new Set(caller.user ? id.store.userProjects(caller.user.id).filter((x) => x.role === 'owner' && !x.roleId).map((x) => x.id) : [])
+        const notMine = caller.superadmin ? [] : owned.filter((x) => !mine.has(x.id))
+        if (notMine.length) throw new SepareError(403, 'forbidden', 'Only an owner can remove an owner', { details: { projects: notMine.map((x) => ({ id: x.id, name: x.name })) },
+          hint: 'Ask an owner of those projects, or an instance admin, to remove them; or ask them to leave the organization themselves' })
+      }
+      return cur
     }
-    if (owned.length && !self) {
-      human(caller, 'Removing a project owner from the organization')
-      const mine = new Set(caller.user ? id.store.userProjects(caller.user.id).filter((x) => x.role === 'owner' && !x.roleId).map((x) => x.id) : [])
-      const notMine = caller.superadmin ? [] : owned.filter((x) => !mine.has(x.id))
-      if (notMine.length) throw new SepareError(403, 'forbidden', 'Only an owner can remove an owner', { details: { projects: notMine.map((x) => ({ id: x.id, name: x.name })) },
-        hint: 'Ask an owner of those projects, or an instance admin, to remove them; or ask them to leave the organization themselves' })
-    }
+    const cur = assertRemovable()
+    const handed = over ? { handedOver: await handOverEverywhere(app, (pid) => id.access(p, pid), placesOf(p, oid, uid).map((a) => a.projectId), uid, over, { dryRun }) } : null
+    if (dryRun) return c.json({ dryRun: true, ...handed })
+    if (over) assertRemovable()
     const projects = orgs.removeMember(oid, uid)
     app.activity.record({ action: 'organization.member.removed', organizationId: oid, actor: p, target: { type: 'user', id: uid }, details: { email: app.admin.userById(uid)?.email, role: cur, projectMembershipsRemoved: projects } })
-    return c.body(null, 204)
+    return handed ? c.json({ ok: true, ...handed }) : c.body(null, 204)
   })
 
   http.post('/v1/organizations/:oid/invitations/:id/resend', async (c) => {

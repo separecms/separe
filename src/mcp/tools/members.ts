@@ -35,13 +35,18 @@ const policy = (readOnly: (a: Obj) => boolean) => (a: Obj) => ({ group: a.scope 
 registerScopedTools((env): ScopedTool[] => [
   {
     name: 'list_members', toolset: 'admin', title: 'List members', group: 'admin.members', perm: 'admin', annotations: { title: 'List members', ...ANN.read }, policyFor: policy(() => true),
-    description: 'The members: user id, email, name (names: the parts, when set), role (the built-in role; "viewer" is the fallback of a custom role), roleId and roleName (a custom role), roleSource, two-factor, when they joined, and with the profiles module on profilePublic (the profile is public on the websites; profile: "public" or "private" filters by it). ' +
-      'scope "organization": the organization\'s members with their organization role and projects, and its pending invitations (administrators see everyone). Changing members is Studio only. Paged (pageSize default 100).',
+    description: 'The members: user id, email, name (names: the parts, when set), role (the built-in role; "viewer" is the fallback of a custom role), roleId and roleName (a custom role), roleSource, two-factor, when they joined, and with the profiles module on profilePublic (public on the websites). ' +
+      'scope "organization": the organization\'s members with their organization role and projects, and its pending invitations (administrators see everyone). leaves: what one member would leave (plans, documents, automations). Changing members is Studio only. Paged (pageSize default 100).',
     inputSchema: toolHelpers.obj({ scope, organizationId: organizationIdProp, ...pagingProps(['name', 'email', 'role', 'joined', 'profile'], 100),
       role: str(`Only members with this role (total counts them). ${ROLE_HELP} A built-in role matches members without a custom role.`), q: str('Name or email contains'),
-      profile: { type: 'string', enum: ['public', 'private'], description: 'This project, the profiles module on: only members whose profile is public (or not) on the websites' } }),
+      profile: { type: 'string', enum: ['public', 'private'], description: 'This project, the profiles module on: only members whose profile is public (or not) on the websites' },
+      leaves: str('User id: what they would leave in the project') }),
     run: (a) => {
       const b = baseOf(env, a)
+      if (a.leaves !== undefined) {
+        if (b.org) throw new SepareError(400, 'invalid_arguments', 'leaves goes with the project\'s members', { hint: 'Leave out scope: "organization"' })
+        return callApi(env.app, b.as, { method: 'GET', path: `${b.base}/hand-over`, query: { users: String(a.leaves) } })
+      }
       if (b.org && a.profile !== undefined) throw new SepareError(400, 'invalid_arguments', 'profile goes with the project\'s members', { hint: 'Leave out scope: "organization" to filter a project\'s members by profile' })
       return callApi(env.app, b.as, { method: 'GET', path: `${b.base}/members`, query: { ...pagingQuery(a), ...(a.role ? { role: a.role } : {}), ...(a.q ? { q: a.q } : {}), ...(a.profile ? { profile: a.profile } : {}) } }).then(withoutInviteLinks)
     },

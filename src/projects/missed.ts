@@ -64,11 +64,12 @@ function late(app: App, project: TrashedProject, now: number): Late[] {
   const next = (kind: MissedKind, name: unknown, dueAt: unknown, nextAt: string | null, settle: () => void) => out.push({ kind, name: String(name), dueAt: text(dueAt), count: 1, outcome: 'next', nextAt, settle })
 
   // Publishing. A release goes back to open and a document's schedule is marked failed: both can be scheduled again.
+  // What waited for a person already (TES-981) goes on waiting.
   const rel = releases(app).store
-  for (const r of all("SELECT dataset_id, id, title, publish_at FROM releases WHERE project_id = ? AND state = 'scheduled' AND publish_at <= ? ORDER BY publish_at", pid, at)) {
+  for (const r of all("SELECT dataset_id, id, title, publish_at FROM releases WHERE project_id = ? AND state = 'scheduled' AND waiting IS NULL AND publish_at <= ? ORDER BY publish_at", pid, at)) {
     stopped('release', r.title || r.id, r.publish_at, () => rel.update(String(r.dataset_id), String(r.id), { state: 'active', error: { ...ERROR, at } }, ['scheduled']))
   }
-  for (const r of all("SELECT id, document_id, action, run_at FROM document_schedules WHERE project_id = ? AND state = 'scheduled' AND run_at <= ? ORDER BY run_at", pid, at)) {
+  for (const r of all("SELECT id, document_id, action, run_at FROM document_schedules WHERE project_id = ? AND state = 'scheduled' AND waiting IS NULL AND run_at <= ? ORDER BY run_at", pid, at)) {
     stopped('schedule', `${r.document_id} (${r.action})`, r.run_at, () => rel.updateSchedule(String(r.id), { state: 'failed', error: { ...ERROR, at } }))
   }
 

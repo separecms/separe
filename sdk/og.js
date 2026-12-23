@@ -9,6 +9,7 @@
 //   strings     "{{title}}", "{{theme.accent}}", "Blog · {{site.name}}"     interpolated card values
 //   elements    $if: "image", $unless: "image"                               render only when the value is (not) empty
 //   sizes       { $fit: "title", steps: [[0, 72], [40, 60], [80, 48]] }      the last step whose length ≤ the value's length
+//   colours     "{{theme.onAccent}}"                                       the text colour to use on the accent colour
 //   images      src: "{{image}}" | "{{logo}}"                                only from bindings, never a URL
 //
 // Docs: docs/guides/share-images.md, docs/reference/share-images.md.
@@ -20,7 +21,8 @@ export const OG_THEME_KEYS = ['background', 'text', 'muted', 'accent', 'fallback
 const COLOR_KEYS = new Set(['background', 'text', 'muted', 'accent', 'fallbackBackground'])
 const FONT_KEYS = new Set(['headingFont', 'bodyFont'])
 const IMAGE_KEYS = new Set(['logo', 'fallbackImage'])
-export const OG_BINDINGS = [...OG_VALUES, ...OG_THEME_KEYS.map((k) => `theme.${k}`)]
+/** What a template can bind. `theme.onAccent` is no token: it is the text colour that can be read on the accent colour. */
+export const OG_BINDINGS = [...OG_VALUES, ...OG_THEME_KEYS.map((k) => `theme.${k}`), 'theme.onAccent']
 /** Elements a template may use (Satori renders them; images only from bindings). */
 export const OG_ELEMENTS = ['div', 'span', 'p', 'img']
 /** The default card size: what Facebook, LinkedIn, X and Slack expect. */

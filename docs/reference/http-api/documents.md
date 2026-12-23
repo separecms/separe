@@ -362,7 +362,9 @@ The full specification of both endpoints, every action and mutation, patch paths
     - Without a note, the results still mark the documents that could take one `correctionLog: true`.
     - A bad note, or one with another action, is `400 invalid_correction`.
   - `addToRelease`: `{ "releaseId": "spring" }` (an active release), or `{ "release": { "title": "Spring" } }` to create one. A dry run of a new release creates nothing.
-  - `setField`: `{ "field": "category", "value": "news", "locale"?: "de" }`. A top-level `string`, `text`, `number`, `boolean`, `date`, `datetime`, `url`, `email`, select or `reference` field that is not read-only. `value: null` clears it. A localized field is set in `locale` (default: the project's default language). It writes the drafts.
+  - `setField`: `{ "field": "category", "value": "news", "locale"?: "de" }`. A top-level `string`, `text`, `number`, `boolean`, `date`, `datetime`, `url`, `email`, select, `reference`, `user` or `byline` field that is not read-only. `value: null` clears it. A localized field is set in `locale` (default: the project's default language). It writes the drafts.
+    - Or `{ "field": "author", "replace": { "from": "jana", "with": "peter" } }` for a `user`, `byline` or `reference` field: one person or document for another, the rest of the field stays. User ids in a `user` field, document ids in the others. `"with": null` takes `from` out.
+    - Whoever comes in must be a member of the project, or a document of a type the field takes that you may read (`400 bad_request`).
   - `runAction`: `{ "actionId": "act_…", "input"?: "…", "locale"?: "de" }`. A [saved AI action](../../guides/ai-instructions.md#saved-ai-actions) for the documents' type. Needs the AI module and AI access, and respects the AI budget.
 - **`dryRun: true`** checks every document and writes nothing. Run it first. A dry run of `runAction` calls no model.
 
@@ -379,7 +381,7 @@ Each document is written on its own through the write pipeline: the caller's per
 - `not_found`: no such document, or one you may not read;
 - `type_not_allowed`: your role or token may not change its type;
 - `already_published` (publish: no draft), `not_published` (unpublish);
-- `already_in_release`, `unchanged` (the field already has the value);
+- `already_in_release`, `unchanged` (the field already has the value, or does not name `from`);
 - `unknown_field`, `field_not_settable` (the document's type lacks the field, or it cannot be set in bulk);
 - `validation_failed`, `reference_integrity`, `page_has_children`, `translation_integrity`, `path_conflict` and other write errors, with their `hint`;
 - `ai_action_wrong_type`, and AI refusals such as `ai_budget_exceeded` or `rate_limited`. These stop the run: the documents after it are skipped with the same code.
@@ -979,10 +981,10 @@ Document schedules (one document, no release) stay on `/schedules`.
 | GET | `/p/:projectId/v1/releases/:dataset/:id/validation` | `content:read` | Publish report: `{ valid, documents: [{ id, type, action, valid, errors, warnings }], error? }`. Versions are validated with the other versions applied. |
 | GET | `/p/:projectId/v1/releases/:dataset/:id/documents/:docId` | `content:read` | One version: `{ document, published, draft, diff: [{ path, op, before, after }], validation, action, rev, baseRev }`. |
 | GET | `/p/:projectId/v1/releases/:dataset/documents/:docId` | `content:read` | The releases (any state) holding a version of the document, and its pending or failed schedules (the editor's release picker). |
-| GET | `/p/:projectId/v1/releases/:dataset/membership` | `content:read` | `{ documents: { <id>: [{ releaseId, title, state, publishAt, action }] }, schedules: { <id>: [{ id, action, runAt }] } }` for open releases (list badges). |
+| GET | `/p/:projectId/v1/releases/:dataset/membership` | `content:read` | `{ documents: { <id>: [{ releaseId, title, state, publishAt, action, waiting? }] }, schedules: { <id>: [{ id, action, runAt, waiting? }] } }` for open releases (list badges). |
 | GET | `/p/:projectId/v1/schedules/:dataset` | `content:read` | `{ schedules }`; `?documentId=`, `?state=scheduled,failed`. Schedules of documents you may not read are left out. So are those of deleted documents when your role or token reads only some types. |
 | POST | `/p/:projectId/v1/schedules/:dataset` | `content:publish` | `{ documentId, action?: "publish" \| "unpublish", at, timezone?, correction?, reviewException? }` → `201` schedule. |
-| DELETE | `/p/:projectId/v1/schedules/:dataset/:id` | `content:publish` | Cancel a scheduled (or failed) schedule. |
+| DELETE | `/p/:projectId/v1/schedules/:dataset/:id` | `content:publish` | Cancel a scheduled, waiting or failed schedule. |
 
 - **GET `/p/:projectId/v1/releases/:dataset`**: one [page](../http-api.md#paged-lists), with `sort` `created` (the default), `title`, `state`, `publishAt` or `publishedAt`. `counts` has the number of releases per state in the whole dataset.
 - **POST `/p/:projectId/v1/releases/:dataset/:id/summary/draft`**: `{ draft: { releaseId, text, unreadable, documents, moreDocuments, model, draftedAt } }`.
@@ -990,7 +992,8 @@ Document schedules (one document, no release) stay on `/schedules`.
   - At most 60 documents go to the model (`moreDocuments` counts the rest), each with up to 10 changed fields.
   - Store the edited text with `sanity.action.release.edit` (`metadata.summary`).
   - Refusals: `422 release_empty`, `403 ai_forbidden`, `403 ai_disabled`, `403 ai_agent_disabled` (the actions agent is off), `402 ai_budget_exceeded`, `404 module_disabled` (the `ai` module is off), `502 agent_output_invalid`.
-- **GET `/p/:projectId/v1/schedules/:dataset`**: an unknown `state` is `400 bad_request`.
+- **GET `/p/:projectId/v1/schedules/:dataset`**: an unknown `state` is `400 bad_request`. `plannedBy` is whose right the schedule runs with.
+- `waiting` of a release or a schedule: `null`, or `{ since, code, message, hint }` when its time passed and nothing ran, because [whoever planned it may not publish it](../../guides/releases.md#whose-right-it-runs-with).
 - **POST `/p/:projectId/v1/schedules/:dataset`**: `publish` publishes the draft as it is at that time.
   - Types with `options.schedule: false` answer `422 scheduling_disabled` ([Type options](../schema/types.md#type-options)).
   - A publish before the draft's [embargo](../../guides/drafts-and-publishing.md#embargoes) time answers `409 embargoed`.

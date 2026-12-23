@@ -3,12 +3,12 @@
 // screens/calendar/.
 import type { QueryClient } from '@tanstack/react-query'
 import { api } from './api'
-import type { Release } from './releases'
+import type { Release, Waiting } from './releases'
 import { dayIn, formatDate, timeOnly } from '@/lib/time'
 
 export const CALENDAR_KINDS = ['publish', 'unpublish', 'release', 'planned', 'published', 'embargo'] as const
 export type CalendarKind = (typeof CALENDAR_KINDS)[number]
-export const CALENDAR_STATUSES = ['planned', 'scheduled', 'failed', 'published'] as const
+export const CALENDAR_STATUSES = ['planned', 'scheduled', 'waiting', 'failed', 'published'] as const
 export type CalendarStatus = (typeof CALENDAR_STATUSES)[number]
 export const CALENDAR_MODES = ['month', 'week', 'list'] as const
 export type CalendarMode = (typeof CALENDAR_MODES)[number]
@@ -22,6 +22,7 @@ export interface CalendarEntry {
   id: string; kind: CalendarKind; status: CalendarStatus; at: string; date: string; allDay: boolean; title: string
   type: string | null; typeTitle: string | null; documentId: string | null; releaseId: string | null; releases: string[]
   lang: string | null; sites: string[]; authors: string[]; field: string | null; documentCount?: number; error?: string
+  /** TES-981: held back at its time (status waiting): why, in plain words. */ waiting?: Waiting
   can: { reschedule: boolean; reason?: string }
   /** TES-522: a calendar view's own words (its documents' publication status and date field), instead of the publishing kinds. */
   labels?: { status: string; kind: string; short: string }
@@ -115,12 +116,13 @@ export const timeIn = (iso: string, tz: string): string => timeOnly(iso, { timeZ
 // ---------------------------------------------------------------- labels and colours
 export const KIND_LABEL: Record<CalendarKind, string> = { publish: 'Scheduled publish', unpublish: 'Scheduled unpublish', release: 'Release', planned: 'Planned draft', published: 'Published', embargo: 'Embargo ends' }
 export const KIND_SHORT: Record<CalendarKind, string> = { publish: 'Publish', unpublish: 'Unpublish', release: 'Release', planned: 'Planned', published: 'Published', embargo: 'Embargo' }
-export const STATUS_LABEL: Record<CalendarStatus, string> = { planned: 'Planned', scheduled: 'Scheduled', failed: 'Failed', published: 'Published' }
+export const STATUS_LABEL: Record<CalendarStatus, string> = { planned: 'Planned', scheduled: 'Scheduled', waiting: 'Waiting for a person', failed: 'Failed', published: 'Published' }
 export interface Tone { chip: string; bar: string; swatch: string }
 // Written out in full so Tailwind sees every class.
 export const STATUS_TONE: Record<CalendarStatus, Tone> = {
   planned: { chip: 'border-amber-500/30 bg-amber-500/10 text-amber-800 dark:text-amber-300', bar: 'bg-amber-500', swatch: 'bg-amber-500' },
   scheduled: { chip: 'border-violet-500/30 bg-violet-500/10 text-violet-800 dark:text-violet-300', bar: 'bg-violet-500', swatch: 'bg-violet-500' },
+  waiting: { chip: 'border-orange-500/50 border-dashed bg-orange-500/10 text-orange-800 dark:text-orange-300', bar: 'bg-orange-500', swatch: 'bg-orange-500' },
   failed: { chip: 'border-red-500/40 bg-red-500/10 text-red-800 dark:text-red-300', bar: 'bg-red-500', swatch: 'bg-red-500' },
   published: { chip: 'border-emerald-500/30 bg-emerald-500/10 text-emerald-800 dark:text-emerald-300', bar: 'bg-emerald-500', swatch: 'bg-emerald-500' },
 }

@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-22
+updated: 2026-12-23
 ---
 
 # MCP: schema and project administration
@@ -168,7 +168,8 @@ Policy group `admin.members` (`organizations` with `scope: "organization"`). Two
 | `list_members` | `admin` | The project's members, paged. |
 | `list_roles` | `content:read` | Built-in, project and organization roles. |
 
-- **`list_members`** `{ scope?, organizationId?, page?, pageSize?, sort?, order?, role?, q? }`: same as `GET /v1/projects/:pid/members`.
+- **`list_members`** `{ scope?, organizationId?, page?, pageSize?, sort?, order?, role?, q?, leaves? }`: same as `GET /v1/projects/:pid/members`.
+  - `leaves`: a user id. Answers what this person would leave in the project instead of the list ([Hand over](../http-api/projects.md#hand-over)). The hand-over itself is Studio only.
   - `role` lists only the members with that role, by the same rules as [`GET …/members?role=`](../http-api/projects.md#filter-members-by-role): a built-in role, or a project or organization role by id or name. Another value is `unknown_role`.
   - Each member has `id`, `email`, `name`, `role` (the built-in role; `viewer` is the fallback of a custom role), `roleId` and `roleName` (a custom role), `roleSource` (`project` or `organization`), `twoFactor` and `joinedAt`.
 - **`list_roles`**: `{ builtin, roles, organizationRoles }`. `roles` are the project's own custom roles, `organizationRoles` those of its organization, each with `source` and its members in this project.

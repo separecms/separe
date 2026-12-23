@@ -40,7 +40,8 @@ In the **Who** column, "superadmin" is an instance admin, and "member" means any
 | POST | `/v1/organizations/:oid/members` | administrator | `{ email, role? }` (default `member`), or `{ emails, role?, projectIds?, projectRole?, dryRun? }` for [several people](projects.md#bulk-invitations). |
 | PATCH | `/v1/organizations/:oid/members` | administrator | `{ userIds, projectIds, role \| remove, dryRun? }`: one role in some or all projects ([Bulk member changes](projects.md#bulk-member-changes)). |
 | PATCH | `/v1/organizations/:oid/members/:userId` | administrator | `{ role }` → `{ member }`. |
-| DELETE | `/v1/organizations/:oid/members/:userId` | administrator, or the member themselves (leave) | `204`. Also removes the person's memberships in the organization's projects. |
+| DELETE | `/v1/organizations/:oid/members/:userId` | administrator, or the member themselves (leave) | `{ handOver?, dryRun? }` → `204`, or `{ ok, handedOver }` with `handOver`. Also removes the person's memberships in the organization's projects. |
+| GET | `/v1/organizations/:oid/members/:userId/hand-over` | administrator, or the member themselves | What the person leaves in the organization's projects ([Hand over](projects.md#hand-over)). |
 | POST | `/v1/organizations/:oid/invitations/:id/resend` | administrator | A new link; the old one stops working → `{ invitation, emailSent, emailError?, inviteUrl? }`. |
 | DELETE | `/v1/organizations/:oid/invitations/:id` | administrator | `204`. Revokes a pending invitation; `409 invitation_closed` otherwise. |
 | GET | `/v1/organizations/:oid/projects?archived=` | member | `{ projects: [{ id, name, createdAt, archivedAt, organizationId, role, datasets }] }`. |

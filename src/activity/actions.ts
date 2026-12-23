@@ -292,6 +292,7 @@ const SUMMARIES = {
   // Members, roles and invitations of a project
   'member.added': (d, l) => `Added ${d.email ?? l} as ${d.role ?? 'member'}`,
   'member.removed': (d, l) => `Removed ${d.email ?? l} from the project`,
+  'member.handed_over': (d, l) => `Handed over what ${d.email ?? l} had to ${str(d.toEmail) ?? 'somebody else'}: ${[num(d.planned) && count(d.planned, 'planned publish', 'planned publishes'), num(d.documents) && count(d.documents, 'document'), num(d.access) && `full access to ${count(d.access, 'document')}`].filter(Boolean).join(', ')}`, // TES-985
   'member.exported': (d) => `Exported ${d.selected ? 'the selected' : 'the'} members${typeof d.count === 'number' ? ` (${d.count})` : ''}${d.format ? ` as ${String(d.format).toUpperCase()}` : ''}`,
   'member.role_changed': (d, l) => `Changed the role of ${d.email ?? l}${d.role ?? d.to ? ` to ${d.role ?? d.to}` : ''}`,
   'member.onboarding_reset': (d, l) => `Showed the welcome to ${d.email ?? l} again`, // TES-778
@@ -414,11 +415,13 @@ const SUMMARIES = {
     archived: 'Archived', unarchived: 'Took out of the archive', deleted: 'Deleted', reverted: 'Reverted',
     document_added: (_d, l) => `Added a document to ${release(_d, l)}`, document_removed: (_d, l) => `Removed a document from ${release(_d, l)}`,
     failed: (d, l) => `Could not publish ${release(d, l)}${errorOf(d)}`,
+    waiting: (d, l) => `Held back ${release(d, l)} at its time: whoever scheduled it may not publish it`, // TES-981
   }, release),
   ...family('schedule', {
     created: 'Scheduled the publishing of', cancelled: 'Cancelled the scheduled publishing of', rescheduled: 'Moved the scheduled publishing of',
     published: 'Published as scheduled', unpublished: 'Unpublished as scheduled',
     failed: (d, l) => `Could not run the scheduled change of ${l || 'a document'}${errorOf(d)}`,
+    waiting: (_d, l) => `Held back the scheduled change of ${l || 'a document'}: whoever planned it may not publish it`, // TES-981
   }, (d, l) => (l || str(d.documentId) || 'a document')),
   // TES-556: restricted documents (who may open a document; the people are in details, never in the sentence)
   ...family('document_access', {

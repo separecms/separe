@@ -62,6 +62,7 @@ import { DRAFT_REVIEW_TASKS } from '../agent/draft-review.ts'
 import { forgetReviews } from '../ai/content-reviews.ts' // TES-935
 import { TOOL_CALL_TASKS } from '../agent/tool-call-tasks.ts'
 import { SCHEDULE_TASKS } from '../releases/schedule-tasks.ts'
+import { WAITING_TASKS } from '../releases/waiting-tasks.ts'
 import { installModules } from '../modules/index.ts' // TES-894
 import { installInbox } from '../inbox/jobs.ts' // TES-771
 import { installWelcome } from '../setup/welcome.ts' // TES-778
@@ -183,7 +184,7 @@ export class App {
     this.reviews = installDocumentReviews(this) // TES-584: the review before a document goes live
     this.sharing = installSharing(this) // TES-556: restricted documents, read by their people and project admins only
     this.store.hooks.afterPurge.add('content-reviews', (ds, ids) => forgetReviews(this, ds, ids)) // TES-935
-    registerTaskSources([DRAFT_REVIEW_TASKS, PUBLISH_REVIEW_TASKS, TOOL_CALL_TASKS, SCHEDULE_TASKS]) // the core's kinds in the Inbox
+    registerTaskSources([DRAFT_REVIEW_TASKS, PUBLISH_REVIEW_TASKS, TOOL_CALL_TASKS, WAITING_TASKS, SCHEDULE_TASKS]) // the core's kinds in the Inbox
     registerSettingsKeys(coreSettingsKeys())
     registerFileSections([RETENTION_FILE_SECTION, VIEWS_FILE_SECTION])
     installWelcome(this) // TES-778: when the welcome started on this server; a deleted account takes its welcome state

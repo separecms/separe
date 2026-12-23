@@ -539,11 +539,12 @@ POST /v1/instance/updates/start  tier=studio:updates dry anonymous=401:unauthori
 GET /v1/instance/users  tier=open anonymous=401:unauthorized
 PATCH /v1/instance/users  tier=studio:members dry anonymous=401:unauthorized
 POST /v1/instance/users  tier=studio:members anonymous=401:unauthorized
-DELETE /v1/instance/users/:id  tier=studio:members anonymous=401:unauthorized
+DELETE /v1/instance/users/:id  tier=studio:members dry anonymous=401:unauthorized
 GET /v1/instance/users/:id  tier=open anonymous=401:unauthorized
 PATCH /v1/instance/users/:id  tier=studio:members anonymous=401:unauthorized
 DELETE /v1/instance/users/:id/2fa  tier=studio:members anonymous=401:unauthorized
 GET /v1/instance/users/:id/ai/preferences  tier=studio:ai-preferences anonymous=401:unauthorized
+GET /v1/instance/users/:id/hand-over  tier=open anonymous=401:unauthorized
 POST /v1/instance/users/:id/reset-link  tier=studio:members anonymous=401:unauthorized
 GET /v1/instance/users/:id/sessions  tier=studio:sign-ins anonymous=401:unauthorized
 DELETE /v1/instance/users/:id/sessions/:sid  tier=studio:sign-ins anonymous=401:unauthorized
@@ -636,8 +637,9 @@ POST /v1/organizations/:oid/invitations/:id/resend  tier=studio:members anonymou
 GET /v1/organizations/:oid/members  tier=open anonymous=401:unauthorized
 PATCH /v1/organizations/:oid/members  tier=studio:members dry anonymous=401:unauthorized
 POST /v1/organizations/:oid/members  tier=studio:members dry anonymous=401:unauthorized
-DELETE /v1/organizations/:oid/members/:userId  tier=studio:members whileArchived anonymous=401:unauthorized
+DELETE /v1/organizations/:oid/members/:userId  tier=studio:members dry whileArchived anonymous=401:unauthorized
 PATCH /v1/organizations/:oid/members/:userId  tier=studio:members anonymous=401:unauthorized
+GET /v1/organizations/:oid/members/:userId/hand-over  tier=open anonymous=401:unauthorized
 PATCH /v1/organizations/:oid/modules  tier=approval:modules anonymous=401:unauthorized
 GET /v1/organizations/:oid/notification-channels  module=notifications tier=open anonymous=401:unauthorized
 POST /v1/organizations/:oid/notification-channels  module=notifications tier=studio:notification-channels dry anonymous=401:unauthorized
@@ -951,6 +953,8 @@ POST /v1/projects/:pid/forms  module=forms tier=agent dry anonymous=401:unauthor
 GET /v1/projects/:pid/forms/:type  module=forms tier=open anonymous=401:unauthorized reader=404:form_not_found
 PATCH /v1/projects/:pid/forms/:type  module=forms tier=agent dry anonymous=401:unauthorized reader=403:forbidden
 POST /v1/projects/:pid/forms/from-html  module=forms tier=agent anonymous=401:unauthorized reader=400:bad_request
+GET /v1/projects/:pid/hand-over  tier=open anonymous=401:unauthorized reader=400:bad_request
+POST /v1/projects/:pid/hand-over  tier=studio:members dry anonymous=401:unauthorized reader=403:studio_only
 POST /v1/projects/:pid/history/prune  tier=studio:history dry anonymous=401:unauthorized reader=403:studio_only
 GET /v1/projects/:pid/hooks  tier=open anonymous=401:unauthorized reader=403:forbidden
 POST /v1/projects/:pid/hooks  tier=approval:integrations anonymous=401:unauthorized reader=403:forbidden
@@ -981,7 +985,7 @@ POST /v1/projects/:pid/media/rewrite-urls  tier=agent dry anonymous=401:unauthor
 GET /v1/projects/:pid/members  tier=open anonymous=401:unauthorized reader=403:forbidden
 PATCH /v1/projects/:pid/members  tier=studio:members dry anonymous=401:unauthorized reader=403:studio_only
 POST /v1/projects/:pid/members  tier=studio:members anonymous=401:unauthorized reader=403:studio_only
-DELETE /v1/projects/:pid/members/:uid  tier=studio:members whileArchived anonymous=401:unauthorized reader=403:studio_only
+DELETE /v1/projects/:pid/members/:uid  tier=studio:members dry whileArchived anonymous=401:unauthorized reader=403:studio_only
 GET /v1/projects/:pid/members/:uid  tier=open anonymous=401:unauthorized reader=403:forbidden
 PATCH /v1/projects/:pid/members/:uid  tier=studio:members anonymous=401:unauthorized reader=403:studio_only
 DELETE /v1/projects/:pid/members/:uid/onboarding  tier=studio:members anonymous=401:unauthorized reader=403:studio_only

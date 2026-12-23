@@ -65,6 +65,7 @@ export function UpcomingWidget() {
               <span className="w-20 shrink-0 text-xs text-muted-foreground tabular-nums" title={fullDate(e.at)}>{day(e.at)}</span>
               <span className="min-w-0 flex-1"><span className="block truncate text-sm font-medium">{e.title}</span><span className="block truncate text-xs text-muted-foreground">{[KIND[e.kind] ?? e.kind, e.typeTitle].filter(Boolean).join(' · ')}</span></span>
               {e.status === 'failed' && <Badge variant="destructive" className="font-normal">failed</Badge>}
+              {e.status === 'waiting' && <Badge variant="outline" className="font-normal">waiting</Badge>}
             </Link>
           </li>
         ))}

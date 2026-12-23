@@ -340,7 +340,52 @@ The scheduler runs inside the server process:
 
 If a scheduled release cannot publish, it goes back to `active` with the error, nothing is written, and a `release.failed` webhook fires. This happens, for example, when a document became invalid after a schema change, a referenced document was deleted, or a document's embargo moved past the release's time (`embargoed`).
 
-A release or schedule that holds a [form submission](../reference/permissions.md#form-submissions) publishes it only while the person who scheduled it may still read submissions (`content:private-fields`). Otherwise it fails with `form_submissions_forbidden`.
+### Whose right it runs with
+
+Planned publishing runs with the right of whoever planned it. At its time the scheduler asks: may they still publish each of these documents? They may not when:
+
+- they left the project, or their account is disabled or deleted;
+- their role changed, or its datasets or document types no longer cover the document;
+- the document was restricted or locked, and they are not on its list;
+- the token or connection that planned it was revoked or has expired;
+- the AI agent is off or deleted, its owner lost the right, or the person who started its run did;
+- the automation was deleted or paused, or the person who turned it on lost the right;
+- it holds a [form submission](../reference/permissions.md#form-submissions) they may not read.
+
+Then **nothing is published and it waits for a person**. A release waits as a whole, never in part. It does not run later by itself, even when the right comes back.
+
+The people who may publish it get one notice. In the Inbox, under **Needs you**, they find it with three choices:
+
+- **Publish now** publishes it with the right of the person who clicks. Every check of a normal publish runs, embargoes and validation included.
+- **Plan again** sets a new time. Whoever does it is the planner from then on.
+- **Cancel** takes the plan away. The draft, or the release with its documents, stays.
+
+When nobody in the project or its organization may publish it, the server's administrators get the notice.
+
+It stops waiting by itself when the document or the release is published another way, and when the document or its draft is deleted.
+
+Whoever moves a schedule to another time is its planner too. Schedules the server makes itself need nobody's right.
+
+**Over the API** the plan keeps `state: "scheduled"` and says why it waits:
+
+```json
+{ "id": "sch_…", "state": "scheduled", "plannedBy": "usr_…",
+  "waiting": {
+    "since": "2026-12-10T09:00:00.000Z", "code": "planner_removed",
+    "message": "Whoever planned this has no access to the project any more",
+    "hint": "Nothing was published. Someone who may publish it decides in the Inbox: …" } }
+```
+
+`waiting` is `null` while nothing waits. Its codes:
+
+- `planner_removed`: a person without access to the project;
+- `planner_disabled`: a disabled account;
+- `planner_not_allowed`: they may not publish one of the documents;
+- `credential_revoked`: a revoked, expired or deleted token or connection;
+- `agent_off`: an AI agent that is off or deleted;
+- `automation_off`: a deleted or paused automation.
+
+A token or an agent does not decide the task (`403 human_required`). With its own `content:publish` it may publish the document or the release, move the plan with `reschedule_calendar_entry`, or cancel it with `cancel_schedule` or `sanity.action.release.unschedule`. Its approval rules hold as for any publish.
 
 ## Scheduling one document
 
@@ -390,7 +435,7 @@ In the Studio, picking a future published date turns **Publish** into **Schedule
 
 ### Move a schedule
 
-A pending or failed schedule can move to another time without cancelling it. The [publishing calendar](calendar.md#move-an-entry) does it when you drag the entry, and agents use `reschedule_calendar_entry`:
+A pending, waiting or failed schedule can move to another time without cancelling it. The [publishing calendar](calendar.md#move-an-entry) does it when you drag the entry, and agents use `reschedule_calendar_entry`:
 
 ```bash
 curl -X POST "$SEPARE/p/$PROJECT/v1/calendar/production/reschedule" \
@@ -400,7 +445,8 @@ curl -X POST "$SEPARE/p/$PROJECT/v1/calendar/production/reschedule" \
 
 - It needs `content:publish` for the type and a time in the future.
 - `dryRun: true` runs the checks and writes nothing.
-- A failed schedule that moves is pending again.
+- A failed or waiting schedule that moves is pending again.
+- Whoever moves it is its planner from then on ([Whose right it runs with](#whose-right-it-runs-with)).
 
 ### Types without scheduling
 

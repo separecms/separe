@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-22
+updated: 2026-12-23
 ---
 
 # Studio: lists and views
@@ -227,7 +227,8 @@ Act on many documents at once from the selection bar.
 3. Open **Actions** in the bar at the bottom, or press `⌘K`: the palette lists the same actions first, under "N selected". Pick one:
    - **Publish** and **Unpublish**;
    - **Add to release…**: an active release, or **New release…** with a title;
-   - **Set a field…**: a top-level text, number, yes/no, date, select or reference field, and its new value (or **Clear the field instead**). It changes the drafts;
+   - **Set a field…**: a top-level text, number, yes/no, date, select, reference, person or byline field, and its new value (or **Clear the field instead**). It changes the drafts.
+     - In a person, byline or reference field, **Replace a person** (or **Replace one with another**) swaps one for another and keeps the rest. **Replace** lists who the selected documents name now, people who left included;
    - **Run AI action…**: a [saved AI action](../ai-instructions.md#saved-ai-actions) of the type. It needs the AI module and AI access, runs one document at a time and spends the AI budget;
    - **Export JSON** ([Export and import documents](#export-and-import-documents));
    - **Move to Trash…**.
@@ -240,7 +241,7 @@ Reasons a document is skipped include:
 
 - it is already published, or not published;
 - your role may not change its type;
-- it is already in the release, or already has the value;
+- it is already in the release, or already has the value, or does not name the person you replace;
 - its type has no such field;
 - validation errors;
 - published documents reference it, or it is a page with sub-pages (unless they are selected too);

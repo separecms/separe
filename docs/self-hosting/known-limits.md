@@ -88,10 +88,13 @@ Queries are GROQ-lite, a large part of GROQ. [GROQ-lite](../reference/groq-lite.
 - **Pixels of an image:** 100 megapixels
 - **File upload and import from a URL:** 200 MB (`SEPARE_MAX_FILE_MB`)
 - **Output of an image transform:** 8,192 px a side and 25 megapixels
+- **Share cards drawn at once:** 2
+- **Share cards waiting to be drawn:** 64, nobody longer than 8 s
+- **Share cards kept on the disk:** 5,000 of a project and 2 GB on the server
 - **Media folders of a dataset:** 2,000, up to 8 levels deep
 - **ZIP download:** 1,000 files and 2 GB
 
-[Limits and formats](../guides/images-and-media.md#limits-and-formats) has the formats and the settings of a project.
+[Limits and formats](../guides/images-and-media.md#limits-and-formats) has the formats and the settings of a project. [Share images](../guides/share-images.md#caching-and-updates) says what happens to a card over the limits.
 
 ## Live connections
 

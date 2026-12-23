@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-22
+updated: 2026-12-23
 ---
 
 # SEO: Next.js helpers
@@ -92,7 +92,8 @@ GET /plugins/seo/:pid/meta?path=/blog/hello&site=main
 - `openGraph`, with `locale` and `alternateLocale`;
 - `twitter`;
 - `jsonLd`: WebSite and Organization on the homepage, the page's presets, and, with AI visibility on, the Article, FAQPage and HowTo for published documents;
-- `kind` (`document`, `archive`, `app`, `root`) and `isHome`.
+- `kind` (`document`, `archive`, `app`, `root`) and `isHome`;
+- `noPicture` (`{ code, message, hint }`) in a private dataset: why no share picture is named.
 
 Every path the route index knows has metadata: documents, the homepage, archives such as `/blog`, app routes from `pathnames` such as `/contact`, and a language root without a front page. Redirects (old slugs, `/` → `/en`) are followed. Paths listed in the site defaults' [`pages[]`](../seo.md#app-routes), such as `/search`, have metadata too (`kind: "app"`).
 

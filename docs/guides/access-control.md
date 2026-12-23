@@ -107,7 +107,7 @@ An organization has the same shell as a project: its sidebar has **Dashboard**, 
 - **Approvals**: agent calls on the organization that wait for an administrator.
 - **Modules & plugins**: turn modules and plugins off for the organization's projects.
 
-To leave an organization, open its settings and choose **Leave organization…** in the **Danger zone** under **General** (under **Projects** when your role does not see General). The last administrator cannot leave (`409 last_administrator`).
+To leave an organization, open its settings and choose **Leave organization…** in the **Danger zone** under **General** (under **Projects** when your role does not see General). The last administrator cannot leave (`409 last_administrator`). The dialog shows [what you leave](access-control/members.md#what-somebody-leaves) in its projects.
 
 Instance admins create, suspend and delete organizations and set quotas in **Server admin › Organizations**.
 

@@ -31,7 +31,8 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import { CodeBlock, EmptyState } from '@/components/app/common'
 import { DataTable, useTableState, type Column } from '@/components/app/data-table'
-import { confirmDialog } from '@/components/app/confirm'
+import { handOverDialog, memberRemoved, removeMemberRequest } from '@/components/identity/HandOver'
+import { handOverApi, type HandOverInput } from '@/lib/handover'
 import { ReadOnlyNotice, SettingsHeader } from './shared'
 import { toastError } from '@/lib/toast'
 import { profilesApi, projectProfilesKey } from '@/lib/profiles'
@@ -136,6 +137,7 @@ function InviteButton() {
 
 function MembersTable() {
   const p = useProject()
+  const navigate = useNavigate()
   const { me } = useAuth()
   const qc = useQueryClient()
   const ro = !p.can('admin')
@@ -159,7 +161,7 @@ function MembersTable() {
   const reload = () => qc.invalidateQueries({ queryKey: ['members', p.pid] })
   const [changing, setChanging] = useState<MemberRow | null>(null)
   const [selected, setSelected] = useState<Set<string>>(new Set())
-  const [bulk, setBulk] = useState<'role' | 'remove' | null>(null)
+  const [bulk, setBulk] = useState(false)
   const memberTo = (m: MemberRow) => p.to('settings', 'members', 'members', m.id)
   // The pictures of the profiles module, when it is on (one request for the list; the table works without them).
   const profilesQ = useQuery({ queryKey: projectProfilesKey(p.pid), queryFn: () => profilesApi.list(p.pid), enabled: profilesOn, staleTime: 60_000 })
@@ -175,8 +177,19 @@ function MembersTable() {
   const rows = q.data?.members
   const picked = (q.data?.members ?? []).filter((m) => selected.has(m.id))
   const remove = async (m: MemberRow) => {
-    if (!(await confirmDialog({ title: `Remove ${m.email}?`, description: 'They lose access to this project. Their user account stays.', confirmLabel: 'Remove member', destructive: true }))) return
-    try { await p.papi.send(`/members/${m.id}`, { method: 'DELETE' }); toast.success('Member removed'); reload() } catch (e) { toastError(e) }
+    const done = await handOverDialog(removeMemberRequest(p.pid, m))
+    if (done) { memberRemoved(done, () => navigate(p.to('settings', 'members', 'members', m.id))); reload() }
+  }
+  const removePicked = async () => {
+    const ids = picked.map((m) => m.id), n = ids.length, people = `${n} member${n === 1 ? '' : 's'}`
+    const send = (body: { dryRun?: boolean; handOver?: HandOverInput }) => membersApi.bulk(p.pid, { userIds: ids, remove: true, ...body })
+    const done = await handOverDialog({
+      title: `Remove ${people} from ${p.project.name}?`, description: 'They lose access to this project. Their accounts stay.',
+      confirm: { label: 'Remove from project', without: 'Remove without handing over', withHandOver: 'Hand over and remove' },
+      view: () => handOverApi.view(p.pid, ids), plan: () => send({ dryRun: true }), check: (input) => handOverApi.handOver(p.pid, ids, input, true),
+      run: async (handOver) => [{ people: (await send(handOver ? { handOver } : {})).handedOver ?? [] }],
+    })
+    if (done) { toast.success(`${people} removed`, { description: done.note }); setSelected(new Set()); reload() }
   }
   // TES-778: the member sees the welcome and the tour again at their next visit (DELETE …/members/:uid/onboarding).
   const resetWelcome = async (m: MemberRow) => {
@@ -248,8 +261,8 @@ function MembersTable() {
       {!ro && (
         <SelectionBar count={picked.length} onClear={() => setSelected(new Set())} testId="member-selection">
           <ExportMenu busy={exporting} label="Export" onPick={(f) => download(f, picked.map((m) => m.id))} testId="members-export-selected" heading={`${picked.length} selected member${picked.length === 1 ? '' : 's'}`} variant="outline" />
-          <Button size="sm" onClick={() => setBulk('role')} data-testid="bulk-change-role"><UserCog />Change role…</Button>
-          <Button size="sm" variant="destructive" onClick={() => setBulk('remove')} data-testid="bulk-remove"><UserMinus />Remove from project</Button>
+          <Button size="sm" onClick={() => setBulk(true)} data-testid="bulk-change-role"><UserCog />Change role…</Button>
+          <Button size="sm" variant="destructive" onClick={() => void removePicked()} data-testid="bulk-remove"><UserMinus />Remove from project</Button>
         </SelectionBar>
       )}
       <DataTable label="Members" columns={columns} rows={rows} total={q.data?.total} rowKey={(m) => m.id} state={t} itemLabel="members" maxHeight={null}
@@ -257,7 +270,7 @@ function MembersTable() {
         rowHref={memberTo} rowLabel={(m) => `Open ${m.name || m.email}`}
         selection={ro ? undefined : { selected, onChange: setSelected, label: (m) => `Select ${m.name || m.email}`, disabled: (m) => m.id === me?.user.id }}
         empty={filtered ? <EmptyState icon={Filter} title={roleFilter !== 'all' || !profileQ ? 'Nobody matches' : `No ${profileQ} profiles`}>Pick another filter or show all members.</EmptyState> : <EmptyState icon={Users} title="No members">Invite someone to work on this project.</EmptyState>} />
-      <BulkMembers mode={bulk} members={picked} roles={roles} onClose={() => setBulk(null)} onDone={() => { setSelected(new Set()); reload() }} />
+      <BulkRole open={bulk} members={picked} roles={roles} onClose={() => setBulk(false)} onDone={() => { setSelected(new Set()); reload() }} />
       <div className="grid gap-2 rounded-xl border bg-muted/30 p-4 text-sm sm:grid-cols-2">
         {(Object.keys(ROLE_DESC) as Role[]).map((r) => <div key={r}><span className="font-medium capitalize">{r}</span> <span className="text-muted-foreground">— {ROLE_DESC[r]}</span></div>)}
         {roles.all.map((r) => <div key={r.id}><span className="font-medium">{r.name}</span> <span className="text-muted-foreground">— {roles.describe(r.id)}</span></div>)}
@@ -268,31 +281,27 @@ function MembersTable() {
 }
 
 /**
- * feat/org-roles: the bulk change of the selected members. "role": pick a role, see the dry run (who gets what, what
- * blocks it), confirm; "remove": the dry run of the removal, confirm. One request (PATCH /v1/projects/:pid/members).
+ * feat/org-roles: a new role for the selected members: pick it, see the dry run (who gets what, what blocks it),
+ * confirm. One request (PATCH /v1/projects/:pid/members). Removing them is `removePicked` (TES-985).
  */
-function BulkMembers({ mode, members, roles, onClose, onDone }: { mode: 'role' | 'remove' | null; members: MemberRow[]; roles: RoleOptions; onClose: () => void; onDone: () => void }) {
+function BulkRole({ open, members, roles, onClose, onDone }: { open: boolean; members: MemberRow[]; roles: RoleOptions; onClose: () => void; onDone: () => void }) {
   const p = useProject()
   const [role, setRole] = useState('editor')
-  const body = { userIds: members.map((m) => m.id), ...(mode === 'remove' ? { remove: true as const } : roleBody(role)) }
+  const body = { userIds: members.map((m) => m.id), ...roleBody(role) }
   return (
-    <BulkMembersDialog choice={mode && `${mode}:${role}:${body.userIds.join(',')}`} onClose={onClose}
+    <BulkMembersDialog choice={open ? `${role}:${body.userIds.join(',')}` : null} onClose={onClose}
       preview={async () => [await membersApi.bulk(p.pid, { ...body, dryRun: true })]} apply={(proof) => membersApi.bulk(p.pid, { ...body, ...proof })}
       onApplied={(r) => {
-        const n = r.counts.change + r.counts.add + r.counts.remove
-        toast.success(mode === 'remove' ? `${n} member${n === 1 ? '' : 's'} removed` : `${n} member${n === 1 ? '' : 's'} now ${roles.label(role)}`)
+        const n = r.counts.change + r.counts.add
+        toast.success(`${n} member${n === 1 ? '' : 's'} now ${roles.label(role)}`)
         onDone()
       }}
-      title={mode === 'remove' ? `Remove ${members.length} member${members.length === 1 ? '' : 's'} from ${p.project.name}?` : `Change the role of ${members.length} member${members.length === 1 ? '' : 's'}`}
-      description={mode === 'remove' ? 'They lose access to this project. Their accounts stay. Nothing has changed yet.' : 'Pick the role, then check who gets what. Nothing has changed yet.'}
-      confirmLabel={mode === 'remove' ? 'Remove from project' : 'Change role'} destructive={mode === 'remove'}>
-      {mode === 'role' && (
-        <div className="space-y-2">
-          <Label htmlFor="bulk-role">New role</Label>
-          <RolePicker id="bulk-role" value={role} onChange={setRole} label="New role" roles={roles} />
-          {roles.describe(role) && <p className="text-xs text-muted-foreground">{roles.describe(role)}</p>}
-        </div>
-      )}
+      title={`Change the role of ${members.length} member${members.length === 1 ? '' : 's'}`} description="Pick the role, then check who gets what. Nothing has changed yet." confirmLabel="Change role">
+      <div className="space-y-2">
+        <Label htmlFor="bulk-role">New role</Label>
+        <RolePicker id="bulk-role" value={role} onChange={setRole} label="New role" roles={roles} />
+        {roles.describe(role) && <p className="text-xs text-muted-foreground">{roles.describe(role)}</p>}
+      </div>
     </BulkMembersDialog>
   )
 }

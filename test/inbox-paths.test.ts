@@ -18,6 +18,7 @@ test('the server and the Studio build the same All tasks addresses', () => {
   assert.equal(taskPath({ kind: 'tool_call', id: 'call:x' }), 'inbox?tab=tasks&view=requests')
   for (const kind of ['ai_call', 'ai_proposal', 'ai_instruction'] as const) assert.equal(taskPath({ kind, id: 'x' }), 'inbox?tab=tasks&view=review', kind)
   assert.equal(taskPath({ kind: 'schedule_failed', id: 'x' }), 'inbox?tab=tasks&view=schedules')
+  assert.equal(taskPath({ kind: 'publish_waiting' as never, id: 'x' }), 'inbox?tab=tasks&view=schedules')
   assert.equal(taskPath({ kind: 'something_new' as never, id: 'x' }), 'inbox?tab=tasks', 'an unknown kind opens All')
 })
 

@@ -11,11 +11,13 @@ import { allZones, browserZone, fullDate, validZone, wallClock, zoneName, zonedT
 export type ReleaseType = 'asap' | 'scheduled' | 'undecided'
 export type ReleaseState = 'active' | 'scheduled' | 'published' | 'archived'
 export interface ReleaseError { code: string; message: string; at: string; details?: unknown }
+/** TES-981: planned publishing held back at its time, because whoever planned it may not publish it: a person decides. */
+export interface Waiting { since: string; code: string; message: string; hint: string }
 export interface Release {
   id: string; title: string; description: string; releaseType: ReleaseType; state: ReleaseState
   publishAt: string | null; timezone: string | null; reverts: string | null
   publishedAt: string | null; publishedBy: string | null; transactionId: string | null; archivedAt: string | null
-  error: ReleaseError | null; perspective: string; documentCount?: number; createdBy: string; createdAt: string; updatedAt: string
+  error: ReleaseError | null; waiting?: Waiting | null; perspective: string; documentCount?: number; createdBy: string; createdAt: string; updatedAt: string
   /** TES-770: the release's summary (written or drafted with AI and edited), or null. */
   summary?: ReleaseSummary | null
 }
@@ -34,8 +36,8 @@ export interface Version {
   validation: { valid: boolean; errors: ValidationIssue[]; warnings: ValidationIssue[] }
 }
 export interface ReleaseReport { valid: boolean; documents: { id: string; type: string; action: string; valid: boolean; errors: ValidationIssue[]; warnings: ValidationIssue[] }[]; error?: { code: string; message: string } }
-export interface DocSchedule { id: string; documentId: string; action: 'publish' | 'unpublish'; runAt: string; timezone: string | null; state: 'scheduled' | 'done' | 'failed' | 'cancelled'; error: ReleaseError | null }
-export interface Membership { documents: Record<string, { releaseId: string; title: string; state: ReleaseState; publishAt: string | null; action: string }[]>; schedules: Record<string, { id: string; action: string; runAt: string }[]> }
+export interface DocSchedule { id: string; documentId: string; action: 'publish' | 'unpublish'; runAt: string; timezone: string | null; state: 'scheduled' | 'done' | 'failed' | 'cancelled'; error: ReleaseError | null; waiting?: Waiting | null }
+export interface Membership { documents: Record<string, { releaseId: string; title: string; state: ReleaseState; publishAt: string | null; action: string; waiting?: true }[]>; schedules: Record<string, { id: string; action: string; runAt: string; waiting?: true }[]> }
 
 /** TES-770: what update() stores as the summary: text (kept draft facts), the draft's facts with the text, or null to remove it. */
 export type SummaryInput = string | null | { text: string; draftedAt?: string; model?: string | null; unreadable?: number }
@@ -140,6 +142,9 @@ export const STATE_STYLE: Record<ReleaseState, { label: string; tone: Tone; dot:
   published: { label: 'Published', tone: 'ok', dot: TONE_DOT.ok },
   archived: { label: 'Archived', tone: 'muted', dot: TONE_DOT.muted },
 }
+
+/** The state as people read it: a release whose time passed without publishing waits for a person (TES-981). */
+export const stateStyle = (r: Pick<Release, 'state' | 'waiting'>) => (r.waiting ? { label: 'Waiting for a person', tone: 'warn' as Tone, dot: TONE_DOT.warn } : STATE_STYLE[r.state])
 
 export { browserZone }
 export const timeZones = allZones

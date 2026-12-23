@@ -24,7 +24,8 @@ import { CHANGEFREQ, VERIFICATION, mergeSitemap, resolveSettings, sitemapOf } fr
 import { DEFAULT_TEMPLATE, EMPTY_SITE, applyTemplate, siteDefaults, sourceLabel } from './lib/site.js'
 import { robotsTxt } from './lib/sitemap.js'
 import { pixelWidth } from './lib/text.js'
-import { SerpPreview, hostOf } from './serp.js'
+import { SerpPreview } from './serp.js'
+import { PictureNotes, SocialPreview, useNetworkPicture } from './social.js'
 import { AppRoutes } from './app-routes.js'
 import { SeoScoreWidget } from './widget.js'
 import { aiPart } from './ai/index.js'
@@ -85,17 +86,6 @@ function imageUrl(ref, assets, pid, ds, w = 600) {
 
 // ------------------------------------------------------------------ previews
 
-function SocialPreview({ meta, url, kind }) {
-  const img = kind === 'x' ? meta.twitter.images[0] : meta.openGraph.images[0]?.url
-  const large = kind !== 'x' || meta.twitter.card === 'summary_large_image'
-  return h('figure', { className: cn('seo-card', `seo-card-${kind}`, !large && 'seo-card-small'), 'aria-label': `${kind === 'x' ? 'X' : 'Facebook and LinkedIn'} card preview` },
-    h('div', { className: 'seo-card-image' }, img ? h('img', { src: img, alt: '', loading: 'lazy' }) : h('span', null, 'No share image')),
-    h('div', { className: 'seo-card-body' },
-      h('div', { className: 'seo-card-host' }, hostOf(url) || 'example.com'),
-      h('div', { className: 'seo-card-title' }, meta.openGraph.title || 'No title'),
-      kind !== 'x' ? h('div', { className: 'seo-card-desc' }, meta.openGraph.description) : null))
-}
-
 function Meter({ label, value, max, min, unit }) {
   const pct = Math.min(100, (value / (max * 1.15)) * 100)
   const status = !value ? 'problem' : value > max || (min && value < min) ? 'improve' : 'good'
@@ -140,7 +130,7 @@ function useSeoAnalysis({ id, document, typeDef, locale }) {
     const at = authorshipField?.(typeDef)
     return at && authorsOf ? authorFacts({ field: at.field.name, title: at.field.title }, authorsOf(doc, typeDef)) : null
   }, [doc, typeDef])
-  const a = useMemo(() => analyze(doc, { settings, locale, ...i18n, url: c?.url ?? undefined, otherKeyphrases: c?.otherKeyphrases, siteHosts: c?.siteHosts, assetAlts, site, isHome, featuredImage, card: c?.card ?? null, authorship }), [doc, settings, locale, i18n, c, assetAlts, site, isHome, featuredImage, authorship])
+  const a = useMemo(() => analyze(doc, { settings, locale, ...i18n, url: c?.url ?? undefined, otherKeyphrases: c?.otherKeyphrases, siteHosts: c?.siteHosts, assetAlts, site, isHome, featuredImage, card: c?.card ?? null, noPicture: !!c?.noPicture, authorship }), [doc, settings, locale, i18n, c, assetAlts, site, isHome, featuredImage, authorship])
   const assets = useMemo(() => {
     const out = {}
     for (const [k, v] of Object.entries(c?.assets ?? {})) out[k] = v
@@ -246,7 +236,7 @@ function Analysis({ s, locale }) {
 const subhead = (text) => h('h3', { className: 'pt-2 text-xs font-semibold uppercase tracking-wide text-muted-foreground' }, text)
 
 /** Search and social previews; `both` shows desktop and mobile results together (the wide view). */
-function Previews({ s, both }) {
+function Previews({ s, both, picture }) {
   const { meta, settings } = s
   const [device, setDevice] = useState('desktop')
   return h(Fragment, null,
@@ -258,9 +248,10 @@ function Previews({ s, both }) {
     both ? h(SerpPreview, { meta, url: meta.canonical, siteName: s.site.siteName, mobile: true }) : null,
     h(Meter, { label: 'Title width', value: pixelWidth(meta.title, 20), max: settings.titleWidthPx, unit: 'px' }),
     h(Meter, { label: 'Description', value: [...(meta.description ?? '')].length, min: settings.descriptionMin, max: settings.descriptionMax, unit: 'chars' }),
+    h(PictureNotes, { picture }),
     h('div', { className: both ? 'grid gap-4 @lg:grid-cols-2' : 'space-y-4' },
-      h('div', { className: 'space-y-4' }, subhead('Facebook and LinkedIn'), h(SocialPreview, { meta, url: meta.canonical, kind: 'og' })),
-      h('div', { className: 'space-y-4' }, subhead('X'), h(SocialPreview, { meta, url: meta.canonical, kind: 'x' }))),
+      h('div', { className: 'space-y-4' }, subhead('Facebook and LinkedIn'), h(SocialPreview, { meta, url: meta.canonical, kind: 'og', picture })),
+      h('div', { className: 'space-y-4' }, subhead('X'), h(SocialPreview, { meta, url: meta.canonical, kind: 'x', picture }))),
     meta.robots.index ? null : h(Badge, { variant: 'outline', className: 'border-amber-500/50 text-amber-700 dark:text-amber-400' }, 'noindex: hidden from search engines'))
 }
 
@@ -269,9 +260,10 @@ function Previews({ s, both }) {
 /** The "SEO" view: the analysis and every preview side by side, with room for them (Sanity's S.view.component). */
 function SeoView(props) {
   const s = useSeoAnalysis(props)
+  const picture = useNetworkPicture(props)
   return h('div', { className: '@container', 'data-testid': 'seo-view' }, h('div', { className: 'seo-panel grid gap-8 @4xl:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]' },
     h('section', { className: 'min-w-0 space-y-4', 'aria-label': 'Analysis' }, h(Scores, { s, typeDef: props.typeDef }), h(Analysis, { s, locale: props.locale })),
-    h('section', { className: '@container min-w-0 space-y-4', 'aria-label': 'Previews' }, h(Previews, { s, both: true }))))
+    h('section', { className: '@container min-w-0 space-y-4', 'aria-label': 'Previews' }, h(Previews, { s, both: true, picture }))))
 }
 
 const BADGE_TONE = { good: 'success', ok: 'warning', bad: 'danger' }
@@ -312,21 +304,23 @@ function SeoFieldGate(props) {
 
 function SeoFieldWithDefaults({ field, renderDefault, d }) {
   const s = useSeoAnalysis({ id: String(d.document._id).replace(/^drafts\./, ''), document: d.document, typeDef: d.typeDef ?? { name: d.document._type }, locale: d.locale })
+  const picture = useNetworkPicture({ id: d.document._id, document: d.document, locale: d.locale }).data
   const inherited = useMemo(() => {
     const own = s.doc?.[field.name] && typeof s.doc[field.name] === 'object' ? s.doc[field.name] : {}
     const without = (keys) => ({ ...s.doc, [field.name]: Object.fromEntries(Object.entries(own).filter(([k]) => !keys.includes(k))) })
     const A = resolvePage({ ...s.base, doc: without(['metaTitle', 'metaDescription', 'ogImage']) })
     const B = resolvePage({ ...s.base, doc: without(['ogTitle', 'ogDescription', 'twitterImage']) })
     const text = (value, src) => (value ? { value, from: s.label(src) || 'the page' } : undefined)
-    const img = (i, src) => (i?.url ? { value: '', image: { url: i.url, ...(i.alt ? { alt: i.alt } : {}) }, from: s.label(src) || 'the page' } : undefined)
+    // What networks get while the field is empty: the generated card, an image of the document or the site's default.
+    const img = (p) => (p && p.from !== 'own' ? { value: '', image: { url: p.preview, ...(p.alt ? { alt: p.alt } : {}) }, from: p.label || 'the page' } : undefined)
     const map = {
       metaTitle: text(A.title, A.sources.title), metaDescription: text(A.description, A.sources.description),
       ogTitle: text(B.openGraph.title, B.sources.ogTitle), ogDescription: text(B.openGraph.description, B.sources.ogDescription),
-      ogImage: img(A.openGraph.images[0], A.sources.ogImage), twitterImage: img(B.twitter.images[0] ? { url: B.twitter.images[0] } : null, B.sources.twitterImage),
+      ogImage: img(picture?.image), twitterImage: img(picture?.x ?? picture?.image),
       canonical: s.context?.url ? { value: s.context.url, from: 'the page URL' } : undefined,
     }
     return Object.fromEntries(Object.entries(map).filter(([, v]) => v))
-  }, [s.doc, s.base, s.label, s.context, field.name])
+  }, [s.doc, s.base, s.label, s.context, picture, field.name])
   return renderDefault({ field: { ...field, _inheritedFields: inherited } })
 }
 

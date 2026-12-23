@@ -61,6 +61,7 @@ import { DEMO_SITE_PINS, seedPins } from './seed/pins.ts' // TES-779
 import { seedAgentWork } from './seed/agent-work.ts' // TES-772, TES-773
 import { seedPreviewLinks } from './seed/preview-links.ts' // TES-561
 import { seedRestricted, seedLocked } from './seed/restricted.ts' // TES-556, TES-852
+import { seedLeaving } from './seed/leaving.ts' // TES-981, TES-985
 import { seedMessageLog } from './seed/message-log.ts' // TES-941
 import { seedNotifications } from './seed/notifications.ts' // TES-842
 import { seedAutomationRecipes } from './seed/automation-recipes.ts' // TES-857
@@ -1345,6 +1346,8 @@ async function seedDemo(app: App, opts: { quiet?: boolean; previewSecret?: strin
   if (showcase) seedRestricted(app, { ctx, owner })
   // TES-852: the guide page "Publishing" locked: everyone reads it, Mira and the project admins edit it (src/cli/seed/restricted.ts).
   if (showcase) seedLocked(app, { ctx, owner })
+  // TES-981, TES-985: Marek left: a post of his waits for a person, and there is more to hand over (src/cli/seed/leaving.ts).
+  if (showcase) seedLeaving(app, { ctx, owner })
   // TES-842, TES-847: an email channel, a sample signed webhook channel, the rule "Published posts to the team" (on, with a
   // sent delivery) and a night digest rule, off (src/cli/seed/notifications.ts).
   if (showcase && moduleEnabled(app, 'notifications', project.id)) await seedNotifications(app, { projectId: project.id, owner })

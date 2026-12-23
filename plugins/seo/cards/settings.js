@@ -3,7 +3,7 @@
 // (options.og on a type, a template's theme) are not settings; changing them is a schema deploy.
 import { SeoError } from '../server/error.js'
 import { cleanFamily, installGoogleFont } from './fonts.js'
-import { appliesRows, withTypes } from '../studio/cards/applies.js'
+import { cardApplies } from '../studio/lib/applies.js'
 
 const isObj = (v) => !!v && typeof v === 'object' && !Array.isArray(v)
 
@@ -13,17 +13,17 @@ const isObj = (v) => !!v && typeof v === 'object' && !Array.isArray(v)
  * `dryRun` returns the result without saving.
  */
 export async function configure(ctx, { types, dryRun = false } = {}) {
-  if (!isObj(types) || !Object.keys(types).length || Object.values(types).some((v) => v !== true && v !== false && v !== null)) throw new SeoError(400, 'bad_request', 'types maps document type names to true (cards), false (none) or null (the default)', 'e.g. { "types": { "tag": false, "author": true } }; other settings: update_plugin_settings { plugin: "og", section: "templates" | "brand" }')
+  if (!isObj(types) || !Object.keys(types).length || Object.values(types).some((v) => v !== true && v !== false && v !== null)) throw new SeoError(400, 'bad_request', 'types maps document type names to true (cards), false (none) or null (the default)', 'e.g. { "types": { "tag": false, "author": true } }; other settings: update_plugin_settings { plugin: "seo", section: "templates" | "brand" }')
   const before = ctx.options ?? {}
   let cardTypes
-  try { cardTypes = withTypes(before, ctx.schema?.types?.() ?? [], types, { settings: ctx.project.settings ?? {} }) } catch (e) {
+  try { cardTypes = cardApplies.withTypes(before, ctx.schema?.types?.() ?? [], types, { settings: ctx.project.settings ?? {} }) } catch (e) {
     if (e?.code === 'private_type') throw new SeoError(422, 'seo_private_type', e.message, 'Private types never get share images; nothing can turn them on')
     if (e?.code === 'type_locked') throw new SeoError(409, 'seo_type_locked', e.message, 'The schema\'s options.og wins over the settings')
     if (e?.code === 'unknown_type') throw new SeoError(404, 'seo_unknown_type', e.message, 'seo_card_templates lists the document types (types[])')
     throw e
   }
   const changed = JSON.stringify(before.cardTypes ?? null) !== JSON.stringify(cardTypes) ? ['cardTypes'] : []
-  const typesOf = (options) => appliesRows(ctx.schema?.types?.() ?? [], { options, settings: ctx.project.settings ?? {} }).map(({ type, title, on, source, reason }) => ({ type, title, covered: on, source, reason }))
+  const typesOf = (options) => cardApplies.appliesRows(ctx.schema?.types?.() ?? [], { options, settings: ctx.project.settings ?? {} }).map(({ type, title, on, source, reason }) => ({ type, title, covered: on, source, reason }))
   if (dryRun) return { dryRun: true, changed, cardTypes, types: typesOf({ ...before, cardTypes }) }
   const r = changed.length ? await ctx.configure({ options: { cardTypes } }) : { options: before }
   if (changed.length) ctx.audit('configure', { changed })

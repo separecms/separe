@@ -1,27 +1,31 @@
-// Rendering: Satori lays the card out and draws it as SVG (text as paths, images embedded), sharp rasterizes it and
-// encodes JPEG quality 86 (or PNG). Satori is imported on the first render only: an instance that never turns the
-// plugin on never loads it. Fonts are files: the bundled OFL families (Latin and Latin Extended, 400 and 700), fonts
-// uploaded to the media library and Google Fonts installed into it (server/fonts.js).
+// Rendering: Satori lays the card out and draws it as SVG (text as paths, pictures embedded), sharp rasterizes it and
+// encodes JPEG quality 82 (or PNG). Satori is imported on the first render only: an instance that never turns the part
+// on never loads it. The fonts are typefaces.js, the pictures pictures.js, what a font cannot draw text.js.
 import { SeoError } from '../server/error.js'
-import { readFileSync } from 'node:fs'
-import { createRequire } from 'node:module'
-import { fileURLToPath } from 'node:url'
 import { bindOgTemplate } from '../../../sdk/og.js'
-import { hash } from './config.js'
+import { fitPictures, sharp } from './pictures.js'
+import { drawable, isJoined, isRightToLeft } from './text.js'
+import { drawnBy, familyList, fontsFor } from './typefaces.js'
 
-const FONT_DIR = fileURLToPath(new URL('./fonts/', import.meta.url))
-/** The bundled families: name → file prefix. */
-export const BUNDLED_FONTS = { 'Inter': 'inter', 'Funnel Display': 'funnel-display', 'Source Serif 4': 'source-serif-4' }
+/**
+ * The version of Satori this part is written for, exactly: its layout defaults changed between minor versions, and
+ * LEGACY gives templates the ones they were written with (every element a flex container). Raise it here, in
+ * package.json and in the Dockerfile together, look at the picture tests, and bump RENDER_VERSION (config.js).
+ */
+export const SATORI_VERSION = '0.67.1'
+const LEGACY = {
+  display: 'flex', boxSizing: 'border-box', position: 'relative', borderStyle: 'solid', flexShrink: 0, minSize: 0,
+  alignContent: 'flex-start', svgSize: 'viewBox', svgAspectRatio: 'stretch',
+}
 
 let satoriPromise = null
-let sharpModule = null
 
 /** Satori, or a 503 with the install command. Resolved from the plugin's folder, then the app's node_modules. */
 export async function loadSatori() {
   satoriPromise ??= import('satori').then((m) => m.default ?? m.satori).catch((e) => { satoriPromise = null; throw e })
   try { return await satoriPromise } catch (e) {
     throw new SeoError(503, 'seo_renderer_missing', `The share card renderer (satori) is not installed: ${e.message.split('\n')[0]}`,
-      'Install it next to the server: npm install satori@0.33.5 (the Docker image includes it; in a Separe checkout run npm --prefix plugins/seo install)')
+      `Install it next to the server: npm install satori@${SATORI_VERSION} (the Docker image includes it; in a Separe checkout run npm --prefix plugins/seo install)`)
   }
 }
 
@@ -30,85 +34,79 @@ export async function rendererStatus() {
   try { await loadSatori(); return { available: true } } catch (e) { return { available: false, code: e.code, message: e.message, hint: e.hint } }
 }
 
-function sharp() {
-  // sharp is a dependency of the server; resolve it from the server, not from the plugin's folder.
-  sharpModule ??= createRequire(import.meta.url)('sharp')
-  return sharpModule
-}
+// ------------------------------------------------------------------ the words
 
-const fontCache = new Map()
-function bundledFont(family) {
-  const prefix = BUNDLED_FONTS[family]
-  if (!prefix) return []
-  if (!fontCache.has(family)) {
-    const out = []
-    for (const weight of [400, 700]) {
-      out.push({ name: family, data: readFileSync(`${FONT_DIR}${prefix}-latin-${weight}-normal.woff`), weight, style: 'normal' })
-      // Latin Extended under its own name: Satori falls back to it for the glyphs the Latin file lacks (ž, ň, ő, ł…).
-      out.push({ name: `${family} Ext`, data: readFileSync(`${FONT_DIR}${prefix}-latin-ext-${weight}-normal.woff`), weight, style: 'normal' })
-    }
-    fontCache.set(family, out)
-  }
-  return fontCache.get(family)
-}
+/** The card values that are words (the others are pictures, colours and fonts). */
+const WORDS = ['title', 'subtitle', 'eyebrow', 'alt', 'date', 'site.name', 'site.host', 'type.title']
 
-/**
- * Font files a card needs: the bundled families it names, Inter for missing glyphs, and uploaded or installed files.
- * An entry with a `weight` (an installed Google font) registers that weight; one without (an upload) serves both.
- */
-export function fontsFor(families, uploaded = []) {
-  const names = new Set([...families.filter((f) => BUNDLED_FONTS[f]), 'Inter'])
-  const out = [...names].flatMap(bundledFont)
-  const seen = new Set()
-  for (const u of uploaded) {
-    for (const weight of u.weight ? [u.weight] : [400, 700]) {
-      const k = `${u.name}\u0000${weight}`
-      if (seen.has(k)) continue
-      seen.add(k)
-      out.push({ name: u.name, data: u.data, weight, style: 'normal' })
-    }
-  }
+function literals(node, out = []) {
+  if (typeof node === 'string') out.push(node)
+  else if (Array.isArray(node)) for (const n of node) literals(n, out)
+  else if (node?.props) literals(node.props.children, out)
   return out
 }
 
-/** The family name an uploaded font is registered under. */
-export const uploadedFamily = (assetId) => `Upload ${hash(assetId, 8)}`
-
-/** Is this a font file Satori reads (TTF, OTF, WOFF; not WOFF2)? */
-export function fontKind(bytes) {
-  const sig = Buffer.from(bytes.slice(0, 4)).toString('latin1')
-  if (sig === 'wOFF') return 'woff'
-  if (sig === 'OTTO') return 'otf'
-  if (sig === '\x00\x01\x00\x00' || sig === 'true') return 'ttf'
-  if (sig === 'wOF2') return 'woff2'
-  return null
-}
-
-/** An image for the card as a data URL: at most `max` px on its longest side; PNG when it has transparency (logos). */
-export async function imageDataUrl(bytes, { max = 1200 } = {}) {
-  const s = sharp()
-  const img = s(Buffer.from(bytes), { failOn: 'none', limitInputPixels: 100_000_000 }).rotate()
-  const meta = await img.metadata()
-  const resized = img.resize({ width: max, height: max, fit: 'inside', withoutEnlargement: true })
-  const out = meta.hasAlpha || meta.format === 'svg' ? await resized.png().toBuffer() : await resized.jpeg({ quality: 88 }).toBuffer()
-  return `data:image/${meta.hasAlpha || meta.format === 'svg' ? 'png' : 'jpeg'};base64,${out.toString('base64')}`
+/**
+ * The values as the card draws them, with the fonts that draw them: emoji and characters no font has are left out. A title
+ * of which nothing is left is the site's name, else the type's title. `left`: per value what was left out.
+ */
+export function wordsOf(values, { root = null, uploads = [] } = {}) {
+  const heading = values['theme.headingFont'], body = values['theme.bodyFont']
+  const fonts = fontsFor([heading, body], uploads, [...WORDS.map((k) => values[k] ?? ''), ...literals(root)].join(' ').normalize('NFC'))
+  const drawn = drawnBy(fonts)
+  const out = { ...values }, left = {}
+  for (const k of WORDS) {
+    if (values[k] === undefined || k === 'alt') continue // the alt text is read, not drawn
+    const { text, emoji, missing } = drawable(values[k], drawn)
+    out[k] = text
+    if (emoji.length || missing.length) left[k] = { emoji, missing, text }
+  }
+  if (!out.title) out.title = out['site.name'] || out['type.title'] || ''
+  return { values: out, fonts, drawn, left }
 }
 
 /**
- * Render a template with its values to image bytes. `values` are the bindings (images as data URLs, theme fonts as
- * registered family names); `fonts` the Satori font list.
+ * What the words need from the layout, on every element that holds only text: a word longer than its line breaks, and
+ * text that reads from right to left starts at the right. What the template says itself stays.
  */
-export async function renderCard({ template, values, fonts, size, format }) {
+function layWords(node, drawn) {
+  if (typeof node === 'string') return drawable(node, drawn).text
+  if (!node?.props) return node
+  const kids = node.props.children === undefined ? [] : [node.props.children].flat()
+  const text = kids.length && kids.every((k) => typeof k === 'string') ? kids.join('') : null
+  const style = { ...node.props.style }
+  if (text !== null) {
+    if (style.overflowWrap === undefined && style.wordBreak === undefined) style.overflowWrap = 'anywhere'
+    if (style.direction === undefined && style.textAlign !== 'left' && isRightToLeft(text)) style.direction = 'rtl'
+    if (style.letterSpacing !== undefined && isJoined(text)) delete style.letterSpacing
+  }
+  const done = kids.map((k) => layWords(k, drawn))
+  return { ...node, props: { ...node.props, style, ...(done.length ? { children: done.length === 1 ? done[0] : done } : {}) } }
+}
+
+// ------------------------------------------------------------------ the card
+
+/**
+ * Render a template with its values to image bytes. `values` are the bindings (theme fonts as family names, a logo as a
+ * data URL, the pictures as PICTURE and FALLBACK_PICTURE), `uploads` the font files that do not ship with the plugin and
+ * `picture(which, box)` loads a picture cut to its box (`frames`: their crop and hotspot). null when a picture could not be loaded. A style value the
+ * renderer does not know is left out, and `onStyle(message)` hears of it.
+ */
+export async function renderCard({ template, values, uploads = [], size, format, picture = null, frames = {}, onStyle = () => {} }) {
   const satori = await loadSatori()
-  const tree = bindOgTemplate(template.def.root, values)
+  const words = wordsOf(values, { root: template.def.root, uploads })
+  const bound = { ...words.values }
+  for (const k of ['theme.headingFont', 'theme.bodyFont']) if (bound[k]) bound[k] = familyList(bound[k], words.fonts)
+  let tree = bindOgTemplate(template.def.root, bound)
   if (!tree) throw new SeoError(422, 'seo_card_empty', `Template "${template.name}" renders nothing for this document`, 'Its root element has an $if whose value is empty')
+  if (picture && !(tree = await fitPictures(tree, picture, frames))) return null
   let svg
   try {
-    svg = await satori(tree, { width: size.width, height: size.height, fonts })
+    svg = await satori(layWords(tree, words.drawn), { width: size.width, height: size.height, fonts: words.fonts, legacyCompatibility: LEGACY, onStyleError: (e) => onStyle(e.message) })
   } catch (e) {
     throw new SeoError(422, 'seo_card_render_failed', `Template "${template.name}" could not be rendered: ${e.message}`, 'Check the template\'s styles (Satori supports flexbox and a subset of CSS: https://github.com/vercel/satori#css)')
   }
   const s = sharp()(Buffer.from(svg), { density: 72 })
-  const bytes = format === 'png' ? await s.png({ compressionLevel: 9 }).toBuffer() : await s.flatten({ background: '#ffffff' }).jpeg({ quality: 86, mozjpeg: true }).toBuffer()
+  const bytes = format === 'png' ? await s.png({ compressionLevel: 9 }).toBuffer() : await s.flatten({ background: '#ffffff' }).jpeg({ quality: 82 }).toBuffer()
   return { bytes, mimeType: format === 'png' ? 'image/png' : 'image/jpeg' }
 }

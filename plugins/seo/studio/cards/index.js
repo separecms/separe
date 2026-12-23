@@ -1,8 +1,8 @@
 // Share images Studio module: a "Share images" tool page (the theme, templates and types, with a live preview of a
 // real document) and a "Share image" document view (the document's card, its values and where they come from).
 // Plain browser ES module: React and the Studio API come from the Studio's import map, so there is no build step.
-// Values the code owns (options.og on a type, a template's theme) show as locked; agents do the same through og_* tools.
-// The "Share image" tab only on the types that get cards (./applies.js); private types never.
+// Values the code owns (options.og on a type, a template's theme) show as locked; agents do the same through the seo_card_* tools.
+// The "Share image" tab only on the types that get cards (../lib/applies.js); private types never.
 import { createElement as h, Fragment, useEffect, useMemo, useState } from 'react'
 import {
   Alert, AlertDescription, AlertTitle, Badge, Button, Card, CardContent, CardDescription, CardHeader, CardTitle, CodeBlock, CopyButton,
@@ -10,7 +10,8 @@ import {
   Select, SelectContent, SelectItem, SelectTrigger, SelectValue, Skeleton, Switch, Table, TableBody, TableCell, TableHead, TableHeader, TableRow,
   SettingsChoices, SettingsFontPicker, Tooltip, TooltipContent, TooltipTrigger, TypeTreeList, api, cn, describeError, icons, toast, usePluginApi, useProject, useQuery, useQueryClient,
 } from '@separecms/studio'
-import { REASONS, appliesRows, appliesTo, withTypes } from './applies.js'
+import { cardApplies } from '../lib/applies.js'
+import { PictureNotes, SocialPreview, pictureFrom, useNetworkPicture } from '../social.js'
 
 /** Pick a font file, upload it as a file asset of the dataset and hand its document id to `onUploaded`. */
 function uploadFont({ pid, ds, qc, onUploaded }) {
@@ -49,7 +50,7 @@ const FONTS = ['headingFont', 'bodyFont']
 const IMAGES = ['logo', 'fallbackImage']
 const THEME_KEYS = [...COLORS, 'fallbackBackground', ...FONTS]
 const SOURCE = { type: 'the type in the schema (options.og)', template: 'the template', settings: 'these settings', default: 'the default', request: 'this preview', builtin: 'built in', code: 'the schema' }
-const REASON = REASONS
+const { REASONS: REASON, appliesRows, appliesTo, withTypes } = cardApplies
 /** `types` of the Share image view: only the types that get cards (private types never). */
 const ogTypes = (typeDef, { options, project }) => appliesTo(typeDef, { options, settings: project?.settings ?? {} }).on
 /** Where the theme shows on each built-in template (the preview's legend). */
@@ -84,10 +85,11 @@ function useOverview() {
   return useQuery({ queryKey: ['plugin', NAME, pid, 'templates'], queryFn: () => og.get('/cards/templates') })
 }
 
-function previewSrc({ pid, ds, id, perspective = 'drafts', template, theme, site, siteName, bust }) {
+function previewSrc({ pid, ds, id, perspective = 'drafts', template, theme, site, lang, siteName, bust }) {
   const q = new URLSearchParams({ id, perspective, dataset: ds })
   if (template) q.set('template', template)
   if (site) q.set('site', site)
+  if (lang) q.set('lang', lang)
   if (siteName) q.set('siteName', siteName)
   if (theme && Object.keys(theme).length) q.set('theme', JSON.stringify(theme))
   if (bust) q.set('_', String(bust))
@@ -149,7 +151,7 @@ function RendererAlert({ renderer }) {
   return h(Alert, { variant: 'destructive' },
     h(icons.AlertTriangle, { className: 'size-4' }),
     h(AlertTitle, null, 'The card renderer is not installed'),
-    h(AlertDescription, { className: 'space-y-2' }, h('p', null, renderer.hint ?? renderer.message), h(CodeBlock, { code: 'npm install satori', label: 'Terminal' })))
+    h(AlertDescription, { className: 'space-y-2' }, h('p', null, renderer.hint ?? renderer.message), h(CodeBlock, { code: 'npm install satori@0.67.1', label: 'Terminal' })))
 }
 
 // ------------------------------------------------------------------ settings pickers (2026-11-17)
@@ -245,16 +247,46 @@ function FontField({ field, value, onChange, readOnly, id }) {
 
 // ------------------------------------------------------------------ the document view
 
-function ShareImageView({ id, document, typeDef }) {
+const VALUES = [['title', 'Title'], ['subtitle', 'Subtitle'], ['eyebrow', 'Eyebrow'], ['alt', 'Alt text']]
+
+/** The words on the card and where each comes from. */
+function CardValues({ plan }) {
+  return h('div', { className: 'overflow-x-auto rounded-lg border' }, h(Table, null,
+    h(TableHeader, null, h(TableRow, null, h(TableHead, null, 'Value'), h(TableHead, null, 'On the card'), h(TableHead, { className: 'hidden sm:table-cell' }, 'From'))),
+    h(TableBody, null, VALUES.map(([k, label]) => h(TableRow, { key: k },
+      h(TableCell, { className: 'whitespace-nowrap text-sm font-medium' }, label),
+      h(TableCell, { className: 'max-w-0 truncate text-sm' }, plan.values[k] || h('span', { className: 'text-muted-foreground' }, 'Empty')),
+      h(TableCell, { className: 'hidden text-xs text-muted-foreground sm:table-cell', title: plan.mapping?.[k]?.expr }, plan.mapping?.[k] ? fromInWords(plan.mapping[k].expr) : k === 'eyebrow' ? 'the type title' : k === 'alt' ? 'title and site name' : '–'))))))
+}
+
+/** What networks show for the page: the same previews, with the same picture, as the SEO analysis tab. */
+function NetworkPreviews({ picture }) {
+  if (picture.error) return h(ErrorState, { error: picture.error, onRetry: () => picture.refetch() })
+  const p = picture.data
+  const meta = { openGraph: { title: p?.title ?? '', description: p?.description ?? '', images: [] }, twitter: { card: p?.xCard, images: [] } }
+  const same = !p?.x || !p?.image || p.x.url === p.image.url
+  return h('section', { className: 'space-y-3', 'aria-label': 'What networks show', 'data-testid': 'og-networks' },
+    h('h3', { className: 'text-sm font-medium' }, 'What people see when they share this page'),
+    h(PictureNotes, { picture }),
+    h('div', { className: 'grid items-start gap-4 @lg:grid-cols-2' },
+      h(SocialPreview, { meta, url: p?.url, kind: 'og', picture }), h(SocialPreview, { meta, url: p?.url, kind: 'x', picture })),
+    p?.image ? h('p', { className: 'text-xs text-muted-foreground', 'data-testid': 'og-picture-from' },
+      `The picture is ${pictureFrom(p.image)}${same ? '' : `; on X it is ${pictureFrom(p.x)}`}. The previews show unpublished changes; networks get them once the page is published.`) : null)
+}
+
+function ShareImageView({ id, document, locale }) {
   const { pid, ds, can, to } = useProject()
   const og = usePluginApi(NAME)
   const qc = useQueryClient()
   const rev = useDebounced(document?._rev ?? document?._updatedAt ?? '', 900)
   const base = String(id ?? '').replace(/^drafts\./, '')
-  const info = useQuery({ queryKey: ['plugin', NAME, pid, 'plan', base, rev], queryFn: () => og.get('/cards/preview', { query: { id: base, json: 1 } }), enabled: !!base })
+  const picture = useNetworkPicture({ id, document, locale })
+  // The card of the language and site the page has, so that this preview is the card networks get.
+  const where = picture.data ? { ...(picture.data.lang ? { lang: picture.data.lang } : {}), ...(picture.data.site ? { site: picture.data.site } : {}) } : {}
+  const info = useQuery({ queryKey: ['plugin', NAME, pid, ds, 'plan', base, rev, where.lang ?? '', where.site ?? ''], queryFn: () => og.get('/cards/preview', { query: { id: base, json: 1, ...where } }), enabled: !!base && !picture.isLoading })
   const [busy, setBusy] = useState(false)
   if (!base) return null
-  if (info.isLoading) return h('div', { className: 'space-y-4 p-4' }, h(Skeleton, { className: 'aspect-[1200/630] w-full' }), h(Skeleton, { className: 'h-24 w-full' }))
+  if (picture.isLoading || info.isLoading) return h('div', { className: 'mx-auto w-full max-w-3xl space-y-4 p-4' }, h(Skeleton, { className: 'aspect-[1200/630] w-full' }), h(Skeleton, { className: 'h-24 w-full' }))
   if (info.error) return h('div', { className: 'p-4' }, h(ErrorState, { error: info.error, onRetry: () => info.refetch() }))
   const d = info.data
   const plan = d.plan
@@ -263,25 +295,30 @@ function ShareImageView({ id, document, typeDef }) {
     try { const r = await og.post('/cards/regenerate', { ids: [base] }); toast.success(r.rendered.length ? 'Card rendered again' : 'Nothing to render (publish the document first)'); qc.invalidateQueries({ queryKey: ['plugin', NAME, pid] }) }
     catch (e) { const x = describeError(e); toast.error(x.title, { description: x.description }) } finally { setBusy(false) }
   }
-  const rows = [['title', 'Title'], ['subtitle', 'Subtitle'], ['eyebrow', 'Eyebrow'], ['alt', 'Alt text']]
-  return h('div', { className: 'og-view mx-auto w-full max-w-3xl space-y-4 p-4' },
-    !d.covered ? h(Alert, null, h(icons.Info, { className: 'size-4' }), h(AlertTitle, null, 'This type has no generated share card'),
-      h(AlertDescription, null, `${REASON[d.reason] ?? d.reason}. `, can('admin') ? h(Link, { to: to('plugins', NAME, 'share-images'), className: 'underline' }, 'Share images settings') : 'An admin can turn it on.')) : null,
-    h(CardImage, { src: previewSrc({ pid, ds, id: base, bust: rev }), alt: plan.values.alt, size: plan.size }),
-    h('div', { className: 'flex flex-wrap items-center gap-2 text-sm' },
-      h(Badge, { variant: 'secondary' }, `${plan.template.name} template`),
-      h('span', { className: 'text-muted-foreground' }, `${plan.size.width} × ${plan.size.height} ${plan.format.toUpperCase()}`),
-      plan.image ? h('span', { className: 'text-muted-foreground' }, plan.image === 'document' ? '· image from this document' : '· the fallback image') : h('span', { className: 'text-muted-foreground' }, '· no image'),
-      h('span', { className: 'flex-1' }),
-      d.covered && d.url ? h(CopyButton, { text: d.url, label: 'Copy card URL' }) : null,
-      d.covered && can('content:publish') ? h(Button, { size: 'sm', variant: 'outline', onClick: regenerate, disabled: busy }, h(icons.RefreshCw, { className: cn('size-4', busy && 'animate-spin') }), 'Render again') : null),
-    h('p', { className: 'text-xs text-muted-foreground' }, 'The preview shows unpublished changes. Websites get the card of the published document; it is the og:image of a page that has no share image of its own.'),
-    h('div', { className: 'overflow-x-auto rounded-lg border' }, h(Table, null,
-      h(TableHeader, null, h(TableRow, null, h(TableHead, null, 'Value'), h(TableHead, null, 'On the card'), h(TableHead, { className: 'hidden sm:table-cell' }, 'From'))),
-      h(TableBody, null, rows.map(([k, label]) => h(TableRow, { key: k },
-        h(TableCell, { className: 'whitespace-nowrap text-sm font-medium' }, label),
-        h(TableCell, { className: 'max-w-0 truncate text-sm' }, plan.values[k] || h('span', { className: 'text-muted-foreground' }, 'Empty')),
-        h(TableCell, { className: 'hidden text-xs text-muted-foreground sm:table-cell', title: plan.mapping?.[k]?.expr }, plan.mapping?.[k] ? fromInWords(plan.mapping[k].expr) : k === 'eyebrow' ? 'the type title' : k === 'alt' ? 'title and site name' : '–')))))))
+  const privateDataset = d.reason === 'private_dataset' // PictureNotes says it above
+  return h('div', { className: 'og-view @container mx-auto w-full max-w-3xl space-y-6 p-4' },
+    h(NetworkPreviews, { picture }),
+    h('section', { className: 'space-y-4', 'aria-label': 'The generated card' },
+      h('h3', { className: 'text-sm font-medium' }, 'The generated card'),
+      !d.covered && !privateDataset ? h(Alert, null, h(icons.Info, { className: 'size-4' }), h(AlertTitle, null, 'This type has no generated share card'),
+        h(AlertDescription, null, `${REASON[d.reason] ?? d.reason}. `, can('admin') ? h(Link, { to: to('plugins', NAME, 'share-images'), className: 'underline' }, 'Share images settings') : 'An admin can turn it on.')) : null,
+      h(CardImage, { src: previewSrc({ pid, ds, id: base, ...where, bust: rev }), alt: plan.values.alt, size: plan.size }),
+      h('div', { className: 'flex flex-wrap items-center gap-2 text-sm' },
+        h(Badge, { variant: 'secondary' }, `${plan.template.name} template`),
+        h('span', { className: 'text-muted-foreground' }, `${plan.size.width} × ${plan.size.height} ${plan.format.toUpperCase()}`),
+        plan.image ? h('span', { className: 'text-muted-foreground' }, plan.image === 'document' ? '· image from this document' : '· the fallback image') : h('span', { className: 'text-muted-foreground' }, '· no image'),
+        h('span', { className: 'flex-1' }),
+        d.covered && d.url ? h(CopyButton, { text: d.url, label: 'Copy card URL' }) : null,
+        d.covered && can('content:publish') ? h(Button, { size: 'sm', variant: 'outline', onClick: regenerate, disabled: busy }, h(icons.RefreshCw, { className: cn('size-4', busy && 'animate-spin') }), 'Render again') : null),
+      h(CardNotes, { notes: d.notes ?? [] }),
+      h(CardValues, { plan })))
+}
+
+/** What the card leaves out or puts in place of something: emoji, letters its fonts lack, a missing title. */
+function CardNotes({ notes }) {
+  if (!notes.length) return null
+  return h(Alert, { 'data-testid': 'og-notes' }, h(icons.Info, { className: 'size-4' }), h(AlertTitle, null, 'The card differs from the text of the document'),
+    h(AlertDescription, { className: 'space-y-2' }, ...notes.map((n) => h('p', { key: `${n.path}-${n.code}` }, n.message, n.hint ? ` ${n.hint}.` : ''))))
 }
 
 // ------------------------------------------------------------------ the tool page: building blocks
@@ -551,7 +588,7 @@ function ShareImagesTool() {
     setTheme(k, family)
     if (result) toast.success(`${family} downloaded`, { description: [result.note, 'Save to use it on your cards.'].filter(Boolean).join('. ') })
   }
-  /** Whether a type gets cards with the unsaved settings: the same applies-to rules the server runs (./applies.js). */
+  /** Whether a type gets cards with the unsaved settings: the same applies-to rules the server runs (../lib/applies.js). */
   const typeDefOf = (type) => (schema?.types ?? []).find((x) => x.name === type)
   const coveredNow = (t) => (t.source === 'private' || t.source === 'code' ? t.covered : appliesTo(typeDefOf(t.type), { options: cur, settings: project.settings ?? {} }).on)
   const setTypeTemplate = (type, template) => {

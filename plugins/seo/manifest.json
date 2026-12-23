@@ -88,6 +88,7 @@
     "routes": [
       "GET /plugins/seo/:pid/robots",
       "GET /plugins/seo/:pid/robots.txt",
+      "GET /plugins/seo/:pid/share",
       "GET /plugins/seo/:pid/meta",
       "GET /plugins/seo/:pid/site",
       "GET /plugins/seo/:pid/news-sitemap.xml",
