@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-22
+updated: 2026-12-23
 ---
 
 # Media library: the library and uploads
@@ -214,7 +214,7 @@ Image fields and the image and file pickers open the same view in a large dialog
 - The dialog has the page's layout: the preview with the tabs under it, and **Details** beside it with the same sections and save bar.
 - **Open the full page** goes to the file's page.
 - Pickers add **Use this file**.
-- In an image field, clicking the image opens the quick look. What you save there shows in the field at once. **Hotspot & crop** stays a button of its own; the field's **⋯** menu has **Image details** and **Open in media library**.
+- In an image field, clicking the image opens the quick look. What you save there shows in the field at once. **Focal point and crop** stays a button of its own; the field's **⋯** menu has **Image details** and **Open in media library**.
 
 ### Details
 

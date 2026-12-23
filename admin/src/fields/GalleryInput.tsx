@@ -4,7 +4,7 @@
 //  - Sanity's image grid, an array of images with options.layout "grid": [{ _type: 'image', _key, asset, alt?, caption? }];
 //  - TES-351: the `gallery` type, { _type: 'gallery', images: [...], display?: 'grid' | 'carousel' }, also a Portable
 //    Text block (pt/BlockObject.tsx opens this input in its side sheet and drops images onto it).
-// TES-685: with options.hotspot (the gallery's, or the image member's in Sanity's grid) each image gets "Hotspot & crop",
+// TES-685: with options.hotspot (the gallery's, or the image member's in Sanity's grid) each image gets "Focal point and crop",
 // the image field's editor and rule (./focal): its own focal point and crop, else the media library's default.
 import { useRef, useState, type ReactNode } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
@@ -144,7 +144,7 @@ function ImageGridEditor({ items, onItems, itemType, fields, max, min, accept, m
   const [view, setView] = useState<'grid' | 'list'>(initialView)
   const [picker, setPicker] = useState(false)
   const [editing, setEditing] = useState<string | null>(null)
-  const [focusing, setFocusing] = useState<string | null>(null) // TES-685: the image whose "Hotspot & crop" is open
+  const [focusing, setFocusing] = useState<string | null>(null) // TES-685: the image whose "Focal point and crop" is open
   const [over, setOver] = useState(false)
   const fileInput = useRef<HTMLInputElement>(null)
   const { pending, upload } = useImageUploads({ maxSize, accept })
@@ -256,7 +256,7 @@ function ImageGridEditor({ items, onItems, itemType, fields, max, min, accept, m
 
 /**
  * TES-685: the focal point of one gallery image in its details dialog: the state (its own, the media library's, or
- * none), "Hotspot & crop" and the way back to the library default. Read-only shows the state only.
+ * none), "Focal point and crop" and the way back to the library default. Read-only shows the state only.
  */
 function FocusRow({ index, focus, readOnly, loading, error, onEdit, onReset }: {
   index: number; focus: ImageFocus; readOnly?: boolean; loading: boolean; error: boolean; onEdit: () => void; onReset: () => void
@@ -270,18 +270,18 @@ function FocusRow({ index, focus, readOnly, loading, error, onEdit, onReset }: {
       </p>
       {!readOnly && <>
         {focus.own && <Button type="button" size="sm" variant="ghost" onClick={onReset}>{focus.libraryHas ? 'Use library default' : 'Remove focal point'}</Button>}
-        <Button type="button" size="sm" variant="outline" aria-label={`Hotspot & crop for image ${index + 1}`} onClick={onEdit}><Crop />Hotspot & crop</Button>
+        <Button type="button" size="sm" variant="outline" aria-label={`Focal point and crop for image ${index + 1}`} onClick={onEdit}><Crop />Focal point and crop</Button>
       </>}
     </div>
   )
 }
 
-/** The image field's "Hotspot & crop" editor for one gallery image (a private document's image loads signed). */
+/** The image field's "Focal point and crop" editor for one gallery image (a private document's image loads signed). */
 function GalleryFocusDialog({ item, index, focus, onChange, onClose }: { item: GalleryItem; index: number; focus: ImageFocus; onChange: (v: GalleryItem) => void; onClose: () => void }) {
   const f = useForm()
   const url = useRefUrl(f.pid, f.ds, item.asset?._ref)
   if (!url) return null
-  return <ImageFocusDialog url={url} value={item} focus={focus} onChange={onChange} onClose={onClose} title={`Hotspot & crop for image ${index + 1}`} />
+  return <ImageFocusDialog url={url} value={item} focus={focus} onChange={onChange} onClose={onClose} title={`Focal point and crop for image ${index + 1}`} />
 }
 
 function Tile({ item, index, view, readOnly, hasAlt, inheritedAlt, path, focus, onFocus, onEdit, onRemove, onChange }: {
@@ -295,7 +295,7 @@ function Tile({ item, index, view, readOnly, hasAlt, inheritedAlt, path, focus, 
   const url = useRefUrl(f.pid, f.ds, item.asset?._ref) // TES-452: private documents' images are signed URLs
   // TES-685: with focal points on, the thumbnail is cut like the website cuts it (the crop, then around the focal point).
   const thumb = focus ? focusThumb(url, item.asset?._ref, focus, view === 'grid' ? 360 : 112) : { src: url ? sized(url, view === 'grid' ? 'w=360&h=360&fit=crop&auto=format' : 'w=112&h=112&fit=crop&auto=format') : '', style: undefined }
-  const focusLabel = `Hotspot & crop for image ${index + 1}`
+  const focusLabel = `Focal point and crop for image ${index + 1}`
   const ownMark = focus?.own && (
     <span role="img" aria-label="Own focal point" title={focusSummary(focus)} data-testid="gallery-own-focus"
       className="pointer-events-none flex size-5 items-center justify-center rounded bg-background/85 text-foreground shadow-sm backdrop-blur"><Focus className="size-3.5" /></span>

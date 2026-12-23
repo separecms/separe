@@ -119,7 +119,7 @@ const mayPublish = (a: Access, it: ReviewItem, dataset: string) => can(a, 'conte
 function reviewTask(app: App, access: Access, dataset: string, it: ReviewItem): Task {
   const f = it.changedFieldTitles
   return {
-    id: `review:${dataset}:${it.id}`, kind: 'draft_review', status: 'open', title: it.title || it.id,
+    id: `review:${dataset}:${it.id}`, kind: 'draft_review', status: 'open', title: it.title || 'Untitled',
     summary: `${it.created ? 'New' : 'Changed'} ${it.typeTitle}${f.length ? `: ${list(f)}` : ''}`,
     createdAt: it.createdAt, requestedBy: { kind: 'agent', id: it.actor ?? null, label: it.proposedBy },
     document: { id: it.id, type: it.type, dataset, title: it.title },

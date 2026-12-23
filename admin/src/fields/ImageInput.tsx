@@ -95,7 +95,7 @@ export function ImageInput({ field, value, onChange, path, readOnly, level }: Wi
               </div>
               {!readOnly && (
                 <div className="flex items-center gap-2" data-testid="image-actions">
-                  {field.options?.hotspot && <Button type="button" size="sm" variant="outline" aria-label="Hotspot & crop" onClick={() => setEditing(true)}><Crop /><span className="hidden @min-[24rem]/featured:inline">Hotspot & crop</span><span className="@min-[24rem]/featured:hidden">Crop</span></Button>}
+                  {field.options?.hotspot && <Button type="button" size="sm" variant="outline" aria-label="Focal point and crop" onClick={() => setEditing(true)}><Crop /><span className="hidden @min-[24rem]/featured:inline">Focal point and crop</span><span className="@min-[24rem]/featured:hidden">Focal point</span></Button>}
                   {pointsButton}
                   {replaceMenu}
                   {moreMenu}
@@ -124,7 +124,7 @@ export function ImageInput({ field, value, onChange, path, readOnly, level }: Wi
               {pointsOpt && <p className="text-xs text-muted-foreground" data-testid="image-points-summary">{pointsSummary(value, pointsOpt)}</p>}
               {!readOnly && (
                 <div className="mt-auto flex items-center gap-2 pt-3" data-testid="image-actions">{/* TES-335: one row; the crop label shortens in a narrow card */}
-                  {field.options?.hotspot && <Button type="button" size="sm" variant="outline" aria-label="Hotspot & crop" onClick={() => setEditing(true)}><Crop /><span className="hidden @min-[19rem]/info:inline">Hotspot & crop</span><span className="@min-[19rem]/info:hidden">Crop</span></Button>}
+                  {field.options?.hotspot && <Button type="button" size="sm" variant="outline" aria-label="Focal point and crop" onClick={() => setEditing(true)}><Crop /><span className="hidden @min-[19rem]/info:inline">Focal point and crop</span><span className="@min-[19rem]/info:hidden">Focal point</span></Button>}
                   {pointsButton}
                   {replaceMenu}
                   {moreMenu}

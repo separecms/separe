@@ -2,7 +2,9 @@
 // specs publish). An administrator adds the rule on the Approvals screen; an editor's Publish becomes Request review;
 // the approver finds the request in Needs you with the changes, rejects it with a comment, approves the next version,
 // and the editor publishes it. Changing an approved draft asks again. An administrator publishes their own change
-// without the review, with a reason. A recommended rule of the server is switched off in the project.
+// without the review, with a reason. A recommended rule of the server is switched off in the project. TES-973: with the
+// rule's switch, unpublishing waits for a review too. TES-956: a contributor asks for a review without a rule, and deletes
+// a draft of their own but not a published post.
 import { spawn, type ChildProcess } from 'node:child_process'
 import { existsSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
@@ -15,6 +17,7 @@ let url = ''
 let PID = ''
 let owner = { cookie: '', csrf: '' }
 const EDITOR = { email: 'editor@reviews.test', name: 'Eva Editor', password: 'editor-password-1' }
+const CONTRIBUTOR = { email: 'contributor@reviews.test', name: 'Cato Contributor', password: 'contributor-password-1' }
 const DOC = 'reviewed-post'
 const call = async (method: 'post' | 'put' | 'get', path: string, data?: unknown) => {
   const api = await request.newContext({ baseURL: url, extraHTTPHeaders: { cookie: owner.cookie, 'x-csrf-token': owner.csrf } })
@@ -52,17 +55,19 @@ test.beforeAll(async ({}, info) => {
   await call('put', `/v1/projects/${PID}/schema`, { types: [{ name: 'post', type: 'document', title: 'Post', fields: [{ name: 'title', type: 'string', title: 'Title' }] }] })
   await call('post', '/v1/instance/users', EDITOR)
   await call('post', `/v1/projects/${PID}/members`, { email: EDITOR.email, role: 'editor', currentPassword: 'owner-password-1' })
+  await call('post', '/v1/instance/users', CONTRIBUTOR)
+  await call('post', `/v1/projects/${PID}/members`, { email: CONTRIBUTOR.email, role: 'contributor', currentPassword: 'owner-password-1' })
   await call('post', `/p/${PID}/v1/data/actions/production`, { actions: [{ actionType: 'sanity.action.document.create', publishedId: DOC, attributes: { _type: 'post', title: 'First version' } }, { actionType: 'sanity.action.document.publish', publishedId: DOC }] })
 })
 test.afterAll(() => { if (server && server.exitCode === null) server.kill('SIGTERM') })
 
-async function signIn(browser: Browser, as: 'owner' | 'editor'): Promise<Page> {
+async function signIn(browser: Browser, as: 'owner' | 'editor' | 'contributor'): Promise<Page> {
   const context = await browser.newContext({ baseURL: url, viewport: { width: 1280, height: 900 } })
   if (as === 'owner') {
     const [name, value] = owner.cookie.split('=')
     await context.addCookies([{ name, value, url }])
   } else {
-    const r = await context.request.post('/v1/auth/login', { data: { email: EDITOR.email, password: EDITOR.password } })
+    const r = await context.request.post('/v1/auth/login', { data: { email: (as === 'editor' ? EDITOR : CONTRIBUTOR).email, password: (as === 'editor' ? EDITOR : CONTRIBUTOR).password } })
     expect(r.ok(), await r.text()).toBe(true)
   }
   return context.newPage()
@@ -179,6 +184,82 @@ test('a recommended rule of the server is switched off in the project', async ({
     await expect(rule.getByTestId('approval-rule-state')).toHaveText('Off here')
     await page.getByRole('button', { name: /^Save/ }).click()
     await expect.poll(async () => (await call('get', `/v1/projects/${PID}/approval-rules`)).inherited[0].state).toBe('off')
+  } finally {
+    await page.context().close()
+  }
+})
+
+test('TES-973: with the switch on, unpublishing waits for a review; the approver takes the post down', async ({ browser }, info) => {
+  test.skip(info.project.name === 'mobile', 'the Studio is desktop first')
+  test.setTimeout(90_000)
+  await call('put', '/v1/instance/approval-rules', { rules: [] })
+  await call('put', `/v1/projects/${PID}/approval-rules`, { rules: [{ id: 'four-eyes', title: 'Four eyes', review: true }] })
+  const admin = await signIn(browser, 'owner')
+  const editor = await signIn(browser, 'editor')
+  try {
+    await open(editor)
+    await editor.getByTestId('editor-panels-menu').click()
+    await expect(editor.getByRole('menuitem', { name: 'Unpublish', exact: true })).toBeVisible() // the switch is off: as without a rule
+    await editor.keyboard.press('Escape')
+
+    await admin.goto(studio('/settings/members/approvals'))
+    await admin.getByTestId('approval-rule-takedown').click()
+    await admin.getByRole('button', { name: /^Save/ }).click()
+    await expect.poll(async () => (await call('get', `/v1/projects/${PID}/approval-rules`)).approvals.rules[0].takedown).toBe(true)
+
+    await editor.reload()
+    await editor.getByTestId('editor-panels-menu').click()
+    await editor.getByRole('menuitem', { name: 'Unpublish after a review…' }).click()
+    const dialog = editor.getByTestId('takedown-review-dialog')
+    await expect(dialog.getByTestId('takedown-exception')).toHaveCount(0) // an administrator's alone
+    await dialog.getByTestId('takedown-note').fill('Out of date')
+    await dialog.getByTestId('takedown-request').click()
+    await expect(editor.getByTestId('takedown-notice')).toHaveAttribute('data-state', 'open')
+    expect(await live()).not.toBeNull()
+
+    await admin.goto(studio('/inbox?tab=tasks&view=publishing'))
+    const card = admin.getByTestId('publish-review')
+    await expect(card).toContainText('Out of date')
+    await card.getByTestId('publish-review-publish').click()
+    await admin.getByTestId('publish-review-confirm').click()
+    await expect.poll(() => live()).toBeNull()
+  } finally {
+    await admin.context().close()
+    await editor.context().close()
+  }
+})
+
+test('TES-956: a contributor asks for a review without a rule, and deletes a draft of their own', async ({ browser }, info) => {
+  test.skip(info.project.name === 'mobile', 'the Studio is desktop first')
+  await call('put', `/v1/projects/${PID}/approval-rules`, { rules: [] })
+  await call('post', `/p/${PID}/v1/data/actions/production`, { actions: [{ actionType: 'sanity.action.document.create', publishedId: 'live-post', attributes: { _type: 'post', title: 'Live post' } }, { actionType: 'sanity.action.document.publish', publishedId: 'live-post' }] })
+  const page = await signIn(browser, 'contributor')
+  const menuDelete = page.getByRole('menuitem', { name: 'Delete', exact: false })
+  try {
+    // A published post: nothing to delete.
+    await open(page, 'live-post')
+    await page.getByTestId('editor-panels-menu').click()
+    await expect(menuDelete).toHaveAttribute('aria-disabled', 'true')
+    await page.keyboard.press('Escape')
+
+    // Their own new draft.
+    await page.evaluate(async (path) => {
+      const { csrfToken } = await (await fetch('/v1/auth/me')).json()
+      const r = await fetch(path, { method: 'POST', headers: { 'content-type': 'application/json', 'x-csrf-token': csrfToken }, body: JSON.stringify({ actions: [{ actionType: 'sanity.action.document.create', publishedId: 'my-idea', attributes: { _type: 'post', title: 'My idea' } }] }) })
+      if (!r.ok) throw new Error(await r.text())
+    }, `/p/${PID}/v1/data/actions/production`)
+    await open(page, 'my-idea')
+    await expect(page.getByTestId('publish-button')).toHaveText('Request review')
+    await page.getByTestId('publish-button').click()
+    await page.getByTestId('review-request-send').click()
+    await expect(page.getByTestId('review-notice')).toHaveAttribute('data-state', 'open')
+    const tasks = (await call('get', `/v1/projects/${PID}/tasks?status=open`)).tasks
+    expect(tasks.filter((t: { kind: string; canDecide: boolean }) => t.kind === 'publish_review' && t.canDecide)).toHaveLength(1)
+
+    await page.getByTestId('editor-panels-menu').click()
+    await menuDelete.click()
+    await page.getByRole('alertdialog').getByRole('button', { name: /Delete/ }).click()
+    await expect.poll(async () => (await call('get', `/p/${PID}/v1/data/doc/production/drafts.my-idea`)).documents.length).toBe(0)
   } finally {
     await page.context().close()
   }

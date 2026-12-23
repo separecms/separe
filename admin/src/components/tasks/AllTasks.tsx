@@ -23,6 +23,11 @@ export const TASK_KIND_LABEL: Record<TaskKind, string> = {
   draft_review: 'Agent draft', tool_call: 'Request', ai_call: 'AI agent call', ai_proposal: 'AI agent proposal', automation_step: 'Automation approval', schedule_failed: 'Failed schedule',
   ai_instruction: 'Proposed instruction', publish_review: 'Review before publishing', // TES-584
 }
+/** The kind of one task: a review also says what it is asked for (unpublishing and deleting are reviewed too). */
+export function taskKindLabel(t: Pick<Task, 'kind' | 'details'>): string {
+  const action = t.kind === 'publish_review' ? t.details?.action : undefined
+  return action === 'unpublish' ? 'Review before unpublishing' : action === 'delete' ? 'Review before deleting' : TASK_KIND_LABEL[t.kind]
+}
 /** The view of All tasks that decides a task of this kind (as the server's src/inbox/paths.ts). */
 export const TASK_KIND_TAB: Record<TaskKind, TasksView> = {
   draft_review: 'drafts', tool_call: 'requests', ai_call: 'review', ai_proposal: 'review', automation_step: 'automations', schedule_failed: 'schedules', ai_instruction: 'review', publish_review: 'publishing', // TES-771, TES-849: AI proposals
@@ -86,7 +91,7 @@ export function AllTasks({ kinds, open }: { kinds: TaskKind[]; open: Task[] | un
     ) },
     // The Task column takes what the others leave (about 320 px at 1280): their widths are fixed and small, the document
     // and who asked truncate, and on a narrow table they hide first (Requested by, then Document).
-    { id: 'kind', header: 'Kind', width: '9rem', sortable: true, firstOrder: 'asc', className: 'text-muted-foreground', cell: (task) => TASK_KIND_LABEL[task.kind] },
+    { id: 'kind', header: 'Kind', width: '9rem', sortable: true, firstOrder: 'asc', className: 'text-muted-foreground', cell: (task) => taskKindLabel(task) },
     { id: 'document', header: 'Document', width: '11rem', showFrom: '3xl', className: 'text-muted-foreground', cell: (task) => (task.document ? <span className="block max-w-[11rem] truncate" title={`${task.document.type} · ${task.document.id}`}>{task.document.title || task.document.id}</span> : '—') },
     { id: 'requestedBy', header: 'Requested by', width: '9rem', showFrom: '4xl', className: 'text-muted-foreground', cell: (task) => <span className="block max-w-[9rem] truncate">{task.requestedBy?.label ?? '—'}</span> },
     { id: 'time', header: 'Waiting since', width: '7.5rem', align: 'right', sortable: true, className: 'text-muted-foreground tabular-nums', cell: (task) => <TimeAgo date={task.createdAt} /> },

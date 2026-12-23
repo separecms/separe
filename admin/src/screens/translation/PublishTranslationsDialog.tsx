@@ -6,6 +6,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { toast } from 'sonner'
 import { useProject } from '@/lib/project'
 import { trKeys, translationApi, type JobItem } from '@/lib/translation'
+import { useLanguageName } from './dialogs'
 import { toastError } from '@/lib/toast'
 import { ConfirmDialog } from '@/components/app/confirm'
 import { ActionError } from '@/components/app/common'
@@ -13,11 +14,12 @@ import { Notice } from '@/components/app/Notice'
 import { Skeleton } from '@/components/ui/skeleton'
 
 const refOf = (i: JobItem) => ({ jobId: i.jobId, documentId: i.documentId, locale: i.targetLocale })
-const nameOf = (i: JobItem) => `${i.title || i.documentId} (${i.targetLocale})`
 const SHOWN = 8
 
 export function PublishTranslationsDialog({ items, onClose, onDone }: { items: JobItem[]; onClose: () => void; onDone: () => void }) {
   const p = useProject()
+  const language = useLanguageName()
+  const nameOf = (i: JobItem) => `${i.title || i.documentId} (${language(i.targetLocale)})`
   const qc = useQueryClient()
   const tr = translationApi(p.papi, p.ds)
   const [busy, setBusy] = useState(false)

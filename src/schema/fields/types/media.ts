@@ -179,7 +179,7 @@ export const imageType = defineFieldType({
   translatable: () => false,
   groq: 'Points: image.points[]{..., "href": coalesce(href, separe::url(ref, $lang)), ref->{_type, title}}; x and y are fractions of the original image (separe/image imagePoints maps them through crop and hotspot).',
   optionsSchema: { type: 'object', properties: {
-    hotspot: { type: 'boolean', title: 'Hotspot and crop' }, accept: { type: 'string', default: 'image/*', title: 'Accepted MIME types' }, maxSize: { type: 'integer', minimum: 1, title: 'Maximum file size (bytes)' },
+    hotspot: { type: 'boolean', title: 'Focal point and crop' }, accept: { type: 'string', default: 'image/*', title: 'Accepted file types' }, maxSize: { type: 'integer', minimum: 1, title: 'Maximum file size (bytes)' },
     points: { title: 'Points on the image (true, or { to, links, max, weak })', anyOf: [{ type: 'boolean' }, { type: 'object', properties: {
       to: { type: 'array', items: { type: 'object', properties: { type: { type: 'string' } }, required: ['type'] }, title: 'Document types a point may link to (default: any)' },
       links: { type: 'boolean', default: true, title: 'Points may link to a URL' }, max: { type: 'integer', minimum: 1, title: 'Most points per image' }, weak: { type: 'boolean', title: 'Weak references' } } }] },
@@ -197,7 +197,7 @@ export const fileType = defineFieldType({
   agentHint: () => '{"_type":"file","asset":{"_type":"reference","_ref":"file-…"}}; upload first (upload_asset); an asset id string is accepted',
   describe: (f, ctx) => describeAsset('file', f, ctx),
   translatable: () => false,
-  optionsSchema: { type: 'object', properties: { accept: { type: 'string', title: 'Accepted MIME types (e.g. application/pdf)' }, maxSize: { type: 'integer', minimum: 1, title: 'Maximum file size (bytes)' } } },
+  optionsSchema: { type: 'object', properties: { accept: { type: 'string', title: 'Accepted file types (e.g. application/pdf)' }, maxSize: { type: 'integer', minimum: 1, title: 'Maximum file size (bytes)' } } },
 })
 
 function describeAsset(kind: string, f: AnyField, _ctx: unknown): string {

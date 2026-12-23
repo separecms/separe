@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-22
+updated: 2026-12-23
 ---
 
 # HTTP API: automations, tasks and webhooks
@@ -502,6 +502,7 @@ Each kind of task, its id, and what approving, rejecting and cancelling it does:
   - `details.publishes`: the titles of the fields that would go live. `details.problems`: the validation errors that stop it.
   - `details.created`: the agent created the document. `details.recorded: false`: its change was not recorded, so `changes` compares the draft with the published version.
 - **`publish_review`** (`publish:<reviewId>`): somebody asked for the [review before publishing](../../guides/approvals.md#review-before-publishing).
+  - `details.action` is `unpublish` or `delete` when the request is to take the published document down. **Publish** then approves and does that.
   - **Approve**: The content may be published as it is; nothing goes live. A person with `content:publish` on the type who did not change the draft (`403 review_own_change`, agents and tokens `403 human_required`).
   - **Publish**: Approves and publishes the draft. Not for a version in a release (`details.releaseId`).
   - **Reject**: The draft stays; `comment` (at most 500 characters) reaches whoever asked.

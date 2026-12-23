@@ -17,6 +17,7 @@ import type { Dataset, Project, PreparedWrite } from '../store/types.ts'
 import { ASSET_TYPES } from '../schema/builtins.ts'
 import { expand, UNRESTRICTED, type Access } from '../auth/permissions.ts'
 import type { Ctx, VisibilityChange } from '../content/service.ts'
+import { takenDown, type PublishedVersion } from '../content/types.ts'
 import { SepareError } from '../lib/errors.ts'
 import { newTxId, nowIso } from '../lib/ids.ts'
 import { stableStringify, isObj, type Obj } from '../lib/json.ts'
@@ -384,10 +385,15 @@ function normalizeIncoming(d: Doc, txId: string, now: string): Doc {
 
 /** TES-584: who promotes, and their exception. */
 export interface PromotionReview { access?: Access; exception?: { reason: unknown } }
-/** The review gate of a promotion: every published version that changes, against the rules of the target. Throws 409 review_required. */
-export function promotionReview(app: App, project: Project, ds: Dataset, changed: Doc[], current: ReadonlyMap<string, Doc>, o: PromotionReview, author: string, dryRun = false) {
+/**
+ * The review gate of a promotion: every published version that changes, against the rules of the target, and the ones it
+ * removes (`removed`: published ids, with whether a draft of the document stays). Throws 409 review_required.
+ */
+export function promotionReview(app: App, project: Project, ds: Dataset, changed: Doc[], current: ReadonlyMap<string, Doc>, o: PromotionReview, author: string, dryRun = false, removed: { id: string; draftStays: boolean }[] = []) {
   const base = systemCtx(app, project, ds, author)
-  const versions = changed.filter((d) => !isDraft(d._id) && !isAssetDoc(d)).map((d) => ({ id: d._id, type: d._type, before: current.get(d._id), after: d, source: d, draft: false }))
+  const versions: PublishedVersion[] = changed.filter((d) => !isDraft(d._id) && !isAssetDoc(d)).map((d) => ({ id: d._id, type: d._type, before: current.get(d._id), after: d, source: d, draft: false }))
+  for (const x of removed) { const d = isDraft(x.id) ? undefined : current.get(x.id); if (d && !isAssetDoc(d)) versions.push(takenDown(d, x.draftStays ? 'unpublish' : 'delete')) } // TES-973
+  for (const d of changed) { const was = isDraft(d._id) ? undefined : current.get(d._id); if (was && was._type !== d._type && !isAssetDoc(was)) versions.push(takenDown(was, 'delete')) }
   const r = app.reviews.check(o.access ? { ...base, access: o.access } : base, versions, { review: o.exception ? { exception: o.exception } : {}, dryRun })
   if (r.error) throw r.error
   return r
@@ -461,7 +467,7 @@ export function replaceDataset(app: App, project: Project, ds: Dataset, nextDocs
     // TES-559: a promotion or an import may not publish an embargoed version; a restore brings the data back as it was.
     if (opts.kind !== 'restore') { const schema = app.schemas.get(project.id); assertNotEmbargoed((t) => schema.get(t), upserts, (id) => current.get(id)) }
     // TES-584: a promotion publishes: what a review rule covers was approved with exactly this content. A restore brings the data back as it was.
-    const reviewed = opts.kind === 'restore' ? null : promotionReview(app, project, ds, upserts, current, opts.review ?? {}, opts.author)
+    const reviewed = opts.kind === 'restore' ? null : promotionReview(app, project, ds, upserts, current, opts.review ?? {}, opts.author, false, deletes.map((id) => ({ id, draftStays: next.has(`drafts.${id}`) })))
     const kinds = new Map<string, string>([...upserts.map((d) => [d._id, opts.kind] as const), ...deletes.map((id) => [id, opts.kind] as const)])
     const w: PreparedWrite = { transactionId: txId, author: opts.author, upserts, deletes, validation: new Map(), mutations: [{ system: opts.kind, label: opts.label ?? '' }], kinds, schemaVersion: app.schemas.get(project.id).version,
       reviewed: reviewed ? { sources: reviewed.sources, record: reviewed.record } : 'exempt',

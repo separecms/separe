@@ -52,7 +52,7 @@ export function mediaPosts(m: { img: (key: string, extra?: Record<string, unknow
         'Content Summit 2026 is on December 3 in Bratislava. Before we sent the programme to print, we spent a day at the summit venue and in the streets around it, with a camera and a sketchbook.',
         { _type: 'gallery', display: 'grid', images: [
           // The editor's crop and hotspot decide what each square shows: the castle, the gate, the screen. TES-685: the
-          // body's gallery block has options.hotspot, so each image shows "Hotspot & crop" in the Studio.
+          // body's gallery block has options.hotspot, so each image shows "Focal point and crop" in the Studio.
           photo('city', 'Bratislava at dusk: the castle on its hill, the bridge and the Danube', 'The city at dusk, from the river', { hotspot: { x: 0.52, y: 0.42, width: 0.5, height: 0.5 } }),
           photo('oldtown', 'Michael\'s Gate above a street of pastel houses', 'Michael\'s Gate, five minutes from the venue', { crop: { top: 0, bottom: 0.1, left: 0.15, right: 0.15 }, hotspot: { x: 0.5, y: 0.3, width: 0.4, height: 0.6 } }),
           photo('hall', 'The main hall: a lit screen above the stage and rows of seats', 'The main hall seats 250', { hotspot: { x: 0.5, y: 0.3, width: 0.6, height: 0.5 } }),

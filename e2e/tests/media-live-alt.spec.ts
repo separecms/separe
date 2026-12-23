@@ -100,10 +100,10 @@ for (const width of [1280, 375]) {
     await page.keyboard.press('Escape')
     await expect(dialog).toBeHidden()
     await expect(field.getByTestId('inherited-alt')).toContainText('Saved in the details')
-    // Hotspot & crop stays its own button; the menu links to the media library.
+    // Focal point and crop stays its own button; the menu links to the media library.
     await page.getByRole('button', { name: 'More image actions' }).click()
     await expect(page.getByRole('menuitem', { name: 'Open in media library' })).toHaveAttribute('href', new RegExp(`/media/${asset._id}$`))
     await page.keyboard.press('Escape')
-    await expect(page.getByRole('button', { name: 'Hotspot & crop' })).toBeVisible()
+    await expect(page.getByRole('button', { name: 'Focal point and crop' })).toBeVisible()
   })
 }

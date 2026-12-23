@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-22
+updated: 2026-12-23
 ---
 
 # Notifications to channels
@@ -227,6 +227,7 @@ A rule forwards only what the administrators of its level read in their own acti
 
 - A project's rule sees only that project's activity.
 - An organization's rule sees the organization and its projects, never another organization's.
+- **A sent form** is `form.submitted` (*A visitor sent a form*). Submissions are private, so the rule also needs **Include private types and datasets**; without it nothing is sent, and the Studio says so. Pick the form under the document types to hear of one form only. The message names the form and links to it, never what the visitor wrote.
 - Activity of private document types and private datasets stays out, unless the rule turns on **Include private types and datasets**. A chat or a phone is outside Separe; its readers are not the project's members.
 - Email addresses in a message are shortened (`a…@example.com`).
 

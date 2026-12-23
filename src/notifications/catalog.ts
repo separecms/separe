@@ -5,6 +5,7 @@ import { ACTION_TYPES, CONTENT_VERBS, contentSummary, eventSummary } from '../ac
 import { CATEGORIES, categoryOf, type Category } from '../activity/types.ts'
 import { ALL_ACTIONS, MATCH_DIMS } from '../activity/match.ts'
 import { DEFAULT_TEMPLATE, PLACEHOLDERS, defaultTemplate } from './render.ts'
+import { FORM_SUBMITTED } from './rules.ts'
 import type { Level } from '../channels/types.ts'
 
 const TITLES: Record<Category, string> = {
@@ -13,6 +14,7 @@ const TITLES: Record<Category, string> = {
 }
 /** Actions other modules record by contract (their sentence comes with them). */
 const CONTRACT: Record<string, string> = {
+  [FORM_SUBMITTED]: 'A visitor sent a form',
   'automation.run.failed': 'An automation run failed after its retries',
   'ai.agent.escalated': 'An AI agent asked a person for help',
   'ai.goal.issues_found': 'A standing goal of an AI agent found issues',
@@ -31,7 +33,7 @@ export function actionCatalog(level: Level) {
   const groups = new Map<Category, { action: string; description: string; template: { title: string; text: string } }[]>()
   for (const a of [...all].sort()) {
     if (level !== 'instance' && INSTANCE_ONLY.test(a)) continue
-    const cat = categoryOf(a)
+    const cat = a === FORM_SUBMITTED ? 'content' : categoryOf(a)
     const list = groups.get(cat) ?? []
     list.push({ action: a, description: describe(a), template: defaultTemplate(a) })
     groups.set(cat, list)

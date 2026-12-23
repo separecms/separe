@@ -108,6 +108,20 @@ Separe turns the principal into a set of permission strings for the project, opt
 > [!NOTE]
 > `content:publish` does not imply `content:write`. A token with only `content:publish` can publish, unpublish and delete documents, including the draft these actions remove or write. It cannot create or edit drafts. Give a publishing bot both permissions when it also edits content.
 
+### Your own draft
+
+A person with `content:write` but not `content:publish` may do two more things:
+
+- **Delete a draft they created themselves that was never published**, with [`sanity.action.document.delete`](mutations-and-actions.md#document-actions). All of these must hold:
+  - The caller is a person signed in to the Studio. Agents, tokens and "See as" never qualify.
+  - The server's own write log says that they created it. The document's fields and the request are not asked.
+  - No version of it was ever published, no open release holds one, and no schedule waits for it.
+  - Dataset and type scopes, private types, locks and references apply as for every delete.
+  - It goes to the Trash. Anything else answers `403 forbidden`.
+- **Ask for a review of a draft** that no [review rule](../guides/approvals.md#asking-without-a-rule) covers. People who may publish the document answer it.
+
+[`data/info`](http-api/documents.md) says `mayDelete: true` for such a draft, and `review.mayAsk` where asking is possible.
+
 ### Private fields
 
 `content:private-fields` decides who reads and writes [private fields](schema/fields.md#private-fields): fields, tabs and fieldsets of a public document type marked `visibility: "private"`.

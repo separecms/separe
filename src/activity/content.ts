@@ -191,7 +191,7 @@ export function onContentCommit(app: App, ctx: Ctx, w: PreparedWrite) {
   const agent = agentOf(w)
   const submission = [...w.kinds.values()].includes('submit') // TES-470: a form submission (with its files)
   emitContent({ app, projectId: ctx.project.id, dataset: ctx.ds.name, actor: ctx.access, docs, transactionId: w.transactionId, ...(submission ? { clientInfo: false } : {}),
-    details: { ...(automation ? { automation } : {}), ...(agent ? { agent } : {}), ...(w.erasure ? { erasure: w.erasure } : {}) } })
+    details: { ...(submission ? { submission: true } : {}), ...(automation ? { automation } : {}), ...(agent ? { agent } : {}), ...(w.erasure ? { erasure: w.erasure } : {}) } })
 }
 
 /**

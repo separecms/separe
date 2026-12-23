@@ -101,8 +101,9 @@ import { useAuth } from '@/lib/auth'
 import type { UnsavedEdits } from '@/lib/unsaved' // TES-429
 import { openItemsExport } from '@/components/items/store' // TT
 import { WritingMode } from '@/fields/pt/WritingMode' // 0.28 W1
-import { needsReview } from '@/lib/reviews' // TES-584
+import { isCovered, needsReview, type Takedown } from '@/lib/reviews' // TES-584
 import { PublishWithoutReviewDialog, RequestReviewDialog, ReviewNotice, reviewersInWords } from '@/components/reviews/DocumentReview'
+import { askTakedown, takeDown } from '@/components/reviews/Takedown' // TES-973
 import { DocumentInfoButton, PublishDateControl, canSchedule, publishDatesOf, publishedInstant } from './PublishDates' // 0.29
 import { WRITE_PARAM, WritingModeCtx, ptFieldAt, setAtPath, type WritingModeApi } from '@/fields/pt/WritingModeContext'
 import { TimeAgo } from '@/components/app/TimeAgo'
@@ -372,6 +373,7 @@ export function Editor({ typeDef, id, focusRequest }: { typeDef: TypeDef; id: st
   const scheduledSame = !!scheduleChip && !!scheduleAt && Date.parse(scheduleChip.runAt) === Date.parse(scheduleAt)
   // TES-584: an approval rule covers the document: what the draft holds is published after a review of exactly it.
   const review = !versionMode && info?.review ? info.review : null
+  const takedown = !versionMode ? info?.review?.takedown : undefined // TES-973: unpublish and delete wait for a review too
   const reviewNeeded = needsReview(info, settling) && !!review && !(info?.status === 'published' && !settling)
   const reviewWaits = reviewNeeded && !settling && review!.state === 'open'
   const [reviewOpen, setReviewOpen] = useState(false)
@@ -433,7 +435,7 @@ export function Editor({ typeDef, id, focusRequest }: { typeDef: TypeDef; id: st
     // change, no note" publishes as a minor change; a note is added and published in the same transaction.
     let minor = !!dates.updated && minorChange
     let note: { kind: string; text: string } | null = null
-    if (logField && r.published && !minorChange && !(r.review && !exception) && // TES-584: an approved draft goes out as it is
+    if (logField && r.published && !minorChange && !(isCovered(r.review) && !exception) && // TES-584: an approved draft goes out as it is
       correctionsOf(r.draft[logField]).length <= correctionsOf(r.published[logField]).length) {
       const choice = await whatChanged.ask()
       if (choice === null) return
@@ -451,10 +453,20 @@ export function Editor({ typeDef, id, focusRequest }: { typeDef: TypeDef; id: st
     invalidateLists(); await reload()
   })
   return done }
+  // TES-973: does unpublishing or deleting it wait for a review? Then that is asked for instead (or done with a reason).
+  const down = async (action: Takedown, act: (exception?: { reason: string }) => Promise<unknown>) => {
+    const title = docTitle(typeDef, doc, effLocale) || 'Untitled'
+    const r = takedown?.[action]
+    if (!r || r.state === 'approved') return takeDown(p, { title, run: act })
+    if (r.state !== 'open') return askTakedown(p, id, action, r, title, act)
+    toast('The review was requested already', { description: 'It stays published until it is approved.' })
+    return false
+  }
+  const waitsForReview = (action: Takedown) => !!takedown && takedown[action].state !== 'approved'
   const unpublish = () => run('unpublish', async () => {
-    if (!(await confirmDialog({ title: 'Unpublish this document?', description: 'It disappears from the website and the public API. The content stays here as a draft.', confirmLabel: 'Unpublish' }))) return
+    if (!waitsForReview('unpublish') && !(await confirmDialog({ title: 'Unpublish this document?', description: 'It disappears from the website and the public API. The content stays here as a draft.', confirmLabel: 'Unpublish' }))) return
     await autosave.flush()
-    await p.papi.actions(p.ds, [{ actionType: 'sanity.action.document.unpublish', publishedId: id }])
+    if (!(await down('unpublish', (reviewException) => p.papi.actions(p.ds, [{ actionType: 'sanity.action.document.unpublish', publishedId: id }], reviewException ? { reviewException } : {})))) return reload()
     toast.success('Unpublished — kept as a draft'); invalidateLists(); await reload()
   })
   const discard = () => run('discard', async () => {
@@ -476,9 +488,8 @@ export function Editor({ typeDef, id, focusRequest }: { typeDef: TypeDef; id: st
     const refs = refCount
     const title = docTitle(typeDef, doc, effLocale) || id
     // 0.40 (TES-387): deleted documents go to the Trash; the toast offers Undo.
-    if (!(await confirmDialog({ title: `Delete “${title}”?`, description: <>{deletedVersions(infoQ.data?.status)} You can restore it from the Trash.{refs > 0 && <> <strong>{refs} document{refs === 1 ? '' : 's'} reference it.</strong></>}</>, confirmLabel: 'Delete document', destructive: true }))) return
-    await autosave.cancel()
-    await p.papi.actions(p.ds, [{ actionType: 'sanity.action.document.delete', publishedId: id }])
+    if (!waitsForReview('delete') && !(await confirmDialog({ title: `Delete “${title}”?`, description: <>{deletedVersions(infoQ.data?.status)} You can restore it from the Trash.{refs > 0 && <> <strong>{refs} document{refs === 1 ? '' : 's'} reference it.</strong></>}</>, confirmLabel: 'Delete document', destructive: true }))) return
+    if (!(await down('delete', async (reviewException) => { await autosave.cancel(); await p.papi.actions(p.ds, [{ actionType: 'sanity.action.document.delete', publishedId: id }], reviewException ? { reviewException } : {}) }))) return reload()
     movedToTrash({ pid: p.pid, ds: p.ds, id, title, qc, onRestored: () => { invalidateLists(); navigate(nav.docHref(id)) } })
     invalidateLists()
     qc.removeQueries({ queryKey: qk.info(p.pid, p.ds, id) })
@@ -718,7 +729,7 @@ export function Editor({ typeDef, id, focusRequest }: { typeDef: TypeDef; id: st
   const inHeader = (x: PanelId) => panels.header.includes(x)
   const inspect: ScreenAction = { id: 'document.inspect', testId: 'inspect-item', run: () => setViewOpen(JSON_VIEW) }
   const viewList: ScreenAction[] = [
-    ...((readOnlyView && !persp) || formDoc ? [] : [{ id: 'document.addToRelease', menuLabel: 'Release', menuOnly: !canWrite || versionMode, meta: relEntry?.release?.title ?? (info?.status === 'published' ? 'Published' : 'Draft'), testId: 'menu-release', afterMenu: true, run: () => setReleaseOpen(true) } satisfies ScreenAction]),
+    ...((readOnlyView && !persp) || formDoc ? [] : [{ id: 'document.addToRelease', menuLabel: 'Release', menuOnly: !canWrite || versionMode, meta: relEntry?.release?.title ?? 'None', testId: 'menu-release', afterMenu: true, run: () => setReleaseOpen(true) } satisfies ScreenAction]),
     { id: 'document.validation', icon: errors.length ? AlertCircle : Check, iconClassName: errors.length ? 'text-destructive' : undefined, meta: issueCount ? String(issueCount) : undefined, testId: 'menu-validation', afterMenu: true, run: () => setIssuesOpen(true) },
     { id: 'document.history', testId: 'menu-history', run: openHistory },
     { id: 'document.references', meta: refCount ? String(refCount) : undefined, testId: 'menu-links', afterMenu: true, run: () => setRefsOpen(true) },
@@ -738,7 +749,7 @@ export function Editor({ typeDef, id, focusRequest }: { typeDef: TypeDef; id: st
   const publishingActions: ScreenAction[] = versionMode ? [] : [
     { id: 'document.publish', label: reviewNeeded ? 'Request review' : scheduleAt ? (scheduledSame ? 'Scheduled' : scheduleChip ? 'Reschedule' : 'Schedule') : publishLabel, icon: scheduleAt ? CalendarClock : formDoc ? Check : undefined, disabled: publishBlock || !!busy, paletteOnly: true, run: () => publish() },
     ...(reviewNeeded && review!.exception ? [{ id: 'document.publishException', disabled: !!errorCount || typeLocked || !!busy, testId: 'publish-exception', run: () => setExceptionOpen(true) } satisfies ScreenAction] : []), // TES-584
-    ...(formDoc ? [] : [{ id: 'document.unpublish', disabled: !info?.published || !canPublish || !!busy, run: unpublish } satisfies ScreenAction]),
+    ...(formDoc ? [] : [{ id: 'document.unpublish', label: waitsForReview('unpublish') ? 'Unpublish after a review…' : undefined, disabled: !info?.published || !canPublish || !!busy, run: unpublish } satisfies ScreenAction]),
     ...(scheduling ? [{ id: 'document.schedule', label: scheduleChip ? 'Reschedule…' : undefined, disabled: (!info?.draft && !info?.published) || !canPublish || !!busy, testId: 'schedule-item', run: () => openSchedule(embargoAt) } satisfies ScreenAction] : []),
     { id: 'document.discard', disabled: !(info?.draft && info?.published) || !canWrite || !!busy, run: discard },
   ]
@@ -759,7 +770,7 @@ export function Editor({ typeDef, id, focusRequest }: { typeDef: TypeDef; id: st
     privateDoc ? { id: 'document.makePublic', disabled: !canPublish, testId: 'make-public', run: () => changeVisibility('public') } : { id: 'document.makePrivate', disabled: !canPublish, testId: 'make-private', run: () => changeVisibility('private') },
     ...(inheritsVisibility(typeDef) && info?.visibilitySource === 'explicit' ? [{ id: 'document.resetVisibility', disabled: !canPublish, testId: 'reset-visibility', run: () => changeVisibility(null) } satisfies ScreenAction] : []),
   ] : []
-  const deleteActions: ScreenAction[] = versionMode ? [] : [{ id: 'document.delete', disabled: !canPublish, run: remove }]
+  const deleteActions: ScreenAction[] = versionMode ? [] : [{ id: 'document.delete', label: waitsForReview('delete') ? 'Delete after a review…' : undefined, disabled: !canPublish && !info?.mayDelete, run: remove }]
   useScreenActions('editor', info && doc ? { kind: 'document', key: baseId(id), title: menuTitle || 'Untitled', actions: [...publishingActions, ...viewActions, inspect, ...(sitesAction ? [sitesAction] : []), ...documentActions, ...visibilityActions, ...deleteActions] } : null)
 
   // ---------------------------------------------------------------- states
@@ -986,6 +997,7 @@ export function Editor({ typeDef, id, focusRequest }: { typeDef: TypeDef; id: st
         )}
         {/* TES-584: who the review waits for, who approved it, what was said */}
         {review && <ReviewNotice review={review} editing={settling} canPublish={canPublish} onChanged={() => void reload()} />}
+        {takedown && (['unpublish', 'delete'] as const).map((a) => <ReviewNotice key={a} action={a} review={takedown[a]} canPublish={canPublish} onChanged={() => void reload()} />)}{/* TES-973 */}
         {/* footer */}
         <footer data-testid="editor-footer" className="@container/editor-footer flex shrink-0 flex-wrap items-center gap-3 border-t bg-background/95 px-3 py-2 backdrop-blur sm:px-4">
           {/* TES-825: in a release the header's picker and the banner say so; the footer adds no third mark. */}
@@ -1008,7 +1020,7 @@ export function Editor({ typeDef, id, focusRequest }: { typeDef: TypeDef; id: st
                   </Button>
                 </span>
               </TooltipTrigger>
-              <TooltipContent className="max-w-64">{publishBlock || <span className="flex items-center gap-2">{reviewNeeded ? `Published after ${reviewersInWords(review!)}` : scheduleAt ? `Publish ${formatInZone(scheduleAt)}` : formDoc ? (info.published ? 'Make your edits the submission' : 'Add it to Submissions') : minorChange && dates.updated ? 'Publish as a minor change (the updated date stays)' : 'Publish changes'} <ShortcutKeys id="editor.publish" /></span>}</TooltipContent>
+              <TooltipContent className="max-w-64">{publishBlock || <span className="flex items-center gap-2">{reviewNeeded ? (isCovered(review) ? `Published after ${reviewersInWords(review!)}` : 'Ask somebody who may publish it') : scheduleAt ? `Publish ${formatInZone(scheduleAt)}` : formDoc ? (info.published ? 'Make your edits the submission' : 'Add it to Submissions') : minorChange && dates.updated ? 'Publish as a minor change (the updated date stays)' : 'Publish changes'} <ShortcutKeys id="editor.publish" /></span>}</TooltipContent>
             </Tooltip>
             )}
           </div>

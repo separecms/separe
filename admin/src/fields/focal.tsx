@@ -58,7 +58,7 @@ export function focusThumb(url: string, ref: string | undefined, focus: ImageFoc
   return { src: previewImageUrl(url, ref, focus.crop, width), style: position ? { objectPosition: position } : undefined }
 }
 
-/** "Hotspot & crop" for one image value: edits its own values; "Use library default" removes them. */
+/** "Focal point and crop" for one image value: edits its own values; "Use library default" removes them. */
 export function ImageFocusDialog<T extends object>({ url, value, focus, onChange, onClose, title }: {
   url: string; value: T | null | undefined; focus: ImageFocus; onChange: (next: T) => void; onClose: () => void; title?: string
 }) {

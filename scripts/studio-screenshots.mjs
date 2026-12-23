@@ -140,7 +140,7 @@ const SHOTS = [
     await page.goto(`${t.base}${t.p}/content/post/hello-world`)
     await page.getByRole('button', { name: 'Collapse Blog posts' }).click()
     await page.locator('main button:visible').filter({ hasText: /crop/i }).first().click()
-    await page.getByRole('dialog', { name: 'Hotspot & crop' }).waitFor()
+    await page.getByRole('dialog', { name: 'Focal point and crop' }).waitFor()
   }, { manual: { of: '[role=dialog]' } }],
   ['manual/submissions', 'demo', 'light', async (page, t) => {
     await page.goto(`${t.base}${t.p}/submissions/contact`)

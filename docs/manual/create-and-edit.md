@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-22
+updated: 2026-12-23
 ---
 
 # Create and edit content
@@ -34,7 +34,7 @@ Click **Preview** in the bottom bar. Choose one of your websites to open it in a
 Open the **⋯** menu at the top right.
 
 - **Duplicate** makes a copy as a new draft.
-- **Delete** moves the post to the Trash. Click **Undo** in the message right after, or open **More**, **Trash** later and click **Restore**. It comes back as a draft. The Trash usually keeps things for 90 days. Contributors cannot delete: ask an editor.
+- **Delete** moves the post to the Trash. Click **Undo** in the message right after, or open **More**, **Trash** later and click **Restore**. It comes back as a draft. The Trash usually keeps things for 90 days. Contributors delete only a draft they created and nobody ever published. For anything else, ask an editor.
 
 ## Common questions
 

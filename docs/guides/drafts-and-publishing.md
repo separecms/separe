@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-22
+updated: 2026-12-23
 ---
 
 # Drafts and publishing
@@ -675,7 +675,7 @@ Deleted documents go to the Trash, where you restore them or delete them for goo
 The roles:
 
 - `editor` has both.
-- `contributor` has `content:write` only: drafts, never publish.
+- `contributor` has `content:write` only: drafts, never publish. A person with it may delete a draft they created that was never published ([rules](../reference/permissions.md#your-own-draft)).
 - `viewer` has neither.
 - API tokens get exactly the permissions they were created with.
 

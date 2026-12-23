@@ -178,7 +178,7 @@ export function requestReview(app: App, access: Access, b: { dataset?: unknown; 
   if (!users.length || users.length > 20) throw badRequest('users must list 1 to 20 people (user ids or emails of members)', undefined, 'list_members lists the project\'s people')
   const note = typeof b.note === 'string' ? b.note.trim().slice(0, 500) : ''
   const by = app.admin.userById(access.principal.kind === 'user' ? access.principal.user.id : '')?.name ?? (access.principal.kind === 'token' ? access.principal.token.label : 'Someone')
-  const title = documentTitle(app.schemas.get(project.id).get(doc._type), doc, project.settings.i18n.defaultLanguage) || id
+  const title = documentTitle(app.schemas.get(project.id).get(doc._type), doc, project.settings.i18n.defaultLanguage) || 'Untitled'
   const members = app.admin.members(project.id)
   const asked: { id: string; name: string }[] = []
   const skipped: { user: string; reason: string }[] = []

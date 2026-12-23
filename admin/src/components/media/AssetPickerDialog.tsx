@@ -19,7 +19,7 @@ import { EMPTY_FILTERS, ROOT_FOLDER, useInvalidateMedia, useMediaList, type Asse
 import { FolderPickerButton, useFolderIndex } from './folders'
 import { MediaListHeader } from './MediaListHeader'
 import { AssetDetailDialog } from './AssetDetailDialog'
-import { AssetTile, assetName, tooLarge, useUploader } from './shared'
+import { acceptInWords, AssetTile, assetName, tooLarge, useUploader } from './shared'
 import { toast } from 'sonner'
 
 export interface AssetPickerDialogProps {
@@ -96,7 +96,7 @@ export function AssetPickerDialog({ open, onOpenChange, kind, accept, onSelect, 
       <DialogContent className="flex h-[min(88svh,900px)] max-w-[calc(100%-1rem)] flex-col gap-4 p-4 sm:max-w-5xl sm:p-6">
         <DialogHeader>
           <DialogTitle>{kind === 'image' ? (multiple ? 'Select images' : 'Select an image') : (multiple ? 'Select files' : 'Select a file')}</DialogTitle>
-          <DialogDescription>{accept ? `Accepted: ${accept}. ` : ''}Pick from the media library or upload a new one.</DialogDescription>
+          <DialogDescription>{accept ? `This field takes ${acceptInWords(accept)}. ` : ''}Pick from the media library or upload a new one.</DialogDescription>
         </DialogHeader>
         {sources.length > 0 ? (
           <Tabs value={tab} onValueChange={setTab} className="flex min-h-0 flex-1 flex-col gap-4">

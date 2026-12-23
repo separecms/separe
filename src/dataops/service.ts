@@ -217,7 +217,8 @@ export class DataOps {
       // TES-559: and a published version it would bring in while it is embargoed.
       const schema = this.app.schemas.get(projectId)
       assertNotEmbargoed((t) => schema.get(t), [...after.values()].filter((d) => { const c = current.get(d._id); return !c || contentKey(c) !== contentKey(d) }), (id) => current.get(id))
-      promotionReview(this.app, project, dst ?? { ...src, name: to }, [...after.values()].filter((d) => { const c = current.get(d._id); return !c || contentKey(c) !== contentKey(d) }), current, opts.review ?? {}, opts.author, true) // TES-584
+      promotionReview(this.app, project, dst ?? { ...src, name: to }, [...after.values()].filter((d) => { const c = current.get(d._id); return !c || contentKey(c) !== contentKey(d) }), current, opts.review ?? {}, opts.author, true,
+        [...current.keys()].filter((id) => !after.has(id)).map((id) => ({ id, draftStays: after.has(`drafts.${id}`) }))) // TES-584, TES-973
       return { from, to, mode, dryRun: true, diff, draftsLeft: draftsLeft(), redirects: redirectsOf(true), restricted: this.app.sharing.carry(src, null, movingIds(), { dryRun: true }) }
     }
     return this.snapshots.lock(projectId, () => withFreeze(this.app.admin, projectId, [to], { reason: 'promote', label: `promote ${from} → ${to}`, by: opts.by }, async () => {

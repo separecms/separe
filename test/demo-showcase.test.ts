@@ -1438,6 +1438,9 @@ test('TES-584: client projects are reviewed before they are published, and the e
   assert.deepEqual((t.details as { changedFields: string[] }).changedFields.sort(), ['summary', 'title', 'year'])
   assert.equal((app.content.documentInfo(ctx, DEMO_PROJECTS[1]).review as { state: string }).state, 'open')
   assert.throws(() => app.content.actions(ctx, [{ actionType: 'publish', id: DEMO_PROJECTS[1] }], { dryRun: true }), (e: any) => e.code === 'review_required')
+  // TES-973: the rule holds taking one down too.
+  assert.equal(rule?.takedown, true)
+  assert.throws(() => app.content.actions(ctx, [{ actionType: 'unpublish', id: DEMO_PROJECTS[0] }], { dryRun: true }), (e: any) => e.code === 'review_required' && e.details.action === 'unpublish')
 })
 
 test('TES-879: one count on the demo: Needs you is its list (tasks, threads and direct asks), Updates have no number', async () => {

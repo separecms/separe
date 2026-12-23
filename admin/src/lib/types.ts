@@ -227,7 +227,9 @@ export interface DocInfo {
   visibilitySource?: 'explicit' | 'inherited' | 'type'
   /** With `inherited`: the parent page whose visibility applies (null: not readable, or a move waiting to be published). */
   inheritedFrom?: string | null
-  /** TES-584: only where an approval rule asks for a review before publishing. */
+  /** TES-956: the caller cannot publish, and may delete this draft: they created it and it was never published. */
+  mayDelete?: boolean
+  /** TES-584: where an approval rule asks for a review, or the caller may ask for one, or somebody did. */
   review?: import('./reviews').DocReview
 }
 export interface Revision { rev: string; transactionId: string; author: string; kind: string; createdAt: string; deleted: boolean; agent?: import('./agent').AgentTag | null; version?: 'draft' | 'published'

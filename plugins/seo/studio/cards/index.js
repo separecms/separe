@@ -281,10 +281,17 @@ function ShareImageView({ id, document, typeDef }) {
       h(TableBody, null, rows.map(([k, label]) => h(TableRow, { key: k },
         h(TableCell, { className: 'whitespace-nowrap text-sm font-medium' }, label),
         h(TableCell, { className: 'max-w-0 truncate text-sm' }, plan.values[k] || h('span', { className: 'text-muted-foreground' }, 'Empty')),
-        h(TableCell, { className: 'hidden font-mono text-xs text-muted-foreground sm:table-cell' }, plan.mapping?.[k] ? `${plan.mapping[k].expr}${plan.mapping[k].source === 'type' ? ' (schema)' : ''}` : k === 'eyebrow' ? 'the type title' : k === 'alt' ? 'title and site name' : '–')))))))
+        h(TableCell, { className: 'hidden text-xs text-muted-foreground sm:table-cell', title: plan.mapping?.[k]?.expr }, plan.mapping?.[k] ? fromInWords(plan.mapping[k].expr) : k === 'eyebrow' ? 'the type title' : k === 'alt' ? 'title and site name' : '–')))))))
 }
 
 // ------------------------------------------------------------------ the tool page: building blocks
+
+/** Where a card value comes from, in words: "coalesce(seo.metaDescription, excerpt)" reads "Seo › Meta description, or Excerpt". */
+const wordsOf = (name) => { const s = name.replace(/([a-z0-9])([A-Z])/g, '$1 $2').replace(/_/g, ' ').toLowerCase(); return s.charAt(0).toUpperCase() + s.slice(1) }
+const fromInWords = (expr) => {
+  const list = (/^coalesce\((.*)\)$/.exec(expr)?.[1] ?? expr).split(',').map((x) => x.trim())
+  return list.every((x) => /^\w+(\[\d*\])?((\.|->)\w+(\[\d*\])?)*$/.test(x)) ? list.map((x) => x.replace(/\[\d*\]/g, '').split(/\.|->/).map(wordsOf).join(' › ')).join(', or ') : 'An expression in the schema'
+}
 
 /**
  * Save the tool's options through the plugin's settings pages, the one write path for plugin options: each page gets

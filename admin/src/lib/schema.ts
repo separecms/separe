@@ -154,3 +154,15 @@ export const typeLabel = (schema: SchemaDef | undefined, name: string) => namedT
 export const baseId = (id: string) => String(id).replace(/^drafts\./, '')
 export const isDraftId = (id: string) => String(id).startsWith('drafts.')
 export type { TypeDef }
+
+/** The field at a change's path; undefined when the schema does not say, or for one language of a field (`title.en`). A list's item (`body[2]`) answers the list. */
+export function fieldAt(schema: SchemaDef | undefined, type: string | undefined, path: string): FieldDef | MemberDef | undefined {
+  let fields = type ? namedType(schema, type)?.fields : undefined
+  let field: FieldDef | MemberDef | undefined
+  for (const seg of path.split('.')) {
+    field = fields?.find((f) => f.name === seg.replace(/\[.*$/, ''))
+    if (!field) return undefined
+    fields = resolveFields(field, schema)
+  }
+  return field
+}

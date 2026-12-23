@@ -11,6 +11,7 @@ import { PLACEHOLDER_LABELS, useTemplates, type TemplateSummary } from '@/lib/te
 import { Button } from '@/components/ui/button'
 import { EmptyState } from '@/components/app/common'
 import { TemplateDetail, TemplateFact, TemplateGallery } from '@/components/app/TemplateGallery'
+import { takeDown } from '@/components/reviews/Takedown'
 import { confirmDialog } from '@/components/app/confirm'
 import { toastError } from '@/lib/toast'
 import { TemplateIcon, TemplatePreview } from './preview'
@@ -54,7 +55,7 @@ export function TemplatesDialog({ typeDef, open, onOpenChange, select, onUse, on
       description: t.pages > 1 ? `Its ${t.pages - 1} child page${t.pages === 2 ? '' : 's'} go too. Pages created from it stay as they are. It goes to the Trash.` : 'Pages created from it stay as they are. It goes to the Trash.' })
     if (!ok) return
     // Child pages first is not needed: one transaction deletes the template with every page below it.
-    await p.papi.actions(p.ds, [...t.pageIds].reverse().map((id) => ({ actionType: 'sanity.action.document.delete', publishedId: id })))
+    if (!(await takeDown(p, { title: t.title, run: (reviewException) => p.papi.actions(p.ds, [...t.pageIds].reverse().map((id) => ({ actionType: 'sanity.action.document.delete', publishedId: id })), reviewException ? { reviewException } : {}) }))) return
     toast.success('Template deleted')
     if (picked === t.id) setPicked(null)
     await actions.refresh()

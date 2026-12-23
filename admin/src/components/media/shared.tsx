@@ -47,6 +47,16 @@ export function animationFacts(a: LibraryAsset | AssetDoc): string {
 }
 
 export function matchesAccept(a: AssetDoc, accept?: string) { return matchesAcceptPure(a, accept) }
+/** A field's `accept` in words: "image/*,application/pdf,.docx" reads "images, PDF, DOCX". */
+export function acceptInWords(accept: string): string {
+  const group: Record<string, string> = { image: 'images', video: 'videos', audio: 'audio files', text: 'text files', font: 'fonts' }
+  return [...new Set(accept.split(',').map((x) => x.trim().toLowerCase()).filter(Boolean).map((x) => {
+    if (x === '*' || x === '*/*') return 'any file'
+    const [kind, sub = ''] = x.split('/')
+    if (sub === '*') return group[kind] ?? `${kind} files`
+    return (sub || x).replace(/^\./, '').replace(/^x-|\+.*$/g, '').split('.').pop()!.toUpperCase()
+  }))].join(', ')
+}
 
 const DOC_ICONS: [RegExp, LucideIcon][] = [
   [/spreadsheet|excel|csv/, FileSpreadsheet], [/presentation|powerpoint/, Presentation], [/json|xml|markdown/, FileCode2],

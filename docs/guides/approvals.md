@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-22
+updated: 2026-12-23
 ---
 
 # Approvals
@@ -107,8 +107,9 @@ This is off by default. Without such a rule, whoever may publish publishes, and 
 2. Choose **Review before publishing**.
 3. Pick the document types and datasets. None picked covers all.
 4. Set **Approvals needed**, and who approves under **Approved by**. Nobody named means anyone who may publish the document.
-5. Decide whether **Administrators may publish without the review** ([The exception](#the-exception)).
-6. **Save**.
+5. Decide whether **Unpublishing and deleting need a review too** ([Unpublishing and deleting](#unpublishing-and-deleting)). It is off by default.
+6. Decide whether **Administrators may go without the review** ([The exception](#the-exception)).
+7. **Save**.
 
 An approver always needs the permission to publish the document (`content:publish`), also when the rule names them.
 
@@ -126,6 +127,8 @@ On the page of a lower level, a recommended rule has two buttons:
 - **Change here** makes a rule of this level that stands in for it.
 - **Switch off here** turns it off for this level and those below.
 
+A lower level only makes a required rule stricter. Its own rule can add unpublishing and deleting for its content; it cannot take them out of a required rule that holds them.
+
 With no rule above, each project decides for itself. Rules that make agents' calls wait are always required.
 
 ### Ask for the review
@@ -138,6 +141,8 @@ In the editor of a covered document, **Publish** reads **Request review**:
 4. Once it is approved, the button is **Publish** again.
 
 Whoever may edit the document may ask, also without the permission to publish. The draft must be valid (`422 validation_failed` otherwise). Whoever asked can withdraw the request.
+
+A document that no rule covers can be asked about too, by people who write but may not publish it ([Without a rule](#asking-without-a-rule)).
 
 Several documents at once: **Publish** in the bulk actions of a list lists what needs a review, with **Request reviews**. A [release](releases.md#publishing) has the same on its page.
 
@@ -160,6 +165,37 @@ An approval is for the content the approver saw.
 - The approval is checked when the content goes live, not only when it was given. Someone who lost the right to publish, or whom the rule does not name any more, does not count.
 - Content that was approved once passes on every path: the editor, a schedule, a promotion to another dataset, publishing again after an unpublish.
 
+### Unpublishing and deleting
+
+With **Unpublishing and deleting need a review too**, a published document the rule covers comes down only after a review. Without the switch, whoever may publish it may take it down.
+
+1. In the document menu (**⋯**), choose **Unpublish after a review…** or **Delete after a review…**.
+2. Write a note for the approvers and send the request.
+3. An approver picks **Approve**, **Approve and unpublish** (or **Approve and delete**), or **Reject**. The document stays live until then.
+
+The approval is for one thing:
+
+- **The action.** An approval to unpublish does not let anyone delete, and an approval to publish allows neither.
+- **The published version** the approver saw. When another version goes live, the review is requested again.
+- **One time**, in one dataset. After the document is published again, taking it down needs a new approval.
+
+Whoever asked does not approve it (`403 review_own_change`). In a release, the approval holds for what that release does.
+
+These ask for the review when the switch is on:
+
+- **The editor, `data/actions` and `data/mutate`**, a delete by query, and a delete that creates the document again included.
+- **Bulk actions**, the page tree, **merging taxonomy terms** and removing a site.
+- **Releases** that unpublish the document, and **schedules** that do, when they are planned and again when they run.
+- **Promoting a dataset** in a way that removes documents from the target, and **imports that replace a dataset**.
+- **API tokens, agents, automations and plugins**, without the exception.
+
+These do not ask:
+
+- **A draft that was never published.** It has nothing live to take down.
+- **Discarding the changes** of a published document. The published version stays.
+- **Restores by a project administrator**, snapshot and backup restores, and deleting a whole dataset or project.
+- **Who may read it**: making a document private is a change of visibility.
+
 ### Who counts as an author
 
 The people who changed the draft do not approve it (`403 review_own_change`). Authors are:
@@ -179,15 +215,15 @@ When everyone who may approve also changed the draft, nobody is left to approve 
 
 ### The exception
 
-An administrator of the project may publish without the approval:
+An administrator of the project may publish, unpublish or delete without the approval:
 
-1. Open the document menu (**⋯**) and choose **Publish without a review…**.
+1. Open the document menu (**⋯**) and choose **Publish without a review…**. To take a document down, choose **Unpublish after a review…** or **Delete after a review…**, then go on without the review in the window.
 2. Write the reason. It is required, up to 500 characters.
 
 Activity keeps who did it and why (`review.exception`). A release has the same choice on its page.
 
 - Only a person signed in to the Studio with `admin` in the project. Agents, API tokens and "See as" never can (`403 review_exception_forbidden`).
-- A rule with **Administrators may publish without the review** off allows no exception for anyone.
+- A rule with **Administrators may go without the review** off allows no exception for anyone.
 
 ### What meets the rule
 
@@ -220,9 +256,18 @@ These need no review:
 - **Translations that follow their source** automatically, once the source was approved.
 - **Files, notes and form submissions**, data clean-ups and refreshed embeds.
 
-**Unpublishing and deleting** are not held by a review rule. Use a permission for that, or a rule with **Agents' calls wait** for agents.
+**Unpublishing and deleting** are held only by a rule with the switch for them ([Unpublishing and deleting](#unpublishing-and-deleting)).
 
 A document that was live before the rule stays live. The rule asks at its next change.
+
+### Asking without a rule
+
+A person who may edit a document but not publish it, such as a contributor, can ask for a review of a draft in a project without a review rule:
+
+- **Request review** stands in the place of **Publish**. The request, its notice and its answers are the same.
+- Whoever may publish that document answers it. An author of the draft does not.
+- The approval publishes nothing by itself and holds nothing back: whoever may publish still can, with or without it. **Approve and publish** makes it live at once.
+- It is for people. An agent or a token gets `409 review_not_needed`.
 
 ### Agents and reviews
 

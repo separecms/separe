@@ -8,6 +8,7 @@ import { filterView } from '../query/index.ts'
 import { carryByType, onViewCarry } from '../query/views.ts'
 import type { App } from '../server/context.ts'
 import type { Ctx, Mutation, WriteResult } from '../content/service.ts'
+import type { ReviewOptions } from '../content/types.ts'
 import type { Doc } from '../query/index.ts'
 import type { DatasetView } from '../query/evaluate.ts'
 import type { TypeDef } from '../schema/types.ts'
@@ -195,7 +196,7 @@ function newOrders(ids: string[], orderOf: (id: string) => unknown): Map<string,
 }
 
 /** Patches (and deletes) applied to every existing version (can publish) or to drafts through edit actions. */
-export function applyPatches(app: App, ctx: Ctx, raw: Map<string, Doc>, patches: Patch[], deletes: string[], dryRun?: boolean): WriteResult {
+export function applyPatches(app: App, ctx: Ctx, raw: Map<string, Doc>, patches: Patch[], deletes: string[], dryRun?: boolean, review?: ReviewOptions): WriteResult {
   const spec = (p: { set: Obj; unset: string[] }) => ({ ...(Object.keys(p.set).length ? { set: p.set } : {}), ...(p.unset.length ? { unset: p.unset } : {}) })
   // TES-584: pages a review rule covers change in their drafts, as for someone who may not publish.
   const reviewed = patches.some((p) => { const d = raw.get(p.id); return !!d && app.reviews.covering(ctx, d._type).length > 0 })
@@ -209,7 +210,7 @@ export function applyPatches(app: App, ctx: Ctx, raw: Map<string, Doc>, patches:
       if (raw.has(id)) mutations.push({ delete: { id } })
       if (raw.has(draftOf(id))) mutations.push({ delete: { id: draftOf(id) } })
     }
-    return app.content.mutate(ctx, mutations, { dryRun })
+    return app.content.mutate(ctx, mutations, { dryRun, ...(review ? { review } : {}) })
   }
   return app.content.actions(ctx, patches.map((p) => ({ actionType: 'edit', id: p.id, patch: spec(p) })) as never, { dryRun })
 }
@@ -504,7 +505,7 @@ class TreeService {
    * Delete a page (both versions). With child pages it is refused (409 page_has_children) unless `children` is
    * "reparent": the children then take the page's place among its siblings, in their order, in the same transaction.
    */
-  remove(ctx: Ctx, input: { id: string; children?: 'reparent'; dryRun?: boolean }): WriteResult & { reparented: string[] } {
+  remove(ctx: Ctx, input: { id: string; children?: 'reparent'; dryRun?: boolean; /** TES-973 */ review?: ReviewOptions }): WriteResult & { reparented: string[] } {
     const id = baseOf(String(input.id ?? ''))
     const raw = this.app.store.load(ctx.ds)
     const cur = raw.get(draftOf(id)) ?? raw.get(id)
@@ -518,7 +519,7 @@ class TreeService {
     const hidden = this.app.content.hiddenIn(ctx) // TES-556
     for (const d of this.app.content.view(ctx.ds, 'raw').byType(t.name)) if (parentOf(d) === id && baseOf(d._id) !== id && !hidden.has(baseOf(d._id))) pointing.add(baseOf(d._id))
     if (input.children !== 'reparent' || !pointing.size) {
-      return { ...applyPatches(this.app, ctx, raw, [], [id], input.dryRun), reparented: [] }
+      return { ...applyPatches(this.app, ctx, raw, [], [id], input.dryRun, input.review), reparented: [] }
     }
     const up = parentOf(cur)
     const sort = this.sortKey(ctx, t)
@@ -536,7 +537,7 @@ class TreeService {
       if (moved.includes(cid)) { if (up) set.parent = { _type: 'reference', _ref: up }; else unset.push('parent') }
       if (Object.keys(set).length || unset.length) patches.push({ id: cid, set, unset })
     })
-    return { ...applyPatches(this.app, ctx, raw, patches, [id], input.dryRun), reparented: moved }
+    return { ...applyPatches(this.app, ctx, raw, patches, [id], input.dryRun, input.review), reparented: moved }
   }
 }
 

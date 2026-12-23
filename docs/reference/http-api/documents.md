@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-22
+updated: 2026-12-23
 ---
 
 # HTTP API: documents and publishing
@@ -37,7 +37,8 @@ Credentials, errors, paging and the other conventions of every route are on the 
   - The SDK's `getDocuments(ids)` sends any number of ids: groups of 100, and POST for a group whose URL would pass 8 KB.
 - **GET `/p/:projectId/v1/data/info/:dataset/:id`**:
   - Types with `perDocumentVisibility` add `visibility`, `effectiveVisibility`, `visibilitySource` and `inheritedFrom` ([Inheritance in page trees](../../guides/access-control/private-content.md#inheritance-in-page-trees)).
-  - `review` is there when an approval rule asks for a [review before publishing](../mutations-and-actions.md#request-a-review-before-publishing).
+  - `review` is there when an approval rule asks for a [review before publishing](../mutations-and-actions.md#request-a-review-before-publishing), and when the caller may ask for one without a rule.
+  - `mayDelete: true`: the caller may not publish, and may delete this document as [their own draft](../permissions.md#your-own-draft).
   - `referencedBy` lists the ids of the documents that reference this one. The backlinks route says how each one does.
   - **AI provenance:** a document an AI agent wrote or changed adds `ai`: `{ current, draft, published, writers, reviewedBy, requireHumanReview }` ([AI disclosure and human review](../../guides/ai-disclosure.md#agents-and-the-api)).
     - `current`, `draft` and `published` are the versions' `_ai` stamps.

@@ -40,6 +40,10 @@ export const LEVEL_ROLES: RolesPeopleSource['roles'] = [
 ]
 const slug = (s: string) => s.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 40) || 'rule'
 
+const hoursInWords = (h: number) => (h % 24 ? `${h} hour${h === 1 ? '' : 's'}` : h === 24 ? 'a day' : `${h / 24} days`)
+/** Waiting reminders on (the stored hours again, or a day) or off (0). */
+const remind = (cur: ApprovalSettings, saved: ApprovalSettings, on: boolean): ApprovalSettings => ({ ...cur, remindAfterHours: on ? saved.remindAfterHours || 24 : 0 })
+
 /** Settings › Members › Approvals: every member reads the rules, admins change them. */
 export function ProjectApprovals() {
   const p = useProject()
@@ -116,13 +120,10 @@ export function ApprovalsEditor({ at, description, readOnly: ro = false, notice,
             ) : cur.rules.map((r, i) => <RuleCard key={i} rule={r} level={at.level} inherited={q.data!.inherited} idPrefix={`${at.level}-rule-${i}`} source={source} ro={ro} problem={problems[i] ?? (dupe && ids.indexOf(r.id) !== i ? 'Two rules have this name.' : null)} onChange={(x) => setRule(i, x)} onRemove={() => void remove(i)} affected={check?.find((a) => a.rule === r.id)?.tasks} />)}
             {!ro && cur.rules.length > 0 && <div className="flex flex-wrap gap-2"><Button variant="outline" size="sm" onClick={() => add()} data-testid="approval-rules-add"><Plus />Add a rule</Button>
               <Button variant="outline" size="sm" onClick={addReview} data-testid="approval-rules-review"><UserCheck />Review before publishing</Button></div>}
-            {project && <SectionCard title="Reminders" description="An open task that waits longer than this reminds the people it waits for, once. Tasks that expire within a day remind them too.">
-              <SettingRow label="Remind after" htmlFor="remind-after" description="0 turns waiting reminders off.">
-                <div className="flex items-center gap-2">
-                  <Input id="remind-after" type="number" min={0} max={720} className="h-8 w-20 tabular-nums" disabled={ro} value={cur.remindAfterHours ?? 24}
-                    onChange={(e) => set({ ...cur, remindAfterHours: e.target.value === '' ? 0 : Math.max(0, Math.min(720, Math.round(Number(e.target.value)))) })} data-testid="approval-remind-after" />
-                  <span className="text-sm text-muted-foreground">hours</span>
-                </div>
+            {project && <SectionCard title="Reminders" description="An open task that waits too long reminds the people it waits for, once. Tasks that expire within a day remind them too.">
+              <SettingRow label="Remind about waiting tasks" htmlFor="remind-after" description={cur.remindAfterHours === 0 ? 'Off: only tasks that are about to expire remind people.' : <span data-testid="approval-remind-hours">{`After ${hoursInWords(cur.remindAfterHours ?? 24)}.`}</span>}>
+                {/* TES-970: on or off. Hours set over the API or in a settings file stay in force, and show above. */}
+                <Switch id="remind-after" disabled={ro} checked={cur.remindAfterHours !== 0} onCheckedChange={(v) => set(remind(cur, saved!, v))} data-testid="approval-remind-after" />
               </SettingRow>
             </SectionCard>}
             {!ro && (
@@ -145,7 +146,7 @@ function InheritedRules({ rules, source, ro, off, replaced, onOff, onChange }: {
       r.review ? 'Review before publishing' : r.actions?.length ? r.actions.map((a) => ACTION_LABEL[a] ?? a).join(', ') : 'Everything that waits',
       r.types?.length ? `${r.types.join(', ')} documents` : '', r.datasets?.length ? `in ${r.datasets.join(', ')}` : '', r.risk?.length ? `${r.risk.join(', ')} risk` : '',
       `${r.count ?? 1} ${(r.count ?? 1) === 1 ? 'approval' : 'approvals'}${who.length ? ` by ${who.join(' or ')}` : ''}`,
-      r.hold ? "agents' calls wait" : '', r.review && r.exception === false ? 'no exceptions' : '',
+      r.review && r.takedown ? 'unpublishing and deleting too' : '', r.hold ? "agents' calls wait" : '', r.review && r.exception === false ? 'no exceptions' : '',
     ].filter(Boolean).join(' · ')
   }
   return (
@@ -233,7 +234,13 @@ function RuleCard({ rule, level, inherited, idPrefix: id, source, ro, problem, o
         </fieldset>
         {rule.review && (
           <div className="flex items-start justify-between gap-4 rounded-md border p-3">
-            <Label htmlFor={`${id}-exception`} className="flex-col items-start gap-0.5"><span>Administrators may publish without the review</span><span className="leading-normal font-normal text-muted-foreground">A project administrator signed in to the Studio writes why, and Activity keeps the reason. Agents and tokens never can.</span></Label>
+            <Label htmlFor={`${id}-takedown`} className="flex-col items-start gap-0.5"><span>Unpublishing and deleting need a review too</span><span className="leading-normal font-normal text-muted-foreground">A published document stays live until somebody else approves taking it down. Off: whoever may publish it takes it down at once. Drafts that were never published are not held.</span></Label>
+            <Switch id={`${id}-takedown`} disabled={ro} checked={!!rule.takedown} onCheckedChange={(v) => onChange({ ...rule, takedown: v || undefined })} data-testid="approval-rule-takedown" />
+          </div>
+        )}
+        {rule.review && (
+          <div className="flex items-start justify-between gap-4 rounded-md border p-3">
+            <Label htmlFor={`${id}-exception`} className="flex-col items-start gap-0.5"><span>Administrators may go without the review</span><span className="leading-normal font-normal text-muted-foreground">A project administrator signed in to the Studio writes why, and Activity keeps the reason. Agents and tokens never can.</span></Label>
             <Switch id={`${id}-exception`} disabled={ro} checked={rule.exception !== false} onCheckedChange={(v) => onChange({ ...rule, exception: v ? undefined : false })} data-testid="approval-rule-exception" />
           </div>
         )}

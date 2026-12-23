@@ -33,7 +33,7 @@ export function TermsInput({ field, value, onChange, id, readOnly, path }: Widge
   const isParentField = f.typeDef?.name === taxonomy && field.name === 'parent'
   const taxType = f.schema.types.find((t) => t.name === taxonomy)
   const label = (taxType?.title ?? taxonomy).toLowerCase()
-  const labels = /[^s]s$/.test(label) ? label : `${label}s` // a taxonomy is often named in the plural (Topics)
+  const labels = /[^s]s$/.test(label) ? label : /[^aeiou]y$/.test(label) ? `${label.slice(0, -1)}ies` : /(s|x|z|ch|sh)$/.test(label) ? `${label}es` : `${label}s` // a taxonomy is often named in the plural (Topics)
 
   const refs: Ref[] = multiple ? (Array.isArray(value) ? value : []) : value?._ref ? [value] : []
   const [search, setSearch] = useState('')

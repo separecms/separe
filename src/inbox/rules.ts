@@ -60,6 +60,8 @@ export interface ApprovalRule {
   hold?: boolean
   /** TES-584: what the rule covers goes live only with a review: its approvers approve the draft, whoever publishes it. */
   review?: boolean
+  /** TES-973: a review rule also holds unpublishing and deleting a published document (default false). */
+  takedown?: boolean
   /** false: not even an administrator of the project publishes without the approval (a review rule; default true). */
   exception?: boolean
   /** A review rule of the server or an organization: `recommended` rules may be replaced or switched off below (default `required`). */
@@ -88,7 +90,7 @@ export const MAX_RULES = 50
  * What a rule looks at in a task or a call. A call has every action it counts as (run_document_actions that publishes is
  * a call and publishing). `anyType`: a call that changes content of a type nobody can tell from it: a rule for any type covers it (and, when it does not say its dataset either, one for any dataset).
  */
-export interface TaskFacts { kind: string; actions: RuleAction[]; risks: Risk[]; types: string[]; dataset: string | null; anyType?: boolean; /** The schema, which every dataset shares. */ anyDataset?: boolean }
+export interface TaskFacts { kind: string; actions: RuleAction[]; risks: Risk[]; types: string[]; dataset: string | null; anyType?: boolean; /** The schema, which every dataset shares. */ anyDataset?: boolean; /** TES-973: a published document is unpublished or deleted: a review rule covers it only with `takedown`. */ takedown?: boolean }
 /** The rule state of an open task for one viewer. */
 export interface TaskApproval {
   /** Approvals needed in all. */
@@ -180,7 +182,7 @@ export function checkApprovalSettings(app: App, home: RulePlace, body: unknown):
   const rules = raw.map((r, i): ApprovalRule => {
     const at = `rules[${i}]`
     if (!isObj(r)) throw invalid(`${at} must be an object`, at)
-    for (const k of Object.keys(r)) if (!['id', 'title', 'kinds', 'actions', 'types', 'datasets', 'risk', 'approvers', 'count', 'hold', 'review', 'exception', 'enforcement', 'replaces'].includes(k)) throw invalid(`${at}: unknown field "${k}"`, `${at}.${k}`)
+    for (const k of Object.keys(r)) if (!['id', 'title', 'kinds', 'actions', 'types', 'datasets', 'risk', 'approvers', 'count', 'hold', 'review', 'takedown', 'exception', 'enforcement', 'replaces'].includes(k)) throw invalid(`${at}: unknown field "${k}"`, `${at}.${k}`)
     if (typeof r.id !== 'string' || !ID.test(r.id)) throw invalid(`${at}.id must be lower-case letters, digits and dashes (up to 48)`, `${at}.id`)
     if (seen.has(r.id)) throw invalid(`Two rules have the id "${r.id}"`, `${at}.id`)
     seen.add(r.id)
@@ -202,9 +204,10 @@ export function checkApprovalSettings(app: App, home: RulePlace, body: unknown):
     const count = r.count === undefined || r.count === null ? 1 : r.count
     if (typeof count !== 'number' || !Number.isInteger(count) || count < 1 || count > 5) throw invalid(`${at}.count must be a whole number from 1 to 5`, `${at}.count`)
     if (r.hold !== undefined && typeof r.hold !== 'boolean') throw invalid(`${at}.hold must be true or false`, `${at}.hold`)
-    for (const k of ['review', 'exception'] as const) if (r[k] !== undefined && typeof r[k] !== 'boolean') throw invalid(`${at}.${k} must be true or false`, `${at}.${k}`)
+    for (const k of ['review', 'takedown', 'exception'] as const) if (r[k] !== undefined && typeof r[k] !== 'boolean') throw invalid(`${at}.${k} must be true or false`, `${at}.${k}`)
     const review = r.review === true
     if (review && (kinds || (actions && !actions.includes('publish')) || (risk && !risk.includes('high')))) throw invalid(`${at}: a rule with review covers publishing: leave out kinds, and include "publish" in actions (and "high" in risk) when it lists any`, `${at}.review`)
+    if (r.takedown === true && !review) throw invalid(`${at}.takedown belongs to a rule with review: true`, `${at}.takedown`)
     if (r.exception !== undefined && !review) throw invalid(`${at}.exception belongs to a rule with review: true`, `${at}.exception`)
     if (r.enforcement !== undefined && r.enforcement !== 'required' && r.enforcement !== 'recommended') throw invalid(`${at}.enforcement must be "required" or "recommended"`, `${at}.enforcement`)
     if (r.enforcement === 'recommended' && (home.scope === 'project' || !review || r.hold === true)) {
@@ -218,7 +221,7 @@ export function checkApprovalSettings(app: App, home: RulePlace, body: unknown):
     if (count === 1 && !approvers && r.hold !== true && !review) throw invalid(`${at} changes nothing: ask for more than one approval (count), name the approvers, make agents' calls wait (hold), or ask for a review of what people publish (review)`, `${at}.count`)
     return { id: r.id, ...(r.title ? { title: String(r.title) } : {}), ...(kinds ? { kinds } : {}), ...(actions ? { actions } : {}), ...(strList(r.types, `${at}.types`) ? { types: strList(r.types, `${at}.types`) } : {}),
       ...(strList(r.datasets, `${at}.datasets`) ? { datasets: strList(r.datasets, `${at}.datasets`) } : {}), ...(risk ? { risk } : {}), ...(approvers ? { approvers } : {}), count, ...(r.hold === true ? { hold: true } : {}),
-      ...(review ? { review: true } : {}), ...(r.exception === false ? { exception: false } : {}), ...(r.enforcement === 'recommended' ? { enforcement: 'recommended' } : {}), ...(replaces && above.has(replaces as string) ? { replaces: replaces as string } : {}) }
+      ...(review ? { review: true } : {}), ...(r.takedown === true ? { takedown: true } : {}), ...(r.exception === false ? { exception: false } : {}), ...(r.enforcement === 'recommended' ? { enforcement: 'recommended' } : {}), ...(replaces && above.has(replaces as string) ? { replaces: replaces as string } : {}) }
   })
   const remind = body.remindAfterHours
   if (remind !== undefined && remind !== null && (typeof remind !== 'number' || !Number.isInteger(remind) || remind < 0 || remind > 24 * 30)) throw invalid('remindAfterHours must be a whole number of hours from 0 (never) to 720', 'remindAfterHours')
@@ -285,6 +288,8 @@ export const callRuleFacts = (app: App, projectId: string | null, tool: string, 
 export const PUBLISH_REVIEW = 'publish_review'
 /** What a rule looks at when a document goes live. */
 export const publishFacts = (type: string, dataset: string): TaskFacts => ({ kind: PUBLISH_REVIEW, actions: ['publish'], risks: ['high'], types: [type], dataset })
+/** TES-973: and when a published document is unpublished or deleted: the same rules, the review rules only with `takedown`. */
+export const takedownFacts = (type: string, dataset: string): TaskFacts => ({ ...publishFacts(type, dataset), takedown: true })
 
 /** What a rule looks at: the task's kind, actions, document type, dataset and risk, for one decision on it. */
 export function taskFacts(t: { kind: string; document?: { type?: string; dataset?: string }; details: Record<string, unknown> }, decision: GatedDecision = 'approve'): TaskFacts {
@@ -301,7 +306,8 @@ export function taskFacts(t: { kind: string; document?: { type?: string; dataset
     : t.kind === PUBLISH_REVIEW ? 'publish'
     : t.kind === 'ai_proposal' ? (view?.kind === 'schema' ? 'schema' : 'content')
     : t.kind === 'ai_instruction' ? 'instruction' : t.kind === 'automation_step' ? 'automation' : null
-  return { kind: t.kind, actions: action ? [action] : [], risks: [action === 'publish' || action === 'schema' ? 'high' : action === 'instruction' ? 'low' : 'medium'], types: type ? [type] : [], dataset }
+  return { kind: t.kind, actions: action ? [action] : [], risks: [action === 'publish' || action === 'schema' ? 'high' : action === 'instruction' ? 'low' : 'medium'], types: type ? [type] : [], dataset,
+    ...(t.kind === PUBLISH_REVIEW && (d.action === 'unpublish' || d.action === 'delete') ? { takedown: true } : {}) }
 }
 
 /** The facts of every decision a rule can gate on a task. */
@@ -310,6 +316,7 @@ export const allFacts = (t: Parameters<typeof taskFacts>[0]): TaskFacts[] => (t.
 /** Does the rule cover a task or a call with these facts? */
 export function matches(r: ApprovalRule, f: TaskFacts): boolean {
   if (!f.actions.length) return false
+  if (f.takedown && r.review && !r.takedown) return false
   if (r.kinds?.length && !r.kinds.includes(f.kind)) return false
   if (r.actions?.length && !f.actions.some((a) => r.actions!.includes(a))) return false
   if (r.types?.length && !f.anyType && !f.types.some((x) => r.types!.includes(x))) return false

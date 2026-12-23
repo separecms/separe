@@ -146,7 +146,7 @@ export interface LabelField { name?: string; type: string; title?: string; field
 export interface LabelSchema { types: { name: string; title?: string; fields?: LabelField[] }[] }
 /** Readable names of the system fields a document carries. */
 export const SYSTEM_FIELD_LABEL: Record<string, string> = {
-  _id: 'ID', _type: 'Type', _rev: 'Revision', _key: 'Key', _createdAt: 'Created at', _updatedAt: 'Updated at', _lang: 'Language', _sites: 'Sites',
+  _id: 'ID', _type: 'Type', _rev: 'Revision', _key: 'Key', _createdAt: 'Created at', _updatedAt: 'Updated at', _lang: 'Language', _sites: 'Sites', _ai: 'AI content',
   _translationOf: 'Translation of', _visibleFrom: 'Visible from', _visibleUntil: 'Visible until', _hidden: 'Hidden', _ref: 'Reference', _weak: 'Weak reference',
   _originalId: 'Original ID', _submission: 'Submission', _syncUnlinked: 'Unlinked from sync', _status: 'Status',
 }

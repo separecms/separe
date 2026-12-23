@@ -13,7 +13,7 @@ export type CropT = { top: number; bottom: number; left: number; right: number }
 
 const clamp = (n: number, a = 0, b = 1) => Math.min(b, Math.max(a, n))
 
-export function HotspotDialog({ url, value, onClose, onSave, title = 'Hotspot & crop', description, onClear, clearLabel }: {
+export function HotspotDialog({ url, value, onClose, onSave, title = 'Focal point and crop', description, onClear, clearLabel }: {
   url: string; value: { hotspot?: Hotspot; crop?: CropT }; onClose: () => void; onSave: (v: { hotspot: Hotspot; crop?: CropT }) => void | Promise<void>
   title?: string; description?: string
   /** TES-230: an extra footer action that removes the values (e.g. "Use the library default"). */

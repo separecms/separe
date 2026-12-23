@@ -26,7 +26,7 @@ export function PublishDraftDialog({ item, onClose }: { item: ReviewItem; onClos
   // Under an approval rule this may only be one of the approvals it takes.
   const rule = item.task.publish?.approval
   const more = rule ? rule.need - rule.by.length - 1 : 0
-  const title = item.title || item.id
+  const title = item.title || 'Untitled'
   const publish = async () => {
     setBusy(true)
     try {
