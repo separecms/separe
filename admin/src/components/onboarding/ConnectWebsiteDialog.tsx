@@ -17,7 +17,7 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { CodeBlock, SecretOnce } from '@/components/app/common'
 import { FormError, useBusy } from '@/components/project-setup/parts'
 import { onboardingKey } from './GettingStarted'
-import { draftPreviewUrl, separeUrlFor, urlPatterns } from '@/lib/connect-website'
+import { connectedPreview, draftPreviewUrl, separeUrlFor, urlPatterns } from '@/lib/connect-website'
 
 interface Framework { id: string; title: string; envFile: string; envPrefix: string; docs: string }
 /** Each framework's environment file, variable prefix and guide. */
@@ -75,10 +75,13 @@ function ConnectWebsite({ onDone }: { onDone: () => void }) {
       let o: string
       try { const u = new URL(url.trim()); if (!/^https?:$/.test(u.protocol)) throw new Error(); o = u.origin } catch { throw new ApiError(400, { code: 'bad_request', message: 'Enter the full address, e.g. https://www.example.com or http://localhost:3000' }) }
       try { await p.papi.send('/cors', { body: { origin: o } }) } catch (err) { if (!(err instanceof ApiError && err.status === 409)) throw err }
-      const b = new Uint8Array(24); crypto.getRandomValues(b)
-      const fresh = btoa(String.fromCharCode(...b)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '')
-      await p.papi.send('', { method: 'PATCH', body: { settings: { preview: { url: draftPreviewUrl(o), secret: fresh } } } })
-      setSecret(fresh)
+      const current = await p.papi.get<{ settings: { preview?: { secret?: string } } }>('') // the stored secret, not a cached one
+      const preview = connectedPreview(o, current.settings.preview?.secret, () => {
+        const b = new Uint8Array(24); crypto.getRandomValues(b)
+        return btoa(String.fromCharCode(...b)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '')
+      })
+      await p.papi.send('', { method: 'PATCH', body: { settings: { preview } } })
+      setSecret(preview.secret)
       setOrigin(o)
     })
   }
