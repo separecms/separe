@@ -167,6 +167,40 @@ test('one save: only the changed settings are written, a colleague’s are kept,
   assert.deepEqual([back.json.settings.project.accent, back.json.settings.sites.main], [undefined, {}])
 })
 
+test('the preview draws with unsaved settings as a save would, and stores nothing', async () => {
+  const before = (await overview()).settings
+  const seen = async (settings: unknown, q = '') => (await call('GET', cards(`preview?id=villa&json=1${q}&settings=${encodeURIComponent(JSON.stringify(settings))}`), { token: reader })).json
+  const saved = await values('villa')
+  const tried = await seen({ project: { cardSiteName: 'All homes', accent: '#aa0000', typeTemplates: [{ type: 'home', template: 'split' }] }, sites: { second: { accent: '#00aa00' } } })
+  assert.deepEqual([tried.plan.values['site.name'], tried.plan.theme.accent, tried.plan.template.name], ['All homes', '#aa0000', 'split'])
+  assert.equal((await seen({ project: { accent: '#aa0000' }, sites: { second: { accent: '#00aa00' } } }, '&site=second')).plan.theme.accent, '#00aa00', 'a website’s own value wins there')
+  assert.equal((await seen({ project: { accent: null, cardSiteName: null } })).plan.theme.accent, '#2b3fd8', 'nothing set is the default again')
+  assert.equal(saved.plan.image, (await call('GET', cards('preview?id=villa&json=1&picture=none'))).json.plan.image, 'without a picture of its own nothing changes')
+  assert.deepEqual((await overview()).settings, before)
+  const bad = (settings: string) => call('GET', cards(`preview?id=villa&settings=${encodeURIComponent(settings)}`))
+  for (const x of ['{', '[]', '{"project":{"robots":1}}', '{"project":{"accent":"url(http://x)"}}', '{"sites":{"nobody":{}}}', `{"project":{"cardSiteName":"${'x'.repeat(25_000)}"}}`]) assert.ok([400, 404].includes((await bad(x)).status), x.slice(0, 40))
+})
+
+test('a project that gets its first websites keeps the look it had, and a website can have its own', async () => {
+  const first = pid
+  const r = await call('POST', '/v1/projects', { body: { name: 'One day more sites' } })
+  pid = r.json.project?.id ?? r.json.id
+  try {
+    await deploy()
+    assert.equal((await call('PATCH', `/v1/projects/${pid}/plugins`, { body: { plugins: { 'seo.images': true } } })).status, 200)
+    await act(live('villa', 'home', { title: 'Villa', price: 1 }))
+    const save = (body: unknown) => call('PUT', cards('settings'), { body })
+    assert.equal((await save({ project: { accent: '#123456', cardSiteName: 'Before' } })).status, 200)
+    assert.equal(code(await save({ sites: { main: { accent: '#654321' } } })), 'seo_unknown_site')
+    const look = async (q = '') => { const { plan } = await values('villa', q); return [plan.theme.accent, plan.values['site.name']] }
+    assert.deepEqual(await look(), ['#123456', 'Before'])
+    assert.equal((await call('PUT', `/v1/projects/${pid}/sites`, { body: { sites: [{ id: 'main', name: 'Main', url: 'https://main.test' }, { id: 'second', name: 'Second', url: 'https://second-site.test' }] } })).status, 200)
+    assert.deepEqual([await look('&site=main'), await look('&site=second')], [['#123456', 'Before'], ['#123456', 'Before']])
+    assert.equal((await save({ sites: { second: { accent: '#654321', cardSiteName: 'Second only' } } })).status, 200)
+    assert.deepEqual([await look('&site=main'), await look('&site=second')], [['#123456', 'Before'], ['#654321', 'Second only']])
+  } finally { pid = first }
+})
+
 test('redraw: a page, a type and a website get an address they never had; the wide ones say how many pages change', async () => {
   const seen = new Set<string>()
   const fresh = async (id: string) => { const u = await address(id); assert.ok(!seen.has(u), `${id} is back at ${u}`); seen.add(u); return u }

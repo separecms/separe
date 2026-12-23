@@ -9,7 +9,7 @@ import { deleteTemplate, saveTemplate } from './library.js'
 import { planPage } from './pages.js'
 import { cardInfo, cardPlan, layoutOf, themeOverride } from './plan.js'
 import { regenerate } from './redraw.js'
-import { installFont, saveCards } from './settings.js'
+import { installFont, saveCards, triedSettings } from './settings.js'
 
 const FILE = /^(.+)\.(jpg|jpeg|png)$/
 
@@ -85,11 +85,12 @@ export function routes(router, api) {
   })
 
   // A preview as an image (drafts by default; ?id= a document or ?page= a page that is no document; unsaved work with ?template=,
-  // ?layout=<json>, ?theme=<json> and ?siteName=). Never cached on disk.
+  // ?layout=<json>, ?theme=<json>, ?siteName= and ?settings=<json { project, sites }>; ?picture=none draws the document as if it had no picture).
+  // Never cached on disk.
   router.get('/:pid/cards/preview', drawing(async (c) => {
-    const ctx = api.context(c, { permission: 'content:read' })
     const q = c.req.query()
-    const tried = { site: q.site || undefined, lang: q.lang || undefined, template: q.template || undefined, layout: layoutOf(q.layout), theme: themeOverride(q.theme), siteName: q.siteName ? String(q.siteName).slice(0, 200) : undefined }
+    const ctx = triedSettings(api.context(c, { permission: 'content:read' }), q.settings)
+    const tried = { site: q.site || undefined, lang: q.lang || undefined, template: q.template || undefined, layout: layoutOf(q.layout), theme: themeOverride(q.theme), siteName: q.siteName ? String(q.siteName).slice(0, 200) : undefined, noPicture: q.picture === 'none' }
     const plan = q.page ? planPage(ctx, { page: q.page, ...tried }) : cardPlan(ctx, { id: q.id, perspective: q.perspective === 'published' ? 'published' : 'drafts', ...tried })
     noPrivate(plan)
     if (bool(q.json)) return c.json({ ...cardInfo(ctx, plan), plan: planView(plan), notes: await cardNotes(ctx, plan) })

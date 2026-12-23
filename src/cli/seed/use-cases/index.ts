@@ -46,6 +46,7 @@ export async function seedUseCases(app: App, opts: { organizationId: string; own
     // Only the modules it uses; the rest off in this project (the instance may have every module on for the Demo site).
     setProjectModules(app, project.id, onlyModules(uc.modules))
     for (const name of uc.plugins ?? []) if (app.plugins.switchNames().includes(name) && app.plugins.instanceEnabled(name)) app.plugins.switchProject(project.id, { [name]: true })
+    for (const [name, options] of Object.entries(uc.pluginOptions ?? {})) if (app.plugins.plugins.has(name) && app.plugins.instanceEnabled(name)) app.plugins.configure(project.id, name, { options })
     const store = app.identity.store
     for (const [k, role] of Object.entries(uc.members)) { const u = people[k as PersonKey]; if (u && u.id !== opts.owner.id) store.setMember(project.id, u.id, role!, null) }
     await uc.seed(useCaseKit(app, app.project(project.id), opts.owner, people, opts.now))

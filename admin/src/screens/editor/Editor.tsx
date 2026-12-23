@@ -638,10 +638,10 @@ export function Editor({ typeDef, id, focusRequest }: { typeDef: TypeDef; id: st
   const integrity = useDocumentIntegrity(id, doc, info?.draft?._rev ?? info?.published?._rev, !versionMode)
   const formCtx = useMemo<FormContextValue | null>(() => doc && ({
     pid: p.pid, ds: p.ds, papi: p.papi, schema: p.schema, typeDef, locale: effLocale, locales: p.locales, defaultLocale: p.defaultLocale,
-    issueMap: issueIndex({ errors: fieldErrors, warnings }), focus, readOnly: !canWrite || versionLocked, doc, to: p.to, oneLanguage: docI18n, setField: onField, editing: autosave.setEditing, integrity: integrity.byPath, published: !!info?.published,
+    issueMap: issueIndex({ errors: fieldErrors, warnings }), focus, readOnly: !canWrite || versionLocked, doc, to: p.to, oneLanguage: docI18n, setField: onField, editing: autosave.setEditing, integrity: integrity.byPath, published: !!info?.published, savedAt: autosave.savedAt,
     ...(syncFields.length && typeof doc._translationOf === 'string'
       ? { sync: { fields: syncFields, unlinked: Array.isArray(doc._syncUnlinked) ? doc._syncUnlinked : [], toggle: toggleSync } } : {}),
-  }), [p.pid, p.ds, p.schema, effLocale, info?.validation, info?.published, fieldErrors, focus, canWrite, versionLocked, doc, syncFields, docI18n, integrity])
+  }), [p.pid, p.ds, p.schema, effLocale, info?.validation, info?.published, fieldErrors, focus, canWrite, versionLocked, doc, syncFields, docI18n, integrity, autosave.savedAt])
 
   // ---------------------------------------------------------------- 0.28 W1: writing mode (`?write=<fieldPath>`)
   const [, setSp] = useSearchParams()
@@ -958,7 +958,7 @@ export function Editor({ typeDef, id, focusRequest }: { typeDef: TypeDef; id: st
           )}
           {accessOpen && !writing && <DocumentAccessView id={baseId(id)} typeDef={typeDef} info={infoQ.data ?? info} release={versionMode ? persp : null} releases={docRelQ.data?.releases ?? []} />}
           {jsonOpen && !writing && <JsonView id={baseId(id)} typeDef={typeDef} info={infoQ.data ?? info} release={versionMode ? persp : null} releases={docRelQ.data?.releases ?? []} flush={autosave.flush} />}
-          {view && !builtinOpen && !writing && <PluginDocumentView view={view} id={id} typeDef={typeDef} document={doc} locale={effLocale} />}
+          {view && !builtinOpen && !writing && <PluginDocumentView view={view} id={id} typeDef={typeDef} document={doc} locale={effLocale} setField={!canWrite || versionLocked ? undefined : onField} />}
           {!writing && !view && !builtinOpen && pageMode && group === 'all' && <DocumentPage typeDef={typeDef} doc={doc} onField={onField} canWrite={canWrite && !versionLocked} />}
           {formBusy && canvasOpen && <ArticleCanvas title={lt.layout.title} lead={lt.layout.lead} body={lt.layout.body} doc={doc} onField={onField}
             below={<>

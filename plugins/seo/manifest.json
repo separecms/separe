@@ -165,8 +165,7 @@
       ],
       "fieldComponents": [
         "seoAppliesTo",
-        "seoSitemap",
-        "ogAppliesTo"
+        "seoSitemap"
       ],
       "dashboardWidgets": [
         "score",
@@ -1978,7 +1977,6 @@
       "description": "The layout for every document type that has no template of its own (below, or in the schema).",
       "initialValue": "standard",
       "options": {
-        "component": "ogTemplate",
         "layout": "cards",
         "docsAnchor": "templates",
         "suggestions": [
@@ -2015,8 +2013,7 @@
       "title": "Template per document type",
       "description": "Give one type another layout, for example Banner for blog posts and Minimal for docs pages. A template set in the schema (options.og.template) wins.",
       "options": {
-        "advanced": true,
-        "component": "ogTypeTemplates"
+        "advanced": true
       },
       "of": [
         {
@@ -2113,7 +2110,6 @@
       "title": "Document types",
       "description": "Switch a type on to give its pages a share card and the Share image tab. A type the schema decides (options.og) shows Set in code.",
       "options": {
-        "component": "ogAppliesTo",
         "docsAnchor": "which-types-get-cards"
       },
       "fields": [
@@ -2216,7 +2212,6 @@
       "perSite": true,
       "options": {
         "widget": "font",
-        "component": "ogFont",
         "allowOther": true,
         "fallback": "Inter",
         "docsAnchor": "fonts",
@@ -2250,7 +2245,6 @@
       "perSite": true,
       "options": {
         "widget": "font",
-        "component": "ogFont",
         "allowOther": true,
         "fallback": "Inter",
         "docsAnchor": "fonts",

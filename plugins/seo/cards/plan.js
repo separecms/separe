@@ -88,9 +88,9 @@ export function layoutOf(raw) {
 
 /**
  * The plan of a document's card (sync): whether it has one, the template, the text values, the image ids, the theme
- * with sources, and the hash that names this version. Throws 404 when the document is missing.
+ * with sources, and the hash that names this version. Throws 404 when the document is missing. `noPicture`: a try without its picture.
  */
-export function cardPlan(ctx, { id, perspective = 'published', site, lang, template: templateName, layout, theme: override = {}, siteName: siteNameOverride }) {
+export function cardPlan(ctx, { id, perspective = 'published', site, lang, template: templateName, layout, theme: override = {}, siteName: siteNameOverride, noPicture = false }) {
   if (!id || typeof id !== 'string') throw new SeoError(400, 'bad_request', 'Pass the document id', 'e.g. ?id=hello-world')
   const base = id.replace(/^drafts\./, '')
   const rows = ctx.content.query('*[_id in $ids]{_id, _type, _lang, _sites, _updatedAt, _createdAt, publishedAt}', { ids: perspective === 'drafts' ? [base, `drafts.${base}`] : [base] }, perspective) ?? []
@@ -123,7 +123,7 @@ export function cardPlan(ctx, { id, perspective = 'published', site, lang, templ
   const known = new Set(cardFields(ctx, doc._type).map((f) => f.name))
   return {
     ...drawnWith(ctx, {
-      template, override, siteNameOverride, site: s, kind: cfg.title ?? '', typeOverrides: cfg.themeOverrides, image: imageIn(read.image),
+      template, override, siteNameOverride, site: s, kind: cfg.title ?? '', typeOverrides: cfg.themeOverrides, image: noPicture ? null : imageIn(read.image),
       ownTitle: text(read.title), alt: text(read.alt), marks: renewalsOf(ctx, { id: base, type: doc._type, site: s.id }),
       values: { subtitle: text(read.subtitle), eyebrow: cfg.mapping?.eyebrow ? text(read.eyebrow) : cfg.title ?? '', date: dateOf(doc.publishedAt ?? doc._createdAt, docLang), 'type.title': cfg.title ?? doc._type, ...own },
     }),

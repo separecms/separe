@@ -6,6 +6,7 @@
 // runs at seed time. The model and the content follow the use-case page (separe-web, cases/real-estate.ts) and its
 // screenshot script (scripts/use-case-shots/real-estate.mjs).
 import { defineForm } from '../../../../sdk/forms.js'
+import type { OgLayout } from '../../../../sdk/og.js'
 import type { FieldDef, SchemaDefinition, TypeDef } from '../../../schema/types.ts'
 import { automations } from '../../../automations/service.ts'
 import type { Doc, ImageValue, PersonKey, Picture, UseCase, UseCaseKit } from './kit.ts'
@@ -544,6 +545,18 @@ export const realEstate: UseCase = {
   private: false,
   modules: ['forms', 'automations', 'workspace.comments', 'workspace.discussions', 'workspace.notes', 'ai'],
   plugins: ['seo.images'],
+  // The share card of a listing has its price. A listing with "Price on request" hides the price field, so its card
+  // leaves the line out.
+  pluginOptions: { seo: {
+    accent: '#166534',
+    cardTemplates: [{ name: 'listing', title: 'Listing', description: 'The photo, the title and the price of a property.', layout: {
+      image: { place: 'right', size: 'half' }, ground: 'accent',
+      top: [{ block: 'siteName' }],
+      middle: [{ block: 'field', field: 'offer' }, { block: 'title', size: 'm', lines: 3 }, { block: 'field', field: 'price', before: '€ ' }, { block: 'field', field: 'district' }],
+      bottom: [{ block: 'siteAddress' }],
+    } satisfies OgLayout }],
+    typeTemplates: [{ type: 'listing', template: 'listing' }],
+  } },
   pins: ['submissions', 'calendar'],
   members: { priya: 'admin', mira: 'editor', henrik: 'editor', amara: 'editor', leo: 'contributor', sam: 'developer' },
   settings: {

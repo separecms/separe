@@ -95,7 +95,7 @@ export function SettingsChoices({ choices, value, onChange, layout = 'dropdown',
   if (layout === 'segmented') {
     return (
       <ToggleGroup id={id} type="single" variant="outline" spacing={0} value={known ? String(current) : ''} disabled={readOnly} aria-label={label}
-        onValueChange={(v) => { if (v) pick(v) }} className="flex w-full flex-wrap justify-start sm:w-auto" data-testid="settings-choice-segmented">
+        onValueChange={(v) => { if (v) pick(v) }} className="flex w-full flex-wrap justify-start sm:w-fit" data-testid="settings-choice-segmented">
         {choices.map((c) => <ToggleGroupItem key={String(c.value)} value={String(c.value)} className="min-w-0 flex-1 px-3 sm:flex-none" data-value={String(c.value)}>{c.title}</ToggleGroupItem>)}
       </ToggleGroup>
     )

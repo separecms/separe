@@ -832,7 +832,7 @@ export default defineStudioPlugin({
   documentViews: [{ part: 'search', name: 'seo', title: 'SEO analysis', icon: 'Search', types: seoTypes, component: SeoView, useBadge: useSeoBadge }, ...cardsPart.documentViews],
   documentPanels: aiPart.documentPanels,
   fieldTypes: { seo: SeoField },
-  fieldComponents: { seoAppliesTo: AppliesToField, seoSitemap: SitemapField, ...cardsPart.fieldComponents },
+  fieldComponents: { seoAppliesTo: AppliesToField, seoSitemap: SitemapField },
   // TES-517 (C1): the one SEO entry (Insights); its own tab is "Audit", AI visibility and Share images are tabs of it.
   tools: [{ part: 'search', name: 'seo', title: 'SEO', tabTitle: 'Audit', icon: 'Search', section: 'insights', component: SeoTool }, ...aiPart.tools, ...cardsPart.tools],
   // TES-518: the SEO score on the project dashboard (the data comes from server/widgets.js).

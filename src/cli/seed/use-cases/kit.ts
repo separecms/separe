@@ -48,6 +48,8 @@ export interface UseCase {
   modules: ModuleName[]
   /** Plugins, and parts of plugins, this project turns on (the ones off in new projects, such as `menus` or `seo.images`). */
   plugins?: string[]
+  /** Settings of those plugins, by plugin name, as Settings › Modules & plugins stores them. */
+  pluginOptions?: Record<string, Record<string, unknown>>
   /**
    * The tools pinned to the sidebar of the person who opens the Studio (the project's owner), one to three that fit
    * the project and differ from the other projects' (../pins.ts). A tool that is off in the project is left out.

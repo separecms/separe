@@ -73,7 +73,8 @@ export function mediaPosts(m: { img: (key: string, extra?: Record<string, unknow
         { _type: 'callout', tone: 'info', text: 'The pictures in this story are the demo\'s own: drawn by the seed, or Pexels photos once the demo media is fetched. The crops and hotspots stay the same.' },
         'The programme, the speakers and the tickets are on the [summit page](/events/content-summit-2026). See you in December.',
       ],
-      seo: POST_SEO['summit-venue-photo-story'],
+      // The post's own share picture instead of the drawn card (the Share image tab, Own picture).
+      seo: { ...POST_SEO['summit-venue-photo-story'], ogImage: m.img('city', { alt: 'Bratislava at dusk: the castle on its hill, the bridge and the Danube' }) },
     } },
     { id: 'video-on-a-fast-website', attributes: {
       title: 'Video on a fast website', publishedAt: '2026-11-08T09:00:00Z',

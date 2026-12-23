@@ -13,8 +13,11 @@ const MAX_LIST = 3
 /** Can a card show this field as one line of text? */
 const drawable = (f) => ONE.has(f?.type) || (f?.type === 'array' && Array.isArray(f.of) && f.of.length > 0 && f.of.every((m) => IN_LIST.has(m?.type)))
 
+/** A field without a title is called as the editor calls it: "startDate" is "Start Date". */
+const humanize = (s) => s.replace(/([a-z])([A-Z])/g, '$1 $2').replace(/^./, (c) => c.toUpperCase())
+
 /** The fields of a type a Field block can show: `[{ name, title, type }]`. */
-export const cardFields = (ctx, type) => (ctx.schema?.publicFields?.(type) ?? []).filter(drawable).map((f) => ({ name: f.name, title: f.title ?? f.name, type: f.type }))
+export const cardFields = (ctx, type) => (ctx.schema?.publicFields?.(type) ?? []).filter(drawable).map((f) => ({ name: f.name, title: f.title ?? humanize(f.name), type: f.type }))
 
 /** The names of public documents, by id: the field the type's title comes from, when anyone may see it. */
 function namesOf(ctx, ids, { lang, fallback, perspective }) {

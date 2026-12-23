@@ -4,6 +4,7 @@
 import { SeoError } from '../server/error.js'
 import { THEME_OPTION, assetIdOf } from './config.js'
 import { cleanFamily, installGoogleFont } from './fonts.js'
+import { themeOverride } from './plan.js'
 import { cardApplies } from '../studio/lib/applies.js'
 import { sitesOf } from '../server/data.js'
 
@@ -45,26 +46,19 @@ export function cardSettings(options = {}) {
   return { project: pick(options, [...PROJECT_KEYS, ...SITE_KEYS]), sites: Object.fromEntries(siteRows(options).map((s) => [s.site, pick(s, SITE_KEYS)])) }
 }
 
-/**
- * The one save of the Share images page (admin): `project` and `sites` hold the keys that changed (null: back to the
- * default), `base` what the person saw when they started. A key somebody else changed meanwhile is refused, by name;
- * the rest of a colleague's work is never touched.
- */
-export function saveCards(ctx, { project = {}, sites = {}, base = {}, dryRun = false } = {}) {
-  if (!isObj(project) || !isObj(sites) || !isObj(base) || Object.values(sites).some((s) => !isObj(s))) throw new SeoError(400, 'bad_request', 'Send { project, sites, base }, each an object of settings')
+/** Only settings of this page, and only websites the project has. */
+function checkKeys(ctx, { project, sites }) {
+  if (!isObj(project) || !isObj(sites) || Object.values(sites).some((s) => !isObj(s))) throw new SeoError(400, 'bad_request', 'Send { project, sites, base }, each an object of settings')
   const known = (o, keys, where) => { for (const k of Object.keys(o)) if (!keys.includes(k)) throw new SeoError(400, 'bad_request', `Unknown setting "${k}"${where}`, `Settings: ${keys.join(', ')}`) }
   known(project, [...PROJECT_KEYS, ...SITE_KEYS], '')
   for (const [id, s] of Object.entries(sites)) {
     known(s, SITE_KEYS, ` of the website ${id}`)
     if (!sitesOf(ctx).some((x) => x.id === id)) throw new SeoError(404, 'seo_unknown_site', `Unknown site "${id}"`, `Sites of this project: ${sitesOf(ctx).map((x) => x.id).join(', ') || 'none (use project)'}`)
   }
-  const now = cardSettings(ctx.options)
-  const same = (k, a, b) => JSON.stringify(plain(k, a)) === JSON.stringify(plain(k, b))
-  const lost = [
-    ...Object.keys(project).filter((k) => !same(k, now.project[k], base.project?.[k]) && !same(k, now.project[k], project[k])),
-    ...Object.entries(sites).flatMap(([id, s]) => Object.keys(s).filter((k) => !same(k, now.sites[id]?.[k], base.sites?.[id]?.[k]) && !same(k, now.sites[id]?.[k], s[k])).map((k) => `sites.${id}.${k}`)),
-  ]
-  if (lost.length) throw new SeoError(409, 'seo_settings_changed', 'Somebody else changed these settings since you opened the page', 'Load the page again and make your change once more', { changed: lost, settings: now })
+}
+
+/** The plugin options that change with these settings (null: back to the default). */
+function changedOptions(ctx, { project, sites }) {
   const stored = (k, v) => (IMAGES.has(k) && plain(k, v) ? { _type: 'image', asset: { _type: 'reference', _ref: assetIdOf(v) } } : plain(k, v))
   const options = Object.fromEntries(Object.entries(project).map(([k, v]) => [k, stored(k, v)]))
   if (Object.keys(sites).length) {
@@ -77,6 +71,44 @@ export function saveCards(ctx, { project = {}, sites = {}, base = {}, dryRun = f
     }
     options.sites = rows.filter((r) => Object.keys(r).some((k) => k !== 'site' && !k.startsWith('_')))
   }
+  return options
+}
+
+/**
+ * The context as if these unsaved settings (JSON text or an object `{ project, sites }`) were saved: the preview of the
+ * Share images page draws with it, so what a person sees while they edit is what a save gives. Nothing is stored.
+ */
+export function triedSettings(ctx, raw) {
+  if (raw === undefined || raw === null || raw === '') return ctx
+  let v = raw
+  if (typeof raw === 'string') {
+    if (raw.length > 24_000) throw new SeoError(400, 'bad_request', 'The settings to try are too long', 'Save them first; the preview reads saved settings on its own')
+    try { v = JSON.parse(raw) } catch { throw new SeoError(400, 'bad_request', 'settings must be a JSON object { project, sites }') }
+  }
+  const { project = {}, sites = {} } = isObj(v) ? v : { project: null }
+  checkKeys(ctx, { project, sites })
+  for (const s of [project, ...Object.values(sites)]) themeOverride(Object.fromEntries(Object.entries(THEME_OPTION).filter(([, option]) => s[option] !== undefined).map(([token, option]) => [token, plain(option, s[option])])))
+  const options = Object.fromEntries(Object.entries({ ...ctx.options, ...changedOptions(ctx, { project, sites }) }).filter(([, x]) => x !== null))
+  const siteOptions = (id) => { const row = siteRows(options).find((s) => s.site === id) ?? {}; return { ...options, ...Object.fromEntries(SITE_KEYS.filter((k) => plain(k, row[k]) !== null).map((k) => [k, row[k]])) } }
+  return Object.create(ctx, { options: { value: options, enumerable: true }, siteOptions: { value: siteOptions, enumerable: true } })
+}
+
+/**
+ * The one save of the Share images page (admin): `project` and `sites` hold the keys that changed (null: back to the
+ * default), `base` what the person saw when they started. A key somebody else changed meanwhile is refused, by name;
+ * the rest of a colleague's work is never touched.
+ */
+export function saveCards(ctx, { project = {}, sites = {}, base = {}, dryRun = false } = {}) {
+  if (!isObj(base)) throw new SeoError(400, 'bad_request', 'Send { project, sites, base }, each an object of settings')
+  checkKeys(ctx, { project, sites })
+  const now = cardSettings(ctx.options)
+  const same = (k, a, b) => JSON.stringify(plain(k, a)) === JSON.stringify(plain(k, b))
+  const lost = [
+    ...Object.keys(project).filter((k) => !same(k, now.project[k], base.project?.[k]) && !same(k, now.project[k], project[k])),
+    ...Object.entries(sites).flatMap(([id, s]) => Object.keys(s).filter((k) => !same(k, now.sites[id]?.[k], base.sites?.[id]?.[k]) && !same(k, now.sites[id]?.[k], s[k])).map((k) => `sites.${id}.${k}`)),
+  ]
+  if (lost.length) throw new SeoError(409, 'seo_settings_changed', 'Somebody else changed these settings since you opened the page', 'Load the page again and make your change once more', { changed: lost, settings: now })
+  const options = changedOptions(ctx, { project, sites })
   const changed = [...Object.keys(project), ...Object.entries(sites).flatMap(([id, s]) => Object.keys(s).map((k) => `sites.${id}.${k}`))]
   if (dryRun || !changed.length) return { dryRun: !!dryRun, changed, settings: now }
   const r = ctx.configure({ options })
