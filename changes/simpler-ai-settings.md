@@ -1,3 +1,5 @@
+## Simpler AI settings
+
 Summary:
 - Breaking: the rules for agent suggestions are gone. Every edit a custom agent suggests waits for a person.
 - Breaking: OpenRouter connections have no site URL and app name (`referer`, `title`).
