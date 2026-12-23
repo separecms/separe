@@ -10,7 +10,8 @@ import { toast } from 'sonner'
 import { useProject } from '@/lib/project'
 import { ApiError } from '@/lib/api'
 import { qk } from '@/lib/queries'
-import { i18nApi } from '@/lib/sites'
+import { i18nApi, i18nKeys } from '@/lib/sites'
+import { originOf } from '@/lib/connect-website'
 import type { Site } from '@/lib/types'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -20,17 +21,16 @@ import { Advanced } from '@/components/app/Advanced'
 import { confirmDialog } from '@/components/app/confirm'
 import { cn } from '@/lib/utils'
 import { Textarea } from '@/components/ui/textarea'
-import { ConnectWebsiteDialog } from '@/components/onboarding/ConnectWebsiteDialog'
+import { ConnectWebsiteDialog } from '@/components/websites/ConnectWebsiteDialog'
+import { UnassignedNotice } from '@/components/websites/WebsiteDocuments'
 import { PreviewCheckList, usePreviewCheck } from '@/components/preview/PreviewCheck' // 0.12.1
 import { ReadOnlyNotice, SettingRow, SettingsHeader } from './shared'
 import { WebsiteCard, type SiteDraft } from './WebsiteCard'
 import { toastError } from '@/lib/toast'
 import { SaveBar } from '@/components/app/SaveBar' // TES-674: it guards unsaved changes too
 
-const SITE_ID_RE = /^[a-z0-9](?:[a-z0-9]|-(?!-)){0,31}$/
-
 const draftOf = (s: Site): SiteDraft => ({ ...s, locales: s.i18n?.languages ? [...s.i18n.languages] : undefined, defaultLocale: s.i18n?.defaultLanguage })
-const siteOf = ({ _new: _n, locales, defaultLocale, ...s }: SiteDraft): Site => {
+const siteOf = ({ locales, defaultLocale, ...s }: SiteDraft): Site => {
   const out: Site = { id: s.id.trim(), name: s.name.trim(), url: s.url.trim() }
   if (s.previewUrl?.trim()) out.previewUrl = s.previewUrl.trim()
   const { languages: _l, defaultLanguage: _d, ...rest } = s.i18n ?? {} // routing and front page overrides are kept as they are (PUT …/sites, the API)
@@ -38,9 +38,7 @@ const siteOf = ({ _new: _n, locales, defaultLocale, ...s }: SiteDraft): Site => 
   if (Object.keys(i18n).length) out.i18n = i18n
   return out
 }
-const problemOf = (s: SiteDraft, i: number, all: SiteDraft[]) => {
-  if (!SITE_ID_RE.test(s.id)) return 'Website ID: lowercase letters, digits and single dashes.'
-  if (all.findIndex((x) => x.id === s.id) !== i) return 'Another website has this ID.'
+const problemOf = (s: SiteDraft) => {
   if (!s.name.trim()) return 'Enter a name.'
   if (!/^https?:\/\/[^\s/]+/.test(s.url.trim())) return 'The address must start with http:// or https://.'
   if (s.previewUrl && !/^https?:\/\//.test(s.previewUrl.trim())) return 'The preview URL must start with http:// or https://.'
@@ -53,7 +51,7 @@ export function WebsitesSettings() {
   const stored = p.project.settings
   const initPreview = () => ({ url: stored.preview?.url ?? '', secret: stored.preview?.secret ?? '', origins: (stored.preview?.origins ?? []).join('\n') })
   const initSites = () => (stored.sites ?? []).map(draftOf)
-  const [connect, setConnect] = useState(false)
+  const [connect, setConnect] = useState<'connect' | 'add' | null>(null)
   const [preview, setPreview] = useState(initPreview)
   const [sites, setSites] = useState(initSites)
   const [tried, setTried] = useState(false)
@@ -73,18 +71,14 @@ export function WebsitesSettings() {
 
   const updateSite = (i: number, patch: Partial<SiteDraft>) => setSites((list) => list.map((s, j) => (j === i ? { ...s, ...patch } : s)))
   const moveSite = (i: number, by: number) => setSites((list) => { const next = [...list]; [next[i], next[i + by]] = [next[i + by], next[i]]; return next })
-  const addSite = () => {
-    setTried(false)
-    setSites((list) => {
-      let n = list.length + 1
-      while (list.some((s) => s.id === `site-${n}`)) n++
-      return [...list, { id: list.length ? `site-${n}` : 'main', name: '', url: 'https://', _new: true }]
-    })
-  }
+  // TES-960: the documents that exist go to today's website before there is another one, so it is added in the dialog.
+  const addButton = (size?: 'sm') => (
+    <Button type="button" variant="outline" size={size} onClick={() => setConnect('add')} disabled={dirty} title={dirty ? 'Save or reset your changes first' : undefined}><Plus />Add website</Button>
+  )
 
   /** False: the person kept the websites as they are. */
   const putSites = async (force = false): Promise<boolean> => {
-    try { await i18nApi(p.papi).putSites(sites.map(siteOf), force); return true } catch (e) {
+    try { await i18nApi(p.papi).putSites(sites.map(siteOf), { force }); return true } catch (e) {
       if (!(e instanceof ApiError) || force) throw e
       if (e.code === 'site_in_use') {
         return await confirmDialog({ title: 'Remove a website that still has content?', description: <>{e.message}. Those documents keep the old website ID and show a validation error until you move them to another website.</>, confirmLabel: 'Remove anyway', destructive: true }) && putSites(true)
@@ -113,6 +107,7 @@ export function WebsitesSettings() {
       if (previewSaved) toast.info('The draft preview is saved, the list of websites is not')
       toastError(e)
     } finally {
+      qc.invalidateQueries({ queryKey: i18nKeys.unassigned(p.pid) })
       await qc.invalidateQueries({ queryKey: qk.project(p.pid) })
       setSaving(false)
     }
@@ -124,7 +119,7 @@ export function WebsitesSettings() {
   return (<>
     <form onSubmit={(e) => { e.preventDefault(); save() }} className="space-y-6" noValidate>
       <SettingsHeader title="Websites" description="The websites that show this project's content."
-        actions={!ro && <Button type="button" onClick={() => setConnect(true)} data-testid="connect-website"><Globe />Connect a website</Button>} />
+        actions={!ro && <Button type="button" onClick={() => setConnect('connect')} data-testid="connect-website"><Globe />Connect a website</Button>} />
       <ReadOnlyNotice />
 
       {several && (
@@ -134,11 +129,12 @@ export function WebsitesSettings() {
               <h2 id="websites-list" className="text-lg font-semibold tracking-tight">Your websites</h2>
               <p className="text-sm text-muted-foreground">They share this content. Links between documents use the first website when a document is on several.</p>
             </div>
-            {!ro && <Button type="button" variant="outline" size="sm" onClick={addSite}><Plus />Add website</Button>}
+            {!ro && addButton('sm')}
           </div>
+          {!ro && <UnassignedNotice sites={stored.sites ?? []} />}
           <ul className="space-y-3">
             {sites.map((s, i) => (
-              <WebsiteCard key={s._new ? `new-${i}` : s.id} site={s} error={tried ? problems[i] : ''} first={i === 0} last={i === sites.length - 1} readOnly={ro} defaultOpen={!!s._new || sites.length === 1}
+              <WebsiteCard key={s.id} site={s} error={tried ? problems[i] : ''} first={i === 0} last={i === sites.length - 1} readOnly={ro} defaultOpen={sites.length === 1}
                 onChange={(patch) => updateSite(i, patch)} onMove={(by) => moveSite(i, by)} onRemove={() => setSites((list) => list.filter((_, j) => j !== i))} />
             ))}
           </ul>
@@ -163,7 +159,7 @@ export function WebsitesSettings() {
         </fieldset>
       </section>
 
-      <Advanced title="Advanced" hint={several ? 'Shared preview URL, other preview addresses' : 'Other preview addresses'} inUse={!!stored.preview?.origins?.length || (several && !!stored.preview?.url)} testId="websites-advanced">
+      <Advanced title="Advanced" hint={several ? 'Shared preview URL, other preview addresses' : 'Other preview addresses'} inUse={!!stored.preview?.origins?.length || (!!stored.preview?.url && !!stored.sites?.some((s) => !s.previewUrl))} testId="websites-advanced">
         <fieldset disabled={ro} className="-my-4 divide-y">
           {several && (
             <SettingRow label="Shared preview URL" htmlFor="preview-url-shared" description={<>Used when a website above has no preview URL. <code className="text-xs">{'{site}'}</code> is replaced with its ID.</>}>
@@ -176,16 +172,16 @@ export function WebsitesSettings() {
         </fieldset>
       </Advanced>
 
-      {!several && !ro && (
+      {!several && !ro && originOf(stored.preview?.url) && (
         <SettingRow label="More websites" description="Publish the same content to several websites, each with its own address, preview and languages." className="border-t">
-          <Button type="button" variant="outline" onClick={addSite}><Plus />Add website</Button>
+          {addButton()}
         </SettingRow>
       )}
       <p className="text-sm text-muted-foreground">Other apps that call the API from a browser are under <Link className="underline underline-offset-4" to={p.to('settings', 'api', 'cors')}>API › CORS origins</Link>.</p>
       {!ro && <SaveBar dirty={dirty} saving={saving} onReset={() => { setPreview(initPreview()); setSites(initSites()); setTried(false) }} label="Save websites" />}
     </form>
     {/* Outside the form: React sends the dialog's own submit up to it. */}
-    {!ro && <ConnectWebsiteDialog open={connect} onOpenChange={setConnect} />}
+    {!ro && <ConnectWebsiteDialog open={!!connect} add={connect === 'add'} onOpenChange={(o) => { if (!o) setConnect(null) }} />}
   </>)
 }
 

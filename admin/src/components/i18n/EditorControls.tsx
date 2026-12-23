@@ -44,7 +44,7 @@ function routedTypes(settings: unknown): Set<string> {
  * TES-826: the sites picker (the globe) is for website content. Not for a private type (form submissions, the team's
  * handbook) and, in a project that gives its types URLs (Settings › Languages & URLs), not for a type without one.
  */
-const websiteType = (typeDef: TypeDef, settings: unknown) => {
+export const websiteType = (typeDef: TypeDef, settings: unknown) => {
   if (isPrivateType(typeDef)) return false
   const routed = routedTypes(settings)
   return routed.size === 0 || routed.has(typeDef.name)

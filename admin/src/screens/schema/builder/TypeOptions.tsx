@@ -53,6 +53,7 @@ export function optionSections(t: Json): { id: string; title: string }[] {
     !traits.singleton && !traits.taxonomy && { id: 'orderings', title: 'Sorting' },
     plain && { id: 'publishing', title: 'Publishing' },
     { id: 'visibility', title: 'Who can read it' },
+    plain && !traits.singleton && { id: 'websites', title: 'Websites' }, // TES-960
     traits.form && { id: 'submissions', title: 'Submissions' }, // TES-826
     plain && { id: 'featured', title: 'Featured image' },
     plain && !traits.singleton && { id: 'pages', title: 'Editor layout' },
@@ -120,6 +121,20 @@ function Toggle({ label, hint, checked, onChange, disabled }: { label: string; h
       <div className="min-w-0"><Label htmlFor={id} className="text-sm">{label}</Label>{hint && <p className="mt-0.5 text-xs text-muted-foreground">{hint}</p>}</div>
       <Switch id={id} checked={checked} onCheckedChange={onChange} disabled={disabled} />
     </div>
+  )
+}
+
+/** TES-960: documents choose the websites they appear on (`siteScoped`); otherwise they are on every website of the project. */
+function WebsitesOption({ t, readOnly, update }: { t: Json; readOnly: boolean; update: (patch: Json) => void }) {
+  const on = t.siteScoped === true
+  const several = (useOptionalProject()?.project.settings.sites?.length ?? 0) > 0
+  return (
+    <SettingsSection id="websites" title="Websites" hint="For a project with several websites (Settings › Websites)." state={on ? 'Each document chooses' : 'On every website'}>
+      {readOnly ? <Facts items={[['Each document chooses its websites', yesNo(on)]]} /> : (
+        <Toggle label="Each document chooses its websites" checked={on} onChange={(v) => update({ siteScoped: v || undefined })}
+          hint={several ? 'Off: the documents are on every website. After you turn it on, choose the websites of the documents that exist in Settings › Websites.' : 'Off: the documents are on every website. With one website it makes no difference.'} />
+      )}
+    </SettingsSection>
   )
 }
 
@@ -447,6 +462,8 @@ export function TypeOptions({ draft, ctx, readOnly, multiLocale, update, addOpti
           )}
         </SettingsSection>
       )}
+
+      {has.has('websites') && <WebsitesOption t={t} readOnly={readOnly} update={update} />}
 
       {has.has('comments') && <CommentsOption t={t} readOnly={readOnly} update={update} />}
 
