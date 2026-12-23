@@ -180,15 +180,14 @@ registerToolProvider((tc) => {
       description: 'Change asset metadata, live at once (assets have no drafts; a policy that asks before publishing holds this tool). '
         + 'set: the fields to change (null or "" clears one); title, altText, altTextI18n, description, tags (replaces the list), hotspot and crop describe one file and need exactly one id. '
         + 'addTags and removeTags change each tag list; creditLine, license and source in set apply to every id; folder moves the files (list_asset_folders). '
-        + 'visibility: "private" closes the files (their URLs answer 403, public queries leave them out), "public" opens them, which needs content:publish and waits for a person unless an admin turned that off; so does a move out of a private folder. '
-        + 'Run it with dryRun: true first: effect says how many files change, stay private because of a folder, and which published documents lose a file. '
+        + 'visibility "private" closes files (403 for the public). Opening them, also by a move out of a private folder, needs content:publish and by default a person\'s approval. dryRun: effect counts the changes and names published documents that lose a file. '
         + 'Returns { updated, unchanged, changes: [{ id, fields }], transactionId, dryRun }, and asset for one id. Write alt text that describes the image for screen readers.',
       inputSchema: obj({
         ids: strs('Asset ids (image-… or file-…), at most 500; find them with list_assets'),
         set: { type: 'object', properties: fields, additionalProperties: false, description: 'Fields to set; null or "" clears one' },
         addTags: strs('Tags to add to every asset'), removeTags: strs('Tags to remove from every asset'),
         folder: folderArg('Move every asset into this folder (the earlier versions of a file in use come along)'),
-        visibility: { type: 'string', enum: ['public', 'private'], description: 'The files\' own state; a file in a private folder is private either way' },
+        visibility: { type: 'string', enum: ['public', 'private'] },
         dryRun, dataset,
       }, ['ids']),
       run: (a: Obj, ctx) => updateAssets(ctx, a),
@@ -316,13 +315,13 @@ registerToolProvider((tc) => {
       covers: ['POST /p/:pid/:ver/assets/:dataset/folders', 'PATCH /p/:pid/:ver/assets/:dataset/folders/:folderId', 'DELETE /p/:pid/:ver/assets/:dataset/folders/:folderId'],
       annotations: { title: 'Change media folders', ...ANN.destructive },
       description: `Create, rename, move, open, close or delete a media folder. action "create": name, parent (default the top level) and visibility; "rename": folder and name; "move": folder and parent ("root" is the top level); "visibility": folder and visibility. `
-        + 'Every file in or below a private folder is private, also later uploads; when files become public (visibility, a move, a delete) it needs content:publish and waits for a person unless an admin turned that off. effect counts them. '
+        + 'Files in or below a private folder are private; whatever opens them needs approval as in update_assets. '
         + '"delete": folder, and moveTo for the files and subfolders of a folder that is not empty (files are never deleted; needs confirm: true). '
         + `Folders are virtual (no file id or URL changes), names are unique among siblings (409 asset_folder_exists) and folders nest at most ${MAX_FOLDER_DEPTH} levels. Run with dryRun: true first.`,
       inputSchema: obj({
         action: { type: 'string', enum: ['create', 'rename', 'move', 'visibility', 'delete'] },
         folder: folderArg('The folder to change'), name: { type: 'string', description: 'create, rename: the folder name, e.g. "Campaigns"' },
-        parent: folderArg('create, move: the parent'), moveTo: folderArg('delete: where its files and subfolders go'), visibility: { type: 'string', enum: ['public', 'private'], description: 'create, visibility: the folder\'s own state' }, dryRun, dataset,
+        parent: folderArg('create, move: the parent'), moveTo: folderArg('delete: where its files and subfolders go'), visibility: { type: 'string', enum: ['public', 'private'] }, dryRun, dataset,
       }, ['action']),
       run: (a: Obj, ctx) => {
         const need = (k: string) => { if (a[k] === undefined || a[k] === null || a[k] === '') throw new SepareError(400, 'bad_request', `action "${a.action}" needs ${k}`, { details: { field: k }, hint: 'create: name, parent?; rename: folder, name; move: folder, parent; delete: folder, moveTo?' }) }

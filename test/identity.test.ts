@@ -129,7 +129,7 @@ test('invite with a custom role, accept as a new account', async () => {
   const info = await editor.call('GET', `/v1/projects/${pid}`)
   assert.equal(info.json.customRole.name, 'Blog editor')
   assert.deepEqual(info.json.scope.types.write, ['post', 'category'])
-  assert.deepEqual(new Set(info.json.scope.types.read), new Set(['author', 'event', 'post', 'category']))
+  assert.deepEqual(new Set(info.json.scope.types.read), new Set(['author', 'event', 'post', 'category', 'separe.privateMedia'])) // TES-982: a member who reads content sees private media
   assert.ok(!info.json.permissions.includes('admin'))
 })
 

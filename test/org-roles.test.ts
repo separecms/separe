@@ -149,7 +149,8 @@ function assertWithinDefinition(pid: string, userId: string, def: CustomRole) {
   for (const p of a.perms) assert.ok(allowed.has(p) || p === 'ai:use', `${pid}: ${p} is not in the role "${def.name}"`)
   assert.ok(!a.perms.has('admin'))
   assert.equal(a.datasets, null)
-  assert.deepEqual(a.types, normalizeTypes(def.types))
+  const types = normalizeTypes(def.types)
+  assert.deepEqual(a.types, { ...types, read: types.read && [...types.read, 'separe.privateMedia'] }) // TES-982: and private media, as every member who reads content
   assert.deepEqual(a.customRole, { id: def.id, name: def.name, source: 'organization' })
   assert.equal(can(a, 'admin'), false)
   return a

@@ -85,7 +85,7 @@ test('each person\'s role and permissions in each project', async () => {
       assert.equal(r.json.organizationRole ?? undefined, place.organizationRole, `${p.key} in ${project}: organization role`)
       assert.deepEqual([...r.json.permissions].filter((x: string) => x !== 'ai:use').sort(), [...GRANTS[place.custom ?? place.role]].sort(), `${p.key} in ${project}: permissions`)
       assert.deepEqual(r.json.scope.datasets, place.datasets ?? null, `${p.key} in ${project}: datasets`)
-      assert.deepEqual(r.json.scope.types.read, place.readTypes ?? null, `${p.key} in ${project}: readable types`)
+      assert.deepEqual(r.json.scope.types.read, place.readTypes ? [...place.readTypes, 'separe.privateMedia'] : null, `${p.key} in ${project}: readable types`)
     }
     // The projects list names the same places (the demo's use-case projects have their own members: demo-use-cases).
     const useCases = new Set(seeded.useCases.map((u) => u.projectId))
