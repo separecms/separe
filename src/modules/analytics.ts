@@ -1,4 +1,5 @@
 import { DATASET_REQUESTS } from '../analytics/dataset-requests.ts'
+import { LIBRARY_TRAFFIC } from '../analytics/media.ts'
 import { normalizeAnalyticsSettings } from '../analytics/settings.ts'
 import { ANALYTICS_WIDGETS } from '../dashboards/widgets/analytics.ts'
 import { analytics as collector, installAnalytics } from '../analytics/index.ts'
@@ -12,6 +13,7 @@ export const analytics = defineModule({
     tools: [registerAnalyticsTools],
     widgets: ANALYTICS_WIDGETS,
     datasetFields: [DATASET_REQUESTS],
+    mediaTraffic: LIBRARY_TRAFFIC,
     settings: [
       // 400 invalid_analytics_settings
       { key: 'analytics',

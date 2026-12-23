@@ -592,7 +592,7 @@ export const example = defineModule({
 })
 ```
 
-- **`adds`** fills the core's registries: `tools`, `widgets`, `tasks` (kinds in the Inbox), `datasetFields`, `settings` (keys of `project.settings`), `fileSections` (sections of the settings file) and `doctorChecks`. It is a function, because the features import each other while the files load.
+- **`adds`** fills the core's registries: `tools`, `widgets`, `tasks` (kinds in the Inbox), `datasetFields`, `mediaTraffic` (what the media library shows of a file's traffic), `settings` (keys of `project.settings`), `fileSections` (sections of the settings file) and `doctorChecks`. It is a function, because the features import each other while the files load.
 - **`install`, `routes` and `jobs`** run whether the module is on or off. The switch is asked when a request, a tool call or a job runs. Name the module in a periodic job: `app.jobs.every(name, { module, … })`.
 - **`middleware`, `stop` and `openedBy`** are for the rare cases (`src/modules/define.ts`).
 - **The order of the list** is the order of the hooks and routes. The core's hooks run before the modules' hooks.

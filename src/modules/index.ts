@@ -4,6 +4,7 @@ import type { App } from '../server/context.ts'
 import type { Helpers, Http } from '../server/routes/shared.ts'
 import { registerTaskSources } from '../agent/task-types.ts'
 import { registerDatasetFields } from '../content/dataset-fields.ts'
+import { registerMediaTraffic } from '../media/traffic.ts'
 import { registerSettingsKeys } from '../content/settings-keys.ts'
 import { registerFileSections } from '../setup/settings-file-section.ts'
 import { registerWidgets } from '../dashboards/registry.ts'
@@ -41,6 +42,7 @@ export function installModules(app: App): void {
     const adds = m.adds?.() ?? {}
     registerWidgets(adds.widgets ?? [])
     registerDatasetFields(adds.datasetFields ?? [])
+    if (adds.mediaTraffic) registerMediaTraffic(adds.mediaTraffic)
     registerTaskSources(adds.tasks ?? [])
     registerSettingsKeys(adds.settings ?? [])
     registerFileSections(adds.fileSections ?? [])

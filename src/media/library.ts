@@ -37,6 +37,7 @@ import { zipNames, zipStream, MAX_ZIP_BYTES, MAX_ZIP_ENTRIES, type ZipEntry } fr
 import { nowIso } from '../lib/ids.ts'
 import { assetEventGroup } from '../webhooks/assets.ts' // TES-544
 import { chainIds, earlierVersions, headOf, versionIds } from './versions.ts' // TES-545
+import { needTraffic, trafficFor } from './traffic.ts' // TES-983
 import { documentTitle } from '../schema/title.ts'
 import type { TypeDef } from '../schema/types.ts'
 import { baseOf } from '../lib/names.ts'
@@ -44,7 +45,7 @@ import { authorLabels } from '../identity/author-label.ts' // 0.121
 import { approvalFor, isAiTag, requiresHumanReview, writeTag } from '../ai/provenance.ts'
 
 /** TES-539: the sort keys of the library list (the paging contract: `sort` and `order`; default newest first). */
-export const SORTS = ['created', 'name', 'size'] as const
+export const SORTS = ['created', 'name', 'size', 'requests'] as const
 export type Sort = typeof SORTS[number]
 /** The page size of the library list: default 50, at most 200. */
 export const LIST_PAGE = { defaultPageSize: 20, maxPageSize: 200 } // 0.121 (SIZE-5): 20 rows by default
@@ -71,6 +72,8 @@ interface ListQuery {
   /** TES-546: a folder (id, path or "root" for the top level); `subfolders` also lists the folders below it. */
   folder?: string
   subfolders?: boolean
+  /** TES-983: files that documents use and nobody but the Studio asked for in 90 days (needs the traffic: ./traffic.ts). */
+  unrequested?: boolean
   /** TES-982: private files (own or because of a folder), or public ones. */
   visibility?: Visibility
   /** TES-545: "all" also lists earlier versions of replaced files (by default only the file in use). */
@@ -136,6 +139,7 @@ export function parseListQuery(src: Record<string, unknown>): ListQuery {
     suggested: src.suggested === true || src.suggested === 'true' || src.suggested === '1' || undefined,
     folder: src.folder === undefined || src.folder === null || src.folder === '' ? undefined : String(src.folder),
     subfolders: src.subfolders === true || src.subfolders === 'true' || src.subfolders === '1',
+    unrequested: src.unrequested === true || src.unrequested === 'true' || src.unrequested === '1' || undefined,
     paging: readPaging(src, { sorts: SORTS, defaultSort: 'created', defaultOrder: src.sort === 'name' ? 'asc' : 'desc', ...LIST_PAGE }), // A–Z unless order says otherwise
   }
 }
@@ -278,10 +282,19 @@ class MediaLibrary {
       const target = this.get(ctx, q.similarTo)
       like = new Set(similarTo(this.app, ctx, isHashable(target) ? this.hashOf(ctx, target) : '', all, { exclude: target._id, limit: 100 }).map((x) => x._id))
     }
+    // TES-983: how often each file was asked for. An earlier version counts with the file in use.
+    const get = libraryGet(this.app.store.load(ctx.ds))
+    const traffic = q.unrequested || q.paging.sort === 'requests' ? needTraffic(this.app, ctx).library(this.app, ctx) : null
+    const withVersions = (d: Doc) => [d, ...earlierVersions(get, d)]
+    const requests = traffic && new Map(all.map((d) => [d._id, traffic.requests(withVersions(d))]))
+    // Only files that were there the whole period; nothing is said before anything is recorded.
+    const old = traffic ? Date.now() - traffic.days * 86400_000 : 0
+    const unrequested = traffic && q.unrequested ? new Set(!traffic.since ? [] : all.filter((d) => usage.get(d._id)! > 0 && Date.parse(String(d._createdAt)) < old && traffic.quiet(withVersions(d))).map((d) => d._id)) : null
     const inFolder = q.folder === undefined ? undefined : assetFolders(this.app).filter(ctx, q.folder, !!q.subfolders) // TES-546
     const match = (d: Doc, skip?: Facet) => {
       if (inFolder && !inFolder(d)) return false
       if (like && !like.has(d._id)) return false
+      if (unrequested && !unrequested.has(d._id)) return false
       if (skip !== 'duplicates' && dups && !dups.has(d._id)) return false
       if (skip !== 'visibility' && q.visibility && isPrivateLibraryFile(d) !== (q.visibility === 'private')) return false // TES-982
       if (skip !== 'suggested' && q.suggested && !suggested.has(d._id)) return false
@@ -311,6 +324,7 @@ class MediaLibrary {
       created: (a, b) => String(a._createdAt).localeCompare(String(b._createdAt)),
       name: (a, b) => name(a).localeCompare(name(b)),
       size: (a, b) => (Number(a.size) || 0) - (Number(b.size) || 0),
+      requests: (a, b) => (requests?.get(a._id) ?? 0) - (requests?.get(b._id) ?? 0),
     }
     const pg = q.paging
     const dir = pg.order === 'asc' ? 1 : -1
@@ -334,7 +348,10 @@ class MediaLibrary {
       ...(suggested.size ? { suggestedTags: count('suggested', (d) => (suggested.has(d._id) ? ['yes'] : [])).get('yes') ?? 0 } : {}), // TES-549
       ...(dups ? { nearDuplicates: count('duplicates', (d) => (dups.has(d._id) ? ['yes'] : [])).get('yes') ?? 0 } : {}), // TES-548: with duplicates=1 only
     }
-    return { assets: this.decorate(ctx, page, uploaders), ...pageInfo(pg, rows.length), facets }
+    const assets = this.decorate(ctx, page, uploaders)
+    if (!traffic) return { assets, ...pageInfo(pg, rows.length), facets }
+    const { days, since, coveredDays, complete } = traffic
+    return { assets: assets.map((a) => ({ ...a, requests: requests!.get(a._id) ?? 0 })), ...pageInfo(pg, rows.length), facets, traffic: { days, since, coveredDays, complete } }
   }
 
   async detail(ctx: Ctx, id: string, opts: { history?: boolean } = {}) {
@@ -369,6 +386,9 @@ class MediaLibrary {
     if (d.replaces) out.replaces = d.replaces
     if (d.replacedBy) out.replacedBy = d.replacedBy
     out.versions = this.versions(ctx, d) // TES-545
+    // TES-983: who asked for it, for callers who read analytics (the module is on). Earlier versions count with it.
+    const traffic = trafficFor(this.app, ctx)
+    if (traffic) out.traffic = traffic.file(this.app, ctx, [d, ...earlierVersions(libraryGet(raw), d)])
     if (opts.history !== false) {
       const name = this.#uploaderNames(ctx)
       out.history = this.app.store.history(ctx.ds, id, 50).map((r) => ({ rev: r.rev, kind: r.kind, createdAt: r.createdAt, author: name(r.author), agent: r.agent ?? null }))

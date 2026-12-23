@@ -11,6 +11,7 @@
 //                   mcp, firewall; see TIER_FAMILIES)
 //   route_minute, query_minute   WS-A (TES-255): route and query statistics per minute for short ranges (48 hours)
 //   alert_state, alert_events    WS-A (TES-253): alert rule state per project and the fired / resolved history
+//   file_day, file_origin_day, file_seen   TES-983: requests of the media library's files per day (./media-store.ts)
 // Buckets are epoch seconds.
 //
 // Upgrade steps (older files are brought up to date when opened; each step is idempotent, so the order of steps added
@@ -31,6 +32,7 @@ import { randomBytes } from 'node:crypto'
 import { accAdd, accEncode, add as addHist, decode, encode, histAcc, quantiles, type Hist, type HistAcc } from './hist.ts'
 import { dimSql, type ColumnMap, type Dims } from './filters.ts' // TES-362
 import { migrateSideDb, sideDir } from '../store/side-migrations.ts'
+import { compactMedia, dayOf, writeMedia, type MediaBatch } from './media-store.ts' // TES-983
 
 /** TES-362 (0.32): the dimensions of the filterable rollups, in key order. */
 export const CUBE_DIMS = ['dataset', 'grp', 'principal', 'source', 'origin', 'client', 'tag', 'method', 'route', 'status', 'cache', 'fw', 'tool', 'caller', 'types'] as const
@@ -201,6 +203,8 @@ export interface Batch {
   dimMinute?: Map<string, CubeAgg>
   /** TES-362: caller labels, key project, caller id. */
   labels?: Map<string, { kind: string; label: string | null; last: number }>
+  /** TES-983: requests of the media library's files. */
+  media?: MediaBatch
 }
 export const SEP = '\u0001'
 export const newBatch = (): Batch => ({ raw: [], minute: new Map(), hour: new Map(), route: new Map(), routeMinute: new Map(), query: new Map(), queryMinute: new Map(), queryMeta: new Map(), callers: new Map(), mcp: new Map(), firewall: new Map(),
@@ -224,7 +228,7 @@ export interface Filter {
 type StatsTable = 'hour' | 'minute'
 /** Every table that holds per-project rows (purge, retention of deleted projects). */
 const PROJECT_TABLES = ['requests', 'rollup_minute', 'rollup_hour', 'route_hour', 'route_minute', 'queries', 'query_hour', 'query_minute', 'query_callers', 'mcp_hour', 'firewall_hour', 'alert_state', 'alert_events',
-  'query_caller_hour', 'query_error_hour', 'dim_hour', 'dim_minute', 'dim_labels', 'content_daily', ...FAMILIES.flatMap((f) => [`${f}_day`, `${f}_month`])]
+  'query_caller_hour', 'query_error_hour', 'dim_hour', 'dim_minute', 'dim_labels', 'content_daily', 'file_day', 'file_origin_day', 'file_seen', ...FAMILIES.flatMap((f) => [`${f}_day`, `${f}_month`])]
 
 /** WS-A (TES-253): one alert rule's stored state, and one fired / resolved event. */
 export interface AlertStateRow { project: string; rule: string; state: 'ok' | 'firing'; since: number; value: number | null; checked: number; notified: number | null }
@@ -373,6 +377,7 @@ export class AnalyticsStore {
         const up = this.#s(`INSERT INTO ${table} (project, bucket, source, action, rule, n) VALUES (?,?,?,?,?,?) ON CONFLICT DO UPDATE SET n = n + excluded.n`)
         for (const [k, x] of map) { const [project, bucket, source, action, rule] = k.split(SEP); up.run(project, Number(bucket), source, action, rule, x.n) }
       }
+      if (b.media) writeMedia(this.db, b.media)
       if (late) this.setMeta('tiers_late', '1') // compaction rebuilds the day and month at the retention cut
       this.db.exec('COMMIT')
     } catch (e) {
@@ -427,6 +432,7 @@ export class AnalyticsStore {
       this.#s('DELETE FROM content_daily WHERE ts < ?').run(opts.now - opts.hourDays * 86400_000)
       this.#s('DELETE FROM queries WHERE last_seen < ?').run(opts.now - opts.hourDays * 86400_000)
       this.#s('DELETE FROM query_callers WHERE last_seen < ?').run(opts.now - opts.hourDays * 86400_000)
+      compactMedia(this.db, { now: opts.now, cut: dayOf(hourCut * 1000), projects: (t) => this.#projectsOf(t), meta: (k) => this.getMeta(k), setMeta: (k, v) => this.setMeta(k, v) })
       this.#trimTiers(hourCut, byProject)
       this.db.exec('COMMIT')
     } catch (e) {

@@ -14,6 +14,7 @@ import type { SettingsKey } from '../content/settings-keys.ts'
 import type { SettingsFileSection } from '../setup/settings-file-section.ts'
 import type { DoctorCheck } from '../setup/doctor.ts'
 import type { TaskSource } from '../agent/task-types.ts'
+import type { MediaTraffic } from '../media/traffic.ts'
 
 /** What a module adds to the core's registries. Each registry asks the module's switch itself when it is read. */
 export interface ModuleContributions {
@@ -23,6 +24,8 @@ export interface ModuleContributions {
   widgets?: readonly DashboardWidgetDef[]
   /** What it adds to a dataset's page (src/content/dataset-fields.ts). */
   datasetFields?: readonly DatasetField[]
+  /** The traffic of the media library's files (src/media/traffic.ts); one module has it. */
+  mediaTraffic?: MediaTraffic
   /** Its kinds of tasks in the Inbox (src/agent/task-types.ts); `list` is empty while the module is off. */
   tasks?: readonly TaskSource[]
   /** Its checks of `separe doctor` (src/setup/doctor.ts), which run on or off, with and without a server. */

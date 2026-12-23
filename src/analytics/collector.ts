@@ -25,6 +25,7 @@ import { isProbePath, isStrayPath } from '../firewall/classify.ts' // TES-764: s
 import { OTHER, ACTOR_KINDS as KINDS, ROUTE_GROUPS as GROUPS } from './filters.ts' // TES-362
 import { LiveHub } from './live.ts' // TES-363
 import { snapshotContent } from './explore.ts' // TES-363: the daily content snapshot for usage
+import { MediaCells, MediaResolver } from './media-record.ts' // TES-983
 
 /** W contract: the firewall's decision for a request, set with c.set('firewall', …). */
 export interface FirewallDecision { action: 'allow' | 'block' | 'rate_limit' | 'log'; ruleId?: string; reason?: string }
@@ -131,11 +132,15 @@ export class Collector {
   #caps = new Map<string, Record<'origin' | 'client' | 'tag' | 'caller' | 'types', Set<string>>>()
   /** TES-363: the live request stream (SSE subscribers of …/analytics/live). */
   readonly live: LiveHub = new LiveHub(this)
+  /** TES-983: requests of the media library's files. */
+  #media = new MediaCells()
+  #mediaResolver: MediaResolver
 
   constructor(app: App, opts = instanceAnalytics()) {
     this.app = app
     this.opts = opts
     this.alerts = new Alerts(this)
+    this.#mediaResolver = new MediaResolver(app)
   }
 
   get file(): string {
@@ -229,6 +234,7 @@ export class Collector {
     rec.source = sourceOf({ path, client: rec.client, origin: rec.origin, selfOrigin: rec.origin !== null && this.#self(rec.origin, requestHost(c) ?? undefined), internal: rec.internal, ua,
       tag: rec.tag, studioReferer: ref !== null && STUDIO_REFERER.test(ref), probe: isProbePath(path), anonymous: rec.principal === 'anonymous', stray: route === '(unmatched)' && isStrayPath(path) })
     this.#count(rec)
+    this.#media.note(c, path, rec)
     if (this.live.size) this.live.note(rec)
     // Raw log candidates: at most maxLogRate per project per flush window; sampling and privacy apply at flush.
     const n = this.#rawPerProject.get(rec.project) ?? 0
@@ -417,6 +423,7 @@ export class Collector {
     const overflow = this.#overflowCells
     this.#cells = new Map(); this.#overflow = new Map(); this.#overflowCells = []; this.#cellCount = 0; this.#qcells = new Map(); this.#raw = []; this.#rawPerProject = new Map(); this.#mcp = []; this.#fw = []
     this.#labels = new Map()
+    const media = this.#media.take()
     if (!cells.size && !qcells.size && !mcp.length && !fw.length) return
     const now = Date.now()
     const seconds = Math.max(1, (now - this.#lastFlush) / 1000)
@@ -426,6 +433,8 @@ export class Collector {
       if (overflow.length) cells.set('\u0000overflow', overflow)
       const batch = this.#aggregate(cells, qcells, raw, mcp, fw, store, seconds)
       for (const [k, l] of labels) { const pid = k.split(SEP)[0]; if (!pid || this.settingsFor(pid)?.enabled) batch.labels!.set(k, l) }
+      // Its own guard: a dataset that cannot be read costs its media numbers, not the whole batch.
+      if (media.length) try { batch.media = this.#mediaResolver.resolve(media, store, (pid) => !!this.settingsFor(pid)?.enabled) } catch { this.dropped += media.length }
       store.write(batch)
       if (this.live.size && batch.raw.length) this.live.publish(batch.raw) // TES-363: rows carry their ids now
       this.alerts.maybeEvaluate(now)

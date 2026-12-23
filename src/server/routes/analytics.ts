@@ -1,6 +1,7 @@
 // WS-N (TES-250): analytics API.
 //   GET    /v1/projects/:pid/analytics/{overview,timeseries,routes,queries,queries/:fingerprint,requests,agents,alerts,settings}   analytics:read
 //   GET    /v1/projects/:pid/analytics/{facets,explore,usage,export,live}                                                          analytics:read (TES-362/363, 0.32)
+//   GET    /v1/projects/:pid/analytics/media                                                                                     analytics:read (TES-983; names of files also take content:read)
 //   PATCH  /v1/projects/:pid/analytics/settings                                                                                  admin
 //   POST   /v1/projects/:pid/analytics/alerts/test                                                                               admin (WS-A, TES-253)
 //   DELETE /v1/projects/:pid/analytics?confirm=<projectId>                                                                       admin (WS-A, TES-252)
@@ -14,7 +15,7 @@ import { loggingLimits } from '../../activity/limits.ts' // TES-485
 import type { Context } from 'hono'
 import type { App } from '../context.ts'
 import { SepareError, notFound } from '../../lib/errors.ts'
-import { instancePermissions } from '../../auth/permissions.ts'
+import { instancePermissions, type Access } from '../../auth/permissions.ts'
 import { EXPORT_FORMATS, exportFormat, exportResponse as streamExport, flattenRow } from '../export-stream.ts' // TES-767
 import { analytics } from '../../analytics/index.ts'
 import { ANALYTICS_DEFAULTS, checkAnalyticsLimits, effectiveAnalytics, normalizeAnalyticsSettings, withoutIp, type AnalyticsSettings, type EffectiveAnalytics } from '../../analytics/settings.ts'
@@ -23,6 +24,8 @@ import { QUERY_SORTS, agentReport, alertSummary, alertVisibleRules, breakdownFor
 import { REQUEST_SORTS, round, type Filter } from '../../analytics/store.ts'
 import { Approx, compareOf, filtersOut, legacyOnly, pageOut, parseDims, parsePaging, parseRange, rangeOut, sortPage, type ResolvedRange } from '../../analytics/filters.ts'
 import { GROUP_DIMS, METRICS, explore, facets, isFilterDim, parseGroupBy, parseMetrics, usage } from '../../analytics/explore.ts'
+import { MEDIA_LISTS, MEDIA_SORTS, exploreFiles, mediaFindings, mediaReport, type MediaList } from '../../analytics/media.ts' // TES-983
+import { unfilteredDims } from '../../analytics/media-store.ts'
 import type { Env, Http, Helpers } from './shared.ts'
 import { requestPeriod } from '../../analytics/requests.ts' // TES-357
 import type { RequestQuery } from '../../analytics/store.ts'
@@ -35,7 +38,9 @@ import { guardRetention } from './retention.ts' // TES-517 (B14): retention is s
  * `people`: whether the reader sees who called (people's ids and emails, the request log of a query). TES-528 (TES-498):
  * an `ops` instance token reads the instance's summaries without personal data.
  */
-export interface Reader { filter: Filter; settings: EffectiveAnalytics; approx: Approx; instance: boolean; people: boolean }
+export interface Reader { filter: Filter; settings: EffectiveAnalytics; approx: Approx; instance: boolean; people: boolean
+  /** The caller's access in the project; null on the instance analytics. */
+  access: Access | null }
 
 /** TES-528: what an `ops` instance token may not ask for (it would name people). */
 const noPeople = (what: string) => new SepareError(403, 'forbidden', `${what} names people; an ops instance token reads analytics without personal data`, {
@@ -53,7 +58,7 @@ const ROUTE_SORT: Record<string, (x: any) => number | string | null> = {
   route: (x) => x.route,
 }
 const AGENT_SORT: Record<string, (x: any) => number | string | null> = { calls: (x) => x.calls, errors: (x) => x.errors, denied: (x) => x.denied, approvals: (x) => x.approvals, avgMs: (x) => x.avgMs ?? null, name: (x) => x.tool ?? x.label ?? x.credential }
-const EXPORT_VIEWS = ['requests', 'routes', 'queries', 'agents', 'explore', 'timeseries', 'usage', 'facets']
+const EXPORT_VIEWS = ['requests', 'routes', 'queries', 'agents', 'explore', 'timeseries', 'usage', 'facets', 'media']
 
 export function registerAnalytics(http: Http, app: App, h: Helpers) {
   const limits = () => loggingLimits(app.admin.db)
@@ -67,7 +72,7 @@ export function registerAnalytics(http: Http, app: App, h: Helpers) {
     const q = c.req.query()
     c.header('Cache-Control', 'no-store')
     let filter: Filter, settings: EffectiveAnalytics
-    let people = true
+    let people = true, access: Access | null = null
     if (pid === null) {
       if (o.ops) people = instancePermissions(h.instanceOps(c)).has('instance:admin')
       else h.instanceAdmin(c)
@@ -83,6 +88,7 @@ export function registerAnalytics(http: Http, app: App, h: Helpers) {
     } else {
       const a = h.access(c, pid)
       h.need(a, 'analytics:read')
+      access = a
       filter = { project: a.projectId, scope: a.datasets, dims: parseDims(q, { instance: false, scope: a.datasets }) }
       settings = effectiveAnalytics(app.project(a.projectId).settings.analytics, limits())
     }
@@ -92,7 +98,7 @@ export function registerAnalytics(http: Http, app: App, h: Helpers) {
       filter.dataset = d.dataset?.in[0]; filter.group = d.group?.in[0]; filter.actorKind = d.actorKind?.in[0]
       filter.dims = {}
     }
-    return { filter, settings, approx: new Approx(), instance: pid === null, people }
+    return { filter, settings, approx: new Approx(), instance: pid === null, people, access }
   }
   const viewOf = (rd: Reader, r: ResolvedRange): View => ({ c: col(), f: rd.filter, r, approx: rd.approx })
   /**
@@ -153,6 +159,8 @@ export function registerAnalytics(http: Http, app: App, h: Helpers) {
       const out = overview(col(), rd.filter, r, rd.settings, rd.approx)
       const extra: Record<string, unknown> = {}
       if (rd.filter.project === null) extra.projects = breakdownFor(viewOf(rd, r), 'project').map((p) => ({ ...p, name: p.key ? app.admin.project(p.key)?.name ?? null : '(instance)' }))
+      // TES-983: findings about the media files, when the filters are ones media traffic is kept by.
+      if (rd.access && out.totals.requests && !unfilteredDims(rd.filter).length) out.insights.push(...mediaFindings({ c: col(), f: rd.filter, r, approx: rd.approx, access: rd.access }))
       return c.json({ ...out, ...extra, filters: filtersOut(allDims(rd.filter)), resolution: (out.range as { resolution?: string }).resolution, approximate: rd.approx.list })
     },
     timeseries: (c, pid) => {
@@ -261,6 +269,13 @@ export function registerAnalytics(http: Http, app: App, h: Helpers) {
       const r = parseRange(q)
       return c.json({ ...exploreOf(c, rd, r, false), slowQueryMs: rd.settings.slowQueryMs })
     },
+    // TES-983: requests of the media library's files. Only for a project: the names are its library's.
+    media: (c, pid) => {
+      const rd = reader(c, pid)
+      col().flush()
+      const r = parseRange(c.req.query())
+      return c.json({ ...common(rd, r, 'day'), ...mediaOf(c, rd, r, false) })
+    },
     // TES-363: usage per month and content per dataset.
     usage: (c, pid) => {
       const rd = reader(c, pid, OPS)
@@ -285,9 +300,23 @@ export function registerAnalytics(http: Http, app: App, h: Helpers) {
     },
   }
 
+  const mediaOf = (c: Context<Env>, rd: Reader, r: ResolvedRange, all: boolean) => {
+    const q = c.req.query()
+    const list = (q.list || 'files') as MediaList
+    if (!MEDIA_LISTS.includes(list)) throw new SepareError(400, 'bad_request', `list must be one of ${MEDIA_LISTS.join(', ')}`, { hint: 'files: the busiest files; large: images sent without a size; missing: addresses without a file; origins: the websites that show the files' })
+    const paging = parsePaging(all ? { sort: q.sort, order: q.order } : q, { sorts: [...MEDIA_SORTS], sort: list === 'large' ? 'large' : 'requests' })
+    return mediaReport({ c: col(), f: rd.filter, r, approx: rd.approx, access: rd.access! }, { list, paging, all })
+  }
   const exploreOf = (c: Context<Env>, rd: Reader, r: ResolvedRange, all: boolean) => {
     const q = c.req.query()
     const metrics = parseMetrics(q.metrics)
+    // TES-983: files are a list of their own (kept per day, named for those who may see them).
+    if (q.groupBy?.split(',').map((x) => x.trim()).includes('file')) {
+      if (!rd.access) throw new SepareError(400, 'bad_request', 'groupBy=file is for the analytics of a project', { hint: 'Ask GET /v1/projects/<project>/analytics/explore?groupBy=file' })
+      if (q.groupBy.trim() !== 'file') throw new SepareError(400, 'bad_request', 'groupBy=file stands alone', { hint: 'Group by file only; filter by dataset, source or origin' })
+      const paging = parsePaging(all ? { sort: q.sort, order: q.order } : q, { sorts: [...METRICS, 'downloads', 'plays', 'key'], sort: 'requests' })
+      return { filters: filtersOut(allDims(rd.filter)), range: rangeOut(r, { resolution: 'day', interval: 86400 }), approximate: rd.approx.list, ...exploreFiles({ c: col(), f: rd.filter, r, approx: rd.approx, access: rd.access }, { metrics, paging }) }
+    }
     const groupBy = parseGroupBy(q.groupBy, rd.instance)
     if (!rd.people && groupBy.includes('actor')) throw noPeople('Grouping by actor')
     const paging = all ? { page: 1, pageSize: Number.MAX_SAFE_INTEGER, sort: q.sort || 'requests', order: (q.order || 'desc') as 'asc' | 'desc', offset: 0 }
@@ -324,7 +353,10 @@ export function registerAnalytics(http: Http, app: App, h: Helpers) {
     else if (view === 'agents') items = views.agents(c, rd, r).page.all
     else if (view === 'timeseries') { const v = viewOf(rd, r); noteCubeCoverage(v); items = seriesFor(v).points.map((p) => ({ ...p, time: new Date(p.t).toISOString() })) }
     else if (view === 'explore') items = exploreOf(c, rd, r, true).table.items as Record<string, unknown>[]
-    else if (view === 'usage') items = usage(col(), rd.filter, q.months ? Number(q.months) : 13, q.tz || 'UTC').items as unknown as Record<string, unknown>[]
+    else if (view === 'media') {
+      if (!rd.access) throw new SepareError(400, 'bad_request', 'The media export is for the analytics of a project', { hint: 'Export it with GET /v1/projects/<project>/analytics/export?view=media' })
+      items = mediaOf(c, rd, r, true).items as Record<string, unknown>[]
+    } else if (view === 'usage') items = usage(col(), rd.filter, q.months ? Number(q.months) : 13, q.tz || 'UTC').items as unknown as Record<string, unknown>[]
     else {
       if (!q.dim || !isFilterDim(q.dim)) throw new SepareError(400, 'bad_request', 'Pass dim=<dimension> to export facets', { hint: 'For example view=facets&dim=origin' })
       items = facets(viewOf(rd, r), q.dim, 100_000).items
@@ -339,7 +371,7 @@ export function registerAnalytics(http: Http, app: App, h: Helpers) {
   for (const [name, fn] of Object.entries(handlers)) {
     const sub = name === 'query' ? 'queries/:fingerprint' : name
     http.get(`/v1/projects/:pid/analytics/${sub}`, (c) => fn(c, c.req.param('pid')))
-    http.get(`/v1/instance/analytics/${sub}`, (c) => fn(c, null))
+    if (name !== 'media') http.get(`/v1/instance/analytics/${sub}`, (c) => fn(c, null))
   }
 
   /** Alert channels with webhook names (ids that no longer exist are reported as missing). */
