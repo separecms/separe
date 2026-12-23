@@ -143,8 +143,12 @@ test('a refused change keeps the dialog and the project; a later step can be tri
   await page.getByTestId('add-website-confirm').click()
   await expect(page.getByTestId('add-website-review')).toContainText('The websites were not changed')
   await page.unroute('**/sites')
+  // While the request runs, Escape does not hide how it ends.
+  await page.route('**/sites', async (r) => { await new Promise((d) => setTimeout(d, 1500)); await r.continue() })
   await page.route('**/cors', (r) => r.fulfill({ status: 503, json: { error: { code: 'unavailable', message: 'Try later' } } }))
   await page.getByTestId('add-website-confirm').click()
+  await expect(page.getByTestId('review-live')).toContainText('Keep this window open.')
+  await page.keyboard.press('Escape')
   await expect(page.getByRole('dialog')).toContainText('Blog is added, one step is left')
   expect((await settings(api, pid)).sites).toHaveLength(2)
   await page.unroute('**/cors')
