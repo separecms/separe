@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-22
+updated: 2026-12-23
 ---
 
 # Studio: Settings and your account
@@ -146,7 +146,7 @@ The sections:
     - The tab also holds the MCP URL, the agent guide and schema links, a link to the project's [instructions](../ai-instructions.md#the-instructions-screens) (what MCP agents read when they start) and AI assist, and links to the [Activity](../studio.md#activity) page.
   - **CORS origins**: origins allowed to call the API from browsers, with **Allow credentials**.
   - **Webhooks**: create, edit, enable and disable webhooks, send a test, and inspect deliveries with retry.
-- **Email**: with `email:read`. How the project sends email. The **Transport** card shows the transport in use (the project's own provider, or the inherited organization or server transport) with **Send test email** and, for an own provider, **Check connection**. Below: the provider, sender, sandbox and branding, delivery events and the domain check. See [Email](../../self-hosting/email.md#project-settings).
+- **Email**: with `email:read`. How the project sends email. The **Transport** card shows the transport in use (the project's own provider, or the inherited organization or server transport) with **Send test email** and, for an own provider, **Check connection**. Below: the provider and sender, the log, the look of emails (accent colour and footer; the name and logo are the project's [Brand](../branding.md)), delivery events and the domain check. **Advanced** has the sandbox, debug mode, the hourly limit and the DKIM selector; a banner says when the sandbox is on. See [Email](../../self-hosting/email.md#project-settings).
   - What was sent is not a setting. **Email log** (Insights in the sidebar, `/p/<projectId>/<dataset>/email`) has the **Log** (every email the project sent, and the dev inbox) and **Suppressions** (the addresses the project does not send to). Its **Delivery settings** button opens this page.
 - **Modules & plugins**: the modules and plugins on for this project, with the layout of Server admin's page. A project admin turns each one off for this project; what the server or the organization keeps off is greyed ([Modules](../../self-hosting/modules.md#the-modules--plugins-screen)). A plugin's name opens its page ([A plugin's page](../../extending/plugins.md#a-plugins-page)).
 - **A plugin's settings**: **Configure** on the plugin's row opens them, at `settings/plugin-settings/<plugin>` ([Plugins › Settings screens](../../extending/plugins.md#settings-screens)).

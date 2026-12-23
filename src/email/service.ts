@@ -117,8 +117,9 @@ export class EmailService {
   }
 
   /**
-   * The branding of mail sent for a project: Settings › Email › Branding, with TES-830's fallback for `name` and
-   * `logoUrl`: the project's brand, then its organization's (src/branding/brand.ts; the logo's PNG copy).
+   * The branding of mail sent for a project: the name and logo of its brand, else its organization's
+   * (src/branding/brand.ts; the logo's PNG copy), with the accent colour and footer of Settings › Email › Look of
+   * emails. A name or logo address an older version stored in the email settings wins until it is removed (TES-959).
    */
   brand(projectId: string): Brand { return this.#withBrand(this.config(projectId).settings.branding, projectId) }
   #withBrand(own: Brand, projectId: string | null | undefined): Brand {

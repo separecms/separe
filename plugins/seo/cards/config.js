@@ -140,8 +140,26 @@ export function mappingOf(typeDef, o = {}) {
 }
 
 /**
+ * Which image of the project's Brand (ctx.brand) a card without a logo of its own draws: the logo, on a dark surface
+ * the logo for dark backgrounds, else the mark. The logo stands on the background colour, in Split on the accent.
+ */
+export function brandSlot(brand, theme, template) {
+  if (!brand) return ''
+  const order = isDark(template?.name === 'split' ? theme.accent : theme.background) ? ['logoDark', 'logo', 'mark'] : ['logo', 'mark']
+  return order.find((k) => brand[k]) ?? ''
+}
+/** A hex or rgb() colour that needs light text on it (any other notation counts as light). */
+function isDark(color) {
+  const c = String(color ?? '').trim()
+  const hex = /^#([0-9a-f]{3}|[0-9a-f]{6})$/i.exec(c)?.[1]
+  const rgb = hex ? (hex.length === 3 ? [...hex].map((x) => x + x) : hex.match(/../g)).map((x) => parseInt(x, 16)) : /^rgba?\(\s*(\d+)[\s,]+(\d+)[\s,]+(\d+)/i.exec(c)?.slice(1).map(Number)
+  return !!rgb && 0.299 * rgb[0] + 0.587 * rgb[1] + 0.114 * rgb[2] < 128
+}
+
+/**
  * The theme of a card: each token from the type's `options.og.theme` (`type`), the template's theme (`template`), the
- * Studio settings for the site (`settings`) or the default (`default`). `locked` lists the tokens code owns.
+ * Studio settings for the site (`settings`) or the default (`default`). `locked` lists the tokens code owns. A logo
+ * nobody set comes from the project's Brand (cardPlan: its source is then `brand`).
  */
 export function resolveTheme({ siteOptions = {}, template, typeOverrides = {}, override = {} }) {
   const theme = {}

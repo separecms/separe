@@ -2,8 +2,8 @@
 // - Insights › Email log (/p/<pid>/<ds>/email): the log (which is also the dev inbox) and the suppression list, with one
 //   email's page at …/email/log/<message-id>. A report, so it sits with Analytics and Activity; it is its own entry
 //   and not a tab of Activity because it has its own permission (email:read).
-// - Settings › Email (settings/email): the delivery settings only (provider, sender, sandbox, debug, branding,
-//   delivery events, domain check, test email).
+// - Settings › Email (settings/email): the delivery settings only (provider, sender, log, look of emails,
+//   delivery events, domain check, test email; sandbox and debug mode under Advanced).
 // Delivery offers the server default, SMTP, the dev inbox and the API providers; delivery events show for an API
 // provider.
 import { Link, Navigate, useNavigate, useParams } from 'react-router'
@@ -39,7 +39,7 @@ export function EmailSettingsSection() {
   const p = useProject()
   return (
     <div className="space-y-5" data-testid="email-page">
-      <SettingsHeader title="Email" description="How this project sends email: the provider, the sender, branding and the domain check. What was sent is in Insights › Email log."
+      <SettingsHeader title="Email" description="How this project sends email: the provider, the sender, the look and the domain check. What was sent is in Insights › Email log."
         actions={<>
           <ProviderBadge />
           <Button variant="outline" size="sm" asChild><Link to={p.to('email')} data-testid="email-open-log"><MailSearch />Email log</Link></Button>

@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-22
+updated: 2026-12-23
 ---
 
 # Emails reference
@@ -41,7 +41,7 @@ Every email Separe sends follows these rules, and so does a new one.
 ### The layout
 
 - Every email uses the built-in layout (`src/email/templates.ts`): plain text plus HTML, light and dark, 320 to 600 px wide.
-- Project mail carries the project's branding (logo, accent colour, footer). Server and organization mail carries Separe's.
+- Project mail carries the project's [brand](../guides/branding.md) (name and logo), accent colour and footer. Server and organization mail carries Separe's.
 - A new template gets a snapshot in `test/fixtures/email/` (`test/email-templates.test.ts`).
 
 ### Details

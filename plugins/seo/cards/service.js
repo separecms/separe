@@ -3,7 +3,7 @@
 // only ever holds what the caller may read; anonymous website requests see published content of public datasets.
 import { SeoError } from '../server/error.js'
 import { OG_THEME_KEYS, checkOgTheme } from '../../../sdk/og.js'
-import { DEFAULT_THEME, allTemplates, assetIdOf, formatOf, hash, mappingOf, resolveTheme, sizeOf, typeConfig } from './config.js'
+import { DEFAULT_THEME, allTemplates, assetIdOf, brandSlot, formatOf, hash, mappingOf, resolveTheme, sizeOf, typeConfig } from './config.js'
 import { BUNDLED_FONTS, fontKind, fontsFor, imageDataUrl, renderCard, rendererStatus, uploadedFamily } from './render.js'
 import { cached, clear, readCached, stats } from './cache.js'
 import { SUGGESTED_FONTS, fontList, googleFiles } from './fonts.js'
@@ -116,7 +116,7 @@ export function cardPlan(ctx, { id, perspective = 'published', site, lang, templ
   const urlParams = { ...(s.id && s.id !== bare.id ? { site: s.id } : {}), ...(docLang !== defaultLang ? { lang: docLang } : {}) }
   const so = typeof ctx.siteOptions === 'function' ? ctx.siteOptions(s.id) : ctx.options ?? {}
   // An unsaved site name from the Studio's settings page (or seo_card_preview) wins over the saved one.
-  const siteName = (typeof siteNameOverride === 'string' && siteNameOverride.trim()) || (typeof so.cardSiteName === 'string' && so.cardSiteName.trim()) || s.name || ctx.project.name || ''
+  const siteName = (typeof siteNameOverride === 'string' && siteNameOverride.trim()) || (typeof so.cardSiteName === 'string' && so.cardSiteName.trim()) || s.name || ctx.brand?.name || ctx.project.name || ''
   const title = textOf(read.title, docLang, ctx.project.defaultLocale) || base
   const resolved = resolveTheme({ siteOptions: so, template, typeOverrides: cfg.themeOverrides ?? {}, override })
   // TES-532: a private file (`private-image-…`: a form upload, a file of a private document) is never drawn on a card,
@@ -135,14 +135,17 @@ export function cardPlan(ctx, { id, perspective = 'published', site, lang, templ
   const size = sizeOf(template)
   const format = formatOf(template)
   const logo = publicImage(resolved.theme.logo), fallbackImage = publicImage(resolved.theme.fallbackImage)
-  const images = { image: imageRef || fallbackImage, logo, fallbackImage }
+  // TES-959: without a logo of its own the card has the project's Brand logo. Its file name changes with the image, so a
+  // new logo is a new card. Brand images are public files; the organization's never comes here (ctx.brand).
+  const slot = logo ? '' : brandSlot(ctx.brand, resolved.theme, template)
+  const images = { image: imageRef || fallbackImage, logo: slot ? `brand:${slot}:${ctx.brand[slot].url.split('/').pop()}` : logo, fallbackImage }
   // Installed Google fonts are named by family in the theme; their files are part of the hash (a reinstall is a new card).
   const fonts = Object.fromEntries([resolved.theme.headingFont, resolved.theme.bodyFont].map((f) => [f, googleFiles(ctx, f)]).filter(([, files]) => files).map(([f, files]) => [f, files.map((x) => x.asset)]))
   const key = hash({ t: template.version, size, format, values, images, theme: resolved.theme, ...(Object.keys(fonts).length ? { fonts } : {}) })
   return {
     id: base, type: doc._type, perspective, lang: docLang, site: s.id, covered: cfg.covered, reason: cfg.reason, prefer: cfg.prefer ?? 'card',
     config: cfg, template, size, format, values, images, imageFrom: imageRef ? 'document' : images.image ? 'fallbackImage' : null,
-    theme: resolved.theme, themeSources: resolved.sources, locked: resolved.locked, key, urlParams,
+    theme: resolved.theme, themeSources: slot ? { ...resolved.sources, logo: 'brand' } : resolved.sources, locked: resolved.locked, key, urlParams,
   }
 }
 
@@ -167,7 +170,8 @@ async function readAsset(ctx, id, { max }) {
   if (IMAGE_CACHE.has(k)) return IMAGE_CACHE.get(k)
   let url = ''
   try {
-    const { bytes } = await ctx.assets.read(id, { maxBytes: 40 * 1024 * 1024 })
+    const bytes = id.startsWith('brand:') ? await ctx.brand.read(id.split(':')[1]) : (await ctx.assets.read(id, { maxBytes: 40 * 1024 * 1024 })).bytes
+    if (!bytes) throw new Error('the file is missing')
     url = await imageDataUrl(bytes, { max })
   } catch (e) {
     if (e?.status === 401 || e?.status === 403) throw e

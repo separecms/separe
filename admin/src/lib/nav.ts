@@ -40,7 +40,7 @@ export const SETTINGS: NavTree<ProjectCtxValue> = {
     { id: 'api', label: 'API', icon: KeyRound, group: 'People and access', hint: 'Tokens, connections of MCP clients, CORS origins and webhooks',
       pages: [{ id: 'tokens', label: 'Tokens', use: 'admin' }, { id: 'connections', label: 'Connections' }, { id: 'cors', label: 'CORS origins', use: 'admin' }, { id: 'webhooks', label: 'Webhooks', use: 'admin' }] },
     // TES-517 (A3): delivery only. The log and the suppression list are Insights › Email log (lib/tools.ts).
-    { id: 'email', label: 'Email', icon: Mail, group: 'Delivery and extensions', perm: 'email:read', hint: 'How this project sends email: provider, sender, branding and the domain check' },
+    { id: 'email', label: 'Email', icon: Mail, group: 'Delivery and extensions', perm: 'email:read', hint: 'How this project sends email: provider, sender, brand and look of emails, domain check and DKIM selector, sandbox, debug mode and the hourly limit' },
     // TES-517 (A4): the project's module switches (they were at the bottom of General) and its plugins on one page, as in
     // Admin and the organization; a plugin's settings open with Configure on its card (settings/plugin-settings/<name>).
     // The notifications module: what leaves for a team chat, a webhook, email addresses or phones, and the scheduled digests.

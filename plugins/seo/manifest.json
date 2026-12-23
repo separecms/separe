@@ -2122,7 +2122,7 @@
       "name": "cardSiteName",
       "type": "string",
       "title": "Site name on the card",
-      "description": "Shown next to the logo and in the image's alt text. Leave it empty to use the website's name (Settings › Websites).",
+      "description": "Shown next to the logo and in the image's alt text. Leave it empty to use the website's name (Settings › Websites), else the display name of the project's Brand.",
       "perSite": true,
       "options": {
         "example": "Acme Journal"
@@ -2251,7 +2251,7 @@
       "name": "logo",
       "type": "image",
       "title": "Logo",
-      "description": "Top left, next to the site name. A PNG or SVG with a transparent background works best.",
+      "description": "Top left, next to the site name. Leave it empty to use the logo of the project's Brand (Settings › General).",
       "perSite": true
     },
     {

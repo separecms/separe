@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-22
+updated: 2026-12-23
 ---
 
 # Digests
@@ -195,7 +195,7 @@ Only the person can subscribe again: an administrator who names them or their ro
 
 ## Delivery and branding
 
-A project digest goes through the project's email transport and branding; a project that inherits uses the server's. Where the email branding has no name or logo, the project's brand (else its organization's) fills it in. An organization digest goes through the organization's transport and carries the organization's brand. A server digest goes through the server's transport. The digest job runs every five minutes, and a run that stopped halfway mails nobody twice.
+A project digest goes through the project's email transport; a project that inherits uses the server's. It carries the name and logo of the project's [brand](branding.md), else its organization's. An organization digest goes through the organization's transport and carries the organization's brand. A server digest goes through the server's transport. The digest job runs every five minutes, and a run that stopped halfway mails nobody twice.
 
 ## Limits
 

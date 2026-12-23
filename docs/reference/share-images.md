@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-22
+updated: 2026-12-23
 ---
 
 # Share images reference
@@ -117,7 +117,7 @@ The built-in templates:
 - **Fonts**: `headingFont`, `bodyFont`. `Inter`, `Funnel Display`, `Source Serif 4`, an [installed Google font](#google-fonts) by its family name (`Playfair Display`), or the id of a TTF, OTF or WOFF file in the media library (`file-…`). A family that is not installed renders in Inter, and `seo_card_templates` lists it in `issues`.
 - **Images** (image ids, `image-…`): `logo`, `fallbackImage`.
 
-Defaults: white background, `#111827` text, `#4b5563` secondary text, `#2b3fd8` accent, `#e5e7eb` fallback background, Inter for both fonts, no logo and no fallback image.
+Defaults: white background, `#111827` text, `#4b5563` secondary text, `#2b3fd8` accent, `#e5e7eb` fallback background, Inter for both fonts and no fallback image. The default logo is the project's own [Brand](../guides/branding.md#share-cards) logo (the plan names its source `brand`); without one, no logo.
 
 ## Settings
 

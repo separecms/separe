@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-22
+updated: 2026-12-23
 ---
 
 # Plugin API: the plugin context, jobs and widgets
@@ -26,6 +26,9 @@ Identity and settings:
 - **`dataset`**: `{ name, visibility }`, or `null` where the plugin runs for the project and not for one dataset.
 - **`options`**: effective options, secrets included. `image` options carry their asset's `url`, `width`, `height` and `alt`.
 - **`siteOptions(site?)`**: the options of one site, its [per-site values](options-and-hooks.md#per-site-options) over the project-wide ones. Without a site, the project-wide options.
+- **`brand`**: the project's own [brand](../../guides/branding.md), without its organization's: `{ name, logo, logoDark, mark }`.
+  - A part the project did not set is `null`. An image has its public `url` and `png` (a PNG copy 96 px high).
+  - `await ctx.brand.read('logo')` returns the bytes of the PNG copy, or `null`.
 - **`publicUrl`**: the server's public address (`SEPARE_PUBLIC_URL` or the stored site address), without a trailing slash. Build absolute URLs of the plugin's routes with it: `` `${ctx.publicUrl}/plugins/seo/${ctx.project.id}/…` ``.
 - **`actor`**: `{ kind: 'user' | 'token' | 'anonymous' | 'system', id, label }`.
   - A personal agent token acts as its user (`via: 'agent'`).

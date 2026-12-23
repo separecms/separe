@@ -117,11 +117,59 @@ test('email: every project has suppressions, delivery events, the domain check a
   await expect(page.getByTestId('email-tab-suppressions')).toBeVisible()
   await page.goto(`/admin/p/${pid}/production/settings/email`)
   await expect(page.locator('#email-domain')).toBeVisible()
-  await expect(page.locator('#email-events')).toBeVisible()
+  // TES-962: delivery events are the project's own provider's; a project that inherits has none to set up.
+  await expect(page.locator('#email-events')).toHaveCount(0)
   await page.getByTestId('email-provider').click()
   await expect(page.getByRole('option', { name: 'SMTP' })).toBeVisible()
-  await expect(page.getByRole('option', { name: 'Resend' })).toBeVisible()
-  await page.keyboard.press('Escape')
+  await page.getByRole('option', { name: 'Resend' }).click()
+  await expect(page.locator('#email-events')).toBeVisible()
+})
+
+test('TES-962: the sandbox, debug mode, the hourly limit and the DKIM selector are under Advanced; a banner says the sandbox is on', async ({ page, api }) => {
+  const pid = (await (await api.post('/v1/projects', { data: { name: uid('Mail ') } })).json()).project.id
+  await page.goto(`/admin/p/${pid}/production/settings/email`)
+  const advanced = page.getByTestId('email-advanced')
+  await expect(advanced).toBeVisible()
+  await expect(page.getByTestId('email-sandbox-switch')).toBeHidden() // nothing set: folded
+  await expect(page.getByTestId('email-sandbox-banner')).toHaveCount(0)
+  await advanced.getByRole('button', { name: /^Advanced/ }).click()
+  await expect(advanced.getByLabel('Debug mode')).toBeVisible()
+  await expect(advanced.getByLabel('DKIM selector')).toBeVisible()
+  await advanced.getByTestId('email-sandbox-switch').click()
+  await advanced.getByPlaceholder('qa@example.com').fill('qa@example.com')
+  await advanced.getByLabel('At most per hour').fill('50')
+  // Saving sends what changed, and nothing else.
+  const sent = page.waitForRequest((r) => r.method() === 'PATCH' && r.url().endsWith(`/v1/projects/${pid}/email`))
+  await page.getByTestId('email-save').click()
+  expect((await sent).postDataJSON()).toEqual({ sandbox: { enabled: true, to: ['qa@example.com'] }, rateLimitPerHour: 50 })
+  await expect(page.getByTestId('email-sandbox-banner')).toContainText('qa@example.com')
+  // A value in force is never hidden: Advanced starts open.
+  await page.reload()
+  await expect(page.getByTestId('email-sandbox-switch')).toBeChecked()
+  await expect(advanced.getByLabel('At most per hour')).toHaveValue('50')
+})
+
+test('TES-959: emails take the name and logo from the Brand; a value stored in an earlier version is a row with Remove', async ({ page, api }) => {
+  const pid = (await (await api.post('/v1/projects', { data: { name: uid('Mail ') } })).json()).project.id
+  await page.goto(`/admin/p/${pid}/production/settings/email`)
+  const look = page.locator('#email-branding')
+  await expect(look.getByRole('link', { name: 'Settings › General' })).toHaveAttribute('href', new RegExp(`/p/${pid}/production/settings/general$`))
+  await expect(look.getByRole('button', { name: /^Remove/ })).toHaveCount(0)
+  // The API refuses new ones, so the stored logo address is put into the answer.
+  await page.route(`**/v1/projects/${pid}/email`, async (route) => {
+    if (route.request().method() !== 'GET') return route.fallback()
+    const response = await route.fetch(), json = await response.json()
+    json.settings.branding.logoUrl = 'https://cdn.example.com/logo.png'
+    await route.fulfill({ response, json })
+  })
+  await page.reload()
+  await expect(page.getByTestId('email-stored-logoUrl')).toContainText('https://cdn.example.com/logo.png')
+  await page.getByRole('button', { name: 'Remove the logo address of emails' }).click()
+  await expect(page.getByTestId('email-stored-logoUrl')).toHaveCount(0)
+  const sent = page.waitForRequest((r) => r.method() === 'PATCH' && r.url().endsWith(`/v1/projects/${pid}/email`))
+  await page.getByTestId('email-save').click()
+  expect((await sent).postDataJSON().branding).toMatchObject({ name: null, logoUrl: null })
+  await expect(page.getByText('Email settings saved')).toBeVisible()
 })
 
 test('email: fits a 375 px screen', async ({ page, api }) => {

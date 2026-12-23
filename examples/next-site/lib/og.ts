@@ -17,7 +17,7 @@ export const DEMO_OG_TEMPLATE = defineOgTemplate({
       h('div', { style: { display: 'flex', alignItems: 'center', gap: 14, width: '100%' } },
         // The logo sits on a white chip, so a logo in the brand colour stays visible on the panel.
         h('div', { $if: 'logo', style: { display: 'flex', padding: 8, borderRadius: 12, backgroundColor: '#ffffff' } },
-          h('img', { src: '{{logo}}', width: 36, height: 36, style: { width: 36, height: 36, objectFit: 'contain' } })),
+          h('img', { src: '{{logo}}', height: 36, style: { height: 36, maxWidth: 160, objectFit: 'contain' } })),
         h('div', { $if: 'site.name', style: { fontFamily: '{{theme.headingFont}}', fontSize: 26, fontWeight: 700 } }, '{{site.name}}')),
       h('div', { style: { display: 'flex', flexDirection: 'column', flexGrow: 1, justifyContent: 'center', width: '100%' } },
         h('div', { $if: 'eyebrow', style: { width: '100%', fontSize: 20, fontWeight: 700, letterSpacing: 2, textTransform: 'uppercase', opacity: 0.8 } }, '{{eyebrow}}'),

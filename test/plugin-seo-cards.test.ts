@@ -807,3 +807,37 @@ test('TES-471: a card drawn while its image is unreadable is not cached; it is d
   assert.ok(existsSync(join(dir, 'cache', 'plugins', 'seo', pid, `${info.v}.jpg`)))
   assert.equal((await call('GET', path, { token: null })).headers.get('x-separe-card'), 'hit')
 })
+
+test('TES-959: a card without a logo of its own has the project\'s Brand logo: never the organization\'s, the dark one on a dark surface, and a set logo wins', async () => {
+  const svg = (fill: string) => ({ raw: new TextEncoder().encode(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 200 50"><rect width="200" height="50" fill="${fill}"/></svg>`) as unknown as BodyInit, headers: { 'content-type': 'image/svg+xml' } })
+  const oid = app.project(pid).organizationId!
+  const reset = () => assert.equal(putOptions('seo', { logo: null, background: null, sites: [] }).status, 200)
+  const preview = async (q = '') => (await call('GET', `/plugins/seo/${pid}/cards/preview?id=about&json=1${q}`)).json
+  /** The colour at the logo's place, top left of the card. */
+  const pixel = async (q = '') => { const r = await call('GET', `/plugins/seo/${pid}/cards/preview?id=about${q}`); assert.equal(r.status, 200, r.text); return [...(await sharp(Buffer.from(r.bytes)).extract({ left: 100, top: 85, width: 1, height: 1 }).raw().toBuffer())] }
+  const near = (a: number[], b: number[]) => assert.ok(a.every((x, i) => Math.abs(x - b[i]) < 25), `${a} is about ${b}`)
+  reset()
+  assert.equal((await call('PUT', `/v1/organizations/${oid}/brand/logo`, svg('#00ff00'))).status, 200)
+  const before = await preview('&template=standard')
+  assert.equal(before.plan.themeSources.logo, 'default', 'the organization\'s logo does not reach a public card')
+  assert.equal((await call('PUT', `/v1/projects/${pid}/brand/logo`, svg('#ff0000'))).status, 200)
+  assert.equal((await call('PUT', `/v1/projects/${pid}/brand/logoDark`, svg('#0000ff'))).status, 200)
+  const own = await preview('&template=standard')
+  assert.equal(own.plan.themeSources.logo, 'brand')
+  assert.notEqual(own.v, before.v, 'a new logo is a new card')
+  near(await pixel('&template=standard'), [255, 0, 0])
+  near(await pixel(`&template=standard&theme=${encodeURIComponent('{"background":"#101010"}')}`), [0, 0, 255])
+  // The public card draws it too, for a visitor without a session.
+  const info = (await call('GET', `/plugins/seo/${pid}/cards/info?id=about`, { token: null })).json
+  assert.equal((await call('GET', info.url.replace('http://cms.test', ''), { token: null })).status, 200)
+  // A logo set for the cards, for all sites or for one, wins over the Brand.
+  assert.equal(putOptions('seo', { logo: { _type: 'image', asset: { _type: 'reference', _ref: imageId } } }).status, 200)
+  assert.equal((await preview('&template=standard')).plan.themeSources.logo, 'settings')
+  reset()
+  assert.equal(putOptions('seo', { sites: [{ site: 'main', logo: { _type: 'image', asset: { _type: 'reference', _ref: imageId } } }] }).status, 200)
+  assert.equal((await preview('&template=standard')).plan.themeSources.logo, 'settings')
+  reset()
+  // Without the logos the mark stands in; without a brand the card has no logo, as before.
+  for (const s of ['logo', 'logoDark']) await call('DELETE', `/v1/projects/${pid}/brand/${s}`)
+  assert.equal((await preview('&template=standard')).v, before.v)
+})

@@ -8,6 +8,7 @@
 // random file name is the capability, served public and immutable by GET /v1/brand/:file. Raster uploads are stored
 // as WebP without metadata, an SVG as it comes out of the sanitizer. Every image also gets a PNG copy 96 px high
 // (mail clients block SVG, and Outlook blocks WebP), and a mark its 32 px and 180 px PNGs for favicons.
+import { readFileSync } from 'node:fs'
 import sharp, { type Metadata, type Sharp } from 'sharp'
 import type { App } from '../server/context.ts'
 import type { Access, Principal } from '../auth/permissions.ts'
@@ -33,6 +34,8 @@ export interface EffectiveBrand {
   from: { name: BrandSource; logo: BrandSource; mark: BrandSource }
 }
 type BrandSource = 'project' | 'organization' | null
+/** ctx.brand of a plugin: the images and `read`, the bytes of an image's PNG copy (null for an empty slot). */
+export interface PluginBrand { name: string | null; logo: BrandImage | null; logoDark: BrandImage | null; mark: BrandImage | null; read(slot: BrandSlot): Promise<Uint8Array | null> }
 export interface BrandView { name: string | null; logo: BrandImage | null; logoDark: BrandImage | null; mark: BrandImage | null; effective: EffectiveBrand }
 /** The scope a brand belongs to. */
 export type BrandTarget = { scope: 'project'; project: Project } | { scope: 'organization'; organization: Organization }
@@ -157,14 +160,30 @@ export function brandSummary(app: App, target: BrandTarget): Omit<EffectiveBrand
 }
 
 /**
- * Emails sent for a project (src/email/service.ts brand()): `name` and `logoUrl` of Settings › Email › Branding fall
- * back to the project's brand, then the organization's (the PNG copy: mail clients block SVG and WebP).
+ * The name and logo of emails sent for a project (src/email/service.ts brand()): the project's brand, then the
+ * organization's (the PNG copy: mail clients block SVG and WebP).
  */
 export function emailBrandFallback(app: App, projectId: string): { name: string | null; logoUrl: string | null } {
   const project = app.admin.project(projectId)
   if (!project) return { name: null, logoUrl: null }
   const e = effectiveBrand(app, storedBrand(project.settings.brand), orgBrandOf(app, project.organizationId), 'project')
   return { name: e.name, logoUrl: e.logo?.png ?? e.mark?.png ?? null }
+}
+
+/**
+ * TES-959: the project's own brand for its plugins (ctx.brand), without the organization's: a plugin draws it in public
+ * places (share cards), and an organization's logo belongs on a website only when the project says so.
+ */
+export function pluginBrand(app: App, project: Project): PluginBrand {
+  const own = storedBrand(project.settings.brand)
+  return {
+    name: own.name ?? null, logo: image(app, own.logo, 'logo'), logoDark: image(app, own.logoDark, 'logoDark'), mark: image(app, own.mark, 'mark'),
+    async read(slot) {
+      const file = isBrandSlot(slot) ? own[slot] : undefined
+      const f = file ? await brandFile(app, `${stem(file)}.png`) : null
+      return f ? new Uint8Array(readFileSync(f.path)) : null
+    },
+  }
 }
 
 // ---------------------------------------------------------------------------------------------------------- images

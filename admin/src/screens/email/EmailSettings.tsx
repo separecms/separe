@@ -1,10 +1,12 @@
-// WS-N: project email settings: provider and credentials (write-only), sender, sandbox, debug mode, log retention and
-// limits, branding of the built-in templates, delivery-event webhooks and the domain check. TES-692: the same split as
+// WS-N: project email settings: provider and credentials (write-only), sender, the log, the look of emails,
+// delivery-event webhooks and the domain check; TES-962: sandbox, debug mode, the hourly limit and the DKIM selector
+// under Advanced, with a banner while the sandbox is on. TES-692: the same split as
 // Server admin › Email and Organization settings › Email: a Transport card for the transport in use (inherited from the
 // organization or the server, or the project's own) with Send test email and, for an own transport, Check connection
 // (TransportTest); the form below only edits and saves. A save that changes the project's own transport checks the
 // connection first (verify: true): a failed check saves nothing and shows its steps.
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { Link } from 'react-router'
 import { useQueryClient } from '@tanstack/react-query'
 import { AlertTriangle, CheckCircle2, CircleAlert, CircleX, Globe, KeyRound, Loader2, ShieldCheck } from 'lucide-react'
 import { toast } from 'sonner'
@@ -27,6 +29,7 @@ import { SettingRow, KeptFor } from '@/screens/settings/shared'
 import { noAutofill } from '@/lib/autofill'
 import { toastError } from '@/lib/toast'
 import { clone } from '@/lib/schema'
+import { Advanced } from '@/components/app/Advanced'
 import { SaveBar } from '@/components/app/SaveBar'
 import { Field, SecretInput } from './fields'
 import { TransportTest } from './TransportTest'
@@ -45,7 +48,7 @@ const TRANSPORT_SECRETS = ['smtp.pass', 'resend.apiKey', 'postmark.serverToken',
 
 /** WS-D 0.12: the shared SectionCard; rows inside are divided. */
 function Section({ title, description, children, id }: { title: string; description?: ReactNode; children: ReactNode; id?: string }) {
-  return <SectionCard id={id} title={title} description={description} bodyClassName="divide-y py-0 [&>div]:py-4">{children}</SectionCard>
+  return <SectionCard id={id} title={title} description={description} bodyClassName="divide-y py-0 [&>*]:py-4">{children}</SectionCard>
 }
 
 type Outcome = TransportOutcome<EmailSettingsView>
@@ -78,7 +81,10 @@ function Form({ view, outcome, setOutcome }: { view: EmailSettingsView; outcome:
   const checks = transportChanged && CONNECTS(draft.provider)
   const patch = () => {
     const { debug: _d, ...rest } = draft
-    return { ...rest, ...(Object.keys(secretChanges).length ? { secrets: secretChanges } : {}), ...(debugMinutes !== null ? { debug: { minutes: debugMinutes } } : {}) }
+    // Only what the person changed; a stored name or logo address (TES-959) is removed with null.
+    const changed = Object.fromEntries(Object.entries(rest).filter(([k, v]) => JSON.stringify(v) !== JSON.stringify(view.settings[k as keyof EmailSettings])))
+    const branding = changed.branding ? { branding: { ...draft.branding, name: draft.branding.name ?? null, logoUrl: draft.branding.logoUrl ?? null } } : {}
+    return { ...changed, ...branding, ...(Object.keys(secretChanges).length ? { secrets: secretChanges } : {}), ...(debugMinutes !== null ? { debug: { minutes: debugMinutes } } : {}) }
   }
   const save = async () => {
     setSaving(true)
@@ -104,6 +110,13 @@ function Form({ view, outcome, setOutcome }: { view: EmailSettingsView; outcome:
 
   return (
     <div className="space-y-5 pb-20" data-testid="email-settings">
+      {view.settings.sandbox.enabled && (
+        <Alert variant="warn" data-testid="email-sandbox-banner">
+          <AlertTriangle />
+          <AlertTitle>The sandbox is on</AlertTitle>
+          <AlertDescription className="break-words">Every email of this project goes to {view.settings.sandbox.to.join(', ')}, not to its recipients. Turn it off under Advanced.</AlertDescription>
+        </Alert>
+      )}
       <TransportCard view={view} canTest={canManage} />
       {!canManage && <Alert><ShieldCheck /><AlertTitle>Read-only</AlertTitle><AlertDescription>Changing email settings needs the email:manage permission (owners and admins have it).</AlertDescription></Alert>}
 
@@ -184,29 +197,7 @@ function Form({ view, outcome, setOutcome }: { view: EmailSettingsView; outcome:
         )}
       </Section>
 
-      <Section title="Sandbox" description="Send every email to test addresses instead of the real recipients, for example on a staging site. The email names the intended recipients." id="email-sandbox">
-        <div className="flex items-center justify-between gap-4">
-          <span className="text-sm">Redirect all emails</span>
-          <Switch checked={draft.sandbox.enabled} onCheckedChange={(v) => sub('sandbox', { enabled: v })} disabled={ro} aria-label="Sandbox" data-testid="email-sandbox-switch" />
-        </div>
-        <div><Field label="Test addresses (comma-separated, up to 10)"><Input value={draft.sandbox.to.join(', ')} onChange={(e) => sub('sandbox', { to: e.target.value.split(/[,\s]+/).map((x) => x.trim()).filter(Boolean) })} placeholder="qa@example.com" disabled={ro} /></Field></div>
-      </Section>
-
-      <Section title="Debug" description="Record the SMTP or API conversation of every email (credentials and message text are left out). Test emails always record it." id="email-debug">
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <span className="text-sm">{view.settings.debug.active && debugMinutes === null ? <>On until {fullDate(view.settings.debug.until)}</> : debugMinutes ? `On for ${debugMinutes >= 60 ? `${debugMinutes / 60} h` : `${debugMinutes} min`} after saving` : 'Not recording'}</span>
-          <Select value={debugMinutes === null ? 'keep' : String(debugMinutes)} onValueChange={(v) => setDebugMinutes(v === 'keep' ? null : Number(v))} disabled={ro}>
-            <SelectTrigger className="w-48" aria-label="Debug mode"><SelectValue /></SelectTrigger>
-            <SelectContent>
-              <SelectItem value="keep">{view.settings.debug.active ? 'Keep as is' : 'Off'}</SelectItem>
-              <SelectItem value="15">On for 15 minutes</SelectItem><SelectItem value="60">On for 1 hour</SelectItem><SelectItem value="1440">On for 24 hours</SelectItem>
-              {view.settings.debug.active && <SelectItem value="0">Turn off</SelectItem>}
-            </SelectContent>
-          </Select>
-        </div>
-      </Section>
-
-      <Section title="Log and limits" description="The log keeps every email's envelope and status. Bodies may contain personal data: keep them only as long as you need." id="email-log-settings">
+      <Section title="Log" description="The log keeps every email's envelope and status. Bodies may contain personal data: keep them only as long as you need." id="email-log-settings">
         <div className="flex items-center justify-between gap-4">
           <span className="text-sm"><span className="block">Keep message bodies</span><span className="block text-xs text-muted-foreground">Needed to preview and resend. The dev inbox always keeps them; account emails never.</span></span>
           <Switch checked={draft.log.storeBodies} onCheckedChange={(v) => sub('log', { storeBodies: v })} disabled={ro} aria-label="Keep message bodies" />
@@ -215,17 +206,23 @@ function Form({ view, outcome, setOutcome }: { view: EmailSettingsView; outcome:
           <span className="text-sm"><span className="block">Mask recipients</span><span className="block text-xs text-muted-foreground">Store j***@example.com once an email is sent.</span></span>
           <Switch checked={draft.log.maskRecipients} onCheckedChange={(v) => sub('log', { maskRecipients: v })} disabled={ro} aria-label="Mask recipients" />
         </div>
-        <div className="grid gap-3 sm:grid-cols-3">
+        <div className="grid gap-3 sm:grid-cols-2">
           <KeptFor label="The log is kept for" kept={`${draft.log.retentionDays} days`} to={p.to('settings', 'retention')} />
           <Field label="Keep bodies (days)"><Input type="number" min={1} max={90} value={draft.log.bodyDays} onChange={(e) => sub('log', { bodyDays: Number(e.target.value) })} disabled={ro || !draft.log.storeBodies} /></Field>
-          <Field label="At most per hour"><Input type="number" min={1} max={100000} value={draft.rateLimitPerHour} onChange={(e) => set('rateLimitPerHour', Number(e.target.value))} disabled={ro} /></Field>
         </div>
       </Section>
 
-      <Section title="Branding" description="The layout of built-in emails (automations, form notifications, tests): wordmark or logo, button colour and a footer line." id="email-branding">
+      <Section title="Look of emails" description={<>The name and logo in emails are the project's Brand, in <Link to={p.to('settings', 'general')} className="underline underline-offset-4 hover:text-foreground">Settings › General</Link>.</>} id="email-branding">
+        {(['name', 'logoUrl'] as const).map((k) => draft.branding[k] && (
+          <div key={k} className="flex items-center justify-between gap-4" data-testid={`email-stored-${k}`}>
+            <span className="min-w-0 text-sm">
+              <span className="block">{k === 'name' ? 'Name' : 'Logo address'}: <span className="font-medium break-all">{draft.branding[k]}</span></span>
+              <span className="block text-xs text-muted-foreground">Set in an earlier version. Emails use it instead of the Brand until you remove it.</span>
+            </span>
+            <Button variant="outline" size="sm" onClick={() => sub('branding', { [k]: undefined })} disabled={ro} aria-label={k === 'name' ? 'Remove the name of emails' : 'Remove the logo address of emails'}>Remove</Button>
+          </div>
+        ))}
         <div className="grid gap-3 sm:grid-cols-2">
-          <Field label="Name"><Input value={draft.branding.name ?? ''} onChange={(e) => sub('branding', { name: e.target.value || null })} placeholder={p.project.name} disabled={ro} /></Field>
-          <Field label="Logo URL (https)"><Input value={draft.branding.logoUrl ?? ''} onChange={(e) => sub('branding', { logoUrl: e.target.value || null })} placeholder="https://example.com/logo.png" disabled={ro} /></Field>
           <Field label="Accent colour">
             <div className="flex gap-2">
               <input type="color" aria-label="Pick the accent colour" value={draft.branding.accentColor ?? '#2b3fd8'} onChange={(e) => sub('branding', { accentColor: e.target.value })} disabled={ro} className="h-9 w-12 shrink-0 cursor-pointer rounded-md border bg-transparent p-1 disabled:cursor-not-allowed" />
@@ -236,13 +233,48 @@ function Form({ view, outcome, setOutcome }: { view: EmailSettingsView; outcome:
         </div>
       </Section>
 
-      <EventsCard view={view} events={view.events} provider={prov} sec={sec} draft={draft} setSendgridKey={(v) => sub('sendgrid', { webhookPublicKey: v })} ro={ro} />
-      <DomainCard view={view} selector={draft.domain.dkimSelector} setSelector={(v) => sub('domain', { dkimSelector: v })} ro={ro} />
+      {prov !== 'inherit' && <EventsCard view={view} events={view.events} provider={prov} sec={sec} draft={draft} setSendgridKey={(v) => sub('sendgrid', { webhookPublicKey: v })} ro={ro} />}
+      <DomainCard view={view} selector={draft.domain.dkimSelector} />
+
+      <Advanced card testId="email-advanced" hint="Sandbox, debug mode, the hourly limit and the DKIM selector" inUse={usesAdvanced(view.settings)}>
+        <div className="-my-6 divide-y">
+          <SettingRow label="Sandbox" description="Send every email to test addresses instead of the real recipients, for example on a staging site. The email names the intended recipients.">
+            <div className="space-y-3" id="email-sandbox">
+              <div className="flex items-center justify-between gap-4">
+                <span className="text-sm">Redirect all emails</span>
+                <Switch checked={draft.sandbox.enabled} onCheckedChange={(v) => sub('sandbox', { enabled: v })} disabled={ro} aria-label="Sandbox" data-testid="email-sandbox-switch" />
+              </div>
+              <Field label="Test addresses (comma-separated, up to 10)"><Input value={draft.sandbox.to.join(', ')} onChange={(e) => sub('sandbox', { to: e.target.value.split(/[,\s]+/).map((x) => x.trim()).filter(Boolean) })} placeholder="qa@example.com" disabled={ro} /></Field>
+            </div>
+          </SettingRow>
+          <SettingRow label="Debug" description="Record the SMTP or API conversation of every email (credentials and message text are left out). Test emails always record it.">
+            <div className="flex flex-wrap items-center justify-between gap-3" id="email-debug">
+              <span className="text-sm">{view.settings.debug.active && debugMinutes === null ? <>On until {fullDate(view.settings.debug.until)}</> : debugMinutes ? `On for ${debugMinutes >= 60 ? `${debugMinutes / 60} h` : `${debugMinutes} min`} after saving` : 'Not recording'}</span>
+              <Select value={debugMinutes === null ? 'keep' : String(debugMinutes)} onValueChange={(v) => setDebugMinutes(v === 'keep' ? null : Number(v))} disabled={ro}>
+                <SelectTrigger className="w-48" aria-label="Debug mode"><SelectValue /></SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="keep">{view.settings.debug.active ? 'Keep as is' : 'Off'}</SelectItem>
+                  <SelectItem value="15">On for 15 minutes</SelectItem><SelectItem value="60">On for 1 hour</SelectItem><SelectItem value="1440">On for 24 hours</SelectItem>
+                  {view.settings.debug.active && <SelectItem value="0">Turn off</SelectItem>}
+                </SelectContent>
+              </Select>
+            </div>
+          </SettingRow>
+          <SettingRow label="At most per hour" htmlFor="email-rate-limit" description="More emails than this wait in the queue. Nothing is dropped.">
+            <Input id="email-rate-limit" type="number" min={1} max={100000} value={draft.rateLimitPerHour} onChange={(e) => set('rateLimitPerHour', Number(e.target.value))} disabled={ro} className="w-40" />
+          </SettingRow>
+          <SettingRow label="DKIM selector" htmlFor="email-dkim-selector" description="The domain check finds it by itself for most providers. Enter it when the check does not see your DKIM record.">
+            <Input id="email-dkim-selector" value={draft.domain.dkimSelector ?? ''} onChange={(e) => sub('domain', { dkimSelector: e.target.value || null })} placeholder="Automatic" disabled={ro} className="w-60" />
+          </SettingRow>
+        </div>
+      </Advanced>
 
       {canManage && dirty && <SaveBar dirty saving={saving} onSave={save} onReset={reset} label={checks ? 'Check and save' : undefined} resetLabel="Discard" testId="email-save-bar" saveTestId="email-save" className="-mx-4 px-4 sm:mx-0 sm:rounded-xl sm:border" />}
     </div>
   )
 }
+/** A value under Advanced that differs from the default: the section starts open, so nothing in force is hidden. */
+const usesAdvanced = (s: EmailSettings) => s.sandbox.enabled || s.sandbox.to.length > 0 || !!s.debug.active || s.rateLimitPerHour !== 500 || !!s.domain.dkimSelector
 const stripDebug = (s: EmailSettings) => ({ ...s, debug: null })
 
 /**
@@ -278,7 +310,6 @@ function TransportCard({ view: v, canTest }: { view: EmailSettingsView; canTest:
         : null}
       from={e.from} fromNote={!own && v.settings.from ? <span className="text-muted-foreground"> (the project's own)</span> : null} replyTo={e.replyTo}
       rows={[
-        v.settings.sandbox.enabled && { label: 'Sandbox', className: 'break-all', value: `On: every email goes to ${v.settings.sandbox.to.join(', ') || 'the test addresses'}` },
         !!statusText && { label: 'Status', testId: 'email-status-text', className: 'flex min-w-0 items-start gap-1.5', value: <>
           {failing ? <CircleAlert className="mt-0.5 size-4 shrink-0 text-destructive" aria-hidden />
             : !e.delivers ? <AlertTriangle className="mt-0.5 size-4 shrink-0 text-amber-600" aria-hidden />
@@ -352,7 +383,7 @@ function EventsCard({ view, events, provider, sec, draft, setSendgridKey, ro }: 
 }
 
 const MARK = { pass: <CheckCircle2 className="size-4 shrink-0 text-emerald-600" />, warn: <AlertTriangle className="size-4 shrink-0 text-amber-600" />, fail: <CircleX className="size-4 shrink-0 text-destructive" /> }
-function DomainCard({ view, selector, setSelector, ro }: { view: EmailSettingsView; selector: string | null; setSelector: (v: string | null) => void; ro: boolean }) {
+function DomainCard({ view, selector }: { view: EmailSettingsView; selector: string | null }) {
   const p = useProject()
   const fromDomain = /@([^>\s]+)>?\s*$/.exec(view.effective.from)?.[1] ?? ''
   const [domain, setDomain] = useState('')
@@ -368,7 +399,6 @@ function DomainCard({ view, selector, setSelector, ro }: { view: EmailSettingsVi
     <Section title="Domain check" description="Receivers trust mail whose domain publishes SPF, DKIM and DMARC records. Gmail and Yahoo require them." id="email-domain">
       <form onSubmit={check} className="flex flex-wrap items-end gap-2">
         <Field label="Domain" className="flex-1 basis-48"><Input value={domain} onChange={(e) => setDomain(e.target.value)} placeholder={fromDomain || 'example.com'} /></Field>
-        <Field label="DKIM selector" className="w-40"><Input value={selector ?? ''} onChange={(e) => setSelector(e.target.value || null)} placeholder="Automatic" disabled={ro} /></Field>
         <Button type="submit" variant="outline" disabled={busy || (!domain.trim() && !fromDomain)} data-testid="email-domain-check">{busy ? <Loader2 className="animate-spin" /> : <Globe />}Check</Button>
       </form>
       {r && (

@@ -21,7 +21,7 @@ export interface EmailSettings {
   debug: { until: string | null; active?: boolean }
   log: { storeBodies: boolean; bodyDays: number; retentionDays: number; maskRecipients: boolean }
   rateLimitPerHour: number
-  branding: { name: string | null; logoUrl: string | null; accentColor: string | null; footer: string | null }
+  branding: { /** TES-959: stored by an older version, only while stored */ name?: string; logoUrl?: string; accentColor: string | null; footer: string | null }
   domain: { dkimSelector: string | null }
 }
 export interface SecretState { set: boolean; hint: string | null; updatedAt: string | null }
