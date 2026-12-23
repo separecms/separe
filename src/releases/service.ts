@@ -23,6 +23,7 @@ import { newTxId, nowIso } from '../lib/ids.ts'
 import { isObj, clone, type Obj } from '../lib/json.ts'
 import { can, expand, limitsReads, reportedTypes, UNRESTRICTED, type Access, assertCan } from '../auth/permissions.ts'
 import { NO_WRITE_SCOPES } from '../auth/write-scope.ts' // TES-583
+import { assertActionInScope, assertInWriteScope, assertVersionChangeInScope, assertVersionInScope } from '../content/write-scope.ts'
 import { privacyOf, isPrivateDoc, readsSubmissions, formSubmissionsForbidden } from '../content/visibility.ts'
 import { ReleaseStore, type Planner, type WaitingCode, type DocumentSchedule, type Release, type ReleaseError, type ReleaseState, type ReleaseSummary, type ReleaseType, type ReleaseVersion } from './store.ts'
 import { RELEASE_ID } from './perspective.ts'
@@ -266,6 +267,7 @@ class ReleaseService {
         details: { documents: outside.length }, hint: 'Ask someone whose role covers every document type in the release',
       })
     }
+    for (const v of versions) assertVersionInScope(this.app.content, ctx, v) // TES-583
   }
 
   /**
@@ -594,6 +596,8 @@ class ReleaseService {
     }
     const action = input.action ?? (input.document || input.patch ? 'upsert' : existing?.action ?? 'upsert')
     if (action !== 'upsert' && action !== 'unpublish') throw new SepareError(422, 'bad_request', 'action must be upsert or unpublish')
+    let started: Doc | undefined // TES-583: what the version starts from
+    let written: Obj | null = null // and what the caller makes of it, before the server's own changes
     let document: Doc | null = null
     let validation: ValidationResult = { valid: true, errors: [], warnings: [] }
     if (action === 'unpublish') {
@@ -618,10 +622,14 @@ class ReleaseService {
       const from = existing?.document ?? (input.from === 'published' ? pub : draft ?? pub)
       // TES-858: without content:private-fields the version keeps the private values it starts from.
       guardPrivateFields(ctx.access, ctx.ds.name, schema, type, content, (existing?.document ?? draft ?? pub) as Doc | undefined, !isObj(input.document))
+      started = from as Doc | undefined
+      written = clone(content)
       const prepared = this.app.content.prepareVersion(ctx, content, docId, type, { base: stampOf(from?._ai), changed: isObj(input.document) || !!input.patch })
       document = prepared.document
       validation = prepared.validation
     }
+    assertVersionChangeInScope(this.app.content, ctx, { existing: existing ?? null, from: started, to: { documentId: docId, type, action, document: written } }) // TES-583
+    if (document) assertInWriteScope(ctx, docId, [document], { when: 'after', isNew: !started })
     const record = { releaseId: id, documentId: docId, action, type, document: document ? stripSystem(document) : null, rev: newTxId(),
       baseRev: existing ? existing.baseRev : (pub?._rev as string | undefined) ?? null, createdBy: existing?.createdBy ?? ctx.access.author, editors: this.#editors(ctx, docId, existing, input, !!draft) }
     return { docId, type, action, existing, validation, record }
@@ -646,6 +654,7 @@ class ReleaseService {
     const v = this.store.version(ctx.ds.id, id, documentId)
     if (!v || !this.#visible(ctx, [v]).length) throw new SepareError(404, 'version_not_found', `Document ${documentId} is not in release ${id}`)
     assertCan(ctx.access, 'content:write', ctx.ds.name, v.type)
+    assertVersionInScope(this.app.content, ctx, v) // TES-583
     this.store.removeVersion(ctx.ds.id, id, documentId)
     this.#audit(ctx, 'release.document_removed', r, { documentId })
     return { ok: true, release: this.view(this.store.release(ctx.ds.id, id)!) }
@@ -664,7 +673,8 @@ class ReleaseService {
     this.#need(ctx, 'content:read')
     const r = this.#release(ctx, id)
     const versions = this.store.versions(ctx.ds.id, id)
-    return this.#check(ctx, r, versions, r.state === 'scheduled' ? r.publishAt ?? undefined : undefined)
+    // TES-583: the report is about the documents; who may publish them is asked by the publish and its dry run.
+    return this.#check({ ...ctx, access: { ...ctx.access, writeScopes: NO_WRITE_SCOPES } }, r, versions, r.state === 'scheduled' ? r.publishAt ?? undefined : undefined)
   }
 
   /**
@@ -924,6 +934,7 @@ class ReleaseService {
         plan.push({ documentId: v.documentId, type: v.type, action: 'upsert', document: snap })
       } else if (cur) plan.push({ documentId: v.documentId, type: v.type, action: 'unpublish', document: null })
     }
+    for (const p of plan) assertVersionInScope(this.app.content, ctx, p) // TES-583: what it brings back, too
     if (!plan.length) throw new SepareError(409, 'nothing_to_revert', `Every document of release ${id} is already as it was before`)
     const created = this.create(ctx, { title: opts.title ?? `Revert “${r.title}”`.slice(0, 200), description: `Restores the documents of release ${r.id} (published ${r.publishedAt}) to their previous revisions.`, releaseType: 'asap' }, r.id)
     for (const p of plan) {
@@ -955,7 +966,7 @@ class ReleaseService {
     const pub = raw.get(docId), draft = raw.get(`drafts.${docId}`)
     const doc = draft ?? pub
     if (!doc) throw documentNotFound(docId)
-    this.#assertDocument(ctx, docId)
+    this.#assertDocument(ctx, docId, action)
     assertTypesUnlocked(this.app, ctx.project.id, [doc._type]) // TES-684: a locked type's documents are not scheduled
     if (!schedulingEnabled(this.app.schemas.get(ctx.project.id).get(doc._type))) { // 0.29: options.schedule false
       throw new SepareError(422, 'scheduling_disabled', `"${doc._type}" documents cannot be scheduled (the type sets options.schedule to false)`,
@@ -1028,6 +1039,7 @@ class ReleaseService {
     const d = raw.get(`drafts.${s.documentId}`) ?? raw.get(s.documentId)
     if (d && !this.app.content.canRead(ctx, d)) throw new SepareError(404, 'schedule_not_found', `Schedule ${scheduleId} not found`, { hint: 'list_schedules shows the pending ones' })
     if (d && !can(ctx.access, 'content:publish', ctx.ds.name, d._type)) throw new SepareError(403, 'type_not_allowed', `You may not publish "${d._type}" documents`)
+    if (d && s.plannedBy !== ctx.access.author) assertActionInScope(this.app.content, ctx, s.documentId, s.action) // TES-583: everybody may take back their own plan
     if (!this.store.updateSchedule(s.id, { state: 'cancelled' }, ['scheduled', 'failed'])) throw new SepareError(409, 'schedule_state', `Schedule ${scheduleId} is ${s.state}`)
     this.#audit(ctx, 'schedule.cancelled', null, { scheduleId: s.id, documentId: s.documentId, action: s.action })
     this.onScheduleChange?.()
@@ -1051,6 +1063,7 @@ class ReleaseService {
     if (!can(ctx.access, 'content:publish', ctx.ds.name, d._type)) throw new SepareError(403, 'type_not_allowed', `You may not publish "${d._type}" documents`)
     const locked = this.app.sharing.refusal(ctx, d, 'edit') // TES-852
     if (locked) throw locked
+    assertActionInScope(this.app.content, ctx, s.documentId, s.action) // TES-583
     if (s.state !== 'scheduled' && s.state !== 'failed') throw new SepareError(409, 'schedule_state', `Schedule ${scheduleId} is ${s.state}`, { hint: 'Only pending and failed schedules can move; make a new one with schedule_document' })
     if (!schedulingEnabled(this.app.schemas.get(ctx.project.id).get(d._type))) {
       throw new SepareError(422, 'scheduling_disabled', `"${d._type}" documents cannot be scheduled (the type sets options.schedule to false)`, { details: { type: d._type }, hint: 'Cancel the schedule, or let an admin remove options.schedule from the type' })
@@ -1097,7 +1110,7 @@ class ReleaseService {
         const raw = this.app.store.load(ctx.ds), id = what.schedule.documentId
         const doc = raw.get(`drafts.${id}`) ?? raw.get(id)
         if (!doc) return null // gone: the run says so
-        this.#assertDocument(ctx, id)
+        this.#assertDocument(ctx, id, what.schedule.action)
         types = [doc._type]
       }
       const forms = privacyOf(this.app.schemas.get(ctx.project.id)).forms
@@ -1110,7 +1123,7 @@ class ReleaseService {
     }
   }
   /** The caller reads the document (both versions), may publish its type, and may edit it when it is restricted or locked (TES-852). */
-  #assertDocument(ctx: Ctx, docId: string) {
+  #assertDocument(ctx: Ctx, docId: string, action: 'publish' | 'unpublish') {
     const raw = this.app.store.load(ctx.ds)
     const pub = raw.get(docId), draft = raw.get(`drafts.${docId}`)
     const doc = draft ?? pub
@@ -1118,6 +1131,7 @@ class ReleaseService {
     if (!can(ctx.access, 'content:publish', ctx.ds.name, doc._type)) throw new SepareError(403, 'type_not_allowed', `You may not publish "${doc._type}" documents`)
     const locked = this.app.sharing.refusal(ctx, doc, 'edit')
     if (locked) throw locked
+    assertActionInScope(this.app.content, ctx, docId, action) // TES-583: their write limits, with the draft as it is now
   }
   /** TES-981: why the plan may not run now: everybody whose right it needs must be able to publish it. */
   #heldBack(ctx: Ctx, planner: Planner, what: Parameters<ReleaseService['mayPublish']>[1]): WaitingCode | null {
@@ -1214,7 +1228,7 @@ class ReleaseService {
     this.#need(ctx, 'content:publish')
     const s = this.store.schedule(scheduleId)
     if (!s || s.datasetId !== ctx.ds.id || s.state !== 'scheduled' || !s.waiting) throw new SepareError(409, 'schedule_state', `Schedule ${scheduleId} does not wait for a person`, { hint: 'list_schedules shows what is planned and what waits' })
-    this.#assertDocument(ctx, s.documentId)
+    this.#assertDocument(ctx, s.documentId, s.action)
     const txId = newTxId()
     const action = { actionType: s.action, id: s.documentId, ...(s.action === 'publish' && opts.rev ? { ifDraftRevisionId: opts.rev } : {}) }
     if (opts.dryRun) { this.app.content.actions(ctx, [action], { dryRun: true }); return s }

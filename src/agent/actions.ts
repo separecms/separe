@@ -4,6 +4,7 @@
 // Pipeline: resolve target fields → JSON Schema from the content model → LLM (structured output) → convert →
 // dry-run edit through the normal write pipeline (schema engine validation) → one retry with the validation errors →
 // apply as `create`/`edit` actions. Results only ever land in drafts; dryRun returns the proposed patch.
+import { assertFieldsInScope, assertWholeDocument } from '../content/write-scope.ts' // TES-583
 import { randomUUID } from 'node:crypto'
 import { runApprovedBy, isPerson } from '../ai/provenance.ts' // TES-560
 import sharp from 'sharp'
@@ -158,6 +159,7 @@ export class AgentActions {
         throw new SepareError(403, 'type_not_allowed', `This token may not write "${plan.type.name}" documents`, { details: { type: plan.type.name, types: reportedTypes(ctx.access) } })
       }
     }
+    for (const plan of plans) this.#assertWritable(ctx, plan) // TES-583
     const usage: LlmUsage = { inputTokens: 0, outputTokens: 0 }
     let model = provider.model
     let answeredBy = provider.name
@@ -617,6 +619,12 @@ export class AgentActions {
     const input = `<content_type name="${p.type.name}"${p.type.title ? ` title="${p.type.title}"` : ''}>\n${p.type.description ?? ''}\n${typeLines}\n</content_type>\n` +
       `<document id="${p.docId}">\n${docJson}\n</document>${sources}\n<instruction>\n${task}\n</instruction>\n<fields_to_write>\n${fieldLines}\n</fields_to_write>`
     return { ...p, system: '', input, locale } as Plan
+  }
+
+  /** TES-583: a write limit that refuses the result says so before the model call is paid for. */
+  #assertWritable(ctx: Ctx, plan: Plan) {
+    if (plan.created) return assertWholeDocument(ctx, plan.docId, plan.type.name, 'create')
+    assertFieldsInScope(this.app.content, ctx, plan.docId, plan.type.name, plan.targets.flatMap((t) => (t.path ? [t.path] : [])))
   }
 
   /**

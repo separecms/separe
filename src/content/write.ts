@@ -42,7 +42,7 @@ import { readTracker } from '../lib/read-tracker.ts'
 import { trashEntries } from './trash-entries.ts' // 0.40 (TES-387)
 import { collectRefs, queryError } from './views.ts'
 import { guardPrivateFields, redactFor, redactIssues } from './private-fields.ts' // TES-858
-import { assertChangeInScope, assertInWriteScope, hasWriteScope, versionsOf } from './write-scope.ts' // TES-583
+import { assertChangeInScope, assertInWriteScope, assertWholeDocument, hasWriteScope, versionsOf } from './write-scope.ts' // TES-583
 import { isTemplate, templatesAllowed, noTemplates, MAX_TEMPLATE_DESCRIPTION } from './templates.ts' // TES-482 (N1)
 import type { ContentService } from './service.ts'
 import { SYSTEM, TRANSACTION_ID, REVISION_HINT, baseOf, draftOf, isDraftId, takenDown, type CopyMutation, type Ctx, type Mutation, type PatchSpec, type PublishedVersion, type ReviewHook, type VisibilityChange, type WriteOptions, type WriteResult, type WriteWarning } from './types.ts'
@@ -258,6 +258,9 @@ function checkTypeLocks(svc: ContentService, w: WriteRun) {
 function checkWriteScopes(svc: ContentService, w: WriteRun) {
   if (!hasWriteScope(w.ctx.access)) return
   for (const id of new Set([...w.ws.keys()].map(baseOf))) {
+    const kind = w.opts.kinds.get(id) ?? w.opts.kinds.get(draftOf(id))
+    const type = (w.get(id) ?? w.get(draftOf(id)))?._type
+    if (kind === 'review' && type) assertWholeDocument(w.ctx, id, type, 'review') // a review speaks for the whole document
     assertChangeInScope(svc, w.ctx, { id, before: versionsOf(w.raw, id), after: { published: w.get(id), draft: w.get(draftOf(id)) }, publish: w.opts.kinds.get(id) === 'publish' })
   }
 }
@@ -1031,7 +1034,7 @@ function commit(svc: ContentService, w: WriteRun, mutations: (Mutation | CopyMut
       ? [...opts.contentFrom].filter(([id]) => isDraftId(id) && !raw.has(id) && !raw.has(baseOf(id)) && upserts.some((d) => d._id === id)).map(([id, from]) => ({ to: baseOf(id), from: from as Doc, doc: upserts.find((d) => d._id === id) }))
       : []
     const inTransaction = copies.length ? () => { opts.inTransaction?.(); svc.sharing!.copy(ctx, copies) } : opts.inTransaction
-    svc.commit(ctx, write, { events, visibility: visChanges, inTransaction, publicChange })
+    svc.commit(ctx, write, { events, visibility: visChanges, inTransaction, publicChange, writeScope: 'checked' })
     w.review?.afterCommit?.()
   }
   // TES-858: what comes back is what the caller may read: no private field values without content:private-fields.

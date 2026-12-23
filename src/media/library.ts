@@ -7,6 +7,7 @@ import { readFileSync, statSync } from 'node:fs'
 import sharp from 'sharp'
 import type { App } from '../server/context.ts'
 import { systemCommit, type Ctx } from '../content/service.ts'
+import { assertCommitInScope, hasWriteScope } from '../content/write-scope.ts' // TES-583
 import { can, type Access, assertCan } from '../auth/permissions.ts'
 import { SepareError, badRequest } from '../lib/errors.ts'
 import type { Obj } from '../lib/json.ts'
@@ -593,15 +594,21 @@ class MediaLibrary {
         touched.push({ id: String(doc._id), type: t._type, draft: String(doc._id).startsWith('drafts.') })
       }
     }
-    return { mutations, touched, ...this.#access(ctx, touched, scope) }
+    return { mutations, touched, ...this.#access(ctx, touched, scope, mutations) }
   }
 
   /**
    * TES-547: may the caller change these documents? A draft needs content:write on its type, a published document
    * content:publish. Checked before anything is uploaded, so a refused replace leaves no file behind; a dry run says it.
    */
-  #access(ctx: Ctx, touched: { id: string; type: string; draft: boolean }[], scope: 'all' | 'drafts') {
+  #access(ctx: Ctx, touched: { id: string; type: string; draft: boolean }[], scope: 'all' | 'drafts', mutations: Obj[]) {
     const needs = [...new Set(touched.map((t) => (t.draft ? 'content:write' : 'content:publish')))].sort()
+    // TES-583: a write limit that keeps the save out says so before the upload; the pipeline asks again.
+    const limited = touched.length && hasWriteScope(ctx.access) ? this.#outsideScope(ctx, touched, mutations) : []
+    if (limited.length) {
+      return { needs, allowed: false as const, required: 'write_scope', denied: limited,
+        hint: 'Your role or token may change only some documents or fields, and the file is used outside them. Ask someone without that limit to replace the file' }
+    }
     const denied = touched.filter((t) => !can(ctx.access, t.draft ? 'content:write' : 'content:publish', ctx.ds.name, t.type))
     if (!denied.length) {
       // An agent's change of a published document of a type with ai.requireHumanReview is refused by the write
@@ -625,6 +632,13 @@ class MediaLibrary {
     return { needs, allowed: false as const, required: publish ? 'content:publish' : 'content:write', denied: denied.map((t) => t.id), hint }
   }
 
+  /** TES-583: the versions a write scope keeps the caller from changing. */
+  #outsideScope(ctx: Ctx, touched: { id: string }[], mutations: Obj[]): string[] {
+    return touched.filter((t, i) => {
+      try { assertCommitInScope(this.app.content, ctx, [mutations[i].createOrReplace as Doc], []); return false } catch (e) { if (e instanceof SepareError) return true; throw e }
+    }).map((t) => t.id)
+  }
+
   /** Refuse a plan the caller may not carry out (before an upload or a write). */
   #assertAllowed(p: { allowed: boolean; required?: string; denied?: string[]; hint?: string }) {
     if (p.allowed) return
@@ -632,6 +646,7 @@ class MediaLibrary {
     if (p.required === 'human_review') {
       throw new SepareError(409, 'human_review_required', `${p.denied!.length} published document(s) that use the file are published only after a person's review`, { details: { rule: 'ai.requireHumanReview', documents: p.denied }, hint: p.hint })
     }
+    if (p.required === 'write_scope') throw new SepareError(403, 'document_out_of_scope', `${p.denied!.length} document version(s) that use the file are outside what you may change`, { details: { documents: p.denied }, hint: p.hint })
     throw new SepareError(403, 'forbidden', `Missing permission: ${p.required} (for ${p.denied!.length} document version(s) that use the file)`, { details: { required: p.required, documents: p.denied }, hint: p.hint })
   }
 

@@ -175,6 +175,24 @@ export function assertChangeInScope(svc: ContentService, ctx: Ctx, change: Docum
   }
 }
 
+/**
+ * Documents written outside the write pipeline (Submissions, whatever commits on its own): the same question, asked by
+ * ContentService.commit itself unless the caller says it asked. A path that forgets the check is refused what the
+ * limit does not allow, it does not get around it.
+ */
+export function assertCommitInScope(svc: ContentService, ctx: Ctx, upserts: readonly Doc[], deletes: readonly string[]): void {
+  if (!hasWriteScope(ctx.access)) return
+  const raw = svc.store.load(ctx.ds)
+  const next = new Map<string, Doc | undefined>([...upserts.map((d) => [d._id, d] as const), ...deletes.map((id) => [id, undefined] as const)])
+  const after = (id: string) => (next.has(id) ? next.get(id) : raw.get(id))
+  for (const id of new Set([...next.keys()].map(baseOf))) {
+    const before = versionsOf(raw, id)
+    const now = { published: after(id), draft: after(draftOf(id)) }
+    assertChangeInScope(svc, ctx, { id, before, after: now })
+    assertInWriteScope(ctx, id, each(now), { when: 'after', isNew: !before.published && !before.draft })
+  }
+}
+
 /** The stored versions of a document. */
 export const versionsOf = (raw: { get(id: string): Doc | undefined }, id: string): Versions => {
   const b = baseOf(id)
@@ -190,8 +208,61 @@ export function assertPublishInScope(svc: ContentService, ctx: Ctx, id: string, 
   const before = versionsOf(svc.store.load(ctx.ds), id)
   const next = version ?? before.draft ?? before.published
   if (!next) return
-  assertChangeInScope(svc, ctx, { id: baseOf(id), before, after: { published: next }, publish: true })
+  // A release's version leaves the draft where it is; publishing a draft uses it up.
+  assertChangeInScope(svc, ctx, { id: baseOf(id), before, after: { published: next, ...(version ? { draft: before.draft } : {}) }, publish: true })
   assertInWriteScope(ctx, baseOf(id), [next], { when: 'after', isNew: !before.published && !before.draft })
+}
+
+/** May the caller change these fields (paths) of a stored document? Asked before work that costs something, such as a model call. */
+export function assertFieldsInScope(svc: ContentService, ctx: Ctx, id: string, type: string, paths: readonly string[]): void {
+  if (!hasWriteScope(ctx.access) || outsideWriteScopes(type)) return
+  assertInWriteScope(ctx, baseOf(id), each(versionsOf(svc.store.load(ctx.ds), id)))
+  const fields = [...new Set(paths.map((p) => /^\w+/.exec(p)?.[0] ?? p))]
+  const schema = svc.schemas.get(ctx.project.id)
+  for (const s of ctx.access.writeScopes) {
+    const reads = filterReads(s)
+    const frozen = fields.filter((f) => reads.includes(f)), outside = s.fields ? fields.filter((f) => !s.fields!.includes(f)) : []
+    if (frozen.length) throw fieldsRefused(ctx, schema, baseOf(id), type, s, frozen, { frozen: true })
+    if (outside.length) throw fieldsRefused(ctx, schema, baseOf(id), type, s, outside, {})
+  }
+}
+
+// ---------------------------------------------------------------- versions in releases (they are stored outside the dataset)
+/** One version of a release: what publishing the release does to the document. */
+export interface PlannedVersion { documentId: string; type: string; action: 'upsert' | 'unpublish'; document: Obj | null }
+const versionDoc = (v: PlannedVersion): Doc | undefined => (v.action === 'upsert' && v.document ? { ...v.document, _id: v.documentId, _type: v.type } as Doc : undefined)
+
+/** May the caller publish the document (its draft goes live), or take it offline? For schedules and plans. */
+export function assertActionInScope(svc: ContentService, ctx: Ctx, id: string, action: 'publish' | 'unpublish'): void {
+  if (action === 'publish') return assertPublishInScope(svc, ctx, id)
+  if (!hasWriteScope(ctx.access)) return
+  const before = versionsOf(svc.store.load(ctx.ds), id)
+  if (before.published) assertChangeInScope(svc, ctx, { id: baseOf(id), before, after: { draft: before.draft ?? before.published } })
+}
+
+/** May the caller put this version live? For publishing, planning and dropping a version of a release. */
+export function assertVersionInScope(svc: ContentService, ctx: Ctx, v: PlannedVersion): void {
+  if (!hasWriteScope(ctx.access)) return
+  if (v.action === 'unpublish') return assertActionInScope(svc, ctx, v.documentId, 'unpublish')
+  assertPublishInScope(svc, ctx, v.documentId, versionDoc(v))
+}
+
+/**
+ * May the caller change a version from `from` (the version there, or what it starts from) to `to`? The document itself
+ * is inside the filters too, and so is the result.
+ */
+export function assertVersionChangeInScope(svc: ContentService, ctx: Ctx, o: { existing: PlannedVersion | null; from: Obj | undefined; to: PlannedVersion }): void {
+  if (!hasWriteScope(ctx.access)) return
+  const id = o.to.documentId
+  const stored = versionsOf(svc.store.load(ctx.ds), id)
+  const was = o.existing ? versionDoc(o.existing) : undefined
+  assertInWriteScope(ctx, id, [stored.published, stored.draft, was])
+  // A version that takes the document offline is that decision, whoever changes it to or from anything else.
+  if (o.to.action === 'unpublish' || o.existing?.action === 'unpublish') return assertActionInScope(svc, ctx, id, 'unpublish')
+  const from = was ?? (o.from && { ...o.from, _id: id, _type: o.to.type } as Doc)
+  const to = versionDoc(o.to)!
+  assertChangeInScope(svc, ctx, { id, before: { draft: from }, after: { draft: to } })
+  assertInWriteScope(ctx, id, [to], { when: 'after', isNew: !from })
 }
 
 // ---------------------------------------------------------------- what an editor is told before writing

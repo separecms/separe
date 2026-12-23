@@ -313,7 +313,7 @@ async function store(app: App, project: Project, ds: Dataset, t: ReturnType<type
     transactionId: txId, author: viaToken || test ? a.author : `form:${t.name}`, upserts, deletes: [], validation: new Map([[docId, result]]),
     mutations: [{ submit: { type: t.name } }], kinds: new Map(upserts.map((d) => [d._id, d._id === docId ? 'submit' : 'upload'])), schemaVersion: schema.version,
     previous: new Map(upserts.map((d) => [d._id, null] as const)),
-  }, { inTransaction: form.notify?.webhook === false ? undefined : () => enqueueEvents(app.admin, ds.id, [{ op: 'submitted', doc: final, transactionId: txId }],
+  }, { writeScope: 'visitor', inTransaction: form.notify?.webhook === false ? undefined : () => enqueueEvents(app.admin, ds.id, [{ op: 'submitted', doc: final, transactionId: txId }],
     (x) => app.store.load(ds).get(x), { isPrivate: (d) => isPrivateDoc(d, priv), publicLookup: (x) => pub.byId(x) }) })
   for (const r of held) r.commit() // the attachments are stored documents now
   // TES-700: browser, system, device, country, the IP by the chosen mode and the screen size, while the client details

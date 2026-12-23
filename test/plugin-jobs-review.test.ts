@@ -94,7 +94,7 @@ test('a keyed reschedule by a wider caller keeps the narrower rights', async () 
 })
 
 test('a server-internal context with some permissions does not become an admin job', async () => {
-  const internal = { principal: { kind: 'anonymous' }, projectId: h.pid, perms: expand(['content:read']), datasets: null, types: { read: null, write: null }, author: 'system' } as unknown as Access
+  const internal = { principal: { kind: 'anonymous' }, projectId: h.pid, perms: expand(['content:read']), datasets: null, types: { read: null, write: null }, writeScopes: [], author: 'system' } as unknown as Access
   const ra = runAsOf(h.app, internal, {})
   assert.equal(ra.kind, 'system')
   const a = (await accessOfRunAs(h.app, ra, h.pid))!

@@ -29,6 +29,8 @@ import { privateFolders, stampAssets } from '../media/visibility.ts' // TES-982
 import { staleInheritedIn } from '../tree/visibility.ts' // TES-477
 import { commitWithOutbox, type CommitEvent } from './outbox.ts' // TES-147
 import { assertContentWritable } from './gate.ts' // TES-878: the one write gate
+import { assertCommitInScope } from './write-scope.ts' // TES-583
+import type { ContentService } from './service.ts'
 import { trashEntries } from './trash-entries.ts' // 0.40 (TES-387)
 import { isNoteDoc } from '../notes/model.ts' // TES-586
 import { ContentValidation } from './validation.ts'
@@ -77,6 +79,11 @@ export interface CommitOptions {
   privateFolders?: ReadonlySet<string>
   /** TES-982: the documents come from somewhere else (an import, a promotion, a restore): no file ends up more visible than it was. */
   carried?: boolean
+  /**
+   * TES-583: how the caller's write scopes were asked. `checked`: the write pipeline asked before the server's own
+   * changes. `visitor`: a form submission, which anybody may send. Left out, `commit` asks (assertCommitInScope).
+   */
+  writeScope?: 'checked' | 'visitor'
 }
 
 /** Where a listener runs: in the transaction, after the commit for every write, after the commit for published changes. */
@@ -102,6 +109,7 @@ export class ContentCommits extends ContentValidation {
 
   /** Commit a prepared write and tell the listeners (the order is described at the top of this file). */
   commit(ctx: Ctx, write: PreparedWrite, opts: CommitOptions = {}): void {
+    if (!opts.writeScope) assertCommitInScope(this as unknown as ContentService, ctx, write.upserts, write.deletes)
     // TES-982: every asset is stored with what its folder says, whichever path writes it.
     const raw = () => this.store.load(ctx.ds)
     stampAssets(write.upserts, () => opts.privateFolders ?? privateFolders(this.admin.db, ctx.ds.id), (id) => raw().get(id), opts.carried)

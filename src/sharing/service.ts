@@ -25,7 +25,8 @@ import { isTreeDef } from '../tree/expand.ts'
 import { baseOf } from '../lib/names.ts'
 import { SepareError, badRequest, documentNotFound, forbidden } from '../lib/errors.ts'
 import { restrictedIn, listWalker, listsOf, listsKey, levelIn, levelOfAll, atLeast, hidesReads, isLock, isGeneralAccess, SCHEDULER_AUTHOR, type AccessLevel, type AccessList, type DatasetAccess, type GeneralAccess } from './model.ts'
-import { parentOf } from '../taxonomy/hierarchy.ts'
+import { parentOf, termIndex } from '../taxonomy/hierarchy.ts'
+import { assertInWriteScope, assertWholeDocument, hasWriteScope } from '../content/write-scope.ts'
 
 interface Row { doc_id: string; general_access: GeneralAccess; user_id: string | null; level: AccessLevel | null }
 interface Loaded { sig: string; rows: [string, GeneralAccess, [string, AccessLevel][]][] }
@@ -381,6 +382,7 @@ export class SharingService {
     if (makePrivate && dryRun) this.app.content.actions(ctx, [{ actionType: 'setVisibility', id: base, visibility: 'private' }], { dryRun })
     const priv = privacyOf(this.app.schemas.get(ctx.project.id))
     if (hiding && !makePrivate && versions.some((d) => !isPrivateDoc(d, priv))) throw new SepareError(422, 'sharing_not_available', `${base} is public and its type has no per-document visibility`, { details: { id: base }, hint: 'Make the type private, or turn on per-document visibility (perDocumentVisibility: true). Or lock it instead (generalAccess: "view"): everyone reads it, only the list edits it' })
+    this.#assertWriteScope(ctx, base, doc) // TES-583
     const before = own ? [...own.people] : []
     const changed = creating || opening || generalChanged || JSON.stringify([...next].sort()) !== JSON.stringify(before.sort())
     // Unlocking gives editing back to everyone whose role edits the type: say who (the Studio's confirmation, dry runs).
@@ -420,6 +422,23 @@ export class SharingService {
       return { ...this.describe(ctx, base), restricted: hidesReads(nextLists), locked: isLock(nextLists), generalAccess: nextLists.length ? nameOf(generalOf(nextLists)) : null, own: listed, people, dryRun, changed, ...extra }
     }
     return { ...this.describe(ctx, base), dryRun, changed, ...extra }
+  }
+
+  /**
+   * TES-583: who may open or change a document is a change to it, and to the pages below it (they follow its list). For
+   * a caller limited to some fields it is a change to the whole document.
+   */
+  #assertWriteScope(ctx: Ctx, base: string, doc: Doc) {
+    if (!hasWriteScope(ctx.access)) return
+    const raw = this.app.store.load(ctx.ds)
+    const ids = [base]
+    if (isTreeDef(this.app.schemas.get(ctx.project.id).get(doc._type))) {
+      const children = termIndex(this.app.content.view(ctx.ds, 'raw'), doc._type).children
+      const seen = new Set(ids)
+      for (let i = 0; i < ids.length; i++) for (const c of children.get(ids[i]) ?? []) if (!seen.has(baseOf(c))) { seen.add(baseOf(c)); ids.push(baseOf(c)) }
+    }
+    for (const id of ids) assertInWriteScope(ctx, id, [raw.get(id), raw.get(`drafts.${id}`)])
+    assertWholeDocument(ctx, base, doc._type, 'change who has access to')
   }
 
   /** TES-852: the people who edit a document again when its lock goes: members whose role writes the type, below edit on the list now. */

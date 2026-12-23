@@ -1,6 +1,7 @@
 // WS-I: Inbox operations shared by the REST API (src/server/routes/forms.ts) and MCP tools (src/mcp/tools/forms.ts).
 import type { App } from '../server/context.ts'
 import type { Ctx } from '../content/service.ts'
+import { assertCommitInScope } from '../content/write-scope.ts'
 import { SepareError, badRequest } from '../lib/errors.ts'
 import { formStatuses, formFields, canReadPrivate, privacyOf, readsSubmissions, formSubmissionsForbidden } from '../content/visibility.ts'
 import { commitPrivate } from './retention.ts'
@@ -323,6 +324,7 @@ export function updateSubmissions(app: App, ctx: Ctx, type: string, ids: unknown
     return { ...d, _submission: m }
   })
   const changed = next.filter((d, i) => JSON.stringify(d._submission) !== JSON.stringify(docs[i]._submission))
+  assertCommitInScope(app.content, ctx, changed, []) // TES-583: a dry run says it too
   if (opts.dryRun) return { updated: changed.length, dryRun: true, transactionId: null }
   if (!changed.length) return { updated: 0, transactionId: null }
   // System metadata: a triage change never re-validates content (old submissions stay triageable after schema edits).
@@ -363,8 +365,10 @@ export function addSubmissionNote(app: App, ctx: Ctx, type: string, id: string, 
   if (notes.length >= NOTE_LIMITS.notes) throw new SepareError(422, 'too_many_notes', `A submission keeps at most ${NOTE_LIMITS.notes} notes`, { hint: 'Delete old notes first' })
   // TES-742: a note an automation writes names it (`by` is then its run-as credential, which is nobody's name).
   const note = { _key: opts.key ?? crypto.randomUUID().slice(0, 12), text: text.trim(), by: personOf(ctx.access) ?? ctx.access.author, at: nowIso(), ...(opts.automation ? { automation: opts.automation } : {}) }
+  const next = { ...d, _submission: { ...m, notes: [...notes, note] } } as Doc
+  assertCommitInScope(app.content, ctx, [next], []) // TES-583: a dry run says it too
   if (opts.dryRun) return { note, transactionId: null, dryRun: true }
-  const txId = commitPrivate(app, ctx, [{ ...d, _submission: { ...m, notes: [...notes, note] } }], 'note')
+  const txId = commitPrivate(app, ctx, [next], 'note')
   return { note, transactionId: txId }
 }
 
