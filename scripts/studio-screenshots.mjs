@@ -27,6 +27,7 @@ const ROOT = resolve(import.meta.dirname, '..')
 const OUT = join(ROOT, 'docs/images')
 const DEMO_URL = process.env.SEPARE_SHOTS_URL ?? 'http://localhost:4400'
 const ADMIN = { email: 'demo@example.com', password: 'demo' } // the seed's demo login (src/cli/seed.ts DEMO_ADMIN)
+const EDITOR = { email: 'mira@example.com', password: 'demo' } // the demo's editor: the user manual shows what an editor sees
 const POST = 'type-for-long-articles' // the seeded post with every article block
 const NOTION_PAGE = 'handbook-onboarding' // the handbook page with a cover, properties of each kind and a long text
 const only = process.argv.slice(2)
@@ -118,6 +119,39 @@ const SHOTS = [
     await page.getByTestId('tool-tabs').waitFor()
     await page.getByText('Average SEO score').waitFor()
   }],
+  // TES-862: the user manual (docs/images/manual/*.webp), as an editor sees the screens, cut to the part a page is about.
+  ['manual/more-panel', 'demo', 'light', async (page, t) => {
+    await page.goto(`${t.base}${t.p}/dashboard`)
+    await page.getByRole('button', { name: 'More', exact: true }).click()
+    await page.getByRole('dialog', { name: 'More tools' }).waitFor()
+  }, { manual: { x: 0, y: 0, width: 760, height: 760 } }],
+  ['manual/editor', 'demo', 'light', async (page, t) => {
+    await openPost(page, t)
+    await page.getByRole('button', { name: 'Collapse Blog posts' }).click() // room for the editor
+  }, { manual: {} }],
+  ['manual/list-filter', 'demo', 'light', async (page, t) => {
+    await page.goto(`${t.base}${t.p}/content/post`)
+    await page.getByRole('button', { name: 'Filter', exact: true }).click()
+    await page.getByRole('option', { name: 'Status' }).or(page.getByRole('menuitem', { name: 'Status' })).first().click()
+    await page.getByRole('option', { name: 'Draft' }).or(page.getByRole('menuitemcheckbox', { name: 'Draft' })).first().click()
+    await page.keyboard.press('Escape')
+  }, { manual: {} }],
+  ['manual/focal-point', 'demo', 'light', async (page, t) => {
+    await page.goto(`${t.base}${t.p}/content/post/hello-world`)
+    await page.getByRole('button', { name: 'Collapse Blog posts' }).click()
+    await page.locator('main button:visible').filter({ hasText: /crop/i }).first().click()
+    await page.getByRole('dialog', { name: 'Hotspot & crop' }).waitFor()
+  }, { manual: { of: '[role=dialog]' } }],
+  ['manual/submissions', 'demo', 'light', async (page, t) => {
+    await page.goto(`${t.base}${t.p}/submissions/contact`)
+    await page.getByRole('link', { name: /^Jana Novak/ }).click()
+    await page.getByRole('link', { name: 'jana.novak@example.com', exact: true }).waitFor()
+  }, { manual: {} }],
+  ['manual/ai-proposal', 'demo', 'light', async (page, t) => {
+    await page.goto(`${t.base}${t.p}/inbox?tab=tasks`)
+    await page.getByRole('row', { name: /AI agent proposal/ }).last().click()
+    await page.getByRole('button', { name: 'Apply to draft' }).first().waitFor()
+  }, { manual: {} }],
   // The project's plugin settings pages the guides show: only the page's content, as a tall WebP (docs/images/plugin-settings/).
   ['plugin-settings/seo-project-content', 'demo', 'light', pluginSettings('seo'), { webp: true }],
   ['plugin-settings/seo-project-analysis', 'demo', 'light', pluginSettings('seo/analysis'), { webp: true }],
@@ -185,7 +219,9 @@ async function target(base) {
   }
   const project = (await call('GET', '/v1/projects')).projects.find((p) => p.name === 'Demo site')
   if (!project) throw new Error(`studio-screenshots: no "Demo site" project on ${base}; run \`npm run demo\` first`)
-  return { base, pid: project.id, p: `/admin/p/${project.id}/production`, storage: await api.storageState(), call }
+  const editor = await browser.newContext()
+  await editor.request.post(`${base}/v1/auth/login`, { data: EDITOR })
+  return { base, pid: project.id, p: `/admin/p/${project.id}/production`, storage: await api.storageState(), editor: await editor.storageState(), call }
 }
 
 async function demoTarget() {
@@ -237,13 +273,25 @@ try {
   for (const [name, server, scheme, prepare, png = {}] of SHOTS) {
     targets[server] ??= await (server === 'mock' ? mockTarget() : demoTarget())
     const t = targets[server]
-    const ctx = await browser.newContext({ storageState: t.storage, viewport: { width: 1440, height: 900 }, deviceScaleFactor: 2, colorScheme: scheme, reducedMotion: 'reduce' })
+    const ctx = await browser.newContext({ storageState: png.manual ? t.editor : t.storage, viewport: png.manual ? { width: 1280, height: 800 } : { width: 1440, height: 900 }, deviceScaleFactor: 2, colorScheme: scheme, reducedMotion: 'reduce' })
     // The Studio's theme follows the system unless the person picked one (separe.theme in localStorage).
-    await ctx.addInitScript((theme) => { try { localStorage.setItem('separe.theme', theme) } catch {} }, scheme)
+    await ctx.addInitScript((theme) => { try { localStorage.setItem('separe.theme', theme); localStorage.setItem('separe.e2e.noWelcome', '1') } catch {} }, scheme) // no welcome over the screen (admin/src/lib/welcome.ts)
     const page = await ctx.newPage()
     await prepare(page, t)
     await page.evaluate(() => document.fonts.ready)
+    if (png.manual) {
+      await page.mouse.move(0, 0)
+      await page.evaluate(() => document.activeElement?.blur()) // no hover, no focus ring
+    }
     await page.waitForTimeout(800) // menus, the canvas fit and image fades settle
+    if (png.manual) {
+      const { of, ...clip } = png.manual
+      const shot = await (of ? page.locator(of).first().screenshot() : page.screenshot(clip.width ? { clip } : {}))
+      await sharp(shot).resize({ width: 1536, withoutEnlargement: true }).webp({ quality: 80 }).toFile(join(OUT, `${name}.webp`)) // twice the text column of Help
+      await ctx.close()
+      console.log(`studio-screenshots: docs/images/${name}.webp`)
+      continue
+    }
     if (png.webp) {
       // Plugin settings: the page's own content (without the Studio's sidebar and header), at half size as before.
       // Clipped below the page's last element, so the tall viewport leaves no empty band at the bottom.

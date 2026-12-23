@@ -22,6 +22,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { EmptyState, ErrorState, Toolbar } from '@/components/app/common'
 import { DataTable, type Column, useTableState } from '@/components/app/data-table'
+import { KeptSnapshots } from '@/components/dataops/KeptSnapshots'
 import { Section } from '@/screens/identity/Shell'
 import { cn } from '@/lib/utils'
 import { toastError } from './BackupsPanel'
@@ -99,6 +100,7 @@ export function BackupsProjects() {
           <DataTable label={`Projects of ${g.organization.name}`} columns={columns} rows={g.projects} rowKey={(p) => p.id} maxHeight={null} rowProps={(p) => ({ 'data-project': p.id })} />
         </Section>
       ))}
+      <KeptSnapshots />
       <TurnOffDialog project={turningOff} onOpenChange={(o) => !o && setTurningOff(null)} onDone={() => qc.invalidateQueries({ queryKey: ['backups'] })} />
     </div>
   )

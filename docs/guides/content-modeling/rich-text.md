@@ -1,10 +1,12 @@
 ---
-updated: 2026-12-08
+updated: 2026-12-22
 ---
 
 # Content modeling: rich text and page builders
 
 Model rich text with Portable Text (mentions, custom blocks and article blocks), Notion-style pages and page builder sections.
+
+In the Studio: [Write an article with images, video and blocks](../../manual/write-an-article.md).
 
 Where the schema lives, the design principles and the other parts of a model are on [Content modeling](../content-modeling.md). Every option of every field type is in the [schema reference](../../reference/schema.md).
 

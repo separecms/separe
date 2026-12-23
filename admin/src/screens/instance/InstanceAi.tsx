@@ -16,7 +16,8 @@
 // Calls keeps them.
 // TES-551 (M5): the Providers page ends with the trace export (components/ai/TraceExportCard).
 import { lazy, Suspense, type ReactNode } from 'react'
-import { useLocation } from 'react-router'
+import { Link, useLocation } from 'react-router'
+import { orgSettingsPath, useCurrentOrg } from '@/lib/organizations'
 import { Bot } from 'lucide-react'
 import { useInstanceModuleOn } from '@/lib/modules'
 import { Skeleton } from '@/components/ui/skeleton'
@@ -96,4 +97,16 @@ function AgentsPage() {
 }
 
 /** The server's connections and, below them, the AI log as OpenTelemetry traces (TES-551, M5; off by default). */
-const ProvidersPage = () => <LlmConnections footer={<TraceExportCard />} />
+const ProvidersPage = () => <LlmConnections footer={<><OrganizationConnections /><TraceExportCard /></>} />
+
+/** TES-864: with one organization, its settings are a part of Server admin, so nothing else leads to its own connections. */
+function OrganizationConnections() {
+  const { current } = useCurrentOrg()
+  if (!current) return null
+  return (
+    <p className="text-sm text-muted-foreground" data-testid="instance-ai-organization">
+      An organization can use its own providers and keys, and pay for them itself:{' '}
+      <Link to={`${orgSettingsPath(current.id, 'ai')}/connections`} className="font-medium text-foreground underline underline-offset-4">connections of {current.name}</Link>
+    </p>
+  )
+}

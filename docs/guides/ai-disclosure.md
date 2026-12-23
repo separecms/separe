@@ -6,6 +6,8 @@ updated: 2026-12-22
 
 Separe records which documents an AI agent wrote or changed, and whether a person reviewed them. A website shows a disclosure line from that record, and a type can refuse to publish AI-written content until a person reviewed it.
 
+In the Studio: [Check what an AI agent wrote](../manual/check-ai-work.md).
+
 **On this page**
 
 - [What the law asks](#what-the-law-asks)

@@ -6,6 +6,8 @@ updated: 2026-12-22
 
 What happens after a visitor submits a form: the **Submissions** queue and how a team works on it, statuses and metadata, notifications by email and webhooks, retention and GDPR.
 
+In the Studio: [Read and answer form submissions](../../manual/form-submissions.md).
+
 Defining forms, submitting them and spam protection are on [Forms and private data](../forms.md).
 
 **On this page**

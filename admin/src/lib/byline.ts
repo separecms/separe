@@ -1,7 +1,7 @@
 // TES-569: bylines in the Studio. TES-688: the roles, the list's second line ("Ada Lovelace and 2 others", a GROQ-lite
 // expression over the field) and the reading of authorship are the server's own (src/schema/byline.ts, Studio-safe),
 // re-exported here, so the Studio and the server cannot disagree. Relative import: test/byline.test.ts runs this file under Node.
-export { BYLINE_ROLES, authorsOf, authorshipField, automaticAuthorship, bylineRoles, bylineSubtitleExpr } from '../../../src/schema/byline.ts'
+export { BYLINE_ROLES, CREDIT_TYPE, authorsOf, authorshipField, automaticAuthorship, bylineRoles, bylineSubtitleExpr } from '../../../src/schema/byline.ts'
 export type { AuthorshipKind, Credit } from '../../../src/schema/byline.ts'
 
 export interface BylineCredit { _key: string; _type?: 'bylineCredit'; person?: { _type: 'reference'; _ref: string; _weak?: boolean }; role?: string }

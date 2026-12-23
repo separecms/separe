@@ -6,6 +6,8 @@ updated: 2026-12-22
 
 Your Inbox in a project holds what needs you, what happened that concerns you, the work you started, and every task of the project. Open it from the bell in the top bar, from **Inbox** in the sidebar, with `G` `I`, or with ⌘K and "Inbox".
 
+In the Studio: [Ask for a review and approve](../manual/review.md), [The Inbox and tasks](../manual/inbox.md).
+
 [Approval rules](approvals.md#approval-rules) decide who must approve a task, how many people, and which calls of agents wait. They are in **Settings › Members › Approvals**.
 
 **On this page**

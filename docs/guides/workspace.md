@@ -6,6 +6,8 @@ updated: 2026-12-22
 
 The Workspace module is where a team writes for itself, next to the content. It has three parts. Each has its own switch, and none needs another.
 
+In the Studio: [Comments and mentions](../manual/comments.md).
+
 - **[Comments](comments.md)**: threads on a document, a field or a block, with mentions, files and reactions. Use them to review content where it is written.
 - **[Discussions](discussions.md)**: a forum for the project's team, with categories, answers and followers. Use them for questions that belong to no document.
 - **[Notes](notes.md)**: notes in notebooks, written in the page editor, personal or shared with the project, with reminders. Use them for meeting notes, decisions and checklists.

@@ -6,7 +6,7 @@
    "icon": "LayoutDashboard",
    "section": "content",
    "hint": "Getting started, Submissions at a glance and recent edits",
-   "help": "guides/dashboards.md"
+   "help": "manual/find-your-way.md"
   },
   {
    "id": "content",
@@ -14,7 +14,7 @@
    "icon": "FileStack",
    "section": "content",
    "hint": "Write and publish documents",
-   "help": "guides/studio/lists-and-views.md"
+   "help": "manual/lists-and-filters.md"
   },
   {
    "id": "media",
@@ -22,7 +22,7 @@
    "icon": "Image",
    "section": "content",
    "hint": "Images, files and video",
-   "help": "guides/images-and-media.md"
+   "help": "manual/upload-files.md"
   },
   {
    "id": "releases",
@@ -30,7 +30,7 @@
    "icon": "Layers2",
    "section": "content",
    "hint": "Publish several changes together",
-   "help": "guides/releases.md"
+   "help": "manual/releases.md"
   },
   {
    "id": "calendar",
@@ -38,7 +38,7 @@
    "icon": "CalendarDays",
    "section": "content",
    "hint": "What is scheduled, planned and published, day by day",
-   "help": "guides/calendar.md"
+   "help": "manual/schedule.md"
   },
   {
    "id": "relations",
@@ -62,7 +62,7 @@
    "icon": "Languages",
    "section": "content",
    "hint": "Translation status, jobs and the website's UI strings",
-   "help": "guides/localization.md"
+   "help": "manual/translate.md"
   },
   {
    "id": "trash",
@@ -78,7 +78,7 @@
    "icon": "Inbox",
    "section": "work",
    "hint": "Submissions from your website's forms, private to your team",
-   "help": "guides/forms/submissions.md",
+   "help": "manual/form-submissions.md",
    "badge": "new"
   },
   {
@@ -95,7 +95,7 @@
    "icon": "Bell",
    "section": "work",
    "hint": "What needs your decision, your notifications, your work in flight and every task of the project",
-   "help": "guides/inbox.md"
+   "help": "manual/inbox.md"
   },
   {
    "id": "discussions",
@@ -200,6 +200,18 @@
   "plugins": "extending/plugins.md",
   "help": "README.md",
   "nothing": "README.md"
+ },
+ "screenHelp": {
+  "content/post?view=drafts": "manual/lists-and-filters.md",
+  "content/post/p1": "manual/create-and-edit.md",
+  "content/post/p1?history=revisions": "manual/history.md",
+  "content/post/p1?comments=": "manual/comments.md",
+  "media/a1": "manual/edit-an-image.md",
+  "settings/members": "manual/invite-people.md",
+  "settings/members/approvals": "manual/review.md",
+  "settings/notifications": "manual/notifications.md",
+  "settings/ai": "guides/studio/settings.md",
+  "inbox/tasks/t1": "manual/inbox.md"
  },
  "tabsOfSeo": [
   "seo/seo",
@@ -636,8 +648,8 @@
      "subs": [
       {
        "id": "providers",
-       "label": "Providers",
-       "hint": "Connections, keys, the main model and its fallbacks",
+       "label": "Connections",
+       "hint": "Providers, keys, the main model and its fallbacks",
        "keywords": "llm key anthropic openai openrouter fallback"
       },
       {
@@ -2387,7 +2399,7 @@
     "Server admin › Notifications › Delivery log → /instance/notifications/log",
     "Server admin › Email → /instance/email",
     "Server admin › AI → /instance/ai",
-    "Server admin › AI › Providers → /instance/ai/providers",
+    "Server admin › AI › Connections → /instance/ai/providers",
     "Server admin › AI › Projects → /instance/ai/projects",
     "Server admin › AI › Instructions → /instance/ai/instructions",
     "Server admin › AI › Personas → /instance/ai/personas",

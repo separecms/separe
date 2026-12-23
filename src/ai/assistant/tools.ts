@@ -117,7 +117,7 @@ export function assistantTools(tc: ToolContext): Tool[] {
   const { app } = tc
   const base = { surfaces: ['assistant' as const], module: 'ai' as const, group: 'content.read', perm: 'content:read', annotations: ANN.read, maxResultChars: MAX_TOOL_RESULT_CHARS }
   return [
-    { ...base, name: 'get_schema', toolset: 'content', title: 'Content model', description: 'The content model: every document type you can read with its fields, or one type in full (fields with their options and validation).',
+    { ...base, modelOnly: true, name: 'get_schema', toolset: 'content', title: 'Content model', description: 'The content model: every document type you can read with its fields, or one type in full (fields with their options and validation).',
       inputSchema: obj({ type: str('One document type name (optional)') }),
       run: (a, ctx) => {
         if (typeof a.type === 'string' && a.type) {
@@ -231,7 +231,7 @@ export function assistantTools(tc: ToolContext): Tool[] {
       run: (a, ctx, e) => propose(tc, ctx, envOf(e), 'propose_create', a) },
     // TES-456: a schema change as a proposal. Whoever may propose edits may propose one (the card says who can apply
     // it); the server builds it on the stored schema, so the model never writes the schema.
-    { ...base, surfaces: ['assistant', 'agent_run'], name: 'propose_schema_change', toolset: 'schema', title: 'Propose a schema change', group: 'schema', perm: 'content:write', annotations: PROPOSE, proposes: true,
+    { ...base, surfaces: ['assistant', 'agent_run'], modelOnly: true, name: 'propose_schema_change', toolset: 'schema', title: 'Propose a schema change', group: 'schema', perm: 'content:write', annotations: PROPOSE, proposes: true,
       description: 'Propose a change to the content model: new types and taxonomies, their fields, and changes to stored ones. Everything one task needs goes into one proposal: a field may point at a type the same proposal makes, in any order. The server builds it on the schema as stored and shows the person a card: what changes in plain words, the documents it affects and the server\'s check. ' +
         'Nothing changes until a person with schema:write applies it (on a schema managed in code they copy the code and deploy), unless the status says it is applied already. Read a stored type with get_schema first. ' +
         'changes: add_type { type, title, description?, kind?, maxDepth?, fields: [field] } (kind: standard, a collection; singleton, one document; tree, pages that nest; notion, pages with an icon, a cover and a document body) · ' +
@@ -318,11 +318,14 @@ async function proposeSchema(tc: ToolContext, ctx: Ctx, env: ToolRunEnv, a: Reco
   const shown = schemaProposalView(card, summary, ctx.ds.name)
   const made = env.propose({ documentId: shown.documentId, actions: [], idempotencyKey: env.idempotencyKey, schema: plan, view: shown })
   const view = await env.settle?.(made.id) ?? made // TES-945
+  const stored = proposalStore(tc.app.admin.db).get(view.id)
+  const replaced = stored ? proposalStore(tc.app.admin.db).replacedBy(stored).length : 0
   const lines = card.types.flatMap((t) => [...t.renames.map((r) => `${t.name}.${r.from}: renamed to ${r.to}`), ...t.changes.map((c) => `${c.path}: ${c.text}${c.destructive ? ' (destructive)' : ''}`)])
   return new ToolOutput({
     proposalId: view.id,
     status: view.auto ? 'applied: the content model is saved (the person said Do it). Go on with the task' : view.asks && card.owner !== 'code' && card.apply.can ? waits(view.asks.text) : card.owner === 'code' ? 'proposed: the schema is managed in code; the person copies the code and deploys it' : card.apply.can ? 'proposed: waiting for the person to apply it or dismiss it' : `proposed: this person cannot apply it. ${card.apply.who}`,
     valid: !card.problems.some((p) => !p.data), ...(card.problems.some((p) => !p.data) ? { problems: card.problems.filter((p) => !p.data).slice(0, 8).map((p) => `${p.path}: ${p.message}`) } : {}),
+    ...(replaced ? { replaced: 'This replaced your earlier undecided proposal that makes the same type. Only this one counts: propose again if it leaves out a change of the earlier one that is still wanted' } : {}),
     // TES-456 review: the model gets the diff and the check only, never what documents hold (counts, ids, what would fail).
     changes: lines.slice(0, 30), inWords: withoutImpact(card).words, destructive: card.destructive,
     ...(view.outcome?.terms.length ? { terms: view.outcome.terms } : {}),

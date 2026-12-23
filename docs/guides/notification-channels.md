@@ -6,6 +6,8 @@ updated: 2026-12-22
 
 Send chosen activity to the places your team already reads: a Google Chat space, a Slack, Microsoft Teams or Discord channel, any URL as a signed webhook, a list of email addresses, or phones by SMS. A page was published, a form arrived, an automation failed, two-factor authentication was reset: the message arrives with a link back to the Studio.
 
+In the Studio: [Set up notifications](../manual/notifications.md).
+
 Notifications to channels are part of the optional [Notifications module](../self-hosting/modules.md#notifications-notifications). The module also has [digests](digests.md) and the [chat app](chat-channels.md). It is off until an instance admin turns it on. A person's own notifications (the bell and **Account › Notifications**) are not part of it and work either way.
 
 **On this page**

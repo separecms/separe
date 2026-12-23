@@ -103,7 +103,7 @@ export function SitesSettings() {
                 </label>
                 <label className="space-y-1.5 text-sm sm:col-span-3"><span className="text-muted-foreground">Preview URL</span>
                   <Input value={s.previewUrl ?? ''} onChange={(e) => update(i, { previewUrl: e.target.value })} placeholder="https://example.com/api/draft-mode/enable?redirect=/{lang}{path}" className="font-mono text-xs" aria-label="Preview URL" />
-                  <span className="block text-xs text-muted-foreground">Tokens: <code>{'{path} {slug} {lang} {site} {id} {type}'}</code>. The project's preview secret is appended.</span>
+                  <span className="block text-xs text-muted-foreground">Tokens: <code>{'{path} {slug} {lang} {site} {id} {type}'}</code>. The preview secret is never part of the URL.</span>
                 </label>
                 <div className="space-y-1.5 text-sm sm:col-span-2">
                   <span className="text-muted-foreground">Languages</span>

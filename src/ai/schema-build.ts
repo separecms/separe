@@ -4,7 +4,7 @@
 // (src/schema/type-editor.ts), so what the assistant builds is what a person builds in the Studio.
 import { clone, isObj } from '../lib/json.ts'
 import { contentSlugBase } from '../lib/text.ts'
-import { kindPatch, proposalToType, titleFromName, PROPOSAL_KINDS, type BuilderContext, type Json } from '../schema/type-editor.ts'
+import { kindPatch, proposalToType, targetNames, titleFromName, PROPOSAL_KINDS, type BuilderContext, type Json } from '../schema/type-editor.ts'
 import type { TypeKind } from '../schema/builder.ts'
 import { TERM_FIELD_NAMES } from '../taxonomy/expand.ts'
 
@@ -20,14 +20,13 @@ export interface TermRow { title: string | Record<string, string>; slug: string;
 export interface FirstTerms { taxonomy: string; rows: TermRow[] }
 
 const str = (v: unknown) => (typeof v === 'string' ? v.trim() : '')
-const strs = (v: unknown): string[] => (Array.isArray(v) ? v.filter((x): x is string => typeof x === 'string') : [])
 
 /**
  * One field from the model's shape, through the builder's palette. A reference (or a list of them) to a taxonomy is the
  * taxonomy field of the builder: one term or several. Answers the field, or why it cannot be built.
  */
 export function builtField(spec: Json, list: Json[], ctx: BuilderContext): { field: Json } | { problem: string } {
-  const to = strs(spec.to)
+  const to = targetNames(spec.to)
   const taxonomy = to.length === 1 && ctx.taxonomies.some((t) => t.name === to[0]) ? to[0] : null
   const single = taxonomy !== null && spec.kind === 'reference'
   const shape = taxonomy !== null && (single || spec.kind === 'references') ? { ...spec, kind: 'taxonomy' } : spec
@@ -38,7 +37,7 @@ export function builtField(spec: Json, list: Json[], ctx: BuilderContext): { fie
   const { of: _of, ...rest } = field
   return { field: { ...rest, type: 'reference', to: [{ type: taxonomy }] } }
 }
-export const FIELD_HINT = `Kinds: ${PROPOSAL_KINDS.join(', ')}; names are camelCase and unique in their list`
+export const FIELD_HINT = `Kinds: ${PROPOSAL_KINDS.join(', ')}; names are camelCase and unique in their list. A reference to a type or taxonomy that does not exist yet: add it in the same call (changes: add_taxonomy or add_type, and this field); another proposal does not exist before it is applied`
 
 /** Every field of a list, or the first problem: a field that cannot be built is never left out silently. */
 function builtFields(specs: unknown, ctx: BuilderContext): { fields: Json[] } | { problem: string } {

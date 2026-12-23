@@ -58,6 +58,7 @@ AI actions (`POST /p/:projectId/v1/agent/action/:dataset`, the `run_agent_action
 | 409 | `ai_instruction_slug_taken` | The scope has an instruction with that slug. Change that one, or pick another slug. |
 | 409 | `ai_instruction_locked` | `replaces` names a locked instance or organization instruction, or a new instruction takes the slug of one. Add your own instruction next to it with another slug, or ask its admin to unlock it. |
 | 409 | `ai_instruction_limit` | The scope holds 100 instructions already. Delete or merge some. |
+| 409 | `switched_off_above` | The built-in instruction is switched off for the server or the organization (`details.source`), so this level cannot turn it on. |
 | 422 | `ai_instructions_too_large` | The save would put a prompt over 24,000 characters of always-on instructions. |
 | 422 | `no_organization` | An instruction tool with `level: "organization"` in a project that belongs to no organization. Use `level: "project"`. |
 | 400 | `invalid_ai_agent` | `PUT …/ai/agents/:id` with an unknown field, or a name or description that is not valid (`details.field`). |
@@ -172,7 +173,7 @@ AI actions (`POST /p/:projectId/v1/agent/action/:dataset`, the `run_agent_action
 - **`approval_required`**: Make the call over MCP (its tool, or `call_api`): it waits for a person in All tasks or Approvals and runs once approved. Over the HTTP API, a token's call of such a route is held the same way and answers `202` with the request.
 - **`invalid_arguments`**: `details` is `{ tool, unknown, known }`; the hint lists the tool's arguments. Nothing runs.
 - **`dry_run_unsupported`**: Nothing runs. `describe_api { filter }` marks the routes that support it.
-- **`ai_private_media`**: The file is in a private dataset and the project does not allow AI to send its files (`settings.ai.privateMedia`, Settings › AI › Access). `422`: a private file (form upload), which is never sent.
+- **`ai_private_media`**: The file is in a private dataset and the project does not allow AI to send its files (`settings.ai.privateMedia`, Settings › AI › Advanced). `422`: a private file (form upload), which is never sent.
 - **`invalid_ai_instruction`**: Also an entry of `ai.instructions` in settings as code.
 - **`schema_change_invalid`**: `details: { change, op }` names the operation; the hint lists what exists. The model gets it as the tool's result.
 - **`schema_undo_refused`**: `details.types` names the types that changed since. Change them in the type builder, or ask the assistant for the change you need now.
@@ -225,12 +226,13 @@ The [chat app](../../../guides/chat-channels.md): a project's chat app connectio
 
 | Status | Code | When it happens · what to do |
 |---|---|---|
-| 401 | `chat_signature_invalid` | `POST /p/:projectId/v1/chat/:id/events`: the request is not signed by the chat platform for this connection (a missing or bad token, another audience, expired). Check the connection's Cloud project number, and that the Chat app's authentication audience is **Project number**. |
-| 422 | `invalid_chat_connection` | `POST` or `PATCH …/chat-connections`: a field is invalid (`details.field`), for example the project number is not digits or the service account key is not the JSON key file. |
-| 409 | `chat_connection_incomplete` | `POST …/chat-connections/:id/test` (or a send) while the project number or the key is missing (`details.missing`), or the stored key cannot be read (was `SEPARE_SECRET_KEY` changed?). Add them with `PATCH`, then test again. |
+| 401 | `chat_signature_invalid` | `POST /p/:projectId/v1/chat/:id/events`: the request is not signed by the chat platform for this connection (a missing or bad signature, another app, expired or too old). Google Chat: check the Cloud project number, and that the authentication audience is **Project number**. Slack: check the signing secret and the server's clock. Teams: check the app ID and the messaging endpoint. |
+| 403 | `chat_workspace_refused` | The same route: the request is signed, but it comes from another Slack workspace or Teams tenant than the connection's. Use the app in the connected one, or save the credentials of the right app. |
+| 422 | `invalid_chat_connection` | `POST` or `PATCH …/chat-connections`: a field is invalid (`details.field`), for example the project number is not digits, the Slack token is not a bot token or the Teams app ID is not a GUID. Also a `space` of a test that is not one of this platform. |
+| 409 | `chat_connection_incomplete` | `POST …/chat-connections/:id/test` (or a send) while a credential is missing (`details.missing`), or a stored one cannot be read (was `SEPARE_SECRET_KEY` changed?). Add them with `PATCH`, then test again. |
 | 409 | `chat_connection_in_use` | `DELETE …/chat-connections/:id` while Google Chat channels send through the connection. `details.channels` lists them (`id`, `name`). Delete them, or pick another connection in them (Settings › Notifications › Channels), then delete the connection. |
 | 409 | `chat_connection_off` | A Google Chat channel sends through a connection that is turned off. Turn it on in Settings › Notifications › Chat app. |
-| 502 | `chat_platform_error` | Google refused the app's credentials or a message (`details.status`). Check the service account key, that the Google Chat API is enabled in its Cloud project, and that the app is a member of the space. |
+| 502 | `chat_platform_error` | The chat service refused the app's credentials or a message (`details.status`, for Slack also `details.error`). Check the credentials and that the app is a member of the space or channel; for Google Chat also that its API is enabled in the Cloud project. |
 
 ## OAuth error codes
 

@@ -1,0 +1,56 @@
+---
+updated: 2026-12-22
+---
+
+# Upload and organize files
+
+Put images, videos and documents into the media library, so the whole team can use them.
+
+Everybody except viewers can do this.
+
+## Upload
+
+1. Open **Media**.
+2. Choose a folder on the left, if you want the files there.
+3. Click **Upload** and choose the files. You can also drag them into the window.
+4. Click a file to open it. Give it a **Title** and an **Alt text**, then click **Save changes**.
+
+You can also upload right in a post. The file is then in the library too.
+
+**Import** next to **Upload** takes a file from a web address.
+
+## Keep order with folders and tags
+
+- **New folder** on the left makes a folder.
+- To move files, tick them and click **Move** in the bar at the bottom. Choose the folder.
+- Tags are for what a picture shows, for example "team" or "summer". Add them when you open the file. A file is in one folder, but it can have many tags.
+
+Moving a file is safe. The posts that use it do not change.
+
+## Find a file
+
+Search by name, title, alt text or tag. **Filter** shows, for example, only videos, only files without alt text, or only files that nothing uses.
+
+## Replace a file
+
+Did you get a better photo, or a new version of a PDF?
+
+1. Open the file.
+2. Open the **⋯** menu and choose **Replace file…**.
+
+Every post that uses it gets the new one. The old one stays under **Versions**, and **Restore** brings it back.
+
+## Delete
+
+1. Tick the files and click **Delete**.
+2. The Studio warns you if posts use them. Deleting leaves an empty place there.
+
+The files go to the Trash. Open **More**, **Trash** to restore them.
+
+## Common questions
+
+**Where is this file used?** Open it and click **Usage**.
+
+**My file is too big or its kind is not allowed.** The server has limits. Ask an admin.
+
+For developers and admins: [The library and uploads](../guides/images-and-media/library.md), [Files, video and audio](../guides/images-and-media/video-and-audio.md).

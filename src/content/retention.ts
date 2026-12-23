@@ -270,7 +270,7 @@ export function retentionStatus(app: App, project: Project): { settings: Require
 
 // ------------------------------------------------------------------------------------------------ grouping
 
-export interface RevisionGroup {
+export interface RevisionGroup<R extends RevisionMeta = RevisionMeta> {
   /** The newest revision of the group (what the Studio shows and restores by default). */
   rev: string
   kind: string
@@ -280,15 +280,15 @@ export interface RevisionGroup {
   /** Oldest and newest createdAt in the group. */
   from: string
   to: string
-  revisions: RevisionMeta[]
+  revisions: R[]
 }
 
 /**
  * Group a newest-first revision list: consecutive `edit` revisions by the same author (and the same agent tag)
  * whose neighbours are less than `windowMs` apart form one group. Any other kind is a group of one.
  */
-export function groupRevisions(revs: RevisionMeta[], windowMs: number): RevisionGroup[] {
-  const out: RevisionGroup[] = []
+export function groupRevisions<R extends RevisionMeta>(revs: R[], windowMs: number): RevisionGroup<R>[] {
+  const out: RevisionGroup<R>[] = []
   const agentKey = (r: RevisionMeta) => JSON.stringify(r.agent ?? null)
   for (const r of revs) {
     const g = out[out.length - 1]

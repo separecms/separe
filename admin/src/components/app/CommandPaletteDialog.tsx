@@ -133,7 +133,7 @@ interface ProjectRows {
   docsIndexing: boolean
   /** Candidates, ranked against the search by the palette together with the global ones. */
   types: Row[]; pages: Row[]; actions: Row[]
-  /** Offered first among the actions while typing (ask the assistant). */
+  /** Offered while typing, below the actions that match: Enter runs what the person named (ask the assistant). */
   ask: Row[]
   /** The empty state, in order. */
   empty: { heading: string; rows: Row[] }[]
@@ -291,7 +291,7 @@ function ProjectSource({ open, search, children }: { open: boolean; search: stri
     ]
     const helpLinks: Row[] = [
       { value: 'help:docs', label: 'Documentation', icon: BookOpen, kind: 'Help', run: () => go(p.to('help')) },
-      { value: 'help:studio', label: 'Studio guide', icon: Compass, kind: 'Help', run: () => go(`${p.to('help')}/guides/studio`) },
+      { value: 'help:studio', label: 'Studio guide', icon: Compass, kind: 'Help', run: () => go(`${p.to('help')}/manual/find-your-way`) },
       { value: 'help:agent', label: 'Connect an AI agent', icon: Sparkles, kind: 'Help', run: () => go(`${p.to('help')}/getting-started/connect-an-agent`) },
       { value: 'help:keys', label: 'Keyboard shortcuts', icon: Keyboard, kind: 'Help', shortcut: 'shortcuts', keywords: 'keys hotkeys', run: () => { paletteStore.set(false); shortcutsSheetStore.set(true) } }, // TES-786: the sheet
       { value: 'help:changes', label: 'What\'s new', icon: History, kind: 'Help', run: () => go(`${p.to('help')}/${docSlug('../CHANGELOG.md')}`) },
@@ -435,7 +435,7 @@ function Palette({ open, search, setSearch, project }: { open: boolean; search: 
     context: contextGroups.map((g) => ({ ...g, rows: pick(g.rows, q, CONTEXT_LIMIT) })),
     types: pick(project?.types ?? [], q, LIMITS.types),
     pages: pick([...(project?.pages ?? []), ...global.places, ...instanceHelp, ...global.admin, ...global.projects], q, LIMITS.pages),
-    actions: [...(project?.ask ?? instanceAskDraft), ...pick([...(project?.actions ?? instanceAsk), ...(making ? [] : project?.create ?? []), global.theme, ...global.appearance], q, LIMITS.actions)],
+    actions: [...pick([...(project?.actions ?? instanceAsk), ...(making ? [] : project?.create ?? []), global.theme, ...global.appearance], q, LIMITS.actions), ...(project?.ask ?? instanceAskDraft)],
   } : null
   // Empty: the project's places (with Server admin for instance admins), or, outside a project, every instance destination.
   const empty = project

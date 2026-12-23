@@ -4,6 +4,8 @@
 //   GET|PUT|DELETE  /v1/instance/ai/instructions/:id
 //   GET|POST        /v1/organizations/:oid/ai/instructions           read: who sees the organization; write: its administrators
 //   GET|PUT|DELETE  /v1/organizations/:oid/ai/instructions/:id
+//   GET             …/ai/instructions/templates                      (same three prefixes; who reads the list) TES-944: ready-made ones
+//   PATCH           …/ai/instructions/built-in                       (same three prefixes; admins) { "write-like-a-person": true | false | null }
 //   GET|POST        /v1/projects/:pid/ai/instructions                ?dataset= &agent= &level= &status= (read: content:read; write: admin)
 //                                                                    POST { level?: project | dataset | agent, dataset?, agent?, … }
 //   GET|PUT|DELETE  /v1/projects/:pid/ai/instructions/:id
@@ -31,6 +33,8 @@ import { acceptProposal, isPerson, listPreferences, needsPerson, rejectProposal,
 import type { Instruction } from '../../ai/instructions/model.ts'
 import { getAgent } from '../../ai/agents.ts'
 import { previewPrompt } from '../../ai/preview.ts'
+import { instructionTemplates } from '../../ai/instructions/templates.ts' // TES-944
+import { WRITING_STYLE, builtInInstructions, setBuiltInInstructions, type WritingStyleAt } from '../../ai/writing-style.ts'
 import type { Env, Http, Helpers } from './shared.ts'
 import { dryRunOf, noStore, objectBody } from './shared.ts'
 
@@ -63,6 +67,8 @@ export function registerAiInstructions(http: Http, app: App, h: Helpers) {
     one?: (w: Caller, i: Instruction) => unknown
     versions?: boolean
     proposals?: boolean
+    /** TES-944: where the level's built-in instructions and templates belong (the personal level has none). */
+    at?: (w: Caller) => WritingStyleAt
     /** Before a PUT (the personal level refuses a pending row: it is accepted or rejected). */
     beforeUpdate?: (i: Instruction) => void
     /** After a save: what the answer adds (the personal level's warnings). */
@@ -80,6 +86,24 @@ export function registerAiInstructions(http: Http, app: App, h: Helpers) {
       const r = saveInstruction(app, ed(w), L.createScope(w, rest), rest, null, { dryRun: dry })
       return c.json(L.after ? L.after(r, rest) : r, dry ? 200 : 201)
     })
+    // TES-944: before /:id, which would take these names for an id.
+    if (L.at) {
+      const at = L.at
+      r.get(`${P}/templates`, (c) => { const place = at(L.caller(c, 'read')); nocache(c); return c.json({ templates: instructionTemplates(app, 'projectId' in place ? place.projectId : null) }) })
+      r.patch(`${P}/built-in`, facts, async (c) => {
+        const w = L.caller(c, 'write')
+        const place = at(w)
+        const { dry, rest } = dryOf(c, await body(c))
+        const { changed } = setBuiltInInstructions(app, place, rest, { dryRun: dry })
+        if (changed && !dry) {
+          const pid = 'projectId' in place ? place.projectId : null
+          const oid = 'organizationId' in place ? place.organizationId : null
+          app.activity.record({ action: 'ai.built_in_instructions_updated', category: 'settings', projectId: pid, ...(oid ? { organizationId: oid } : {}), actor: w.actor,
+            target: { type: 'ai_built_in_instructions', id: pid ?? oid ?? 'instance', label: pid ? 'the project' : oid ? 'the organization' : 'the server' }, details: { instruction: WRITING_STYLE, enabled: rest[WRITING_STYLE] ?? null } })
+        }
+        return c.json({ builtIn: builtInInstructions(app, place), changed, ...(dry ? { dryRun: true } : {}) })
+      })
+    }
     if (L.one) r.get(`${P}/:id`, (c) => { const w = L.caller(c, 'read'); nocache(c); return c.json({ instruction: L.one!(w, L.row(w, c.req.param('id')!).i) }) })
     r.put(`${P}/:id`, facts, async (c) => {
       const w = L.caller(c, 'write')
@@ -121,12 +145,12 @@ export function registerAiInstructions(http: Http, app: App, h: Helpers) {
   // ---- the instance and its organizations
   const instance: InstructionScope = { level: 'instance' }
   level({
-    prefix: '/v1/instance/ai/instructions', versions: true,
+    prefix: '/v1/instance/ai/instructions', versions: true, at: () => ({}),
     caller: (c) => { const p = h.levelCaller(c, 'instance').principal; return { actor: p, principal: p, admin: true } },
     list: () => listScope(app, instance), createScope: () => instance, row: (_w, id) => ({ i: getInScope(app, instance, id), scope: instance }), one: (_w, i) => instructionView(i),
   })
   level({
-    prefix: '/v1/organizations/:oid/ai/instructions', versions: true,
+    prefix: '/v1/organizations/:oid/ai/instructions', versions: true, at: (w) => ({ organizationId: (w.scope as { organizationId: string }).organizationId }),
     caller: (c, op) => {
       const write = op !== 'read'
       const t = h.levelCaller(c, 'organization', { write, organization: write ? 'administrator' : 'read' }) // TES-714: reads hold no project data
@@ -154,7 +178,7 @@ export function registerAiInstructions(http: Http, app: App, h: Helpers) {
   const scopeOfRow = (i: Instruction): InstructionScope => i.level === 'dataset' ? { level: 'dataset', projectId: i.projectId!, dataset: i.dataset! }
     : i.level === 'agent' ? { level: 'agent', projectId: i.projectId!, agentId: i.agentId! } : { level: 'project', projectId: i.projectId! }
   level({
-    prefix: '/v1/projects/:pid/ai/instructions', versions: true, proposals: true,
+    prefix: '/v1/projects/:pid/ai/instructions', versions: true, proposals: true, at: (w) => ({ projectId: w.access!.projectId }),
     caller: (c, op) => {
       const a = h.levelCaller(c, 'project', { project: op === 'read' ? 'content:read' : 'admin' }).access!
       // A proposal is never in a prompt until a person accepts it: a token or an agent credential may reject only.

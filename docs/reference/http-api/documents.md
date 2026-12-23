@@ -519,6 +519,7 @@ The [CSV guide](../../guides/csv.md) walks through both in the Studio.
 | POST | `/p/:projectId/v1/data/integrity/:dataset/clean` | `content:write` | Clean up, with `dryRun`. |
 | GET | `/p/:projectId/v1/data/history/:dataset/documents/:id` | `content:read` | Revisions of the draft and published document, newest first. |
 | GET | `/p/:projectId/v1/data/history/:dataset/documents/:id?revision=<rev>` | `content:read` | `{ document }`: the snapshot at that revision. `404` for a revision you may not read: one from the time the document was private, or of another type that used the id before. |
+| GET | `/p/:projectId/v1/data/history/:dataset/documents/:id/changes?pairs=<from>~<to>` | `content:read` | The names of the fields that changed between pairs of revisions. |
 | GET | `/p/:projectId/v1/data/history/:dataset/documents/:id/diff?from=<rev>&to=<rev>&changed=1` | `content:read` | Two versions compared field by field, rich text block by block with word changes; `to` defaults to the current version. |
 
 - **GET `/p/:projectId/v1/data/issues/:dataset`**:
@@ -532,6 +533,16 @@ The [CSV guide](../../guides/csv.md) walks through both in the Studio.
   - `integrity` lists the documents whose stored data the schema does not describe (unknown fields, unknown languages, duplicate keys), with the count. The Studio's lists mark them.
   - Only documents you may read are listed.
 - **GET `/p/:projectId/v1/data/history/:dataset/documents/:id/diff?from=<rev>&to=<rev>&changed=1`**: see [Compare two versions](../../guides/drafts-and-publishing.md#compare-two-versions).
+- **GET `/p/:projectId/v1/data/history/:dataset/documents/:id/changes?pairs=<from>~<to>`**: names only, no values, for a list of revisions.
+  - `pairs`: 1 to 50 pairs, separated by commas, else `400 bad_request`. An empty `<from>` compares with an empty document.
+  - The answer has the pairs in the same order:
+
+    ```text
+    { changes: [{ from, to, fields: string[] | null }] }
+    ```
+
+  - `fields` is `null` when one of the two revisions is not kept or you may not read it.
+  - A private field you may not read is not named.
 - **POST `/p/:projectId/v1/data/validate/:dataset`**: returns `{ results: [{ id, valid, errors, warnings }] }`. `forPublish` defaults to `true`. The body:
 
   ```text
@@ -541,6 +552,7 @@ The [CSV guide](../../guides/csv.md) walks through both in the Studio.
   `documents` and `ids` together take at most 1000 entries (`413 too_large`).
 - **GET `/p/:projectId/v1/data/history/:dataset/documents/:id`**: see [Grouped history](../../guides/drafts-and-publishing.md#grouped-history).
   - `?limit=`: default 50, max 200.
+  - Each row has `previous`: the revision that holds what the document was before it, or `null` when none is kept.
   - `?group=1` adds `groups` (consecutive edits by one author) and `groupWindowMinutes`.
   - `?groupWindow=<minutes>` overrides `settings.history.groupWindowMinutes`: 0 to 1440, else `400 bad_request`.
 

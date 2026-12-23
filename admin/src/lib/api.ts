@@ -1,6 +1,7 @@
 // Fetch wrapper: same-origin cookie auth, X-CSRF-Token on every non-GET, Separe error envelope → ApiError.
 import { reportAnswer } from './connection'
 import { quotaMessage } from './quota'
+import { HISTORY_LIMIT } from './history'
 import { STUDIO_CLIENT, requestTagFor } from './requestTags'
 import { isIdle } from './user-input'
 import type { SearchAnswer, SearchRequest } from './search' // TES-432
@@ -123,8 +124,10 @@ export function projectApi(pid: string) {
     info: (ds: string, id: string) => api<DocInfo>(`${base}/data/info/${ds}/${encodeURIComponent(id)}`, { tag: 'studio.editor.document' }),
     history: (ds: string, id: string) => api<{ revisions: Revision[] }>(`${base}/data/history/${ds}/documents/${encodeURIComponent(id)}`).then((r) => r.revisions),
     // WS-R (TES-014): grouped history; servers without grouping return only `revisions` (one group per revision).
-    historyGroups: (ds: string, id: string) => api<{ revisions: Revision[]; groups?: RevisionGroup[] }>(`${base}/data/history/${ds}/documents/${encodeURIComponent(id)}`, { query: { group: '1' } })
+    historyGroups: (ds: string, id: string) => api<{ revisions: Revision[]; groups?: RevisionGroup[] }>(`${base}/data/history/${ds}/documents/${encodeURIComponent(id)}`, { query: { group: '1', limit: String(HISTORY_LIMIT) } })
       .then((r) => r.groups ?? r.revisions.map((x) => ({ rev: x.rev, kind: x.kind, author: x.author, agent: x.agent ?? null, count: 1, from: x.createdAt, to: x.createdAt, revisions: [x] }))),
+    /** TES-950: the names of the fields that changed between pairs of revisions ("<from>~<to>", at most 50). */
+    historyChanges: (ds: string, id: string, pairs: string[]) => api<{ changes: { from: string | null; to: string; fields: string[] | null }[] }>(`${base}/data/history/${ds}/documents/${encodeURIComponent(id)}/changes`, { query: { pairs: pairs.join(',') } }).then((r) => r.changes),
     revision: (ds: string, id: string, rev: string) => api<{ document: Doc }>(`${base}/data/history/${ds}/documents/${encodeURIComponent(id)}`, { query: { revision: rev } }).then((r) => r.document),
     issues: (ds: string) => api<IssuesReport>(`${base}/data/issues/${ds}`),
     /** `accept` / `maxSize` (TES-233): a field's limits, enforced by the server too. */

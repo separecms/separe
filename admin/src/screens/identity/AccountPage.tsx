@@ -67,7 +67,7 @@ export function AccountPage() {
   const notificationsOn = useInstanceModuleOn('notifications'), aiOn = useInstanceModuleOn('ai')
   const chatOn = notificationsOn === false || aiOn === false ? false : notificationsOn && aiOn
   const chatLinks = useQuery({ queryKey: CHAT_LINKS_KEY, queryFn: chatLinksApi.list, enabled: chatOn === false })
-  const showChat = chatOn !== false || (chatLinks.data?.length ?? 0) > 0
+  const showChat = chatOn !== false || (chatLinks.data?.links.length ?? 0) > 0
   const env = accountEnv({ single, chat: showChat })
   const at = resolve(ACCOUNT, param ? [param] : [], env)
   if (at.kind !== 'page') return <Navigate to={['/account', ...(at.kind === 'to' ? at.to : [])].join('/')} replace />

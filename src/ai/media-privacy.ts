@@ -1,6 +1,6 @@
 // TES-457, TES-549: which files AI may send to a provider. One rule for every AI feature that sends a file (alt text,
 // AI focal points, image edits, tags, transcripts): private files (form uploads, files of private documents) never;
-// files of a private dataset only while the project allows it (settings.ai.privateMedia, Settings › AI › Access).
+// files of a private dataset only while the project allows it (settings.ai.privateMedia, Settings › AI › Advanced).
 import type { App } from '../server/context.ts'
 import type { Dataset } from '../store/types.ts'
 import { SepareError } from '../lib/errors.ts'
@@ -19,7 +19,7 @@ export function assertMediaMaySend(app: App, projectId: string, ds: Pick<Dataset
   if (!mediaMaySend(app, projectId, ds)) {
     throw new SepareError(403, 'ai_private_media', `Dataset "${ds.name}" is private: AI does not send its files`, {
       details: { dataset: ds.name, setting: 'settings.ai.privateMedia' },
-      hint: `A project admin allows it in Settings › AI › Access, "AI may send files of private datasets" (PATCH /v1/projects/${projectId}/ai { "privateMedia": true }; MCP update_settings section "ai")`,
+      hint: `A project admin allows it in Settings › AI › Advanced, "AI may send files of private datasets" (PATCH /v1/projects/${projectId}/ai { "privateMedia": true }; MCP update_settings section "ai")`,
     })
   }
 }

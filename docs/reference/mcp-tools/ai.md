@@ -78,7 +78,7 @@ These tools, `run_agent_action`, the [instruction, agent and run tools](#instruc
 
 | Tool | Permission | Annotations | Arguments |
 |---|---|---|---|
-| `list_ai_instructions` | `content:read` (`status: "pending"`, `versions`: `admin`) | read-only | `id?`, `slug?`, `level?`, `dataset?`, `agent?`, `status?`, `versions?` |
+| `list_ai_instructions` | `content:read` (`status: "pending"`, `versions`: `admin`) | read-only | `id?`, `slug?`, `level?`, `dataset?`, `agent?`, `status?`, `versions?`, `templates?` |
 | `preview_ai_prompt` | `admin` | read-only | `surface?`, `agent?`, `dataset?`, `documentId?`, `location?`, `asUser?`, `text?` |
 | `list_ai_agents` | `content:read` | read-only | `agent?`, `templates?` |
 | `set_ai_agents_paused` | `admin` | idempotent | `scope?` (`project`, `organization`, `instance`), `paused` |
@@ -95,6 +95,8 @@ These tools, `run_agent_action`, the [instruction, agent and run tools](#instruc
 
 - **`level`**: `instance` and `organization` reach those levels (the project's organization). `project` (the default), `dataset` and `agent` belong to the project. `organization` in a project without one answers `422 no_organization`.
 - **`list_ai_instructions`**: without `level`, the project's own instructions (levels project, dataset and agent; `dataset` and `agent` narrow them) and what it inherits, each with its `state` (`active`, `replaced`, `switched_off`, `disabled`). With `level: "instance"` or `"organization"`, that level.
+  - `builtIn`: the instructions Separe brings (`write-like-a-person`), on or off here and by which level. Switching them is Studio only.
+  - `templates: true`: ready-made instructions instead of the list. Propose one with `propose_instruction`.
   - `status: "pending"`: only the [proposals](#memory-feedback-and-evals) agents made; `"active"`: the others.
   - `id`: one instruction. With `versions: true` its versions instead, newest first (at most 100), with their full content, for the admins of the instruction's level (`403 forbidden` otherwise).
 - **Writing instructions** (creating, changing, restoring a version, deleting, accepting or rejecting a proposal) is Studio only, at every level: the routes answer agents `403 studio_only` ([Agent boundaries](../permissions.md#agent-boundaries)). Agents suggest one with [`propose_instruction`](#memory-feedback-and-evals).
@@ -193,7 +195,7 @@ The tools of [proposed instructions](../../guides/ai-instructions.md#proposed-in
 The [chat app](../../guides/chat-channels.md)'s connections are Studio only: a person creates, tests and deletes them in Settings › Notifications › Chat app, and their routes answer agents `403 studio_only` ([Agent boundaries](../permissions.md#agent-boundaries)).
 
 - **With `call_api`**: `GET /v1/projects/<pid>/chat-connections[/<id>]` reads them.
-- Errors: `invalid_chat_connection`, `chat_connection_incomplete`, `chat_platform_error` ([Error codes](../http-api/error-codes/ai-and-mcp.md#chat-app)).
+- Errors: `invalid_chat_connection`, `chat_connection_incomplete`, `chat_workspace_refused`, `chat_platform_error` ([Error codes](../http-api/error-codes/ai-and-mcp.md#chat-app)).
 
 ## The assistant's tools
 

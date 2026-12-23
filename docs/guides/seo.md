@@ -6,6 +6,8 @@ updated: 2026-12-22
 
 Set up page metadata, the sitemap and robots.txt for search engines, and check pages with the content analysis. For AI answer engines (`llms.txt`, Markdown pages, AI crawlers), read [AI visibility (GEO)](geo.md).
 
+In the Studio: [Titles, descriptions and share images](../manual/seo.md).
+
 Separe has a built-in **SEO plugin** with three parts, each with its own switch:
 
 - **Search** (`seo.search`, on): this guide.

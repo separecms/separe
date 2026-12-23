@@ -210,7 +210,7 @@ Agents read these routes and test models (`POST /v1/instance/ai/test`, `POST /v1
 - **PATCH `/v1/instance/ai`**: merges, and applies at once. Studio only for agents and tokens (`403 studio_only`). The body:
   - `providers` replaces the list, at most 8. Each is `{ id?, kind, label?, baseUrl?, effort?, referer?, title?, headers? }`.
     - `id` is lowercase, with a default from the kind.
-    - `kind` is `"anthropic"`, `"openai"`, `"openrouter"` or `"openai-compatible"`.
+    - `kind` is `"anthropic"`, `"openai"`, `"openrouter"`, `"ollama"`, `"ollama-cloud"` or `"openai-compatible"`.
     - `baseUrl` is http(s), with no credentials and not link-local. It is required for `openai-compatible`.
     - `effort` is for Anthropic. `referer` and `title` are the OpenRouter attribution.
     - `headers: [name]` is for `openai-compatible`. Not `Host`, `Content-Length`, `Content-Type`, `Connection` and the like.
@@ -244,6 +244,7 @@ Agents read these routes and test models (`POST /v1/instance/ai/test`, `POST /v1
     ok, provider, model, ms, usage, summary,
     results: [{
       index, role, providerId, provider, model, ok, ms, answer?, usage?,
+      checks?: [{ id: "structured" | "tools" | "context", status: "ok" | "warn" | "unknown", message, fix? }],
       error?: { code, message, hint, response }
     }],
     purposes?: { <purpose>: { ok, provider, model, ms, usage, summary, results } }
@@ -251,6 +252,7 @@ Agents read these routes and test models (`POST /v1/instance/ai/test`, `POST /v1
   ```
 
   - The first fields describe the main model. `ok` is false when a fallback failed.
+  - `checks` is on the results of [Ollama](../../guides/ai/ollama.md#what-the-test-says) models. A `warn` does not make `ok` false.
   - `purposes` has the test of each purpose that has a chain of its own. `ok` covers them too.
   - Errors: `409 llm_not_configured`, and `422 llm_test_failed` when the main model of the default chain or of a purpose's chain failed (`details.results`, `details.purpose`).
 - **POST `/v1/instance/ai/models`**: a provider's models. MCP: `list_ai_models`.
@@ -262,15 +264,15 @@ Agents read these routes and test models (`POST /v1/instance/ai/test`, `POST /v1
     ```
 
   - Secrets left out come from the saved provider with the same id, kind and base URL.
-  - `fresh: true` skips the ten-minute cache.
+  - `fresh: true` skips the cache (ten minutes).
   - The answer:
 
     ```text
-    { provider, providerId, baseUrl, keyChecked, ms, count,
-      models: [{ id, name, vision, priceInput, priceOutput, contextLength, structuredOutputs }] }
+    { provider, providerId, baseUrl, keyChecked, ms, count, note?,
+      models: [{ id, name, vision, tools, priceInput, priceOutput, contextLength, structuredOutputs }] }
     ```
 
-  - `vision` and prices come from Anthropic and OpenRouter. They are `null` when the provider does not say.
+  - `vision` and `tools` come from Anthropic, OpenRouter and Ollama, prices from OpenRouter. They are `null` when the provider does not say.
   - Errors: `422 llm_models_unavailable` (`details.status`), `422 invalid_llm_settings` (no key), and `404 not_found` (no saved provider with that id).
 
 A dry run that tests two OpenRouter models, from an instance admin's session:
@@ -503,10 +505,16 @@ For agents and tokens, writing instructions and personas, and creating, changing
 |---|---|---|---|---|
 | GET, POST | `/v1/instance/ai/instructions` | S | instance admin | The server's instructions. |
 | GET, PUT, DELETE | `/v1/instance/ai/instructions/:id` | S | instance admin | One of them. |
+| GET | `/v1/instance/ai/instructions/templates` | S | instance admin | Ready-made instructions. |
+| PATCH | `/v1/instance/ai/instructions/built-in` | S | instance admin | Switch the built-in instruction. Activity: `ai.built_in_instructions_updated`. |
 | GET, POST | `/v1/organizations/:oid/ai/instructions` | S, O | read: members; write: administrators | The organization's instructions. |
 | GET, PUT, DELETE | `/v1/organizations/:oid/ai/instructions/:id` | S, O | read: members; write: administrators | One of them. |
+| GET | `/v1/organizations/:oid/ai/instructions/templates` | S, O | members | Ready-made instructions. |
+| PATCH | `/v1/organizations/:oid/ai/instructions/built-in` | S | administrators | Switch the built-in instruction. Activity: `ai.built_in_instructions_updated`. |
 | GET, POST | `/v1/projects/:pid/ai/instructions` | S, T | read: `content:read`; write: `admin` | The project's own instructions and what it inherits. |
 | GET, PUT, DELETE | `/v1/projects/:pid/ai/instructions/:id` | S, T | read: `content:read`; write: `admin` | One of the project's own. |
+| GET | `/v1/projects/:pid/ai/instructions/templates` | S, T | `content:read` | Ready-made instructions. |
+| PATCH | `/v1/projects/:pid/ai/instructions/built-in` | S | `admin` | Switch the built-in instruction. Activity: `ai.built_in_instructions_updated`. |
 | GET | `…/ai/instructions/:id/versions` | as the prefix | the level's admins | The versions, newest first (at most 100). |
 | POST | `…/ai/instructions/:id/restore` | as the prefix | the level's admins | `{ version, dryRun? }`: a new version with that version's content. |
 | POST | `/v1/projects/:pid/ai/instructions/propose` | S, T | `content:write` (level `user`: a person's credential) | Propose an instruction; it waits as `pending` until a person accepts it. |
@@ -577,10 +585,13 @@ The `versions` and `restore` routes exist under all three prefixes (`/v1/instanc
 
 **The routes:**
 
-- **GET `/v1/instance/ai/instructions`**, **GET `/v1/organizations/:oid/ai/instructions`**: `{ level, scopeId, instructions }`.
-- **GET `/v1/projects/:pid/ai/instructions?dataset=&agent=&level=`**: `{ projectId, dataset, agent, instructions, inherited, budget }`. `instructions` are the project's own (levels `project`, `dataset` and `agent`), `inherited` the instance's and its organization's, each with its `state` as the given dataset and agent see it. `level` is `project`, `dataset` or `agent`.
+- **GET `/v1/instance/ai/instructions`**, **GET `/v1/organizations/:oid/ai/instructions`**: `{ level, scopeId, instructions, builtIn }`.
+- **GET `/v1/projects/:pid/ai/instructions?dataset=&agent=&level=`**: `{ projectId, dataset, agent, instructions, inherited, budget, builtIn }`. `instructions` are the project's own (levels `project`, `dataset` and `agent`), `inherited` the instance's and its organization's, each with its `state` as the given dataset and agent see it. `level` is `project`, `dataset` or `agent`.
   - `budget` measures the always-on instructions of every prompt of the project (each dataset, agent and surface): `{ limit, over: [{ projectId, dataset, agent, surface, chars }], worst, largest }`. `over` lists the prompts over the 24,000 characters (at most 20), `worst` is the largest of them, `largest` the largest prompt also when all are within the budget.
 - **GET `/v1/organizations/:oid/ai/instructions`** adds `inherited`: the server's instructions the organization inherits, with their state, read-only there.
+- **`builtIn`** in every list: the instructions Separe brings, `[{ slug, title, version, body, surfaces, enabled, switchSource, stored, chars, tokensEst }]`. The only one is `write-like-a-person`. `switchSource` is the level that decided: `default`, `instance`, `organization` or `project`. `stored` is this level's own decision, or null. Guide: [Write like a person](../../guides/ai-instructions.md#write-like-a-person).
+- **PATCH `…/built-in`**: `{ "write-like-a-person": true | false | null, dryRun? }`; `null` removes the level's decision. Answers `{ builtIn, changed, dryRun? }`. Turning on what a level above keeps off answers `409 switched_off_above`.
+- **GET `…/templates`**: `{ templates: [{ id, title, description, icon, body, activation, appliesTo }] }`. In a project that has a document type the text is for, `activation` is `auto` with that type. Send `title`, `body`, `activation` and `appliesTo` to `POST` to add one. MCP: `list_ai_instructions { templates: true }`.
 - **POST** (any prefix): the fields above. The project route also takes `level` (`project`, the default; `dataset` with `dataset`; `agent` with `agent`, an id or slug). Answers `201 { instruction, created: true, warnings }`, or `200` with `dryRun: true`.
 - **PUT `…/:id`**: the fields to change. The others keep their value, and fields of the `GET` shape are ignored. Answers `{ instruction, created: false, warnings }`. An unchanged save makes no new version.
 - **DELETE `…/:id`**: `{ deleted: true, id, slug }`. `?dryRun=true` answers `{ dryRun: true, deleted: false, instruction }`.
@@ -658,7 +669,7 @@ The `versions` and `restore` routes exist under all three prefixes (`/v1/instanc
   surface,
   agent: { id, slug, name } | null,
   segments: [{
-    id: "platform" | "locked" | "agent" | "inherited" | "catalog" | "model", title, text, cache, chars,
+    id: "platform" | "style" | "locked" | "agent" | "inherited" | "catalog" | "model", title, text, cache, chars,
     tokensEst,
     sources: [{ level, id, slug, title, version, locked? }]
   }],
@@ -1121,7 +1132,7 @@ The Studio's assistant panel: a chat with tool calling that acts with the caller
 
 - The chat routes need a signed-in person (session). Tokens get `403 forbidden`.
 - Each model call is in the [AI log](#project-ai-and-the-ai-log), with feature `assistant` and the conversation and message ids.
-- The assistant is the built-in `assistant` agent ([Instructions, agents and runs](#instructions-agents-and-runs)). Each turn is a run. The effective prompt is `POST /v1/projects/:pid/ai/prompt/preview` with `surface: "assistant"`.
+- The assistant is the built-in `assistant` agent ([Instructions, agents and runs](#instructions-agents-and-runs)). Each turn is a run. The prompt preview is `POST /v1/projects/:pid/ai/prompt/preview` with `surface: "assistant"`.
 - Its tools: `decide_task` and `call_tool` are never offered, and `call_api` is limited to the conversation's toolsets ([The HTTP API](../../guides/ai-assistant.md#the-http-api)).
 
 | Method | Path | Auth | Permission | Description |
@@ -1425,7 +1436,7 @@ The server adds it to the context of this message as data, never to the system p
 
 ## Chat app
 
-Part of the `notifications` [module](../../self-hosting/modules.md#notifications-notifications), and it needs `ai`: a project's chat app connections (Google Chat), the platform's events, and a person's linked chat accounts. Guide: [Chat app](../../guides/chat-channels.md). Agents read the connections with `call_api`; connection changes and a person's chat links are Studio only ([Agent boundaries](../permissions.md#agent-boundaries)).
+Part of the `notifications` [module](../../self-hosting/modules.md#notifications-notifications), and it needs `ai`: a project's chat app connections (Google Chat, Slack, Microsoft Teams), the platform's events, and a person's linked chat accounts. Guide: [Chat app](../../guides/chat-channels.md). Agents read the connections with `call_api`; connection changes and a person's chat links are Studio only ([Agent boundaries](../permissions.md#agent-boundaries)).
 
 While either module is off, the connection routes, the events route and `POST /v1/auth/chat-link-codes` answer `404 module_disabled`. A person's linked accounts (`GET` and `DELETE /v1/auth/chat-links`) always answer.
 
@@ -1433,45 +1444,64 @@ While either module is off, the connection routes, the events route and `POST /v
 |---|---|---|---|
 | GET | `/v1/projects/:projectId/chat-connections` | `admin` | `{ connections }`. |
 | POST | `/v1/projects/:projectId/chat-connections` | `admin` | Create a connection. `201 { connection }`. `?dryRun=true` (or `dryRun: true`) checks only. |
-| PATCH | `/v1/projects/:projectId/chat-connections/:id` | `admin` | Change it; absent fields keep their value. `?dryRun=true` answers `{ dryRun, valid, connection, changed }`. |
-| DELETE | `/v1/projects/:projectId/chat-connections/:id` | `admin` | `{ ok, deleted }`. Its threads and waiting events go; people's linked accounts stay. Refused with `409 chat_connection_in_use` while notification channels send through it. |
+| PATCH | `/v1/projects/:projectId/chat-connections/:id` | `admin` | Change it; absent fields keep their value. `?dryRun=true` answers `{ dryRun, valid, connection, changed, unlinks }`; the change itself `{ connection, unlinked }`. |
+| DELETE | `/v1/projects/:projectId/chat-connections/:id` | `admin` | `{ ok, deleted }`. Its threads and waiting events go, with the accounts linked through it. Refused with `409 chat_connection_in_use` while notification channels send through it. |
 | POST | `/v1/projects/:projectId/chat-connections/:id/test` | `admin` | Check the credentials now; `{ space }` also posts a test message there. |
-| POST | `/p/:projectId/v1/chat/:id/events` | the platform's signed token | The chat app's events (the connection's **Events URL**). |
-| POST | `/v1/auth/chat-link-codes` | signed in | A one-time code for your chat account, shown once. |
-| GET | `/v1/auth/chat-links` | signed in | `{ links }`: your linked chat accounts. |
+| POST | `/p/:projectId/v1/chat/:id/events` | the platform's signature | The chat app's events (the connection's **Events URL**). |
+| POST | `/v1/auth/chat-link-codes` | signed in | A one-time code for your chat account, shown once; `{ connectionId }` (required) names the app. |
+| GET | `/v1/auth/chat-links` | signed in | `{ links, apps }`: your linked chat accounts, and the apps you can link one to. |
 | DELETE | `/v1/auth/chat-links/:id` | signed in | Unlink one: `{ ok, unlinked }`. |
 
 The fields of `POST` and `PATCH`:
 
-- `platform`: `google_chat` (the default). It cannot change.
-- `name`: 1 to 100 characters. Default: `Google Chat`.
+- `platform`: `google_chat` (the default), `slack` or `teams`. It cannot change.
+- `name`: 1 to 100 characters. Default: the platform's name.
 - `dataset`: where the assistant works; `null` for the project's default.
-- `projectNumber`: the Google Cloud project number (digits); `null` removes it.
-- `serviceAccountKey`: the service account's JSON key file, as a string or an object. Stored encrypted (needs `SEPARE_SECRET_KEY`), never returned; `null` removes it.
 - `enabled`: `false` stops the app without removing the connection. Default `true`.
-- `sharedSpaces`: `true` lets the app answer in spaces with more people. Default `false`.
+- `sharedSpaces`: `true` lets the app answer in spaces and channels with more people. Default `false`.
+
+The credentials, by platform. Secrets are stored encrypted (they need `SEPARE_SECRET_KEY`) and never returned; `null` removes a value. A field of another platform is `400 bad_request`.
+
+- Google Chat:
+  - `projectNumber`: the Google Cloud project number (digits).
+  - `serviceAccountKey` (secret): the service account's JSON key file, as a string or an object.
+- Slack:
+  - `signingSecret` (secret): the app's signing secret.
+  - `botToken` (secret): the bot token, `xoxb-…`. Saving it asks Slack for its workspace (`teamId`, `teamName`); a token Slack refuses is `502 chat_platform_error` and nothing is saved. A dry run does not ask.
+- Microsoft Teams:
+  - `appId`: the bot's Microsoft App ID (a GUID).
+  - `tenantId`: the Entra tenant (a GUID).
+  - `clientSecret` (secret): the value of a client secret.
+
+An account is linked for one connection. Another `projectNumber`, a new `signingSecret`, a bot token of another workspace, or another `appId` or `tenantId` unlinks them all. A dry run answers how many in `unlinks`.
 
 Each connection in the answers lists `channels`: the Google Chat channels that send through it (`{ id, name }`). Deleting a connection with channels is `409 chat_connection_in_use`, and `details.channels` lists them; delete them or point them at another connection first.
 
-A connection can be created without the project number and the key: it is in the `setup` state, and its `eventsUrl` is what the Chat app's configuration needs first. An unknown field is `400 bad_request`; an invalid one `422 invalid_chat_connection` with `details.field`.
+A connection can be created without its credentials: it is in the `setup` state, and its `eventsUrl` is what the app's configuration needs first. An unknown field is `400 bad_request`; an invalid one `422 invalid_chat_connection` with `details.field`.
 
 A connection:
 
 ```text
 { id: "chc_…", platform, platformTitle, name, dataset, enabled, sharedSpaces,
+  // google_chat
   projectNumber, clientEmail, serviceAccountKey: { set, hint, updatedAt },
-  state: "setup" | "active" | "failing" | "off", missing: ["projectNumber" | "serviceAccountKey"],
+  // slack
+  teamId, teamName, signingSecret: { set, hint, updatedAt }, botToken: { set, hint, updatedAt },
+  // teams
+  appId, tenantId, clientSecret: { set, hint, updatedAt },
+  manifest, state: "setup" | "active" | "failing" | "off", missing: ["<field>"],
   eventsUrl, people, lastEventAt, lastSentAt, lastFailedAt, lastError, consecutiveFailures,
   createdAt, updatedAt }
 ```
 
+- `manifest`: the app manifest to paste at Slack or into a Teams app package; `null` for Google Chat, and for Teams until `appId` is set.
 - `state`: `off` when turned off, `setup` while something is `missing`, `failing` after three failed sends in a row, else `active`.
-- `people`: how many linked people wrote to it.
+- `people`: how many people have an account linked through it.
 
 The test:
 
 ```text
-POST …/chat-connections/:id/test { space?: "spaces/<id>" }
+POST …/chat-connections/:id/test { space?: "spaces/<id>" | "C…" | "19:…@thread.tacv2" }
 → { ok, checked: ["credentials"] | ["credentials", "message"], messageId, error, connection }
 ```
 
@@ -1479,28 +1509,43 @@ A failed check is `ok: false` with `error`; it is recorded on the connection and
 
 The events route:
 
-- Google sends `Authorization: Bearer <JWT>`. The server checks its signature (Google's published certificates for `chat@system.gserviceaccount.com`), the audience (the connection's project number) and the expiry before it reads the body. Anything else is `401 chat_signature_invalid`.
-- The body is at most 256 KB (`413 payload_too_large`).
-- A message is queued, answered in the background and deduplicated by its message id; the route answers `{}` at once. A click on a card is decided at once, and the answer is the updated card.
+- The request is verified before it is read. Anything else is `401 chat_signature_invalid`:
+  - **Google Chat**: `Authorization: Bearer <JWT>`, signed with Google's published certificates for `chat@system.gserviceaccount.com`, for the connection's project number, not expired.
+  - **Slack**: `X-Slack-Signature`, the HMAC of `X-Slack-Request-Timestamp` and the raw body with the signing secret. The time may differ by five minutes.
+  - **Teams**: `Authorization: Bearer <JWT>` of the Bot Framework for the `appId`, signed with a published key that is endorsed for Teams, valid now, with the same service address as the body.
+- Slack's `url_verification` gets its `challenge` back.
+- A request from another Slack workspace or Teams tenant is `403 chat_workspace_refused`.
+- The body is at most 256 KB: `413 payload_too_large`, for Slack `401`, because its signature covers the body.
+- A message is queued, answered in the background and deduplicated by its message id; the route answers `{}` at once.
+- A click on a card is decided at once in Google Chat, and the answer is the updated card. In Slack and Teams it is queued and deduplicated too, and the card is edited; Teams also gets the updated card, or a message, as the answer.
 - No Separe credential is needed or accepted on this route.
 
 The link code:
 
 ```text
-POST /v1/auth/chat-link-codes
-→ 201 { code, expiresAt, message: "link <code>", hint }
+POST /v1/auth/chat-link-codes { connectionId: "chc_…" }
+→ 201 { code, expiresAt, connectionId, message: "link <code>", hint }
 ```
 
-- The code works once, for 10 minutes, sent in a direct message to the app.
+- The code works once, for 10 minutes, sent in a direct message to the app. Sent in a shared space, it is spent.
+- `connectionId`: the code works in that app only. Without it: `400 bad_request`. An app that is not in `apps`: `404 not_found`.
 - Not while you see the Studio as someone else (`403 forbidden`).
 
 A linked account:
 
 ```text
-{ id: "chl_…", platform, platformTitle, displayName, linkedAt, lastUsedAt }
+{ id: "chl_…", platform, platformTitle, displayName, app: { connectionId, name, project } | null, linkedAt, lastUsedAt }
 ```
 
-Activity: `chat.connection_created`, `chat.connection_updated`, `chat.connection_deleted`, `chat.connection_tested`, `chat.account_linked` and `chat.account_unlinked`. Never the key or a message's text.
+`app` is the one connection the link holds for. It is `null` once that connection is gone; such a link works nowhere.
 
-Assistant turns from chat are AI calls with the feature `assistant` and the run trigger `chat`; their writes carry `via: "chat:google_chat"`.
+An app of `apps` is set up, on and in a project you may read:
+
+```text
+{ connectionId, name, platform, platformTitle, project: { id, name } }
+```
+
+Activity: `chat.connection_created`, `chat.connection_updated`, `chat.connection_deleted`, `chat.connection_tested`, `chat.account_linked` and `chat.account_unlinked`. Never a credential or a message's text.
+
+Assistant turns from chat are AI calls with the feature `assistant` and the run trigger `chat`; their writes carry `via: "chat:<platform>"`, for example `chat:slack`.
 

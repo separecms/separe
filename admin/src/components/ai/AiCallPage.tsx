@@ -96,7 +96,7 @@ function CallBody({ d, back, scope, paths }: { d: AiCallDetail; back: ReactNode;
             <Facts>
               <Fact label="Model" wide><span className="font-mono text-xs">{model ?? '–'}</span>{c.modelRequested && c.modelAnswered && c.modelRequested !== c.modelAnswered && <span className="block text-xs text-muted-foreground">Requested <span className="font-mono">{c.modelRequested}</span></span>}<span className="block text-xs text-muted-foreground">{[c.provider, c.connectionId && `connection ${c.connectionId}`].filter(Boolean).join(' · ')}</span></Fact>
               <Fact label="Tokens"><span className="tabular-nums">{c.tokens.input.toLocaleString('en')} in · {c.tokens.output.toLocaleString('en')} out</span>{c.tokens.cached > 0 && <span className="block text-xs text-muted-foreground tabular-nums">{c.tokens.cached.toLocaleString('en')} cached ({fmtRatio(c.tokens.input ? c.tokens.cached / c.tokens.input : null)} of input from the prompt cache)</span>}</Fact>
-              <Fact label="Cost"><span className="tabular-nums">{fmtUsd(c.costUsd)}</span>{c.costUsd === null && <span className="block text-xs text-muted-foreground">No price known for this model (set one in Server admin › AI › Providers)</span>}</Fact>
+              <Fact label="Cost"><span className="tabular-nums">{fmtUsd(c.costUsd)}</span>{c.costUsd === null && <span className="block text-xs text-muted-foreground">No price known for this model (set one in Server admin › AI › Connections)</span>}</Fact>
               <Fact label="Latency"><span className="tabular-nums">{fmtMs(c.latencyMs)}</span></Fact>
               <Fact label="Status"><AiStatusBadge status={c.status} /></Fact>
             </Facts>

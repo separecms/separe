@@ -439,6 +439,19 @@ test('doctor (TES-339): reports the provider saved in Server admin › AI with m
   assert.equal(bad.checks[0].status, 'fail')
   assert.match(bad.checks[0].message, /OpenRouter: The provider rejected the API key/)
   assert.match(bad.checks[0].hint!, /Server admin › AI/)
+  // TES-864: an organization's own connections are a line of their own; a refused key there is a warning.
+  const org = app.identity.orgs.list()[0]
+  const own = (apiKey: string) => call('PATCH', `/v1/organizations/${org.id}/ai`, { body: { providers: [{ id: 'openrouter', kind: 'openrouter', baseUrl: URLS.openrouter }], secrets: { openrouter: { apiKey } }, models: [{ provider: 'openrouter', model: 'anthropic/claude-sonnet-5-5' }] } })
+  const line = async () => (await runDoctor({ app, where: 'server', only: ['ai'] })).checks[1]
+  const set = await own(KEYS.openrouter)
+  assert.equal(set.status, 200, set.text)
+  const good = await line()
+  assert.equal(good.status, 'ok', JSON.stringify(good))
+  assert.ok(good.message.startsWith(`Organization ${org.name}: OpenRouter, anthropic/claude-sonnet-5-5: the provider accepted the key`), good.message)
+  await own('sk-or-revoked-0123456789')
+  const refused = await line()
+  assert.deepEqual([refused.status, /Organization settings › AI/.test(refused.hint!), JSON.stringify(refused).includes('revoked')], ['warn', true, false], JSON.stringify(refused))
+  assert.equal((await call('DELETE', `/v1/organizations/${org.id}/ai`)).status, 200)
 })
 
 test('test connection: a reasoning model cut off at the test token limit still proves the key and the model work', async () => {

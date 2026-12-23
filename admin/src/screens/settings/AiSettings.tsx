@@ -4,7 +4,7 @@
 //    and usage, the assistant, knowledge sources and the AI log. Project admins edit roles, the assistant and knowledge;
 //    the instance admins' cards are read-only for them.
 //  - Instructions (TES-551 W-G2): the project's, its datasets' and its agents', with what it inherits. Project admins
-//    open the Effective prompt from it (settings/ai/instructions/prompt, ?surface=, ?dataset=, ?agent=).
+//    open the Prompt preview from it (settings/ai/instructions/prompt, ?surface=, ?dataset=, ?agent=).
 //  - Agents (TES-551 M2): the built-in assistant and actions and the custom agents (the agents module) with the project's
 //    kill switch; an agent opens on settings/ai/agents/<slug> (new: …/agents/new), with its eval cases and eval runs
 //    (TES-551 M5; ?evalRun=<id>, ?fromRun=<run id>).
@@ -120,7 +120,7 @@ function UnknownActivity({ calls }: { calls: string }) {
   )
 }
 
-// ------------------------------------------------------------------------------------------------ the Effective prompt
+// ------------------------------------------------------------------------------------------------ the Prompt preview
 /** settings/ai/instructions/prompt: what a model receives on each surface (project admins), opened from Instructions or an agent. */
 function PromptPage() {
   const p = useProject()
@@ -129,14 +129,14 @@ function PromptPage() {
   const back = <BackLink to={`${list}${searchWithout(search, ['surface', 'agent', 'document', 'as'])}`} testId="prompt-back">Instructions</BackLink>
   if (!p.can('admin')) {
     return (
-      <DetailMissing back={back} testId="prompt-page" missing icon={Lock} heading="Effective prompt" title="Only project admins see the effective prompt" backTo={list} backLabel="Back to Instructions">
+      <DetailMissing back={back} testId="prompt-page" missing icon={Lock} heading="Prompt preview" title="Only project admins see the prompt preview" backTo={list} backLabel="Back to Instructions">
         It shows every instruction a model receives here, including the preferences of the person an admin previews as.
       </DetailMissing>
     )
   }
   return (
     <div className="space-y-6" data-testid="prompt-page">
-      <DetailHeader back={back} title="Effective prompt" subtitle="What a model receives on each AI surface, part by part, with the instruction, level and version each part comes from. No model is called." />
+      <DetailHeader back={back} title="Prompt preview" subtitle="What a model receives on each AI surface, part by part, with the instruction, level and version each part comes from. No model is called." />
       <PromptPreviewView instructionHref={(id, ds) => `${list}?open=${encodeURIComponent(id)}${ds !== p.ds ? `&dataset=${encodeURIComponent(ds)}` : ''}`} />
     </div>
   )
@@ -145,7 +145,7 @@ function PromptPage() {
 // ------------------------------------------------------------------------------------------------ the Instructions tab
 function InstructionsTab() {
   const p = useProject()
-  // TES-551 (W-G2): ?dataset= (from a link of the effective prompt) picks the dataset the list is seen from.
+  // TES-551 (W-G2): ?dataset= (from a link of the prompt preview) picks the dataset the list is seen from.
   const [params, setParams] = useSearchParams()
   const asked = params.get('dataset')
   const [dataset, setDatasetState] = useState(asked && p.datasets.some((d) => d.name === asked) ? asked : p.ds)
@@ -209,10 +209,11 @@ function StateBanner({ view: v }: { view: ProjectAiView }) {
   const instanceLink = e.isInstanceAdmin && <Button asChild size="sm" variant="outline" className="mt-3 no-underline!"><Link to={`/instance/ai/projects/${encodeURIComponent(p.pid)}`} data-testid="ai-open-instance-detail">Server admin › AI › Projects › {p.project.name}</Link></Button>
   if (!e.available) {
     return (
-      <Alert data-testid="ai-state" data-state="unavailable"><ServerCog /><AlertTitle>{byOrganization ? 'The organization’s AI connection does not work' : 'No language model on this server'}</AlertTitle>
-        <AlertDescription><p>{e.reason === 'llm_not_configured' && e.message ? e.message : 'AI features are unavailable until an instance admin sets up a provider in Server admin › AI.'}</p>
-          {byOrganization ? <p className="text-muted-foreground">An administrator of the organization checks it in Organization settings › AI › Connections.</p>
-            : e.isInstanceAdmin ? <Button asChild size="sm" variant="outline" className="no-underline!"><Link to="/instance/ai">Set up providers</Link></Button> : <p className="text-muted-foreground">Ask an instance admin (the people who run this Separe server).</p>}</AlertDescription></Alert>
+      <Alert data-testid="ai-state" data-state="unavailable"><ServerCog /><AlertTitle>{byOrganization ? 'The organization’s AI connection does not work' : e.source === 'project' ? 'The project’s own models do not work' : 'No language model on this server'}</AlertTitle>
+        <AlertDescription>{byOrganization ? <><p>{e.message ?? 'AI features are unavailable until it works again.'}</p><p className="text-muted-foreground">An administrator of the organization checks it in Organization settings › AI › Connections.</p></>
+            : e.source === 'project' ? <><p>{e.message ?? 'None of their connections is set up in Server admin › AI.'}</p>{instanceLink || <p className="text-muted-foreground">Ask an instance admin (the people who run this Separe server) to choose the models again.</p>}</>
+            : e.isInstanceAdmin ? <><p>Add one in Server admin › AI to use AI here: a provider with a key, or Ollama on your own server.</p><Button asChild size="sm" variant="outline" className="no-underline!"><Link to="/instance/ai">Add a model</Link></Button></>
+              : <p>Ask an instance admin (the people who run this Separe server) to add one in Server admin › AI.</p>}</AlertDescription></Alert>
     )
   }
   if (!s.enabled && !byOrganization) {
@@ -232,7 +233,7 @@ function StateBanner({ view: v }: { view: ProjectAiView }) {
   const models = e.models.map((m) => m.model ?? m.key).filter(Boolean) as string[]
   return (
     <Notice tone={over || capped ? 'warn' : 'ok'} title={over ? `AI is on, but the budget for ${PERIOD_NOUN[u.period]} is spent` : capped ? 'AI is on, but the organization’s spending cap is reached' : 'AI is on for this project'} data-testid="ai-state" data-state={over ? 'budget' : capped ? 'organization-cap' : 'on'}>
-        <p>Models: {e.source === 'project' ? 'a custom set, ' : byOrganization ? 'the organization’s connection, ' : 'the instance default, '}{models.length > 2 ? `${models[0]} + ${models.length - 1} fallbacks` : models.join(' → ') || 'none'}. {u.limitUsd === null ? 'No budget limit.' : `Budget ${fmtUsd(u.limitUsd)} per ${u.period}.`}</p>
+        <p>Models: {e.source === 'project' ? 'its own, ' : byOrganization ? 'the organization’s connection, ' : 'the server’s, '}{models.length > 2 ? `${models[0]} + ${models.length - 1} fallbacks` : models.join(' → ') || 'none'}. {u.limitUsd === null ? 'No budget limit.' : `Budget ${fmtUsd(u.limitUsd)} per ${u.period}.`}</p>
         {!capped && <p data-testid="ai-state-you">{e.canUse ? 'You can use AI here.' : `You cannot use AI here: ${e.reason ? REASON_LABEL[e.reason]?.toLowerCase() ?? e.message : e.message}.`}{over && ` AI resumes ${untilText(u.resetsAt)} (${resetAtText(u.resetsAt)}), or when an instance admin raises the limit.`}</p>}
         {capped && e.hint && <p className="text-muted-foreground">{e.hint}.</p>}
         {!capped && instanceLink}

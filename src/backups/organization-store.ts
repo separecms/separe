@@ -88,6 +88,8 @@ export class OrganizationBackupStore {
     const r = this.#get('SELECT * FROM organization_backup_targets WHERE organization_id = ? AND (id = ? OR name = ?)', organizationId, idOrName, idOrName)
     return r && toTarget(r)
   }
+  /** The target with this id, whichever organization owns it (its `projectId` is the owner). */
+  targetById(id: string): TargetRecord | undefined { const r = this.#get('SELECT * FROM organization_backup_targets WHERE id = ?', id); return r && toTarget(r) }
   kinds(): string[] { return this.#all('SELECT DISTINCT kind FROM organization_backup_targets').map((r) => String(r.kind)) }
   createTarget(t: { organizationId: string; name: string; kind: string; config: object; secrets: object; encrypt: boolean }): TargetRecord {
     const id = newId('obt'); const now = nowIso()

@@ -6,6 +6,8 @@ updated: 2026-12-22
 
 Use this page to choose a role for a member or a token, or to find out why a request returned `403`. A `403` comes only from a project you are in; a project you are not in answers `404`, like an unknown id ([Projects a caller cannot see](../self-hosting/security.md#projects-a-caller-cannot-see)). To set up roles, tokens and private types step by step, read [Access control](../guides/access-control.md).
 
+In the Studio: [What each role can do and see](../manual/roles.md), [Invite people and change roles](../manual/invite-people.md).
+
 Every request is made by a **principal**:
 
 - a signed-in user (session cookie);
@@ -378,6 +380,7 @@ An approval-tier call over MCP answers `status: "approval_required"` with the re
 - The chat app (chat connections) and notification channels. Resuming a part an upgrade paused ([Pausing](../guides/notification-channels.md#pause-rules-digests-or-the-chat-app)) waits for a person's approval, as turning a module on does.
 - Where a digest goes besides people: its channels, and the role they see it as. Agents still change the rest of a digest, and a call that sends the channels back unchanged runs. Deleting a digest that has channels is Studio only too. [Digests: Channels](../guides/digests.md#channels).
 - Backup targets of projects, organizations and the server, and an organization's [backup policy](../guides/organization-backups.md). Agents read the policy and its state.
+- Deleting the [snapshots of deleted projects](../guides/organization-backups.md#snapshots-of-deleted-projects). Agents read the list.
 - Automation secrets: setting, replacing and deleting them, and the hosts they may be sent to. Agents read the names and hosts.
 - The social embeds token and secret plugin settings.
 

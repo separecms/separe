@@ -1,10 +1,12 @@
 ---
-updated: 2026-12-20
+updated: 2026-12-22
 ---
 
 # Search
 
 Separe has full-text search built in. It ranks documents by how well their text matches, tolerates typos, finds words as you type them, and highlights where the words matched.
+
+In the Studio: [Find something](../manual/find-something.md).
 
 - The Studio's ⌘K palette and the desk use it.
 - Your website calls it over HTTP or with the SDK.

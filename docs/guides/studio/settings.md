@@ -6,6 +6,8 @@ updated: 2026-12-22
 
 The project's **Settings** and their sections, your own **Account**, and seeing the Studio as another user.
 
+In the Studio: [Sign in, two-factor and your account](../../manual/sign-in-and-account.md).
+
 The tour of the other screens, and the list of these pages, is on [Studio](../studio.md).
 
 **On this page**
@@ -160,5 +162,5 @@ The sections:
   - The screens of the logs (Activity, Analytics settings, Email, Settings › AI) show the days with a link here; this is the only place that changes them. Agents: `get_settings` and `update_settings` with `section: "retention"`.
   - Data never outlives its days while a module is off: the analytics request log, the AI log, form submissions and automation runs are still cleaned up.
 - **Client details**: for project admins. How every log of the project keeps IP addresses, and what the project records about the client of submissions, activity and token use, within the server's limits: an area the server records can be turned off here ([Client details](../client-details.md)).
-- **Notifications**: for project admins, while the notifications module is on. **Rules** send chosen activity of the project to a team chat, a webhook, email addresses or phones ([Notifications to channels](../notification-channels.md)); **Channels** are where they go; **Digests** are emails on a schedule ([Digests](../digests.md)); **Chat app** connects Google Chat while the AI module is on ([Chat app](../chat-channels.md)); **Delivery log** lists every message to a channel.
+- **Notifications**: for project admins, while the notifications module is on. **Rules** send chosen activity of the project to a team chat, a webhook, email addresses or phones ([Notifications to channels](../notification-channels.md)); **Channels** are where they go; **Digests** are emails on a schedule ([Digests](../digests.md)); **Chat app** connects Google Chat, Slack or Microsoft Teams while the AI module is on ([Chat app](../chat-channels.md)); **Delivery log** lists every message to a channel.
 - **Firewall**: the firewall module. You need `firewall:write` to change it, or `analytics:read` to look. It holds rules, presets, bans and the test console for the API and the website ([Firewall](../../self-hosting/firewall.md)). Traffic analytics are the **Analytics** page in the sidebar's **Insights** section.

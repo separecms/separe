@@ -55,7 +55,9 @@ export function HotspotDialog({ url, value, onClose, onSave, title = 'Hotspot & 
               onKeyDown={key} onPointerDown={(e) => { (e.target as Element).setPointerCapture(e.pointerId); move(e) }} onPointerMove={(e) => e.buttons === 1 && move(e)}>
               <img src={sized(url, 'w=900&auto=format')} alt="" draggable={false} className="block max-h-[55vh] max-w-full" />
               <div className="pointer-events-none absolute inset-0 bg-black/50" style={{ clipPath: `polygon(0 0,100% 0,100% 100%,0 100%,0 ${crop.top * 100}%,${crop.left * 100}% ${crop.top * 100}%,${crop.left * 100}% ${100 - crop.bottom * 100}%,${100 - crop.right * 100}% ${100 - crop.bottom * 100}%,${100 - crop.right * 100}% ${crop.top * 100}%,0 ${crop.top * 100}%)` }} />
-              <div className="pointer-events-none absolute rounded-[50%] border-2 border-white/90 shadow-[0_0_0_9999px_rgba(0,0,0,0.15)]" style={{ left: `${(hs.x - hs.width / 2) * 100}%`, top: `${(hs.y - hs.height / 2) * 100}%`, width: `${hs.width * 100}%`, height: `${hs.height * 100}%` }} />
+              <div className="pointer-events-none absolute inset-0 overflow-hidden rounded-sm">{/* the shade outside the area stays on the image */}
+                <div className="pointer-events-none absolute rounded-[50%] border-2 border-white/90 shadow-[0_0_0_9999px_rgba(0,0,0,0.15)]" style={{ left: `${(hs.x - hs.width / 2) * 100}%`, top: `${(hs.y - hs.height / 2) * 100}%`, width: `${hs.width * 100}%`, height: `${hs.height * 100}%` }} />
+              </div>
               <div className="pointer-events-none absolute size-3.5 -translate-x-1/2 -translate-y-1/2 rounded-full border-2 border-white bg-primary shadow" style={{ left: `${hs.x * 100}%`, top: `${hs.y * 100}%` }} />
             </div>
           </div>

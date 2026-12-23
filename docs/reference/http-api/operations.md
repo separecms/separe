@@ -392,6 +392,8 @@ Backups of the whole server and the hub for every project's backups. Guide: [Ser
 | GET | `/v1/instance/backups/overview` | S, I | instance admin, `ops` instance token | Every project's backups by organization, and the next runs. |
 | PUT | `/v1/instance/backups/projects/:pid` | S | instance admin | Turn a project's backups off or on: `{ enabled, reason? }`. |
 | GET | `/v1/instance/backups/history` | S, I | instance admin, `ops` instance token | One timeline of server backups and project snapshots. |
+| GET | `/v1/instance/backups/kept` | S, I | instance admin, `ops` instance token | The snapshots of projects deleted for good, of every organization. |
+| DELETE | `/v1/instance/backups/kept/:projectId?confirm=<name>` | S | instance admin, people only | Delete those that no organization of the server has. |
 | GET | `/v1/instance/backups/usage` | S, I | instance admin, `ops` instance token | Sizes per target and project, the disk, a trend, the next prune. |
 | GET | `/v1/instance/backups/restore` | S, I | instance admin, `ops` instance token | The state of a restore from the Studio, and whether Separe can restart itself. |
 | POST | `/v1/instance/backups/archives/:id/restore/review` | S | instance admin, people only | Read and check an archive; what it holds and replaces. |
@@ -523,6 +525,8 @@ The status: `failing` when an active schedule failed its last run, `ok` when at 
 `target` is the target's name (`Local (server disk)` for the built-in one; server rows list every target that took the archive), and `targetId` is a project row's target id. `actor` is what the run stored: an email, a user id or `token:<label>`. `actorName` is that person's name when they have an account, else `null`.
 
 `skipped` is a project snapshot refused because its backups are off. `available` says whether the backup still exists.
+
+**GET `/v1/instance/backups/kept`** answers like [the organization's list](organizations.md#organization-backups). `organization` is `null` when no record names one, or it was deleted. The DELETE here is for those only, with the same parameters. The snapshots of an organization are deleted through its own route.
 
 **GET `/v1/instance/backups/usage`**:
 

@@ -1,10 +1,12 @@
 ---
-updated: 2026-12-13
+updated: 2026-12-22
 ---
 
 # Media library: images
 
 Use images in documents and render them at the size and crop you need: alt text, transform parameters, presets, hotspot and crop, and the image URL builder.
+
+In the Studio: [Edit an image, alt text and focus point](../../manual/edit-an-image.md).
 
 The other pages of this guide are listed on [Media library](../images-and-media.md).
 

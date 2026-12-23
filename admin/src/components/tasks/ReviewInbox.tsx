@@ -247,12 +247,8 @@ const DONE: Record<Task['kind'], { approve: string; reject: string }> = {
   draft_review: { approve: 'Kept in the draft', reject: 'The change was undone' }, automation_step: { approve: 'Approved', reject: 'Rejected' }, schedule_failed: { approve: '', reject: 'Schedule cancelled' }, publish_review: { approve: 'Approved', reject: 'Not approved' },
 }
 
-/**
- * TES-843: the document types a reference field of the proposal may point to (its `to`, or its array's members'), for
- * the document picker of edit before approve; undefined when the schema does not say (the picker then offers the types
- * the proposal refers to).
- */
-function refTypesOf(schema: SchemaDef | undefined, type: string | undefined, path: string): string[] | undefined {
+/** The field at a proposal's path; undefined when the schema does not say, or for one language of a field (`title.en`). */
+function fieldAt(schema: SchemaDef | undefined, type: string | undefined, path: string): FieldDef | MemberDef | undefined {
   let fields = type ? namedType(schema, type)?.fields : undefined
   let field: FieldDef | MemberDef | undefined
   for (const seg of path.split('.')) {
@@ -260,6 +256,15 @@ function refTypesOf(schema: SchemaDef | undefined, type: string | undefined, pat
     if (!field) return undefined
     fields = resolveFields(field, schema)
   }
+  return field
+}
+/**
+ * TES-843: the document types a reference field of the proposal may point to (its `to`, or its array's members'), for
+ * the document picker of edit before approve; undefined when the schema does not say (the picker then offers the types
+ * the proposal refers to).
+ */
+function refTypesOf(schema: SchemaDef | undefined, type: string | undefined, path: string): string[] | undefined {
+  const field = fieldAt(schema, type, path)
   const to = field?.to ?? field?.of?.flatMap((m) => m.to ?? [])
   return to?.length ? to.map((t) => t.type) : undefined
 }
@@ -381,7 +386,7 @@ function ProposalItem({ draft, onDraft, ...props }: ItemProps & { draft: Draft; 
         {v.kind === 'schema' && v.schema ? <div className="pt-1"><SchemaChangeBody card={v.schema} /></div> : changes.length > 0 && (
           <div className="pt-1" data-testid="ai-proposal-changes">
             <FieldChangeList idPrefix={`review-${t.id}`} refs={d.refs} max={30}
-              changes={changes.map((c) => ({ key: c.path, label: c.label || c.path, path: c.label && c.label !== c.path ? c.path : undefined, before: c.before, after: c.after, refTypes: refTypesOf(p.schema, v.type, c.path) }))}
+              changes={changes.map((c) => ({ key: c.path, label: c.label || c.path, path: c.label && c.label !== c.path ? c.path : undefined, before: c.before, after: c.after, refTypes: refTypesOf(p.schema, v.type, c.path), field: c.path.includes('[') ? undefined : fieldAt(p.schema, v.type, c.path) }))}
               selection={open && changes.length > 1 ? { skipped: draft.skipped, disabled: !!busy, toggle: (k, on) => onDraft((x) => { const s = new Set(x.skipped); if (on) s.delete(k); else s.add(k); return { ...x, skipped: s } }) } : undefined}
               notApplied={!open && d.decision?.skippedPaths ? new Set(d.decision.skippedPaths) : null} edited={!open && d.decision?.editedPaths ? new Set(d.decision.editedPaths) : null}
               editing={open ? { open: draft.editing, values: draft.values, picked: draft.picked, disabled: !!busy, set: (k, val, picked) => onDraft((x) => { const { [k]: _old, ...rest } = x.values; return { ...x, values: val === undefined ? rest : { ...rest, [k]: val }, picked: picked ? { ...x.picked, ...picked } : x.picked } }) } : undefined} />

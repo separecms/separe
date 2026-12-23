@@ -6,13 +6,89 @@ updated: 2026-12-22
 
 Separe is an open-source, self-hosted content platform and headless CMS. Teams use it for websites and apps, and for internal content such as handbooks and documentation. You define the schema in code, the way Sanity does, and people write in the Studio. Websites query content with GROQ-lite, and AI agents work through the MCP server. One Node process runs it all, on SQLite or Postgres.
 
-Start with the [Quick start](getting-started/quick-start.md).
+The docs have two parts:
+
+- **[Using the Studio](#using-the-studio)**: step by step, for the people who write and publish.
+- **Developers and self-hosting**: all the other sections. Start with the [Quick start](getting-started/quick-start.md).
 
 The same pages are in three more places:
 
 - in the Studio under **Help**;
 - for agents, as MCP resources (`separe://docs/<path>`);
 - in the list at `/llms.txt`.
+
+## Using the Studio
+
+For the people who write, check and publish. Short pages, one task each, no code.
+
+### Start
+
+| Page | What it covers |
+|---|---|
+| [Find your way around the Studio](manual/find-your-way.md) | The Studio is where your team writes, checks and publishes. This page shows where things are, so you can start working. |
+| [Sign in, two-factor and your account](manual/sign-in-and-account.md) | Sign in to the Studio, protect your account with a code from your phone, and set your name and picture. |
+| [What each role can do and see](manual/roles.md) | Your role decides what you can change and which tools you see. Everybody has one role in each project. |
+
+### Writing
+
+| Page | What it covers |
+|---|---|
+| [Create and edit content](manual/create-and-edit.md) | Write a new post or page, or change one that exists. The Studio saves while you type, and visitors see nothing until you publish. |
+| [Write an article with images, video and blocks](manual/write-an-article.md) | Build a long text from headings, lists, images, video and other blocks. |
+| [Work with lists, filters and views](manual/lists-and-filters.md) | Show only the posts you need, save that list for later, and change several posts at once. |
+| [Find something](manual/find-something.md) | Find a post, a file, a tool or a setting in a few seconds. |
+| [See what changed and restore an older version](manual/history.md) | See who changed a post, what they changed and when, and bring back an older version. |
+
+### Publishing
+
+| Page | What it covers |
+|---|---|
+| [Publish, unpublish and take back changes](manual/publish.md) | Make a post visible on the website, take it off again, or drop changes you do not want. |
+| [Schedule a post](manual/schedule.md) | Choose a day and time, and the post goes live by itself. You do not have to be at your computer. |
+| [Publish several things together](manual/releases.md) | Put the posts and pages of a campaign or a launch into one release. They all go live in the same moment. |
+| [Ask for a review and approve](manual/review.md) | Let a second person check a text before it goes live. |
+| [Share a preview](manual/share-a-preview.md) | Send a draft to a client or a colleague who has no account. They open a link and read it. They cannot change anything. |
+
+### Media
+
+| Page | What it covers |
+|---|---|
+| [Upload and organize files](manual/upload-files.md) | Put images, videos and documents into the media library, so the whole team can use them. |
+| [Edit an image, alt text and focus point](manual/edit-an-image.md) | Crop or turn an image, describe it for people who cannot see it, and choose the part that must always stay visible. |
+
+### Working together
+
+| Page | What it covers |
+|---|---|
+| [Comments and mentions](manual/comments.md) | Talk about a text right next to it. Visitors of your website never see comments. |
+| [The Inbox and tasks](manual/inbox.md) | One place for everything that waits for you: comments, reviews, and work that AI or colleagues prepared. |
+
+### Languages and SEO
+
+| Page | What it covers |
+|---|---|
+| [Translate content](manual/translate.md) | Write a post or a page in another language, and see what is not translated yet. |
+| [Titles, descriptions and share images](manual/seo.md) | Choose how a page looks in Google and when somebody shares it on social networks. |
+
+### Forms
+
+| Page | What it covers |
+|---|---|
+| [Read and answer form submissions](manual/form-submissions.md) | Read what visitors sent through the forms on your website, and keep track of who answers. |
+
+### AI
+
+| Page | What it covers |
+|---|---|
+| [Ask the assistant](manual/assistant.md) | Ask questions about your content and let the AI assistant prepare changes. It sees and does only what you may. |
+| [Check what an AI agent wrote](manual/check-ai-work.md) | AI agents can prepare drafts and suggest changes. A person reads them before visitors do. |
+
+### Running the project
+
+| Page | What it covers |
+|---|---|
+| [Invite people and change roles](manual/invite-people.md) | Give a colleague access to the project, change what they can do, or take the access away. |
+| [Set up notifications](manual/notifications.md) | Tell your team by email or in a team chat when something happens in the project, for example when a post is published. |
 
 ## Getting started
 
@@ -150,7 +226,7 @@ The same pages are in three more places:
 | [Instructions and saved AI actions](guides/ai-instructions.md) | Instructions at the server, organization, project, dataset and agent level that every AI surface and MCP agent gets, as code too; saved AI actions run from the ✨ menus. |
 | [AI feedback, evals and traces](guides/ai-evals.md) | Thumbs on answers and runs, eval cases of custom agents as dry runs, comparing an edited instruction, cost per agent, the OpenTelemetry trace export. |
 | [AI assistant](guides/ai-assistant.md) | The Studio's chat panel: tool steps, proposals you apply to drafts, schema changes, the knowledge base with citations, the assistant agent and its persona, what the model reads, runs, governance, privacy and audit, limits. |
-| [Chat app](guides/chat-channels.md) | The assistant and approvals in Google Chat: a project's chat app, people's linked accounts, answers with each person's access, decisions with buttons, direct messages for notifications, posting activity to a space. Part of the Notifications module. |
+| [Chat app](guides/chat-channels.md) | The assistant and approvals in Google Chat, [Slack](guides/chat-channels/slack.md) and [Microsoft Teams](guides/chat-channels/teams.md): a project's chat app, people's linked accounts, answers with each person's access, decisions with buttons, direct messages for notifications, posting activity to a space. Part of the Notifications module. |
 
 ## Self-hosting and operations
 
@@ -173,6 +249,7 @@ The same pages are in three more places:
 | [Security](self-hosting/security.md) | Authentication, account recovery, step-up confirmation, sign-in and query limits, CSRF, headers, SSRF guard, resource limits, the production checklist. |
 | [Server AI](guides/ai.md) | The server's LLM in **Server admin › AI**: providers, fallback models, Test connection, costs. |
 | [Server AI: providers and models](guides/ai/models.md) | Providers, models, costs. |
+| [Server AI: Ollama](guides/ai/ollama.md) | Local models and Ollama Cloud. |
 | [Server AI: projects, budgets and the AI log](guides/ai/projects.md) | AI per project. |
 | [Server AI: security, agents and troubleshooting](guides/ai/operations.md) | Security, agents, doctor. |
 

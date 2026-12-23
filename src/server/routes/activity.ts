@@ -31,6 +31,7 @@ import { parsePaging, pageOut } from '../../analytics/filters.ts'
 import { orgCaller, limitedToProjects, callerProjectIds } from '../../organizations/access.ts'
 import { connectionAccess } from '../../mcp/credential.ts' // TES-718
 import { ACTIVITY_SORTS, cursorOf, dimsOut, eventMatches, parseActivityDims, parseCursor, parsePeriod, type ActivityDims, type ActivityPeriod, type ActivitySort } from '../../activity/filters.ts'
+import { hiddenFieldNames } from '../../content/private-fields.ts'
 import { narrowEvent, narrowsTypes, type ActivityScope } from '../../activity/store.ts'
 import type { ActivityEvent } from '../../activity/types.ts'
 import { ACTIVITY_LIVE, type ActivitySubscriber } from '../../activity/live.ts'
@@ -225,10 +226,10 @@ export function registerActivity(http: Http, app: App, h: Helpers) {
    * C15: the reader's type scope as the log's filters, from the one read rule: the types it reads (null = every type)
    * and the types that can hold private documents whose private content it may not read (WS-S TES-217 R-01).
    */
-  const typeScope = (a: Access): Pick<ActivityScope, 'types' | 'hiddenTypes' | 'hiddenDocs'> => {
+  const typeScope = (a: Access): Pick<ActivityScope, 'types' | 'hiddenTypes' | 'hiddenDocs' | 'privateFields'> => {
     const ctx = { access: a, project: app.project(a.projectId) }
     return { types: app.content.readableTypes(ctx), hiddenTypes: [...privateTypes(app.schemas.get(a.projectId))].filter((t) => !app.content.canReadType(ctx, t, 'private')),
-      ...hiddenDocsOf(a) }
+      ...hiddenDocsOf(a), privateFields: hiddenFieldNames(a, a.datasets ?? app.admin.datasets(a.projectId).map((d) => d.name), app.schemas.get(a.projectId)) }
   }
   /** TES-556: the restricted documents the reader is not invited to, as they are now (cached per generation and rows). */
   const hiddenDocsOf = (a: Access): Pick<ActivityScope, 'hiddenDocs'> => {

@@ -160,7 +160,7 @@ export function newSnapshotId(d = new Date()): string {
 }
 
 const manifestKey = (id: string) => `snapshots/${id}/manifest.json`
-const isSnapshotId = (id: string) => /^[0-9]{8}T[0-9]{6,9}Z-[a-f0-9]{6}$/.test(id)
+export const isSnapshotId = (id: string) => /^[0-9]{8}T[0-9]{6,9}Z-[a-f0-9]{6}$/.test(id)
 
 export class SnapshotService {
   app: App
@@ -762,29 +762,35 @@ export class SnapshotService {
 
   async #delete(projectId: string, id: string, targetName: string): Promise<void> {
     const { rec, target } = this.open(projectId, targetName)
-    if (!isSnapshotId(id)) throw notFound(`Snapshot ${id}`)
-    const m = await this.manifest(projectId, id, rec.id).catch(() => null)
-    await target.delete(manifestKey(id)) // the snapshot stops existing here; data files follow
-    for (const d of m?.datasets ?? []) {
-      await target.delete(d.key).catch(() => {})
-      if (d.comments?.key) await target.delete(d.comments.key).catch(() => {}) // TES-538
-    }
-    if (m?.discussions?.key) await target.delete(m.discussions.key).catch(() => {}) // TES-585
-    if (!m && target.listable) for (const i of await target.list(`snapshots/${id}/`)) await target.delete(i.key).catch(() => {})
+    await this.removeFiles(target, id)
     this.store.deleteSnapshot(projectId, rec.id, id)
     try { new RunStore(this.app.admin.db).markSnapshotDeleted(projectId, rec.id, id) } catch { /* history only */ }
   }
 
+  /**
+   * Deletes the files of one snapshot on an opened target: what is listed under snapshots/<id>/, never a path its
+   * manifest names. The manifest goes first, so a half deleted snapshot is none. A file that cannot be deleted throws,
+   * and the delete can run again. Returns how many files there were.
+   */
+  async removeFiles(target: BackupTarget, id: string): Promise<number> {
+    if (!isSnapshotId(id)) throw notFound(`Snapshot ${id}`)
+    const keys = (await target.list(`snapshots/${id}/`)).map((i) => i.key).filter((k) => k.startsWith(`snapshots/${id}/`))
+    for (const k of keys.sort((a, b) => Number(b === manifestKey(id)) - Number(a === manifestKey(id)))) await target.delete(k)
+    return keys.length
+  }
+
   /** Deletes blobs no remaining snapshot on the target references. */
   async prune(projectId: string, targetName = 'local'): Promise<{ deletedBlobs: number; keptBlobs: number; skipped?: string }> {
-    const { rec, target } = this.open(projectId, targetName)
+    return this.pruneTarget(this.open(projectId, targetName).target)
+  }
+  async pruneTarget(target: BackupTarget): Promise<{ deletedBlobs: number; keptBlobs: number; skipped?: string }> {
     if (!target.listable) return { deletedBlobs: 0, keptBlobs: 0, skipped: 'target cannot list objects' }
     const keys = await target.list('')
     const used = new Set<string>()
     for (const k of keys) {
       const m = /^snapshots\/([^/]+)\/manifest\.json$/.exec(k.key)
       if (!m) continue
-      const man = await this.manifest(projectId, m[1], rec.id).catch(() => null)
+      const man = await this.readManifest(target, m[1]).catch(() => null)
       if (!man) return { deletedBlobs: 0, keptBlobs: 0, skipped: `could not read manifest of ${m[1]}; not pruning` }
       for (const a of man.assets) used.add(a.key)
     }

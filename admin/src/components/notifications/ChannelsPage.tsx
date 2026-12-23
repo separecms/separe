@@ -140,7 +140,7 @@ function ChannelSheet({ base, channel, onClose, onSaved }: { base: string; chann
   const project = useOptionalProject()
   const projectId = project && base === `/v1/projects/${encodeURIComponent(project.pid)}` ? project.pid : null
   const connections = useQuery({ queryKey: chatConnectionsApi(projectId ?? '').key(), queryFn: chatConnectionsApi(projectId ?? '').list, enabled: !!projectId && kind === 'google_chat' && project!.moduleOn('ai') })
-  const apps = connections.data ?? []
+  const apps = (connections.data ?? []).filter((c) => c.platform === 'google_chat')
   const [connectionId, setConnectionId] = useState(channel?.config.connectionId ?? '')
   const viaApp = kind === 'google_chat' && !!connectionId
   const [space, setSpace] = useState(channel?.config.space ?? '')

@@ -2,6 +2,7 @@
 // (Acme Agency included), then at least one item per feature that docs/getting-started/demo/what-the-demo-shows.md
 // lists, read back through the services an editor's Studio uses.
 import { test, after } from 'node:test'
+import { changedFields, withPrevious } from '../src/content/revision-diff.ts' // TES-950
 import assert from 'node:assert/strict'
 import { mkdtempSync, rmSync, readFileSync, existsSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -295,6 +296,9 @@ test('people at work: posts by the team, an edit, German drafts by both translat
   const by = (email: string) => app.admin.userByEmail(email)!.id
   const authors = new Set(app.store.history(ctx.ds, TEAM_POSTS.review, 20).map((h) => h.author))
   for (const email of ['amara@example.com', 'kenji@example.com']) assert.ok(authors.has(by(email)), `the history names ${email}`)
+  // TES-950: Kenji's edit shows a text, a nested field and a rich text change in the History screen.
+  const edit = withPrevious(app.store.history(ctx.ds, TEAM_POSTS.review, 20)).find((h) => h.author === by('kenji@example.com'))!
+  assert.deepEqual(changedFields(app.content, ctx, TEAM_POSTS.review, [`${edit.previous}~${edit.rev}`])[0].fields?.sort(), ['body', 'excerpt', 'seo'])
   assert.equal(q(`count(*[_id == "drafts.${TEAM_POSTS.review}--de"])`, 'raw'), 1, 'Anna\'s German draft')
   assert.equal(q(`count(*[_id == "drafts.${TEAM_POSTS.audit}"])`, 'raw'), 1, 'Sofía\'s draft stays a draft')
   const closed = listTasks(app, ctx.access, { status: 'closed' }).tasks.find((t) => t.kind === 'automation_step' && t.document?.id === TEAM_POSTS.audit)
@@ -425,16 +429,20 @@ test('TES-819: digests: "Weekly editorial digest" to the editors with a run in i
   assert.ok(mine.find((d) => d.id === weekly.id)?.receives, 'and gets the weekly digest')
 })
 
-test('TES-833: chat channels: a Google Chat connection in its setup state, and the demo admin\'s sample linked account', () => {
+test('TES-833: chat channels: a connection per platform in its setup state, and the demo admin\'s sample linked account', () => {
   assert.equal(moduleEnabled(app, 'notifications', pid), true, 'the seed turns the module on')
   const svc = chat(app)
-  const [conn] = svc.connections(pid)
+  const list = svc.connections(pid)
+  assert.deepEqual(list.map((c) => [c.name, c.platform, c.state, !!c.manifest]), [['Google Chat', 'google_chat', 'setup', false], ['Microsoft Teams', 'teams', 'setup', true], ['Slack', 'slack', 'setup', true]])
+  assert.deepEqual(list.slice(1).map((c) => c.missing), [['clientSecret'], ['signingSecret', 'botToken']], 'no credentials: nothing reaches a platform')
+  assert.equal((list[2].manifest as any).display_information.name, 'Separe', 'an app may not be called Slack')
+  const [conn] = list
   assert.ok(conn, 'a connection')
   assert.deepEqual([conn.name, conn.platform, conn.state, conn.enabled, conn.sharedSpaces], ['Google Chat', 'google_chat', 'setup', true, false])
   assert.deepEqual(conn.missing.sort(), ['projectNumber', 'serviceAccountKey'], 'no credentials: nothing reaches Google')
   assert.equal(conn.eventsUrl, `http://localhost:4400/p/${pid}/v1/chat/${conn.id}/events`)
   const links = svc.links(owner)
-  assert.deepEqual(links.map((l) => [l.platform, l.displayName]), [['google_chat', DEMO_CHAT_ACCOUNT.displayName]])
+  assert.deepEqual(links.map((l) => [l.platform, l.displayName, l.app?.connectionId]), [['google_chat', DEMO_CHAT_ACCOUNT.displayName, conn.id]])
   assert.ok(!/^users\/\d+$/.test(DEMO_CHAT_ACCOUNT.platformUserId), 'a sample id no real Google Chat user has')
 })
 
@@ -1275,6 +1283,7 @@ test('TES-551: layered instructions: an instance default, the project voice, a d
   const prod = sources('production', 'assistant', { type: 'post' })
   assert.deepEqual(prod.segs.inherited, ['instance:plain-language', 'project:brand-voice'])
   assert.deepEqual(prod.segs.agent, ['agent:persona'])
+  assert.ok(prod.segs.style, 'TES-944: Write like a person is on in the demo')
   assert.deepEqual(prod.segs.catalog, ['project:press-release'])
   assert.deepEqual(prod.context, ['project:blog-posts'], 'the auto instruction for blog posts')
   assert.deepEqual(sources('staging', 'action').segs.inherited, ['instance:plain-language', 'project:brand-voice', 'dataset:staging-content'], 'the staging dataset has its own rule')

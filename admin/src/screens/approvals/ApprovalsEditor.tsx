@@ -175,7 +175,7 @@ function RuleCard({ rule, level, inherited, idPrefix: id, source, ro, problem, o
   const from = rule.replaces ? inherited.find((r) => `${r.level}:${r.id}` === rule.replaces) : undefined
   const toggle = (arr: string[] | undefined, v: string, on: boolean) => { const s = new Set(arr ?? []); if (on) s.add(v); else s.delete(v); return [...s] }
   return (
-    <SectionCard title={<span className="font-mono text-sm font-normal text-muted-foreground" title="The rule's id">{rule.id || 'new-rule'}</span>}
+    <SectionCard title={<>{rule.title || 'New rule'} {rule.id && <span className="ml-1 font-mono text-xs font-normal text-muted-foreground" title="The rule's id">{rule.id}</span>}</>}
       actions={!ro ? <Button variant="ghost" size="icon-sm" aria-label={`Remove ${rule.title || `untitled rule ${rule.id}`}`} onClick={onRemove} data-testid="approval-rule-remove"><Trash2 /></Button> : undefined}>
       <div className="space-y-4" data-testid="approval-rule" data-id={rule.id}>
         <div className="grid gap-3 sm:grid-cols-2">

@@ -378,7 +378,7 @@ export function Editor({ typeDef, id, focusRequest }: { typeDef: TypeDef; id: st
   const [exceptionOpen, setExceptionOpen] = useState(false)
   const reviewBlock = !reviewNeeded ? null : typeLocked ? 'This type is locked: its documents cannot be edited or published.' : !canWrite ? 'You need permission to edit this document to request its review.'
     : errorCount ? oneErrorBlock ?? `Fix ${errorCount} validation errors before requesting the review.` : reviewWaits ? `Waits for ${reviewersInWords(review!)}.` : ''
-  const publishBlock = reviewBlock !== null ? reviewBlock : versionMode ? 'This is a release version: publish the release instead.' : typeLocked ? 'This type is locked: its documents cannot be edited or published.' : !canPublish ? (p.can('content:publish') ? 'Your role cannot publish this document type.' : 'You need the content:publish permission to publish.')
+  const publishBlock = reviewBlock !== null ? reviewBlock : versionMode ? 'This is a release version: publish the release instead.' : typeLocked ? 'This type is locked: its documents cannot be edited or published.' : !canPublish ? (p.can('content:publish') ? 'Your role cannot publish this document type.' : 'Your role can write drafts but not publish. Ask an editor to publish it.')
     : embargoBlock ? embargoBlock
     : errorCount ? oneErrorBlock ?? `Fix ${errorCount} validation errors before ${formDoc ? 'applying the changes' : 'publishing'}.`
     : scheduledSame ? `Scheduled: it publishes ${formatInZone(scheduleAt!)}. Change the published date to reschedule it; cancel it on the chip.`

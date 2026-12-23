@@ -6,6 +6,8 @@ updated: 2026-12-22
 
 Read this guide when your site has more than one language. It covers languages and fallbacks, the two ways to translate content, translation status, bulk translation and the UI dictionary.
 
+In the Studio: [Translate content](../manual/translate.md).
+
 For the URLs of each language (prefixes, domains, translated slugs), read [URLs and routing](urls-and-routing.md) instead.
 
 Separe supports two ways to translate content, and you can mix them in one project.

@@ -1,10 +1,12 @@
 ---
-updated: 2026-12-21
+updated: 2026-12-22
 ---
 
 # Collaboration
 
 Several people and agents can work in one document at the same time. Each one sees who else is there and in which field. Edits arrive live, and edits made at the same moment are merged instead of lost, as in Sanity's Studio.
+
+In the Studio: [Create and edit content](../manual/create-and-edit.md).
 
 **On this page**
 

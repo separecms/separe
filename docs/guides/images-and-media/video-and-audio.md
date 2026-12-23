@@ -1,10 +1,12 @@
 ---
-updated: 2026-12-08
+updated: 2026-12-22
 ---
 
 # Media library: files, video and audio
 
 Files, PDFs, video and audio in documents and on the website, and transcripts of video and audio.
+
+In the Studio: [Upload and organize files](../../manual/upload-files.md).
 
 The other pages of this guide are listed on [Media library](../images-and-media.md).
 

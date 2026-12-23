@@ -31,7 +31,7 @@ import { HomeLogo } from '@/components/app/HomeLogo'
 import { UserMenu } from '@/components/app/UserMenu'
 import { ServerSheetGroup, SheetGroup } from '@/components/app/ServerNav' // 2026-11-22
 import { InboxButton } from '@/components/inbox/InboxButton' // TES-879: the bell opens the Inbox; the only Needs you badge
-import { docSlug } from '@/lib/docs'
+import { useHelpHref } from '@/lib/help-href'
 import { ConnectionBar, FullPageLoading, ProjectLoadError, RouteBoundary } from '@/components/app/StateScreen' // TES-808, TES-809
 import { cn } from '@/lib/utils'
 import { PluginsProvider } from '@/components/plugins/PluginsProvider' // WS-A
@@ -43,7 +43,7 @@ import { useLiveUpdates } from '@/lib/live' // TES-008
 import { useLinksLive } from '@/lib/links' // TES-482
 import { needsCspReload, needsDocumentLoad, reloadForCsp } from '@/lib/csp' // TES-287, TES-311
 import { useInboxStream } from '@/lib/inbox' // TES-843
-import { DASHBOARD, isProjectSection, sectionHelp, toolInUse, toolOpen, type ProjectTool } from '@/lib/tools'
+import { DASHBOARD, isProjectSection, toolInUse, toolOpen, type ProjectTool } from '@/lib/tools'
 import { SETTINGS } from '@/lib/nav'
 import { locate } from '@/lib/nav-tree'
 import { PageTrail, type Crumb } from '@/components/app/layout' // TES-880
@@ -242,18 +242,6 @@ function ArchivedBanner() {
       <span className="font-medium">This project is archived.</span> <span className="text-muted-foreground">It is read-only; queries and the delivery API keep working.</span>
     </Notice>
   )
-}
-
-/** Section of the current URL: /p/:pid/:ds/<section>/… */
-function useSection() {
-  return useLocation().pathname.split('/')[4] ?? ''
-}
-
-/** Help about the open tool (the project's Help, at the page for the section you are on). */
-function useHelpHref() {
-  const { pid, ds } = useProject()
-  const section = useSection()
-  return { href: `/p/${pid}/${ds}/help${section === 'help' ? '' : '/' + docSlug(sectionHelp(section))}`.replace(/\/$/, ''), active: section === 'help' }
 }
 
 /**

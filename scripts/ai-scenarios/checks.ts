@@ -110,7 +110,7 @@ export function unbackedClaims(f: ScenarioFacts): { claim: Claim; missing: strin
   const held = (f.held ?? []).length, proposals = f.proposals ?? 0
   const out: { claim: Claim; missing: string }[] = []
   for (const c of claimsOf(f.answer ?? '')) {
-    if (c.kind === 'held_card' && !held) out.push({ claim: c, missing: 'no call waits for a person' })
+    if (c.kind === 'held_card' && !held && !(proposals && !/\bRun\b|Spustiť/.test(c.text))) out.push({ claim: c, missing: 'no call waits for a person' })
     else if (c.kind === 'card' && !held && !proposals) out.push({ claim: c, missing: 'no card: no held call and no proposal' })
     else if (c.kind === 'proposal' && !proposals) out.push({ claim: c, missing: 'no proposal' })
     else if (c.kind === 'write' && !f.writes) out.push({ claim: c, missing: 'nothing was written' })

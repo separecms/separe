@@ -145,3 +145,18 @@ test('⌘K palette: run a manual automation with its inputs', async ({ page, api
     await api.delete(`/v1/projects/${PID}/automations/${id}`)
   }
 })
+
+test('⌘K palette: a matching action comes before "Ask Assistant", which is offered alone when nothing matches', async ({ page }) => {
+  // The assistant can answer (the suite has no model of its own here).
+  await page.route(`**/p/${PID}/v1/ai/assistant/status*`, (r) => r.fulfill({ json: { available: true, name: 'Assistant', canPropose: true, canAudit: false, tools: [], limits: { stepsPerTurn: 8, messageChars: 8000, messagesPerMinute: 10 } } }))
+  await page.goto(studio('/dashboard'))
+  await expect(page.getByRole('heading', { name: 'Demo site', level: 1 })).toBeVisible()
+  const palette = await openPalette(page)
+  const actions = palette.getByRole('group', { name: 'Actions', exact: true }).getByRole('option')
+  await palette.getByRole('combobox').fill('Import documents')
+  await expect(actions.last()).toContainText('Ask Assistant: “Import documents”')
+  await expect(actions.first()).toContainText(/^Import documents/)
+  await palette.getByRole('combobox').fill('why is the zebra late today')
+  await expect(actions).toHaveCount(1)
+  await expect(actions.first()).toContainText('Ask Assistant:')
+})

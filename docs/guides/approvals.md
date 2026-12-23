@@ -6,6 +6,8 @@ updated: 2026-12-22
 
 Some actions wait for a person to approve or reject them: a tool call that an agent's policy holds, a call that a custom agent's run holds, an automation's approval step, and a document that is published only [after a review](#review-before-publishing). People decide all of them in the [Inbox](inbox.md), under **Needs you**.
 
+In the Studio: [Ask for a review and approve](../manual/review.md), [The Inbox and tasks](../manual/inbox.md).
+
 What waits, and who may let it through, is one model: an action needs a number of approvals from certain people. An agent's own policy, the calls that always need a person, and the [approval rules](#approval-rules) are all part of it.
 
 Agent policies are on [Agent policies, AI actions and Tasks](ai-agents.md#agent-policies), the autonomy of custom agents on [Custom AI agents](custom-agents.md#autonomy-and-approvals), and automations on [Automations](automations.md).

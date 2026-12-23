@@ -19,7 +19,7 @@ const FILTERS = {
   ...PERIOD,
   range: str('Preset instead of days: 24h, 7d, 30d, 90d, 1y, today, yesterday, thisMonth, lastMonth'), tz: str('Time zone of the calendar presets (default UTC)'),
   feature: str('action, assistant, translate, automation, plugin or plugin:<name>'), model: str('Model id'),
-  provider: str('anthropic, openai, openrouter, openai-compatible'), user: str('User or token id, or part of a name'), agent: str('Agent id'),
+  provider: str('anthropic, openai, openrouter, ollama, ollama-cloud, openai-compatible'), user: str('User or token id, or part of a name'), agent: str('Agent id'),
   status: str('ok, error, refused, budget'), cost: str('USD range: 0.05.. (at least), ..0.001, 0.01..0.1'), latency: str('Milliseconds range: 10000.. (slow)'),
   q: str('Text in the metadata (ids, caller, model, error), never the prompt'), conversation: str('Conversation id'), run: str('Agent or automation run id'),
   exclude: { type: 'object', additionalProperties: { type: ['string', 'array'], items: { type: 'string' } }, description: 'Values to leave out per dimension, { "status": ["ok"] }' },

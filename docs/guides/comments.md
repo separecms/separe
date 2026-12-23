@@ -6,6 +6,8 @@ updated: 2026-12-22
 
 Discuss a document with your team without changing it. Comment on the whole document, a field, a block or some words. Mention people with `@`, attach files, react, reply, and resolve a thread when it is done. For conversations that belong to no document, use [Discussions](discussions.md).
 
+In the Studio: [Comments and mentions](../manual/comments.md).
+
 Comments are private and never part of the content. Websites, GROQ queries, webhooks and the public API never see them. An export holds them only when you ask for them ([Backups, restores and copies](#backups-restores-and-copies)). Only people and credentials that may read the document read them.
 
 Comments are a part of the [Workspace module](../self-hosting/modules.md#workspace-workspace-on-by-default), off until an instance admin turns them on in **Server admin › Modules & plugins**. While they are on, every document type except forms has comments, and a type can turn them off in its schema. The demo has comments on every type except the site settings.

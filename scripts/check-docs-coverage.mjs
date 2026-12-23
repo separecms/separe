@@ -469,7 +469,7 @@ async function main() {
   const index = read('docs/README.md')
   const linked = new Set([...index.matchAll(/\]\(([^)#\s]+)/g)].map((m) => m[1]))
   // 0.17: every content folder, including sub-folders (guides/frameworks) and the new self-hosting/ and extending/.
-  const pages = ['getting-started', 'guides', 'self-hosting', 'extending', 'reference'].flatMap((d) => filesUnder(`docs/${d}`, ['.md']).map((f) => relative(join(ROOT, 'docs'), join(ROOT, f)))).filter((p) => !p.endsWith('README.md'))
+  const pages = ['manual', 'getting-started', 'guides', 'self-hosting', 'extending', 'reference'].flatMap((d) => filesUnder(`docs/${d}`, ['.md']).map((f) => relative(join(ROOT, 'docs'), join(ROOT, f)))).filter((p) => !p.endsWith('README.md'))
   counts.guides = pages.length
   for (const p of pages) if (!linked.has(p)) gap('guides', `docs/${p} is not linked from docs/README.md`, 'docs/README.md')
 

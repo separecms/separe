@@ -84,6 +84,8 @@ export interface ProjectSettings {
   defaultDataset: string
   /** TES-777: the assistant's personas of this project: its own, its switches, its default (src/ai/personas.ts). */
   personas?: { list?: unknown[]; enabled?: Record<string, boolean>; default?: string }
+  /** TES-944: the project's switches of the built-in AI instructions (src/ai/writing-style.ts). */
+  builtInInstructions?: Record<string, boolean> | null
   /**
    * Website preview: the draft-mode enable URL template ({path}, {slug}, {lang}, {site}, {id}, {type}), its secret, and
    * TES-009 extra origins the Presentation tool may frame (the URL's origin and every site's URLs are always allowed).

@@ -50,14 +50,15 @@ export const registerInstructionTools = () => registerToolProvider((tc: ToolCont
       name: 'list_ai_instructions', toolset: 'ai', untrustedOutput: true, title: 'List instructions', group: 'ai', perm: 'content:read', module: 'ai', annotations: { title: 'List instructions', ...ANN.read },
       // Reading an on-request instruction by slug is context, as the assistant's read_instruction; the person's own preferences are settings.
       policyFor: (a) => (typeof a.slug === 'string' && a.slug ? { group: 'context', readOnly: true } : undefined),
-      description: 'Instructions: the layered guidance every AI surface of Separe compiles into its prompt (the assistant, AI actions, automation steps, translation, plugins and MCP). ' +
+      description: 'Instructions: the guidance in the prompt of every AI here (assistant, AI actions, automation steps, translation, plugins, MCP). ' +
         'Without level: this project\'s own instructions (levels project, dataset and agent; dataset and agent narrow them) and what it inherits (instance and its organization), each with its state (active, replaced, switched_off, disabled). ' +
-        'level instance or organization lists that level (instance admins; organization members read, administrators write). Each has a slug, title, body, activation (always, auto, on_request), appliesTo, locked, replaces and version. ' +
-        'status pending: only the proposals agents made (project admins: who proposed it, why, when it expires); a person accepts or rejects one in the Studio. ' +
-        'id: that one instruction; with versions: true its saved versions instead, newest first (at most 100, full content; admins of its level); a person restores one in the Studio. ' +
-        'slug: the full text of the instruction with that slug that applies here (on-request instructions are listed by title and description only: read one when it helps).',
-      inputSchema: obj({ id: str('One instruction (ins_…)'), slug: str('The instruction that applies here with this slug, e.g. "press-release"'), level, dataset: str('Only the instructions this dataset sees'), agent: str('Only the instructions of this agent (assistant, actions)'),
-        status: str('pending: only the proposals (project admins); active: the others', { enum: ['active', 'pending'] }), versions: bool('With id: its saved versions (admins of the level)') }),
+        'level instance or organization lists that level (instance admins; organization members). Each has a slug, title, body, activation, appliesTo, locked, replaces and version. ' +
+        'status pending: the proposals (project admins: by whom, why, until when); a person decides in the Studio. ' +
+        'id: that one; with versions: true its saved versions, newest first (at most 100; admins of its level); a person restores one in the Studio. ' +
+        'builtIn: "write-like-a-person", on or off here and by which level. templates: true: ready-made texts to propose with propose_instruction. ' +
+        'slug: the full text of the one that applies here (on-request instructions are listed by title and description only: read one when it helps).',
+      inputSchema: obj({ id: str('One instruction (ins_…)'), slug: str('The instruction that applies here with this slug, e.g. "press-release"'), level, dataset: str('Only what this dataset sees'), agent: str('Only this agent\'s (assistant, actions)'),
+        status: str('pending: the proposals; active: the others', { enum: ['active', 'pending'] }), versions: bool('With id: its saved versions'), templates: bool('Ready-made texts instead') }),
       run: (a, ctx) => {
         if (typeof a.slug === 'string' && a.slug) {
           const i = instructionBySlug(projectRows(tc.app, ctx.project.id), { projectId: ctx.project.id, organizationId: ctx.project.organizationId ?? null, dataset: ctx.ds.name, agentId: null }, a.slug, 'mcp')
@@ -67,6 +68,7 @@ export const registerInstructionTools = () => registerToolProvider((tc: ToolCont
         }
         if (typeof a.id === 'string' && a.id) return callApi(tc.app, asOf(tc, a.level), { method: 'GET', path: `${prefixOf(tc, a.level)}/${enc(a.id)}${a.versions === true ? '/versions' : ''}` })
         if (a.versions === true) throw new SepareError(400, 'bad_request', 'versions needs id', { hint: 'Pass the id of the instruction whose versions you want' })
+        if (a.templates === true) return callApi(tc.app, asOf(tc, a.level), { method: 'GET', path: `${prefixOf(tc, a.level)}/templates` })
         if (a.level === 'instance' || a.level === 'organization') return callApi(tc.app, asOf(tc, a.level), { method: 'GET', path: prefixOf(tc, a.level) })
         return callApi(tc.app, tc.access.principal, { method: 'GET', path: `${P}/ai/instructions`, query: Object.fromEntries([['dataset', a.dataset], ['agent', a.agent], ['level', a.level], ['status', a.status]].filter(([, v]) => typeof v === 'string' && v)) })
       },

@@ -179,9 +179,9 @@ test('Settings › AI: Instructions lists the project\'s; the persona from the a
   for (const [viewport, isMobile] of [[{ width: 1280, height: 900 }, false], [{ width: 375, height: 812 }, true]] as const) {
     const { context, page, api } = await signedIn(browser, viewport, isMobile)
     try {
-      // The Settings tab links to the instructions; the instructions tab lists Brand voice.
+      // From the Settings tab to the Instructions tab, which lists Brand voice.
       await page.goto(`/admin/p/${PID}/production/settings/ai`)
-      await page.getByTestId('ai-open-instructions').click()
+      await page.getByRole('tab', { name: 'Instructions' }).click()
       await expect(page.locator('[data-testid="instruction-row"][data-slug="brand-voice"]')).toBeVisible()
       expect(await noScroll(page)).toBe(true)
 

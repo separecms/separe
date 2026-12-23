@@ -286,6 +286,9 @@ test('an organization\'s provider address must be public, unless the server allo
     const e = await refused(call('PATCH', O, { ...boss, body: setting('alpha-model') }), 422, 'invalid_llm_settings')
     assert.equal(e.details.field, 'providers[0].baseUrl')
     await refused(call('POST', `${O}/models`, { ...boss, body: { provider: { id: 'x', kind: 'openai-compatible', baseUrl: BASE } } }), 422, 'invalid_llm_settings')
+    // TES-943: Ollama's own default address is this server's network too.
+    await refused(call('PATCH', O, { ...boss, body: { providers: [{ kind: 'ollama' }], models: [{ model: 'x' }] } }), 422, 'invalid_llm_settings')
+    await refused(call('POST', `${O}/models`, { ...boss, body: { provider: { kind: 'ollama' } } }), 422, 'invalid_llm_settings')
     // A saved address is checked again at every call.
     await assert.rejects(ask())
     assert.deepEqual(hits, [])

@@ -1,10 +1,12 @@
 ---
-updated: 2026-12-17
+updated: 2026-12-22
 ---
 
 # Trash
 
 Deleted documents and media files go to the **Trash** of their dataset. Restoring brings them back with the same id, so references to them and their URLs work again. The same screen holds the team's deleted [comments, notes and discussions](#comments-notes-and-discussions).
+
+In the Studio: [Create and edit content](../../manual/create-and-edit.md).
 
 Drafts, publishing and history are on [Drafts and publishing](../drafts-and-publishing.md).
 

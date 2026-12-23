@@ -1,0 +1,51 @@
+---
+updated: 2026-12-22
+---
+
+# Edit an image, alt text and focus point
+
+Crop or turn an image, describe it for people who cannot see it, and choose the part that must always stay visible.
+
+Everybody except viewers can do this.
+
+## Write the alt text
+
+Screen readers read the alt text aloud, and search engines use it.
+
+1. Open **Media** and click the image.
+2. Fill **Alt text**. There is one field for each language of your website.
+3. Click **Save changes**.
+
+Say what the picture shows, in one sentence. Do not start with "image of".
+
+Every post that uses the image takes this text. A post can also have its own: write it under the image in the post.
+
+## Choose the focus point
+
+Websites cut images to fit phones, cards and wide banners. The focus point says what must not be cut off, for example a face.
+
+1. Open the post and find the image.
+2. Click **Crop** under it. With a wide screen it says **Hotspot & crop**.
+3. Click the important place in the picture. Make the area bigger or smaller with **Focal area**.
+4. Use the four **Crop** sliders to cut away the edges.
+5. Click **Apply**.
+
+![The window Hotspot & crop: a circle marks the focus point, sliders set the area and the crop](../images/manual/focal-point.webp)
+
+This changes only this post. To set it for every post, open the image in **Media**, find **Focal point and crop**, click **Set**, then **Apply** and **Save changes**.
+
+## Turn, flip or crop the file itself
+
+1. Open the image in **Media** and click **Edit**.
+2. Turn it, flip it, or drag the frame. You can also make a big image smaller.
+3. Click **Preview**, check the result and save it.
+
+The first file stays under **Versions**, so you can go back.
+
+## Common questions
+
+**The picture on my website cuts off a head.** Set the focus point on the face and publish the post again.
+
+**Which should I use, crop in the post or Edit in Media?** Crop in the post if only this post needs it. **Edit** changes the picture everywhere.
+
+For developers and admins: [Images](../guides/images-and-media/images.md), [The library and uploads](../guides/images-and-media/library.md).

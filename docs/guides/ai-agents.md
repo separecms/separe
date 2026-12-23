@@ -6,6 +6,8 @@ updated: 2026-12-22
 
 Agents in Separe write **drafts**, and a person reviews and publishes them. This page covers what happens after an agent is connected: what it may do, which calls wait for a person, and where people decide them.
 
+In the Studio: [Check what an AI agent wrote](../manual/check-ai-work.md).
+
 To connect an agent first, read [Connect an agent](../getting-started/connect-an-agent.md). Roles and tokens are on [Access control](access-control.md). Every MCP tool is in the [MCP tools reference](../reference/mcp-tools.md).
 
 **On this page**
@@ -339,7 +341,7 @@ A project can also have its own models and a budget per day, week or month. Ever
 
 An instance admin sets the server's LLM in **Server admin › AI**, without a restart. There are no environment variables for it. Agents use `update_settings` with `scope: "instance"` and section `ai`. See [Server AI](ai.md). It sets:
 
-- the providers: Anthropic, OpenAI, OpenRouter, or any OpenAI-compatible endpoint such as a local Ollama or a gateway;
+- the providers: Anthropic, OpenAI, OpenRouter, [Ollama](ai/ollama.md) (local or cloud), or any OpenAI-compatible endpoint such as a gateway;
 - the main model;
 - fallbacks, tried in order when a provider fails;
 - which models accept images;
@@ -350,7 +352,7 @@ What to know:
 
 - Without a saved setting, AI actions return `409 llm_not_configured`.
 - A model takes any model id of its provider, such as `claude-opus-5-5` for harder work or `claude-haiku-5-5` for cheaper runs.
-- A custom OpenAI-compatible endpoint works with vLLM, Ollama, LM Studio and others.
+- A custom OpenAI-compatible endpoint works with vLLM, LM Studio and others.
 
 The Anthropic provider calls the Messages API with structured outputs (`output_config.format`). It handles refusals (`422 agent_refused`), truncation and transient errors (retries with `retry-after`). Images for alt text are resized to at most 1024 px before they are sent.
 

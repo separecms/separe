@@ -20,7 +20,7 @@ import { checkSchema } from '../schema/meta.ts'
 import { diffSchemas } from '../schema/diff.ts'
 import { typeModule } from '../schema/code.ts'
 import { kindOfType, TYPE_NAME_RE } from '../schema/builder.ts'
-import { contextOf, isRequired, kindInfo, paletteFor, titleFromName, withRule, PROPOSAL_KINDS, type BuilderContext, type Json } from '../schema/type-editor.ts'
+import { contextOf, dropFieldFromType, isRequired, kindInfo, paletteFor, titleFromName, withRule, PROPOSAL_KINDS, type BuilderContext, type Json } from '../schema/type-editor.ts'
 import { builtField, FIELD_HINT, newTaxonomy, newType, termRows, type BuildKind, type FirstTerms } from './schema-build.ts' // TES-945
 import { schemaWords } from './schema-words.ts'
 import { writeFirstTerms, type WrittenTerms } from './schema-terms.ts'
@@ -286,7 +286,7 @@ export function applyOps(own: Json[], ops: SchemaOp[]): { types: Json[]; renames
     const list = listAt(types, typeName, parsed.steps, i, op)
     const at = list.findIndex((f) => f.name === parsed.leaf)
     if (at < 0) throw fail(i, op, `"${path}" is not a field of ${typeName}`, `Fields here: ${list.map((f) => f.name).join(', ') || 'none'}`)
-    if (op === 'remove_field') { list.splice(at, 1); return }
+    if (op === 'remove_field') { list.splice(at, 1); if (list === t.fields) dropFieldFromType(t, parsed.leaf); return }
     if (op === 'rename_field') {
       const to = str(o.to)
       if (!/^[a-zA-Z][a-zA-Z0-9_]{0,63}$/.test(to)) throw fail(i, op, `"${to}" is not a field name`, 'Pass to: the new name (letters, digits and "_", starting with a letter)')

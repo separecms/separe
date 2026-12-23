@@ -6,6 +6,8 @@
 // (family()); modules that word their own sentence (comments, discussions, notes, releases) pass `summary` and these
 // are what an event without one reads.
 
+import { PLATFORM_TITLES, type ChatPlatform } from '../chat/types.ts'
+
 type D = Record<string, any>
 /** A sentence from the event's details and its target's label (else its id; '' when it has neither). */
 export type Sentence = (d: D, label: string, target: { type?: string | null; id?: string | null; label?: string | null }) => string
@@ -18,6 +20,7 @@ const str = (v: unknown): string | null => (typeof v === 'string' && v ? v : typ
 const num = (v: unknown): number | null => (typeof v === 'number' && Number.isFinite(v) ? v : null)
 /** "3 documents", "1 document". */
 const count = (n: unknown, one: string, many = `${one}s`) => { const x = num(n); return x === null ? `some ${many}` : `${x} ${x === 1 ? one : many}` }
+const chatTitle = (p: unknown): string => PLATFORM_TITLES[p as ChatPlatform] ?? str(p) ?? 'chat'
 /** " (title, slug)": the names of changed fields or settings, never values. */
 const fields = (v: unknown, max = 6) => (Array.isArray(v) && v.length ? ` (${v.slice(0, max).map(String).join(', ')}${v.length > max ? ', …' : ''})` : '')
 /** The noun with its name: "the webhook “Deploy”", else "a webhook". */
@@ -167,6 +170,7 @@ const SUMMARIES = {
   'ai.agents_paused': (_d, l) => `Paused ${l ? `the ${l}` : 'the AI agents'}`,
   'ai.agents_resumed': (_d, l) => `Resumed ${l ? `the ${l}` : 'the AI agents'}`,
   'ai.personas_updated': (_d, l) => `Changed ${l ? `the ${l}` : "the AI assistant's personas"}`,
+  'ai.built_in_instructions_updated': (d, l) => `Switched “Write like a person” ${d.enabled === false ? 'off' : d.enabled === true ? 'on' : 'back to the inherited setting'}${l ? ` for ${l}` : ''}`,
   'ai.assistant_message': () => 'Asked the AI assistant',
   'ai.call_approved': (d) => `Approved an AI agent's call${str(d.tool) ? ` to ${d.tool}` : ''}`,
   'ai.call_rejected': (d) => `Rejected an AI agent's call${str(d.tool) ? ` to ${d.tool}` : ''}`,
@@ -304,6 +308,7 @@ const SUMMARIES = {
   'organization.backup.policy': (d) => d.enabled === false ? 'Turned the organization\'s backup policy off' : d.turnedOn ? 'Turned the organization\'s backup policy on' : `Changed the organization's backup policy${fields(d.fields)}`,
   'organization.backup.failed': (d) => `Backups of ${count(d.projects, 'project')} failed or are late`,
   ...family('organization.backup.target', { created: 'Added', updated: 'Changed', deleted: 'Deleted' }, (d) => the('organization backup target', d.name, 'an')),
+  'organization.backup.kept_deleted': (d) => `${d.forgotten ? 'Took' : 'Deleted'} ${count(d.snapshots, 'snapshot')} of the deleted project ${quote(d.name)}${d.forgotten ? ' off the list' : ''}`,
   'organization.brand_updated': (d) => `${d.removed ? 'Removed' : 'Changed'} the organization's ${brandSlot(d.slot)}`, // TES-830
   'organization.invite.created': (d, l) => `Invited ${d.email ?? l} to the organization${str(d.role) ? ` as ${d.role}` : ''}`,
   'organization.invite.resent': (d, l) => `Sent the organization invitation to ${d.email ?? l} again`,
@@ -571,12 +576,12 @@ const SUMMARIES = {
 
   // TES-833: connected chat apps and people's chat accounts
   ...family('chat', {
-    connection_created: (d, l) => `Connected the chat app ${quote(named(d, l, 'name'))}${str(d.platform) ? ` (${d.platform === 'google_chat' ? 'Google Chat' : d.platform})` : ''}`,
+    connection_created: (d, l) => `Connected the chat app ${quote(named(d, l, 'name'))}${str(d.platform) ? ` (${chatTitle(d.platform)})` : ''}`,
     connection_updated: (d, l) => `Changed the chat connection ${quote(named(d, l, 'name'))}${fields(d.fields)}`,
     connection_deleted: (d, l) => `Removed the chat connection ${quote(named(d, l, 'name'))}`,
     connection_tested: (d, l) => `Tested the chat connection ${quote(named(d, l, 'name'))}${d.ok === false ? ' (it failed)' : ''}`,
-    account_linked: (d) => `Linked a ${d.platform === 'google_chat' ? 'Google Chat' : 'chat'} account`,
-    account_unlinked: (d) => `Unlinked a ${d.platform === 'google_chat' ? 'Google Chat' : 'chat'} account`,
+    account_linked: (d) => `Linked a ${chatTitle(d.platform)} account`,
+    account_unlinked: (d) => `Unlinked a ${chatTitle(d.platform)} account`,
   }),
 
   // Security: firewall, instance tokens

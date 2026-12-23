@@ -21,7 +21,7 @@ get_schema (compact) has every type with its fields and the rules for page build
 --- get_project_context (instructions)
 {
  "instructions": {
-  "text": "Instructions from the admins (the most general first; when two disagree, the later, more specific one wins):\n\n## Plain language\nShort sentences and common words.\n\n## House rules\nWrite in a friendly, concise tone. Always provide alt text for images.\n\n## Live content\nThis dataset is the live website: no placeholder text.",
+  "text": "Instructions from the admins (the most general first; when two disagree, the later, more specific one wins):\n\n## Plain language\nShort sentences and common words.\n\n## House rules\nWrite in a friendly, concise tone. Always provide alt text for images.\n\n## Live content\nThis dataset is the live website: no placeholder text.\n\nWrite like a person. These are Separe's defaults for text that goes into content, in every language. Where an instruction, a persona, a field's description or the person asks for something else, follow that instead.\n- Give each sentence something concrete from the material you have: a fact, a name, a number, an example, a step. If the material has nothing more to say, stop. Never make up a detail to sound concrete.\n- Do not inflate. Say what a thing is or does, not that it is important, unique, modern or exciting.\n- Leave out sentences that would fit any other text just as well: openings about today's world, rhetorical questions, \"not just this, but that\" contrasts, invitations to discover something.\n- List as many things as there are. Do not fill a list up to three, and do not say one thing twice in other words.\n- Start with the point and end after the last fact. No closing summary, moral or outlook.\n- Prefer verbs and everyday words. Let short and long sentences mix as they do in speech.\n- Use the typography of the language you write in: its quotation marks, dashes, spacing and capital letters in headings. No emoji or bold text as decoration.\n- Style never changes substance: keep facts, names, numbers, quotations and legal wording exactly as they are. A translation says what its source says, also where the source breaks these rules.",
   "skills": [
    {
     "slug": "press-release",
@@ -59,6 +59,19 @@ get_schema (compact) has every type with its fields and the rules for page build
       "version": 1
      }
     ]
+   },
+   {
+    "id": "style",
+    "title": "Write like a person",
+    "chars": 1356,
+    "sources": [
+     {
+      "level": "platform",
+      "id": "write-like-a-person",
+      "title": "Write like a person",
+      "version": 1
+     }
+    ]
    }
   ],
   "resource": "separe://<project>/instructions"
@@ -88,6 +101,16 @@ Write in a friendly, concise tone. Always provide alt text for images.
 
 ## Live content
 This dataset is the live website: no placeholder text.
+
+Write like a person. These are Separe's defaults for text that goes into content, in every language. Where an instruction, a persona, a field's description or the person asks for something else, follow that instead.
+- Give each sentence something concrete from the material you have: a fact, a name, a number, an example, a step. If the material has nothing more to say, stop. Never make up a detail to sound concrete.
+- Do not inflate. Say what a thing is or does, not that it is important, unique, modern or exciting.
+- Leave out sentences that would fit any other text just as well: openings about today's world, rhetorical questions, "not just this, but that" contrasts, invitations to discover something.
+- List as many things as there are. Do not fill a list up to three, and do not say one thing twice in other words.
+- Start with the point and end after the last fact. No closing summary, moral or outlook.
+- Prefer verbs and everyday words. Let short and long sentences mix as they do in speech.
+- Use the typography of the language you write in: its quotation marks, dashes, spacing and capital letters in headings. No emoji or bold text as decoration.
+- Style never changes substance: keep facts, names, numbers, quotations and legal wording exactly as they are. A translation says what its source says, also where the source breaks these rules.
 
 ## On request
 

@@ -92,12 +92,12 @@ npx separe-server doctor
 
 `GET /v1/instance/doctor` runs the same check. MCP `get_instance_status` runs it without outbound calls; `test_ai { scope: "instance" }` calls each model.
 
-It reads the setting saved in Server admin › AI.
+It reads the connections saved in Server admin › AI, and those of every organization that has its own (Organization settings › AI). Each one is a line of its own.
 
 1. It reports the main provider, its model and the number of fallbacks.
 2. It lists each used provider's models (a free call) to check its key:
    - `ok` when every key is accepted;
-   - `fail`, with the provider's answer, when one is refused;
+   - `fail`, with the provider's answer, when one is refused (`warn` for an organization's: the server itself works);
    - `warn` when a custom endpoint has no model list.
 
 Keys and header values appear in `details` only as their hint (the first and last four characters), never in full. With `--offline`, it reports the setting without calling anyone.
@@ -152,13 +152,13 @@ The AI log keeps every failed call. The provider's own answer is there in one li
 
 - **`module_disabled` (404) with `details.module: "ai"`.** The AI module is off for the server, the organization or the project. See [Turn it off](#turn-it-off) for where to turn it on again.
 - **`invalid_llm_settings`.** A field is invalid or missing. `details.field` names it (`providers[1].baseUrl`, `models[0].model`, `secrets.gateway`), and `details.missing` lists all missing ones.
-  - Anthropic, OpenAI and OpenRouter need a key.
+  - Anthropic, OpenAI, OpenRouter and Ollama Cloud need a key.
   - Custom endpoints need a base URL.
   - Every model except Anthropic's needs a model id.
   - Every listed header needs a value.
   - It also appears when a stored secret cannot be decrypted. Enter it again.
 - **`llm_test_failed` with `agent_provider_auth`.** The provider refused the key. For a gateway, check the key and its extra headers.
-- **`llm_test_failed` with `agent_provider_unreachable`.** The base URL is wrong, or the server cannot reach it (firewall, DNS, no outbound HTTPS). For Ollama in Docker, `localhost` is the container. Use the host's address.
+- **`llm_test_failed` with `agent_provider_unreachable`.** The base URL is wrong, or the server cannot reach it (firewall, DNS, no outbound HTTPS). For Separe in Docker, `localhost` is the container. Use the host's address.
 - **`llm_test_failed` with `agent_provider_model_unknown`.** A wrong model id, or a base URL without `/v1`.
 - **`llm_test_failed` with `agent_provider_error`.** The provider has a problem of its own. The result's `response` has its answer.
 - **`llm_test_failed` with `agent_output_invalid`.** The endpoint answered, but not with JSON. It does not support JSON schema output. Choose another model or server. The OpenRouter list shows `structuredOutputs`.

@@ -97,7 +97,8 @@ export function inLevel(e: Pick<ActivityEvent, 'projectId' | 'organizationId'>, 
 /** What a project keeps from outside readers: its private document types and private datasets. */
 const NO_IDS: ReadonlySet<string> = new Set()
 
-export interface PrivateParts { types: Set<string>; datasets: Set<string> }
+/** `fields` (TES-954): document type → its private fields, which an entry then does not name. */
+export interface PrivateParts { types: Set<string>; datasets: Set<string>; fields?: Record<string, string[]> }
 
 /**
  * The entry as a rule may send it, or null. Outside its level: null. Without includePrivate: entries of a private
@@ -120,5 +121,5 @@ export function visibleTo(e: ActivityEvent, rule: Pick<Rule, 'level' | 'organiza
   const p = privateOf(e.projectId)
   if (e.dataset && p.datasets.has(e.dataset)) return null
   if (e.docType && p.types.has(e.docType)) return null
-  return p.types.size ? narrowEvent(e, { hiddenTypes: [...p.types] }) : e
+  return narrowEvent(e, { hiddenTypes: [...p.types], privateFields: p.fields })
 }

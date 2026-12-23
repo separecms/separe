@@ -6,6 +6,8 @@ updated: 2026-12-22
 
 Show a draft, or a whole content release, to someone who has no account: a client, a lawyer, a freelance reviewer. A preview link opens a read-only page on the CMS itself. It needs no website and no sign-in.
 
+In the Studio: [Share a preview](../manual/share-a-preview.md).
+
 A link shows exactly one thing: one document, or the documents of one release. It ends by itself on its expiry date, and you can revoke it at any time.
 
 Preview links are always available. A project admin chooses who may make them ([Who can share](#who-can-share)). The demo has four links ([What the demo shows](../getting-started/demo/what-the-demo-shows.md)).

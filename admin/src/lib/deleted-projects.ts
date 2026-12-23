@@ -16,7 +16,7 @@ export interface RestoredProject { id: string; name: string; organizationId: str
 export interface TrashSettings { days: number; default: number; projects: number; due: number }
 /** DELETE /v1/projects/:pid: what a delete would do (?dryRun=true), and what it did. */
 export interface DeletePreview { id: string; name: string; organizationId: string; trashed: boolean; days: number; canRestore: boolean; snapshots: SnapshotPlace[] }
-export interface DeleteResult { id: string; name: string; organizationId: string; trashed: boolean; deletedAt: string; restoreUntil: string | null; canRestore: boolean }
+export interface DeleteResult { id: string; name: string; organizationId: string; trashed: boolean; deletedAt: string; restoreUntil: string | null; canRestore: boolean; /** Snapshots that could not be deleted yet; the server goes on. */ snapshotsWaiting?: number }
 
 /** The kinds of work a restore lists (src/projects/missed.ts), as the person knows them. */
 export const MISSED_LABEL: Record<string, string> = {

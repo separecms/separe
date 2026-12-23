@@ -1,10 +1,12 @@
 ---
-updated: 2026-12-20
+updated: 2026-12-22
 ---
 
 # Accounts and sign-in
 
 How sessions last, how people reset their password and use two-factor authentication, what they manage in their own account, and how an instance admin manages the server's users.
+
+In the Studio: [Sign in, two-factor and your account](../../manual/sign-in-and-account.md).
 
 Invitations, password resets and security notices go out through the server's email transport (**Server admin › Email**). While none is configured, the Studio shows invitation links so you can send them yourself ([Email](../../self-hosting/email.md)).
 

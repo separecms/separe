@@ -1,0 +1,42 @@
+---
+updated: 2026-12-22
+---
+
+# Share a preview
+
+Send a draft to a client or a colleague who has no account. They open a link and read it. They cannot change anything.
+
+Editors, developers, admins and owners can do this, unless your project says otherwise.
+
+## Make a link
+
+1. Open the post.
+2. Click **Share** at the top. It is the icon with two people.
+3. Open the tab **Preview link**.
+4. Write **For whom** it is, for example "Jana, the client". Only your team sees this.
+5. Choose how long it is valid. The usual time is 7 days, the longest is 30.
+6. Click **Create link**, then **Copy link**.
+7. Send the link by email or chat.
+
+To share a whole campaign, open the release and choose **Share…** in its **⋯** menu.
+
+## What the other person sees
+
+The draft as it is now. When you change it, the same link shows the change the next time they open it. They need no password, so send the link only to people who may see the text.
+
+## Stop sharing
+
+1. Click **Share** and open **Preview link** again.
+2. Under **Links**, open the menu next to the link. You can end it at once or make it valid longer.
+
+A link also ends by itself on its last day. An admin sees all links in **Settings**, **Preview links**.
+
+## Common questions
+
+**Did they open it?** The list shows it. "never opened" means nobody has looked yet.
+
+**Can they comment?** No. Ask them to reply to your email. A colleague who should comment needs an account: see [Invite people and change roles](invite-people.md).
+
+**I do not see the tab.** Your role cannot share, or an admin switched sharing off.
+
+For developers and admins: [Preview links](../guides/preview-links.md).

@@ -1,6 +1,8 @@
 // TES-430: server backups (Server admin › Services › Backups). Instance admins only. TES-441: Restore from the Studio (review, then a restore the
 // server applies at its next start); the CLI keeps `separe-server backup server restore` for new servers and disasters.
 // MCP: src/mcp/tools/backups.ts. Guide: docs/self-hosting/server-backups.md.
+import { deleteKept, keptView } from '../../backups/kept.ts'
+import { assertPerson, keptRequest } from './organization-backups.ts'
 import { Readable } from 'node:stream'
 import type { Http, Helpers } from './shared.ts'
 import type { App } from '../context.ts'
@@ -177,6 +179,14 @@ export function registerBackups(http: Http, app: App, h: Helpers) {
     const out = ops(c)
     const q = c.req.query()
     return c.json(out(svc().history(historyFilter(q))))
+  })
+  // TES-925: the snapshots projects left when they were deleted for good, of every organization. The delete here is for
+  // those no organization of the server has; an organization's go through its own route.
+  http.get(`${B}/kept`, (c) => c.json(ops(c)(keptView(app))))
+  http.delete(`${B}/kept/:projectId`, { dryRun: true }, async (c) => {
+    admin(c)
+    assertPerson(c)
+    return c.json(await deleteKept(app, keptRequest(c, h, null)))
   })
   http.get(`${B}/usage`, (c) => c.json(ops(c)(svc().usage())))
 }

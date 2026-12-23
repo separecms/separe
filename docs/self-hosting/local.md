@@ -180,8 +180,10 @@ AI actions, translations and AI automation steps need an LLM. Locally you can us
    - **Ollama.** Install [Ollama](https://ollama.com/download), pull a model that fits your memory, and leave it running. It listens on `127.0.0.1:11434`.
 
      ```bash
-     ollama pull llama3.1:8b
+     ollama pull qwen3:8b
      ```
+
+     Then [give it enough context](../guides/ai/ollama.md#ollama-on-your-own-computer-or-server) for the assistant.
 
    - **LM Studio.** Download a model and start the server from the **Developer** tab ([LM Studio server](https://lmstudio.ai/docs/developer/core/server)). It listens on port 1234.
 
@@ -189,14 +191,14 @@ AI actions, translations and AI automation steps need an LLM. Locally you can us
      lms server start
      ```
 
-2. In the Studio, open **Server admin › AI › Add provider › Custom (OpenAI-compatible)** and pick the Ollama or LM Studio preset. The base URL depends on how Separe runs:
+2. In the Studio, open **Server admin › AI** and choose **Ollama**, or **Custom (OpenAI-compatible)** with the LM Studio preset. The address depends on how Separe runs:
 
    | Separe runs | Ollama | LM Studio |
    |---|---|---|
    | With npm | `http://localhost:11434/v1` | `http://localhost:1234/v1` |
    | In Docker | `http://host.docker.internal:11434/v1` | `http://host.docker.internal:1234/v1` |
 
-3. Set the model id (`llama3.1:8b`, or the id LM Studio shows) and click **Test connection**.
+3. Pick the model (`qwen3:8b`, or the id LM Studio shows) and click **Test connection**.
 4. Make it the main model ([Server AI](../guides/ai/models.md#providers)).
 
 Separe asks for structured output with a JSON schema. If the test answers but the output is not JSON (`agent_output_invalid`), try a larger or newer model.

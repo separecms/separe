@@ -32,6 +32,7 @@ import type { ActivityEvent } from '../activity/types.ts'
 import type { ActivityScope } from '../activity/store.ts'
 import { studio } from '../email/notices.ts'
 import { NotificationStore, LEASE_MS } from './store.ts'
+import { privateFieldsOf } from '../schema/private-fields.ts' // TES-954
 import { checkRule, quietUntil, visibleTo, type CheckedRule, type PrivateParts, type RuleInput } from './rules.ts'
 import { buildMessage, deliveryEvent, type RenderContext } from './render.ts'
 import { pausedError, pauseFor, placeOf, setPause, type Part, type Pause } from './pause.ts'
@@ -123,7 +124,8 @@ export class NotificationService {
     if (hit && this.now() - hit.at < 10_000) return hit.parts
     let parts: PrivateParts
     try {
-      parts = { types: privateTypes(this.app.schemas.get(projectId)), datasets: new Set(this.app.admin.datasets(projectId).filter((d) => d.visibility === 'private').map((d) => d.name)) }
+      parts = { types: privateTypes(this.app.schemas.get(projectId)), datasets: new Set(this.app.admin.datasets(projectId).filter((d) => d.visibility === 'private').map((d) => d.name)),
+        fields: Object.fromEntries([...privateFieldsOf(this.app.schemas.get(projectId))].map(([t, names]) => [t, [...names]])) }
     } catch { parts = { types: new Set(), datasets: new Set() } }
     if (this.#private.size > 500) this.#private.clear()
     this.#private.set(projectId, { at: this.now(), parts })
@@ -334,6 +336,7 @@ export class NotificationService {
       if (o.level !== 'project' || !o.projectId) throw new SepareError(422, 'invalid_notification_channel', 'A channel that posts as a chat app belongs to a project', { hint: 'Add it in the project\'s Settings › Notifications; for the server and organizations send url, the space\'s incoming webhook' })
       const conn = chat(this.app).store.connection(c.config.connectionId!)
       if (!conn || conn.projectId !== o.projectId) throw new SepareError(422, 'invalid_notification_channel', `Chat connection ${c.config.connectionId} not found in this project`, { hint: 'GET /v1/projects/<pid>/chat-connections lists them (call_api over MCP)' })
+      if (conn.platform !== 'google_chat') throw new SepareError(422, 'invalid_notification_channel', `The chat connection "${conn.name}" is not a Google Chat app`, { hint: 'A google_chat channel posts through a Google Chat connection; for Slack and Teams add a channel with the incoming webhook URL' })
     }
     const draft: Channel = { ...(prev ?? { id: 'nch_dry_run', ...o, pausedAt: null, pausedReason: null, consecutiveFailures: 0, lastSentAt: null, lastFailedAt: null, lastError: null, createdBy: null, createdAt: '', updatedAt: '' }),
       name: c.name, kind: c.kind, enabled: c.enabled, config: c.config, secrets: c.secrets, ...(c.resume ? { pausedAt: null, pausedReason: null, consecutiveFailures: 0 } : {}) }

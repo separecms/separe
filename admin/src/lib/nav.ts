@@ -24,7 +24,7 @@ export const SETTINGS: NavTree<ProjectCtxValue> = {
     // TES-891: everything the feeds module publishes, in one place: the website's feeds, the custom ones and how both are delivered.
     { id: 'feeds', label: 'Feeds', icon: Rss, group: 'Content and AI', module: 'feeds', use: 'admin', hint: 'RSS, Atom and JSON feeds of the website, custom XML, JSON and CSV feeds, where they are served and WebSub',
       pages: [{ id: 'website', label: 'Website feeds' }, { id: 'custom', label: 'Custom feeds' }, { id: 'delivery', label: 'Delivery' }] },
-    // 0.37 (TES-374): AI governance of the project. Instructions opens the effective prompt (project admins); Agents has
+    // 0.37 (TES-374): AI governance of the project. Instructions opens the prompt preview (project admins); Agents has
     // the built-in assistant and actions and the custom agents (the agents module), each custom agent with its eval cases
     // and eval runs; Usage has the numbers and charts (admin or analytics:read); Calls lists the calls (admin or
     // activity:read), the conversations (admin) and the runs (own runs, all for admins).
