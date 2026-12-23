@@ -1,7 +1,7 @@
 // TES-767: Security › Sign-ins (core) and Security › Live traffic (the firewall module), instance admins only.
 //
-//   GET   /v1/instance/security/settings                 retention, reverse DNS, traffic recording
-//   PATCH /v1/instance/security/settings                 { retentionDays?, reverseDns?, traffic?, dryRun? }
+//   GET   /v1/instance/security/settings                 retention, reverse DNS, traffic recording, the sign-in alert
+//   PATCH /v1/instance/security/settings                 { retentionDays?, reverseDns?, traffic?, alerts?, alertMinutes?, …, dryRun? }
 //   GET   /v1/instance/security/sign-ins                 a page of sign-in events (range, filters, page, pageSize)
 //   GET   /v1/instance/security/sign-ins/summary         totals, the timeline and the top values of the period
 //   GET   /v1/instance/security/sign-ins/facets?dim=     the values of one dimension with the other filters (suggestions)
@@ -10,6 +10,9 @@
 //   GET   /v1/instance/security/events/:id               one event
 //   GET   /v1/instance/security/clients/:ip              one client: network, host name, place, counts, bans
 //   GET   /v1/instance/security/clients/:ip/rdap         who holds the network (an outbound RDAP query, cached a day)
+//
+// For an organization's administrators (people only, src/security/organization.ts):
+//   GET   /v1/organizations/:oid/sign-ins                its members' sign-ins and failed attempts, addresses shortened
 //
 // With the firewall module on (the scope `fw` gates /v1/instance/firewall/*):
 //   GET   /v1/instance/firewall/traffic                  security traffic (all=true: every request, from analytics)
@@ -33,6 +36,8 @@ import { LIVE, type LiveSubscriber } from '../../analytics/live.ts'
 import { SECURITY, securityLog, type SecuritySubscriber } from '../../security/log.ts'
 import { securitySettings, patchSecuritySettings, saveSecuritySettings } from '../../security/settings.ts'
 import { facets, listEvents, summarize, exportEvents, listAllTraffic, allTrafficDims, requestEvent, readScope, SCREEN_KINDS, type Screen } from '../../security/report.ts'
+import { organizationSignIns } from '../../security/organization.ts'
+import { studioOnly } from '../../auth/agent-boundaries.ts'
 import { cachedHostName, clientAddress, clientDetail, rdapLookup } from '../../security/client.ts'
 import { viewEvent } from '../../security/view.ts'
 import { attemptedIdentifier } from '../../security/events.ts'
@@ -60,6 +65,15 @@ export function registerSecurity(http: Http, app: App, h: Helpers) {
     saveSecuritySettings(app, next)
     app.activity.record({ action: 'instance.security_log_updated', actor: c.get('principal'), target: { type: 'settings', id: 'security' }, details: { changed, ...Object.fromEntries(changed.map((k) => [k, next[k as keyof typeof next]])) } })
     return c.json({ dryRun: false, settings: next, changed })
+  })
+
+  // ---------------------------------------------------------------- an organization's members
+  http.get('/v1/organizations/:oid/sign-ins', (c) => {
+    const org = h.levelCaller(c, 'organization', { limited: false }).org!
+    // The boundary guard refuses agents before this (area sign-ins); a credential that reaches it is refused here too.
+    if (!org.user || org.agent) throw studioOnly(app, 'sign-ins', { organizationId: org.organization.id }, { read: true })
+    c.header('Cache-Control', 'private, no-store')
+    return c.json(organizationSignIns(app, org.organization.id, c.req.query()))
   })
 
   // ---------------------------------------------------------------- lists, summaries, exports

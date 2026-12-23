@@ -1,11 +1,15 @@
 // TES-767: the Demo site's security log (Server admin › Security › Sign-ins and Live traffic): a week of sign-ins of
 // the demo team (a new device, two-factor, Remember me), failed attempts, a lockout, sign-in links, password spraying
 // against addresses that have no account, probes of secret paths, firewall decisions, refused requests and a ban.
+// The members of the demo organization joined before that week, so its administrators see theirs (Organization settings ›
+// Sign-ins), and the lockout is a sign-in alert in the Inbox.
 // Addresses are documentation ranges (RFC 5737, RFC 3849): none of them is a real client.
 import type { App } from '../../server/context.ts'
 import { newId } from '../../lib/ids.ts'
 import { ipHex } from '../../lib/ip-filter.ts'
 import { firewall } from '../../firewall/index.ts'
+import { orgAdministrators } from '../../email/notices.ts'
+import { SIGN_IN_ALERTS_KEY, type SignInAlert } from '../../security/alerts.ts'
 import { securityLog } from '../../security/log.ts'
 import { readUserAgent } from '../../security/ua.ts'
 import type { SecurityRow } from '../../security/store.ts'
@@ -66,6 +70,7 @@ export function seedSecurityLog(app: App, people: { owner: { id: string; email: 
   if (sam) {
     failed(2 * H - 14 * M, sam, sam.email, 'password', DEMO_BANNED_IP, 'RU', UA.python, { count: 9 })
     ev.push({ ago: 2 * H - 15 * M, kind: 'sign_in', action: 'auth.login_failed', hit: 'warning', result: 'locked', method: 'password', userId: sam.id, identifier: sam.email, ip: DEMO_BANNED_IP, country: 'RU', userAgent: UA.python, details: { locked: true } })
+    failed(2 * H - 16 * M, sam, sam.email, 'rate_limited', DEMO_BANNED_IP, 'RU', UA.python, { count: 6 })
   }
   ev.push({ ago: 2 * H - 16 * M, kind: 'firewall', action: fwAction('rate_limit'), hit: 'blocked', httpMethod: 'POST', path: '/v1/auth/login', status: 429, rule: 'protect-sign-in/sign-in-rate', userAgent: UA.python, ip: DEMO_BANNED_IP, country: 'RU', count: 41, details: { ms: 0.4, group: 'auth', reason: 'rate limit: 20 per 60 s by ip' } })
   ev.push({ ago: 50 * M, kind: 'firewall', action: fwAction('block'), hit: 'blocked', httpMethod: 'POST', path: '/v1/auth/login', status: 403, rule: 'auto-ban', userAgent: UA.python, ip: DEMO_BANNED_IP, country: 'RU', count: 12, details: { ms: 0.2, group: 'auth', reason: 'banned' } })
@@ -99,4 +104,22 @@ export function seedSecurityLog(app: App, people: { owner: { id: string; email: 
   fw.flushBans() // now: the seed's process may end before the deferred write
   log.flush()
   return rows.length + 1
+}
+
+/**
+ * The demo people joined the demo organization before the week of the log (a membership only gets older, never newer),
+ * and the attack on Sam's account is an alert its administrators have in their Inbox. It is written as told already: no
+ * email goes out. Not over the alerts of a server that has some.
+ */
+export function seedOrganizationSignIns(app: App, organizationId: string, people: { ownerId: string; team: string[]; attacked: string | null }): void {
+  const joined = new Date(Date.now() - 30 * 86_400_000).toISOString()
+  const stmt = app.admin.db.prepare('UPDATE organization_members SET created_at = ? WHERE organization_id = ? AND user_id = ? AND created_at > ?')
+  for (const id of [people.ownerId, ...people.team]) stmt.run(joined, organizationId, id, joined)
+  if (!people.attacked) return
+  const at = Date.now() - 101 * 60_000
+  const alert = { at: new Date(at).toISOString(), minutes: 10, from: new Date(at - 10 * 60_000).toISOString(), failures: 16, accounts: 1, addresses: 1, userId: people.attacked }
+  const others = orgAdministrators(app, organizationId).map((u) => u.id).filter((id) => id !== people.ownerId)
+  app.admin.settings.compareAndSet(SIGN_IN_ALERTS_KEY, null, JSON.stringify({ paused: {}, recent: [
+    { id: newId('sal'), scope: 'account', ...alert, to: [people.ownerId] }, { id: newId('sal'), scope: 'organization', organizationId, ...alert, to: others },
+  ] satisfies SignInAlert[] }))
 }

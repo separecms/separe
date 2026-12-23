@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-22
+updated: 2026-12-23
 ---
 
 # Organizations
@@ -204,6 +204,20 @@ curl -b cookies.txt -X PATCH "$SEPARE/v1/organizations/org_default" -H "X-CSRF-T
 - With `none`, they get no organization role. They open their projects and see the people of those projects, nothing more.
 - The superadmin never joins this way. Creating or joining a project in an organization leaves them outside it, because they already reach every organization. `GET /v1/organizations` keeps showing them with `member: false` there.
 
+### Sign-ins of members
+
+**Organization settings › Sign-ins** shows administrators when the members signed in and which attempts failed. Use it when a colleague cannot get in, or to check an account.
+
+- **Each row:** the time, the person, the result, the method and browser, the country and the address. A failed attempt says what to do next, for example *Wait 15 minutes, then try again*.
+- **Filters:** the period (the last 7 days by default), one person, and **Failed only**. **Members** has **Sign-ins** in the menu of each person.
+- **Only your members.** Attempts of a person show from the time they joined, and until they leave. An attempt with a mistyped address is not here: only the server's admins see those.
+- **Addresses are shortened** (`203.0.113.0`), or hashed or left out when the organization's [IP policy](client-details.md) says so. Never the full address.
+- **How long:** as long as the server keeps its [security log](../self-hosting/security.md#sign-ins-and-live-traffic), 7 days by default. The page says it under the table.
+
+When many sign-ins fail against a member's account, the administrators get an email and a notice in the Inbox that opens this page ([Alert on failed sign-ins](../self-hosting/security.md#alert-on-failed-sign-ins)). Each person turns the email off in **Account › Notifications**.
+
+The page is for people: agents and tokens get `403 studio_only`.
+
 ## Projects in an organization
 
 Organization **administrators and developers** create projects, as do organization tokens and the superadmin:
@@ -387,6 +401,8 @@ The sections:
   - You can change a role or remove someone.
   - Tick people, then **Set role in projects…**: **All projects** or **Choose projects**, and the **Role in these projects** (built-in or organization role). The preview marks each project **Will apply** or **Blocked**; **Apply** sends one request ([Bulk changes](access-control/members.md#across-an-organizations-projects)).
   - The organization always keeps one administrator. Demoting or removing the last one is refused (`409 last_administrator`). The page explains the fix: make someone else an administrator first.
+  - Who: administrators.
+- **Sign-ins**: sign-ins and failed attempts of the members ([Sign-ins of members](#sign-ins-of-members)). With one organization on the server, it is **Server admin › Member sign-ins**.
   - Who: administrators.
 - **Roles** (`/admin/organizations/<id>/settings/roles`, in the **Access** group): the organization's custom roles, offered in every project of the organization ([Organization custom roles](access-control/members.md#organization-custom-roles)).
   - The table: **Role**, **Permissions**, **Document types** and **Used** (members, projects, pending invitations).
@@ -852,6 +868,7 @@ Organization events are recorded with the organization, in the [activity log](ac
 - **Modules, plugins and email**: `organization.modules`, `organization.plugins`, `organization.email_updated`, `organization.email_reset`.
 - **AI connections**: `organization.ai_updated`, `organization.ai_reset`. Never a key's value.
 - **Backups**: `organization.backup.policy`, `organization.backup.failed`, `organization.backup.kept_deleted`, `organization.backup.target.created`, `organization.backup.target.updated`, `organization.backup.target.deleted` ([Organization backups](organization-backups.md)).
+- **Sign-ins**: `organization.sign_in_alert`, many failed sign-ins against a member ([Alert on failed sign-ins](../self-hosting/security.md#alert-on-failed-sign-ins)).
 - **Brand**: `organization.brand_updated` ([Branding](branding.md)).
 - **Projects**: `project.transferred`, `project.trashed`, `project.restored`, `project.deleted` ([Deleted projects](projects.md#deleted-projects)).
 

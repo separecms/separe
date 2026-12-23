@@ -67,7 +67,7 @@ const AREAS = {
   firewall: { label: 'Firewall', project: 'settings/firewall', instance: 'firewall', reads: false },
   'allowed-addresses': { label: 'Allowed addresses', instance: 'allowed-addresses', reads: false }, // TES-993
   'security-traffic': { label: 'Security traffic and blocking', instance: 'traffic', reads: false },
-  'sign-ins': { label: 'Sign-ins and sessions', instance: 'traffic/sign-ins', account: 'sessions', reads: false },
+  'sign-ins': { label: 'Sign-ins and sessions', organization: 'settings/sign-ins', instance: 'traffic/sign-ins', account: 'sessions', reads: false },
   'ai-preferences': { label: 'Other people\'s AI preferences', instance: 'users', reads: false },
   'see-as': { label: 'See as another user', instance: 'users' },
   // Approval tier
@@ -231,7 +231,7 @@ export const ROUTE_RULES: RouteRule[] = [
   ['POST', `${O}/project-snapshots/:source/:id/new-project`, ({ body }) => (dry(body) ? AGENT : studio('snapshots'))], // TES-925
   [W, `${O}/members/**`, studio('members')], [W, `${O}/invitations/**`, studio('members')], [W, `${O}/roles/**`, studio('members')],
   [W, `${O}/tokens/**`, studio('tokens')], [W, `${O}/agent-connections/**`, studio('tokens')],
-  [W, `${O}/two-factor/**`, studio('sign-in')],
+  [W, `${O}/two-factor/**`, studio('sign-in')], ['*', `${O}/sign-ins`, studio('sign-ins')],
   [W, `${O}/brand/**`, studio('brand')],
   ['DELETE', `${O}/email`, studio('email-transport')], [W, `${O}/email`, ({ body }) => emailBoundary(body)], [W, `${O}/email/**`, A],
   [W, `${O}/backups/kept/**`, studio('snapshots')], // TES-925: the snapshots of projects deleted for good

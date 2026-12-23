@@ -53,6 +53,12 @@ const BUCKET: Record<number, (col: string) => string> = {
 }
 export const BUCKET_STEPS = Object.keys(BUCKET).map(Number)
 
+/** Failed sign-ins of a window (folded rows count with their count). */
+export interface Failures { failures: number; accounts: number; addresses: number }
+const FAILED_SIGN_IN = "kind = 'sign_in' AND action = 'auth.login_failed'"
+const FAILURES = 'SUM(count) AS failures, COUNT(DISTINCT identifier) AS accounts, COUNT(DISTINCT ip) AS addresses'
+const toFailures = (r: Row | undefined): Failures => ({ failures: Number(r?.failures ?? 0), accounts: Number(r?.accounts ?? 0), addresses: Number(r?.addresses ?? 0) })
+
 export class SecurityStore {
   db: DatabaseSync
   constructor(db: DatabaseSync) { this.db = db }
@@ -79,6 +85,44 @@ export class SecurityStore {
   /** Delete events older than a time (the hourly retention job). Returns how many. */
   deleteBefore(cutoff: string): number {
     return Number(stmt(this.db, 'DELETE FROM security_events WHERE ts < ?').run(cutoff).changes)
+  }
+
+  // ---------------------------------------------------------------------------------------------- accounts and failures
+  /** The accounts of these addresses (lower case), by address. */
+  userIds(emails: string[]): Map<string, string> {
+    const out = new Map<string, string>()
+    for (let i = 0; i < emails.length; i += 500) {
+      const part = emails.slice(i, i + 500)
+      for (const r of this.#all(`SELECT id, email FROM users WHERE email IN (${list(part.length)})`, ...part)) out.set(String(r.email).toLowerCase(), r.id)
+    }
+    return out
+  }
+
+  /** The failed sign-ins of the whole server since a time: how many, against how many accounts, from how many addresses. */
+  failures(since: string): Failures {
+    return toFailures(this.#get(`SELECT ${FAILURES} FROM security_events WHERE ${FAILED_SIGN_IN} AND ts >= ?`, since))
+  }
+
+  /** The same for some accounts, only those with at least `min` failures. */
+  failuresOf(userIds: string[], since: string, min: number): (Failures & { userId: string })[] {
+    if (!userIds.length) return []
+    return this.#all(`SELECT user_id, ${FAILURES} FROM security_events WHERE user_id IN (${list(userIds.length)}) AND ts >= ? AND ${FAILED_SIGN_IN} GROUP BY user_id HAVING SUM(count) >= ? ORDER BY failures DESC, user_id`,
+      ...userIds, since, min).map((r) => ({ userId: r.user_id, ...toFailures(r) }))
+  }
+
+  /**
+   * The sign-ins and failed attempts of an organization's members (src/security/organization.ts): only events of a
+   * current member, and only since they joined. The join is the limit: no filter can widen it.
+   */
+  memberSignIns(organizationId: string, q: { from: string; to: string | null; userId?: string | null; failed?: boolean }, p: { offset: number; pageSize: number; order: 'asc' | 'desc' }): { events: StoredEvent[]; total: number } {
+    const w = ["e.kind = 'sign_in'", "e.action IN ('auth.login', 'auth.login_failed')", 'e.ts >= m.created_at', 'e.ts >= ?'], a: unknown[] = [organizationId, q.from]
+    if (q.to) { w.push('e.ts < ?'); a.push(q.to) }
+    if (q.userId) { w.push('e.user_id = ?'); a.push(q.userId) }
+    if (q.failed) w.push("e.action = 'auth.login_failed'")
+    const sql = `FROM security_events e JOIN organization_members m ON m.user_id = e.user_id AND m.organization_id = ? WHERE ${w.join(' AND ')}`
+    const dir = p.order === 'asc' ? 'ASC' : 'DESC'
+    const total = Number(this.#get(`SELECT COUNT(*) AS n ${sql}`, ...a)?.n ?? 0)
+    return { events: this.#all(`SELECT e.* ${sql} ORDER BY e.ts ${dir}, e.id ${dir} LIMIT ? OFFSET ?`, ...a, p.pageSize, p.offset).map(toStored), total }
   }
 
   // ---------------------------------------------------------------------------------------------- reads

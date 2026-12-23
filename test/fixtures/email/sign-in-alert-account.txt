@@ -1,0 +1,15 @@
+subject: 15 failed sign-ins in 10 minutes against one account · cms.example.com
+tag: server.signins
+to: a@example.com
+
+Many failed sign-ins against one account
+
+There were 15 failed sign-ins in 10 minutes against the account ana@example.com on https://cms.example.com, from 1 address. Attempts that were refused because of too many tries are counted too.
+
+If it is not the person themselves, someone may be guessing the password. Ask the person whether they tried to sign in, and check that their account has two-factor authentication on.
+
+Open the failed sign-ins: https://cms.example.com/admin/instance/traffic/sign-ins?user=usr_1
+
+--
+You receive this because you are an instance admin. The next notice about the same account comes after an hour at the earliest.
+Turn off these emails: https://cms.example.com/admin/account/notifications

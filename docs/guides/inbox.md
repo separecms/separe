@@ -128,6 +128,7 @@ The first two are about a task, which already waits in Needs you. They reach you
 - **Failed automation** (`automations.failed`): an automation run failed after its retries. It goes to who made the automation, else to the project's admins, and only to people who read automations. A person who got the automation's alert email for the same failure gets the Inbox row without a second email.
 - **Automation message** (`automations.message`): an automation's **Notify people in the Studio** step names you or your role. Its text is the automation's; people who may not read its document are skipped.
 - **Saved view** (`views.matched`): a document entered a view you follow.
+- **Sign-in alert** (`server.signins`, `organizations.signins`): many sign-ins failed in a short time. It goes to instance admins, and to an organization's administrators about their members ([Alert on failed sign-ins](../self-hosting/security.md#alert-on-failed-sign-ins)). An instance admin sees it in every project.
 
 These notifications come from the project's [activity log](activity.md): an area records what happened, and the Inbox turns the entry into a notification.
 

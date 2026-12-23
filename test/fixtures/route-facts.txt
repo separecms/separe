@@ -665,6 +665,7 @@ POST /v1/organizations/:oid/roles  tier=studio:members anonymous=401:unauthorize
 DELETE /v1/organizations/:oid/roles/:id  tier=studio:members anonymous=401:unauthorized
 GET /v1/organizations/:oid/roles/:id  tier=open anonymous=401:unauthorized
 PATCH /v1/organizations/:oid/roles/:id  tier=studio:members anonymous=401:unauthorized
+GET /v1/organizations/:oid/sign-ins  tier=studio:sign-ins anonymous=401:unauthorized
 GET /v1/organizations/:oid/tokens  tier=open anonymous=401:unauthorized
 POST /v1/organizations/:oid/tokens  tier=studio:tokens anonymous=401:unauthorized
 DELETE /v1/organizations/:oid/tokens/:id  tier=studio:tokens whileArchived anonymous=401:unauthorized

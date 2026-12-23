@@ -21,6 +21,7 @@ import { systemAccess } from '../dataops/core.ts'
 import { getTask, listTasks } from '../agent/tasks.ts'
 import type { Task } from '../agent/task-types.ts'
 import { notify, installInboxNotices, UNLISTED_KINDS } from './notify.ts'
+import { installSignInAlertNotices } from '../security/alerts.ts'
 import { onActivity } from './events.ts'
 import { inboxChanged } from './live.ts'
 import { remindAfterHours } from './rules.ts'
@@ -44,6 +45,7 @@ const dirty = new Set<string>()
 /** The hooks: activity marks the project for the next scan and notifies for the mapped entries; the Inbox's notifications join its Updates. */
 export function installInbox(app: App): void {
   installInboxNotices()
+  installSignInAlertNotices()
   app.activity.listen((e) => {
     if (e.projectId) dirty.add(e.projectId)
     onActivity(app, e)

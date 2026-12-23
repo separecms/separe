@@ -701,6 +701,32 @@ export function diskLowEmail(o: { to: string; server: string; /** the machine wh
   })
 }
 
+/**
+ * A spike of failed sign-ins (src/security/alerts.ts): on the whole server, against one account (`account`), or against a
+ * member of an organization (`organization` too). Counts only: no address a client came from. The subject names no
+ * account (the server's log shows subjects).
+ */
+export function signInAlertEmail(o: { to: string; server: string; organization?: string | null; account?: string | null; failures: number; minutes: number; accounts: number; addresses: number; url: string; manage?: Manage; details?: EmailDetail[] }): EmailMessage {
+  const many = (n: number, one: string, more = `${one}s`) => `${n} ${n === 1 ? one : more}`
+  const counted = `${many(o.failures, 'failed sign-in')} in ${many(o.minutes, 'minute')}`
+  const against = o.account ? `against ${o.organization ? 'the member' : 'the account'} ${o.account}` : `against ${many(o.accounts, 'account')}`
+  const where = o.organization ?? o.server.replace(/^https?:\/\//, '')
+  return render(o.to, subjectOf(`${counted}${o.account ? ' against one account' : ''} · ${where}`), o.organization ? 'organizations.signins' : 'server.signins', {
+    details: o.details,
+    preheader: `${counted} ${against}, from ${many(o.addresses, 'address', 'addresses')}.`,
+    heading: o.account ? 'Many failed sign-ins against one account' : 'Many failed sign-ins on the server',
+    paragraphs: [
+      `There were ${counted} ${against}${o.organization ? ` of ${o.organization}` : ` on ${o.server}`}, from ${many(o.addresses, 'address', 'addresses')}. Attempts that were refused because of too many tries are counted too.`,
+      o.account
+        ? 'If it is not the person themselves, someone may be guessing the password. Ask the person whether they tried to sign in, and check that their account has two-factor authentication on.'
+        : 'Someone may be guessing passwords. Look at the attempts, block the addresses they come from, and check that administrators have two-factor authentication on.',
+    ],
+    button: { label: 'Open the failed sign-ins', url: o.url },
+    footer: `You receive this because you ${o.organization ? `administer ${o.organization}` : 'are an instance admin'}. The next notice about the same ${o.account ? 'account' : 'server'} comes after an hour at the earliest.`,
+    ...(o.manage ? { manage: manageOf(o.manage, 'Turn off these emails') } : {}),
+  })
+}
+
 /** TES-530: an organization's storage or monthly API requests reached 90% of its quota. `quota` is "storage" or "monthly API request". */
 export function quotaNearEmail(o: { to: string; organization: string; quota: string; used: string; limit: string; percent: string; effect: string; url: string; manage?: Manage; details?: EmailDetail[] }): EmailMessage {
   const name = o.quota.charAt(0).toUpperCase() + o.quota.slice(1)

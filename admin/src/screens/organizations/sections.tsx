@@ -17,6 +17,7 @@ import { OrgAiInstructions } from './OrgAiInstructions' // TES-551 (W-G2)
 import { OrgApprovals } from '@/screens/approvals/OrgApprovals' // TES-890
 import { OrgClientDetails } from './OrgClientDetails' // TES-823
 import { OrgTwoFactor } from './OrgTwoFactor' // TES-835
+import { OrgSignIns } from './OrgSignIns'
 import { OrgNotifications } from './OrgNotifications' // the notifications module
 import { OrgDeletedProjects } from './DeletedProjects' // TES-925
 import { OrgBackups } from './OrgBackups' // TES-925
@@ -29,6 +30,7 @@ export const ORG_SCREENS: Record<OrgSectionId, () => ReactElement> = {
   tokens: () => <OrgTokens />,
   approvals: () => <OrgApprovals />,
   'two-factor': () => <OrgTwoFactor />,
+  'sign-ins': () => <OrgSignIns />,
   modules: () => <OrgModules />,
   email: () => <OrgEmail />,
   usage: () => <OrgUsage />,

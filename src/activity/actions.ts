@@ -317,6 +317,7 @@ const SUMMARIES = {
   // TES-925: the organization backup policy
   'organization.backup.policy': (d) => d.enabled === false ? 'Turned the organization\'s backup policy off' : d.turnedOn ? 'Turned the organization\'s backup policy on' : `Changed the organization's backup policy${fields(d.fields)}`,
   'organization.backup.failed': (d) => `Backups of ${count(d.projects, 'project')} failed or are late`,
+  'organization.sign_in_alert': (d) => `${d.failures ? count(d.failures, 'failed sign-in') : 'Many failed sign-ins'} in ${count(d.minutes, 'minute')} against ${str(d.account) ? d.account : 'a member'}`,
   ...family('organization.backup.target', { created: 'Added', updated: 'Changed', deleted: 'Deleted' }, (d) => the('organization backup target', d.name, 'an')),
   'organization.backup.kept_deleted': (d) => `${d.forgotten ? 'Took' : 'Deleted'} ${count(d.snapshots, 'snapshot')} of the deleted project ${quote(d.name)}${d.forgotten ? ' off the list' : ''}`,
   'organization.brand_updated': (d) => `${d.removed ? 'Removed' : 'Changed'} the organization's ${brandSlot(d.slot)}`, // TES-830
@@ -619,6 +620,7 @@ const SUMMARIES = {
   'instance.sessions_reset': () => 'Reset the session settings',
   'instance.security_log_updated': (d) => `Changed the security log settings${fields(d.changed)}`, // TES-767
   'security.exported': (d) => `Exported ${d.view === 'traffic' ? 'Live traffic' : 'the sign-ins'} of the security log${d.format ? ` as ${String(d.format).toUpperCase()}` : ''}`,
+  'security.sign_in_alert': (d) => `${d.failures ? count(d.failures, 'failed sign-in') : 'Many failed sign-ins'} in ${count(d.minutes, 'minute')} ${str(d.account) ? `against ${d.account}` : `against ${count(d.accounts, 'account')}`}`,
   'instance.geocode_updated': (d) => `${d.enabled === false ? 'Turned off' : 'Changed'} address lookup (geocoding)`,
   'instance.search_engines_updated': (d) => (d.hideMedia === true ? 'Hid the media from search engines' : 'Let search engines index the media'), // TES-765
   'instance.embed_token_set': () => 'Set the server\'s Meta embed token',

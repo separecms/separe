@@ -878,9 +878,39 @@ From an event:
 
 **Analytics › Requests** shows each request's address too. Its menu filters by it, and, for instance admins with the firewall module on, opens it in Live traffic or blocks it. Analytics keeps addresses truncated by default (`203.0.113.0`), so the menu offers the network (`203.0.113.0/24`).
 
+<a id="alert-on-failed-sign-ins"></a>
+
+### Alert on failed sign-ins
+
+Separe tells you when many sign-ins fail in a short time. It is on by default. Set it in **Server admin › Live traffic › Sign-ins**, under **Settings**:
+
+- **On the whole server:** 30 failures (5 to 10,000). Many accounts tried from many places, or one account tried hard.
+- **Against one account:** 15 failures (3 to 1,000).
+- **Counted over:** 10 minutes (5 to 60).
+
+**What counts.** Every failed sign-in in this log: a wrong password or code, an address without an account, an expired link. Attempts refused after a lockout count too, so an attack that goes on passes the threshold, while a person who locks themselves out (10 wrong passwords) and tries a few more times stays below it.
+
+**Who is told.** An email and a notice in the Inbox, each with a link to the attempts:
+
+- Instance admins, about the server and about any account.
+- The administrators of an organization, about an account of their own member. They count only what happened since the person joined, and never hear about the server as a whole.
+- Somebody who is both gets one notice about the account.
+
+The notice says how many attempts failed, in how long, against which account or how many accounts, and from how many addresses. It never holds what somebody typed.
+
+**How often.** After a notice, the same account or the server stays quiet for an hour. Instance admins, and each organization, hear about at most 20 accounts an hour. A restart does not send a notice again.
+
+Each person turns the emails off in **Account › Notifications** (**Failed sign-ins**, **Failed sign-ins of members**). To send the alert to a team chat, add a [notification rule](../guides/notification-channels.md) for `security.sign_in_alert` on the server, or `organization.sign_in_alert` in an organization.
+
+The Inbox belongs to a project, so an instance admin who is in no project gets the email only.
+
+### What an organization's administrators see
+
+**Organization settings › Sign-ins** has a part of this log for [the administrators of an organization](../guides/organizations.md#sign-ins-of-members): the sign-ins of its own members, with shortened addresses. Attempts on unknown addresses and on other people's accounts stay on the server's page.
+
 ### For agents
 
-Sign-ins, security traffic and blocking are Studio only, reads too. Agents and API tokens get `403 studio_only` on `/v1/instance/security/…` and `/v1/instance/firewall/…`, with the Studio screen in `details.url` ([Agent boundaries](../reference/permissions.md#agent-boundaries)). The routes are in [HTTP: security log](../reference/http-api/operations.md#security-log), for instance admins in a Studio session.
+Sign-ins, security traffic and blocking are Studio only, reads too. Agents and API tokens get `403 studio_only` on `/v1/instance/security/…`, `/v1/organizations/:oid/sign-ins` and `/v1/instance/firewall/…`, with the Studio screen in `details.url` ([Agent boundaries](../reference/permissions.md#agent-boundaries)). The routes are in [HTTP: security log](../reference/http-api/operations.md#security-log), for instance admins in a Studio session.
 
 ## Request logging
 

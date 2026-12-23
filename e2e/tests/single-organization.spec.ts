@@ -51,7 +51,7 @@ test('one organization: no switcher or All organizations; its sections in Server
   const nav = page.getByTestId('admin-sidebar').getByRole('navigation', { name: 'Server admin' })
   const group = nav.getByTestId('admin-nav-group-organization')
   await expect(group).toBeVisible()
-  expect((await group.getByRole('link').allInnerTexts()).map((x) => x.trim())).toEqual(['General', 'Projects', 'Usage', 'Members', 'Roles', 'Two-factor', 'Project backups'])
+  expect((await group.getByRole('link').allInnerTexts()).map((x) => x.trim())).toEqual(['General', 'Projects', 'Usage', 'Members', 'Roles', 'Two-factor', 'Member sign-ins', 'Project backups'])
   // No label twice: the server's API, Approvals, Email… hold the organization's part.
   for (const s of ['tokens', 'approvals', 'email', 'ai', 'activity', 'modules']) await expect(nav.getByTestId(`admin-nav-organization-${s}`)).toHaveCount(0)
   await expect(nav.getByTestId('admin-nav-tokens')).toHaveText('API')

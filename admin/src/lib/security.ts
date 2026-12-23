@@ -66,7 +66,18 @@ export interface BlockResult {
 }
 export interface UnblockResult { dryRun: boolean; plan: { target: string; scope: string; ban: boolean; rule: boolean } }
 export interface Ban { scope: string; target: string; reason: string; auto: boolean; since: string; until: string; hits: number }
-export interface SecuritySettings { retentionDays: number; reverseDns: boolean; traffic: boolean }
+export interface SecuritySettings {
+  retentionDays: number; reverseDns: boolean; traffic: boolean
+  /** The alert about a spike of failed sign-ins: failures in `alertMinutes`, on the whole server or against one account. */
+  alerts: boolean; alertMinutes: number; alertServerFailures: number; alertAccountFailures: number
+}
+/** A sign-in or a failed attempt of a member, as an organization's administrators see it (src/security/organization.ts). */
+export interface MemberSignIn {
+  time: string; lastTime: string; count: number; user: { id: string; name: string; email: string }
+  result: string | null; label: string; method: string | null; factor: string | null
+  client: { browser: string | null; os: string | null }; address: string | null; country: string | null
+}
+export interface MemberSignInPage { signIns: MemberSignIn[]; page: number; pageSize: number; total: number; pages: number; range: RangeOut; retentionDays: number }
 
 const S = '/v1/instance/security'
 const F = '/v1/instance/firewall'
@@ -90,6 +101,7 @@ export const securityApi = {
   unblock: (body: { target: string; scope?: string; dryRun?: boolean }) => api<UnblockResult>(`${F}/unblock`, { method: 'POST', body }),
   allow: (body: { target: string; scope?: string; reason?: string }) => api(`${F}/allow`, { method: 'POST', body }),
   bans: () => api<{ bans: Ban[] }>(`${F}/bans/all`).then((r) => r.bans),
+  memberSignIns: (oid: string, q: ApiQuery) => api<MemberSignInPage>(`/v1/organizations/${enc(oid)}/sign-ins`, { query: q }),
   settings: () => api<{ settings: SecuritySettings }>(`${S}/settings`).then((r) => r.settings),
   saveSettings: (patch: Partial<SecuritySettings>) => api<{ settings: SecuritySettings; changed: string[] }>(`${S}/settings`, { method: 'PATCH', body: patch }),
   revokeSession: (userId: string, sessionId: string) => api(`/v1/instance/users/${enc(userId)}/sessions/${enc(sessionId)}`, { method: 'DELETE' }),
@@ -167,7 +179,7 @@ const DEFS: (FilterDimDef & { id: SecurityDim; screens: SecurityScreen[] })[] = 
 ]
 export const securityDims = (screen: SecurityScreen) => DEFS.filter((d) => d.screens.includes(screen))
 export const SECURITY_DIM = Object.fromEntries(DEFS.map((d) => [d.id, d])) as unknown as Record<SecurityDim, FilterDimDef>
-export const securityValueLabel = (dim: string, v: string) => SECURITY_DIM[dim as SecurityDim]?.values?.find((x) => x.value === v)?.label ?? (v === '' ? '(none)' : v)
+export const securityValueLabel = (dim: string, v: string) => (dim === 'action' && v === 'auth.login_failed' ? 'failed sign-in' : SECURITY_DIM[dim as SecurityDim]?.values?.find((x) => x.value === v)?.label ?? (v === '' ? '(none)' : v))
 
 /** The periods the log keeps (at most 90 days). */
 export const SECURITY_RANGES = RANGES.filter((r) => r.id !== '1y')

@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-22
+updated: 2026-12-23
 ---
 
 # HTTP API: organizations and dashboards
@@ -25,7 +25,7 @@ These routes accept a session (**S**) or an organization token (**O**, its own o
 - Write routes refuse agent credentials whose permissions do not include `admin` (`403 forbidden`).
 - An agent connection limited to some projects of the organization gets the data of those projects only. Routes that cover the whole organization answer it `403 limited_to_projects` ([Organizations: a connection limited to some projects](../../guides/organizations.md#a-connection-limited-to-some-projects)).
 - Agents reach these routes through MCP: `list_organizations`, the [`organizations` toolset](../mcp-tools/instance.md#organizations), and `call_api` for the project's organization.
-- Studio only for agents and tokens (`403 studio_only` with `details.url`, [Agent boundaries](../permissions.md#agent-boundaries)): members, invitations, roles, tokens, agent connections, two-factor, the brand, the email transport, notification channels, AI instructions, personas and agent templates, `PATCH` of `name`, `slug` or `settings`, and `DELETE`. Modules and plugins wait for a person's approval.
+- Studio only for agents and tokens (`403 studio_only` with `details.url`, [Agent boundaries](../permissions.md#agent-boundaries)): members, invitations, roles, tokens, agent connections, two-factor, the members' sign-ins (reads too), the brand, the email transport, notification channels, AI instructions, personas and agent templates, `PATCH` of `name`, `slug` or `settings`, and `DELETE`. Modules and plugins wait for a person's approval.
 
 In the **Who** column, "superadmin" is an instance admin, and "member" means anyone who can see the organization.
 
@@ -157,6 +157,38 @@ The answers, the rules, the errors and `GET /v1/brand/:file` are those of a [pro
   - the person's project memberships in the organization go too, so the rules of project owners apply.
   - The only owner of a project cannot be removed, nor leave: `409 sole_owner` with `details.projects`. Make someone else owner of those projects first.
   - Removing someone who owns a project there needs a person (`403 studio_only` for agents and organization tokens) who owns those projects or is an instance admin (`403 forbidden` otherwise, with `details.projects`).
+
+### Sign-ins of members
+
+| Method | Path | Who | Description |
+|---|---|---|---|
+| GET | `/v1/organizations/:oid/sign-ins` | administrator | Sign-ins and failed attempts of the organization's members, newest first ([guide](../../guides/organizations.md#sign-ins-of-members)). |
+
+A person in a Studio session only: agents and tokens get `403 studio_only`, project admins and other members `403 forbidden`.
+
+**Query:**
+
+- `range` (`1h`, `24h`, `7d`, …; default `7d`), or `from` and `to`; `tz`.
+- `user`: one member's id. The id of somebody else answers like a member without sign-ins.
+- `result`: `all` (the default) or `failed`.
+- `page`, `pageSize` (default 50, at most 200), `order` (`desc` or `asc`).
+- Anything else: `400 bad_request`. There is no filter by address.
+
+```json
+{
+  "signIns": [{
+    "time": "2026-12-22T08:14:02.120Z", "lastTime": "2026-12-22T08:14:40.512Z", "count": 3,
+    "user": { "id": "usr_…", "name": "Mira Novak", "email": "mira@example.com" },
+    "result": "password", "label": "Wrong password", "method": "password", "factor": null,
+    "client": { "browser": "Safari", "os": "iOS" }, "address": "198.51.100.0", "country": "AT"
+  }],
+  "page": 1, "pageSize": 50, "total": 1, "pages": 1, "retentionDays": 7
+}
+```
+
+- Events of current members only, from the time each of them joined. `total` counts the same events.
+- `address` is shortened, hashed or `null`, by the organization's IP policy. Never the full address.
+- `result` has the values of the [security log](operations.md#security-log).
 
 ### Roles
 

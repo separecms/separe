@@ -828,6 +828,14 @@
    "hint": "Require two-factor authentication of members or some roles"
   },
   {
+   "id": "sign-ins",
+   "label": "Sign-ins",
+   "adminLabel": "Member sign-ins",
+   "icon": "LogIn",
+   "group": "Access",
+   "hint": "Sign-ins and failed attempts of the organization's members"
+  },
+  {
    "id": "modules",
    "label": "Modules & plugins",
    "icon": "Blocks",
@@ -912,6 +920,10 @@
   "two-factor/settings": "/instance/organization/two-factor/settings",
   "two-factor/personas": "/instance/organization/two-factor/personas",
   "two-factor/one": "/instance/organization/two-factor/one",
+  "sign-ins": "/instance/organization/sign-ins",
+  "sign-ins/settings": "/instance/organization/sign-ins/settings",
+  "sign-ins/personas": "/instance/organization/sign-ins/personas",
+  "sign-ins/one": "/instance/organization/sign-ins/one",
   "modules": "/instance/modules#organization",
   "modules/settings": "/instance/organization/modules/settings",
   "modules/personas": "/instance/organization/modules/personas",
@@ -2389,7 +2401,7 @@
   "one organization, modules all": {
    "groups": [
     "People: users organizations",
-    "Organization: organization-general organization-projects organization-usage organization-members organization-roles organization-two-factor organization-backups",
+    "Organization: organization-general organization-projects organization-usage organization-members organization-roles organization-two-factor organization-sign-ins organization-backups",
     "Monitoring: activity health database[overview maintenance files] analytics messages",
     "Platform: site updates modules deleted-projects",
     "Security: traffic firewall sign-in allowed-addresses tokens approvals client-details",
@@ -2404,6 +2416,7 @@
     "Server admin › Organization › Members → /instance/organization/members",
     "Server admin › Organization › Roles → /instance/organization/roles",
     "Server admin › Organization › Two-factor → /instance/organization/two-factor",
+    "Server admin › Organization › Member sign-ins → /instance/organization/sign-ins",
     "Server admin › Organization › Project backups → /instance/organization/backups",
     "Server admin › Activity → /instance/activity",
     "Server admin › Health → /instance/health",
@@ -2530,7 +2543,7 @@
   "one organization, modules none": {
    "groups": [
     "People: users organizations",
-    "Organization: organization-general organization-projects organization-usage organization-members organization-roles organization-two-factor organization-backups",
+    "Organization: organization-general organization-projects organization-usage organization-members organization-roles organization-two-factor organization-sign-ins organization-backups",
     "Monitoring: activity health database[overview maintenance files] messages",
     "Platform: site updates modules deleted-projects",
     "Security: traffic sign-in allowed-addresses tokens approvals client-details",
@@ -2545,6 +2558,7 @@
     "Server admin › Organization › Members → /instance/organization/members",
     "Server admin › Organization › Roles → /instance/organization/roles",
     "Server admin › Organization › Two-factor → /instance/organization/two-factor",
+    "Server admin › Organization › Member sign-ins → /instance/organization/sign-ins",
     "Server admin › Organization › Project backups → /instance/organization/backups",
     "Server admin › Activity → /instance/activity",
     "Server admin › Health → /instance/health",
@@ -2654,7 +2668,7 @@
   "one organization, modules some": {
    "groups": [
     "People: users organizations",
-    "Organization: organization-general organization-projects organization-usage organization-members organization-roles organization-two-factor organization-backups",
+    "Organization: organization-general organization-projects organization-usage organization-members organization-roles organization-two-factor organization-sign-ins organization-backups",
     "Monitoring: activity health database[overview maintenance files] messages",
     "Platform: site updates modules deleted-projects",
     "Security: traffic sign-in allowed-addresses tokens approvals client-details",
@@ -2736,7 +2750,7 @@
    "sections": [
     "tools: projects usage activity",
     "Organization: general deleted-projects",
-    "Access: members roles tokens approvals two-factor",
+    "Access: members roles tokens approvals two-factor sign-ins",
     "Resources: modules email backups client-details notifications ai"
    ],
    "answers": {
@@ -2748,7 +2762,7 @@
    "sections": [
     "tools: projects usage activity",
     "Organization: general deleted-projects",
-    "Access: members roles tokens approvals two-factor",
+    "Access: members roles tokens approvals two-factor sign-ins",
     "Resources: modules email backups client-details ai"
    ],
    "answers": {
@@ -2761,7 +2775,7 @@
    "sections": [
     "tools: projects usage activity",
     "Organization: general deleted-projects",
-    "Access: members roles tokens approvals two-factor",
+    "Access: members roles tokens approvals two-factor sign-ins",
     "Resources: modules email backups client-details notifications ai"
    ],
    "answers": {
@@ -2785,6 +2799,7 @@
     "tokens": "→ general",
     "approvals": "→ general",
     "two-factor": "→ general",
+    "sign-ins": "→ general",
     "modules": "→ general",
     "email": "→ general",
     "backups": "→ general",
@@ -2808,6 +2823,7 @@
     "tokens": "→ general",
     "approvals": "→ general",
     "two-factor": "→ general",
+    "sign-ins": "→ general",
     "modules": "→ general",
     "email": "→ general",
     "backups": "→ general",
@@ -2831,6 +2847,7 @@
     "tokens": "→ general",
     "approvals": "→ general",
     "two-factor": "→ general",
+    "sign-ins": "→ general",
     "modules": "→ general",
     "email": "→ general",
     "backups": "→ general",
@@ -2855,6 +2872,7 @@
     "tokens": "→ roles",
     "approvals": "→ roles",
     "two-factor": "→ roles",
+    "sign-ins": "→ roles",
     "modules": "→ roles",
     "email": "→ roles",
     "backups": "→ roles",
@@ -2879,6 +2897,7 @@
     "tokens": "→ roles",
     "approvals": "→ roles",
     "two-factor": "→ roles",
+    "sign-ins": "→ roles",
     "modules": "→ roles",
     "email": "→ roles",
     "backups": "→ roles",
@@ -2903,6 +2922,7 @@
     "tokens": "→ roles",
     "approvals": "→ roles",
     "two-factor": "→ roles",
+    "sign-ins": "→ roles",
     "modules": "→ roles",
     "email": "→ roles",
     "backups": "→ roles",
@@ -2927,6 +2947,7 @@
     "tokens": "→ roles",
     "approvals": "→ roles",
     "two-factor": "→ roles",
+    "sign-ins": "→ roles",
     "modules": "→ roles",
     "email": "→ roles",
     "backups": "→ roles",
@@ -2951,6 +2972,7 @@
     "tokens": "→ roles",
     "approvals": "→ roles",
     "two-factor": "→ roles",
+    "sign-ins": "→ roles",
     "modules": "→ roles",
     "email": "→ roles",
     "backups": "→ roles",
@@ -2975,6 +2997,7 @@
     "tokens": "→ roles",
     "approvals": "→ roles",
     "two-factor": "→ roles",
+    "sign-ins": "→ roles",
     "modules": "→ roles",
     "email": "→ roles",
     "backups": "→ roles",
@@ -2986,7 +3009,7 @@
    "sections": [
     "tools: projects usage activity",
     "Organization: general deleted-projects",
-    "Access: members roles tokens approvals two-factor",
+    "Access: members roles tokens approvals two-factor sign-ins",
     "Resources: modules email backups client-details notifications ai"
    ],
    "answers": {
@@ -2998,7 +3021,7 @@
    "sections": [
     "tools: projects usage activity",
     "Organization: general deleted-projects",
-    "Access: members roles tokens approvals two-factor",
+    "Access: members roles tokens approvals two-factor sign-ins",
     "Resources: modules email backups client-details ai"
    ],
    "answers": {
@@ -3011,7 +3034,7 @@
    "sections": [
     "tools: projects usage activity",
     "Organization: general deleted-projects",
-    "Access: members roles tokens approvals two-factor",
+    "Access: members roles tokens approvals two-factor sign-ins",
     "Resources: modules email backups client-details notifications ai"
    ],
    "answers": {

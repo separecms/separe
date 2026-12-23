@@ -20,10 +20,11 @@ export const writeIds = (ids: string[]) => (ids.length ? ids.join(',') : null)
 /**
  * A searchable multi-select: "Project", "Site", "Site +2". Picking toggles at once (the list follows the URL); Clear
  * empties it. Selected ids that are not among the options (a deleted project) still show and can be removed.
+ * `single`: one id at a time; picking one closes the list.
  */
-export function IdsFilter({ label, plural, icon: Icon, options, loading, value, onChange, testId }: {
+export function IdsFilter({ label, plural, icon: Icon, options, loading, value, onChange, testId, single, size }: {
   label: string; plural: string; icon: typeof Building2; options: FilterOption[] | undefined; loading?: boolean
-  value: string[]; onChange: (ids: string[]) => void; testId: string
+  value: string[]; onChange: (ids: string[]) => void; testId: string; single?: boolean; size?: 'sm'
 }) {
   const [open, setOpen] = useState(false)
   const byId = new Map((options ?? []).map((o) => [o.id, o]))
@@ -31,12 +32,12 @@ export function IdsFilter({ label, plural, icon: Icon, options, loading, value, 
   const selected = new Set(value)
   const missing = value.filter((id) => !byId.has(id)).map((id) => ({ id, name: id, hint: 'Not found' }))
   const all = [...missing, ...(options ?? [])]
-  const toggle = (id: string) => onChange(selected.has(id) ? value.filter((x) => x !== id) : [...value, id])
+  const toggle = (id: string) => single ? (onChange(selected.has(id) ? [] : [id]), setOpen(false)) : onChange(selected.has(id) ? value.filter((x) => x !== id) : [...value, id])
   const text = value.length === 0 ? label : value.length === 1 ? name(value[0]) : `${name(value[0])} +${value.length - 1}`
   return (
     <Popover open={open} onOpenChange={setOpen}>
       <PopoverTrigger asChild>
-        <Button type="button" variant="outline" role="combobox" aria-expanded={open} data-testid={testId} data-count={value.length}
+        <Button type="button" size={size} variant="outline" role="combobox" aria-expanded={open} data-testid={testId} data-count={value.length}
           aria-label={value.length ? `Filter by ${label.toLowerCase()}: ${value.map(name).join(', ')}` : `Filter by ${label.toLowerCase()}`}
           className={cn('max-w-full min-w-0 justify-between font-normal sm:max-w-56', value.length > 0 && 'border-primary/40 bg-primary/5')}>
           <Icon className="opacity-60" aria-hidden />
@@ -51,8 +52,8 @@ export function IdsFilter({ label, plural, icon: Icon, options, loading, value, 
             <CommandEmpty>{loading ? `Loading ${plural}…` : `No ${label.toLowerCase()} found.`}</CommandEmpty>
             <CommandGroup>
               {all.map((o) => (
-                <CommandItem key={o.id} value={`${o.name} ${o.hint ?? ''} ${o.id}`} onSelect={() => toggle(o.id)} data-checked={selected.has(o.id)}>
-                  <span className={cn('flex size-4 shrink-0 items-center justify-center rounded-[4px] border', selected.has(o.id) && 'border-primary bg-primary text-primary-foreground')} aria-hidden>
+                <CommandItem key={o.id} value={single && o.hint ? `${o.name} ${o.hint}` : `${o.name} ${o.hint ?? ''} ${o.id}`} onSelect={() => toggle(o.id)} data-checked={selected.has(o.id)}>
+                  <span className={cn('flex size-4 shrink-0 items-center justify-center', !single && 'rounded-[4px] border', !single && selected.has(o.id) && 'border-primary bg-primary text-primary-foreground')} aria-hidden>
                     {selected.has(o.id) && <Check className="size-3" />}
                   </span>
                   <span className="min-w-0 flex-1 truncate">{o.name}</span>
@@ -62,6 +63,7 @@ export function IdsFilter({ label, plural, icon: Icon, options, loading, value, 
             </CommandGroup>
           </CommandList>
         </Command>
+        {!single && (
         <div className="flex items-center justify-between gap-2 border-t px-3 py-2">
           <span className="text-xs text-muted-foreground tabular-nums">{value.length ? `${value.length} selected` : `Members of any selected ${label.toLowerCase()}`}</span>
           <div className="flex items-center gap-1">
@@ -69,6 +71,7 @@ export function IdsFilter({ label, plural, icon: Icon, options, loading, value, 
             <Button size="sm" onClick={() => setOpen(false)}>Done</Button>
           </div>
         </div>
+        )}
       </PopoverContent>
     </Popover>
   )

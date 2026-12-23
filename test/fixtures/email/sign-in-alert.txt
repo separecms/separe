@@ -1,0 +1,15 @@
+subject: 42 failed sign-ins in 10 minutes · cms.example.com
+tag: server.signins
+to: a@example.com
+
+Many failed sign-ins on the server
+
+There were 42 failed sign-ins in 10 minutes against 7 accounts on https://cms.example.com, from 3 addresses. Attempts that were refused because of too many tries are counted too.
+
+Someone may be guessing passwords. Look at the attempts, block the addresses they come from, and check that administrators have two-factor authentication on.
+
+Open the failed sign-ins: https://cms.example.com/admin/instance/traffic/sign-ins?action=auth.login_failed
+
+--
+You receive this because you are an instance admin. The next notice about the same server comes after an hour at the earliest.
+Turn off these emails: https://cms.example.com/admin/account/notifications

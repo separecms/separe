@@ -10,7 +10,9 @@
 //
 // Writes never touch the request path: an event is pushed to a buffer that is written once a second in one
 // transaction. Anonymous events of one kind from one client fold into one row while they repeat within a minute
-// (`count`, `last_ts`), so a scanner's thousand requests are a handful of rows. Events are deleted after
+// (`count`, `last_ts`), so a scanner's thousand requests are a handful of rows; a sign-in row takes one minute at most,
+// so counts over a short window are right. After a write with failed sign-ins the spike alert looks at them
+// (src/security/alerts.ts), never on the request path. Events are deleted after
 // `retentionDays` (default 7) by the hourly job `security-retention`. The privacy rule: an attempted account is kept
 // only when it is a valid email address (src/security/events.ts attemptedIdentifier); passwords, tokens, codes and
 // links are never part of an event.
@@ -35,6 +37,7 @@ import { groupOf } from '../analytics/collector.ts'
 import { readUserAgent } from './ua.ts'
 import { securityRowMatches, type SecurityDims } from './filters.ts'
 import { viewEvent, type SecurityEvent } from './view.ts'
+import { SignInAlerts, isFailedSignIn } from './alerts.ts'
 
 export const SECURITY = { flushMs: 1000, foldMs: 60_000, maxBuffer: 5000, maxPerUser: 5, heartbeatMs: 15_000, maxAgeMs: 60 * 60_000 }
 
@@ -67,15 +70,16 @@ export class SecurityLog implements SecuritySink {
   readonly app: App
   readonly store: SecurityStore
   readonly hub = new SecurityHub()
+  readonly alerts: SignInAlerts
   #rows: SecurityRow[] = []
-  #bumps = new Map<string, { n: number; lastTs: string }>()
+  #bumps = new Map<string, { n: number; lastTs: string; row: SecurityRow }>()
   /** Fold key → the row it adds to (pending or written) and when it last grew. */
   #fold = new Map<string, { row: SecurityRow; at: number; written: boolean }>()
   #timer: NodeJS.Timeout | null = null
   #last = 0
   closed = false
 
-  constructor(app: App) { this.app = app; this.store = new SecurityStore(app.admin.db) }
+  constructor(app: App) { this.app = app; this.store = new SecurityStore(app.admin.db); this.alerts = new SignInAlerts(app, this.store) }
 
   #now(): string { const t = Math.max(Date.now(), this.#last + 1); this.#last = t; return new Date(t).toISOString() }
   /** The active user-agent lists of the firewall (bot names), or the built-in ones while it was never loaded. */
@@ -103,11 +107,11 @@ export class SecurityLog implements SecuritySink {
         const key = [row.kind, row.action, row.result, row.ip, row.identifier, row.path, row.status, row.rule, row.scope, row.uaClass].join('|')
         const f = this.#fold.get(key)
         const now = Date.parse(ts)
-        if (f && now - f.at < SECURITY.foldMs) {
+        if (f && now - (row.kind === 'sign_in' ? Date.parse(f.row.ts) : f.at) < SECURITY.foldMs) {
           f.at = now
           f.row.count++
           f.row.lastTs = ts
-          if (f.written) { const b = this.#bumps.get(f.row.id) ?? { n: 0, lastTs: ts }; b.n++; b.lastTs = ts; this.#bumps.set(f.row.id, b) }
+          if (f.written) { const b = this.#bumps.get(f.row.id) ?? { n: 0, lastTs: ts, row: f.row }; b.n++; b.lastTs = ts; this.#bumps.set(f.row.id, b) }
           this.#schedule()
           return
         }
@@ -135,12 +139,15 @@ export class SecurityLog implements SecuritySink {
     this.#bumps.clear()
     if (!rows.length && !bumps.length) return
     try {
+      this.#nameAccounts(rows)
       this.store.write(rows, bumps)
     } catch (e) {
       console.error('[separe security] could not write events', (e as Error).message)
       return
     }
     for (const f of this.#fold.values()) if (!f.written && rows.includes(f.row)) f.written = true
+    const failed = [...rows, ...bumps.map((b) => b.row)].filter(isFailedSignIn)
+    if (failed.length) this.alerts.failed(failed.flatMap((r) => (r.userId ? [r.userId] : [])))
     if (this.hub.size) {
       try {
         const lists = this.lists()
@@ -152,6 +159,17 @@ export class SecurityLog implements SecuritySink {
         }
       } catch { /* live never breaks recording */ }
     }
+  }
+
+  /**
+   * An attempt refused before the password check (too many attempts) names an address only. When it is an account's, the
+   * row gets the account: looked up here, in one query per write, so the answer to the client takes no longer for it.
+   */
+  #nameAccounts(rows: SecurityRow[]) {
+    const open = rows.filter((r) => r.kind === 'sign_in' && !r.userId && r.identifier && r.result && r.result !== 'unknown_account')
+    if (!open.length) return
+    const ids = this.store.userIds([...new Set(open.map((r) => r.identifier!))])
+    for (const r of open) r.userId = ids.get(r.identifier!) ?? null
   }
 
   #userName(id: string): string | null { try { const u = this.app.admin.userById(id); return u ? u.name || u.email : null } catch { return null } }
@@ -244,7 +262,7 @@ export class SecurityLog implements SecuritySink {
     })
   }
 
-  close() { this.flush(); this.closed = true; this.hub.close() }
+  close() { this.flush(); this.alerts.close(); this.closed = true; this.hub.close() }
 }
 
 /** A buffered row as the store would return it. */

@@ -5,9 +5,10 @@ import { useAdminRoleStepUp } from '@/components/identity/StepUp' // TES-596 (th
 import { TimeAgo } from '@/components/app/TimeAgo'
 import { SeeAsMenuItem } from '@/components/app/SeeAs' // TES-493
 import { useState } from 'react'
+import { Link } from 'react-router'
 import { useSearchParams } from '@/lib/search-params'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { FolderKanban, Loader2, MoreHorizontal, ShieldAlert, ShieldCheck, UserMinus, UserPlus, Users, X } from 'lucide-react'
+import { FolderKanban, Loader2, LogIn, MoreHorizontal, ShieldAlert, ShieldCheck, UserMinus, UserPlus, Users, X } from 'lucide-react'
 import { toast } from 'sonner'
 import { describeError } from '@/lib/api'
 import { useAuth } from '@/lib/auth'
@@ -33,7 +34,7 @@ import { OrgInviteDialog, SetRoleInProjects } from './OrgBulk' // feat/org-roles
 const LAST_ADMIN_TITLE = 'An organization needs at least one administrator'
 
 export function OrgMembers() {
-  const { oid, org, canManage, canTakeAway } = useOrg()
+  const { oid, org, canManage, canTakeAway, settingsPath } = useOrg()
   const { me } = useAuth()
   const qc = useQueryClient()
   const q = useQuery({ queryKey: orgKeys.members(oid), queryFn: () => orgApi.members(oid) })
@@ -132,6 +133,7 @@ export function OrgMembers() {
                 <DropdownMenuTrigger asChild><Button variant="ghost" size="icon-sm" aria-label={`Actions for ${m.name || m.email}`} disabled={busy === m.userId}>{busy === m.userId ? <Loader2 className="animate-spin" /> : <MoreHorizontal />}</Button></DropdownMenuTrigger>
                 <DropdownMenuContent align="end">
                   {canManage && m.userId !== me?.user.id && !me?.seeAs && <SeeAsMenuItem target={{ user: { id: m.userId, name: m.name, email: m.email }, organizationId: oid, role: ORG_ROLE_INFO[m.role]?.title }} />}{/* TES-493 */}
+                  <DropdownMenuItem asChild><Link to={`${settingsPath('sign-ins')}?user=${encodeURIComponent(m.userId)}`}><LogIn />Sign-ins</Link></DropdownMenuItem>
                   <DropdownMenuItem variant="destructive" onSelect={() => remove(m)}><UserMinus />{m.userId === me?.user.id ? 'Leave organization' : 'Remove from organization'}</DropdownMenuItem>
                 </DropdownMenuContent>
               </DropdownMenu>

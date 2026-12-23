@@ -20,7 +20,7 @@ const CONTRACT: Record<string, string> = {
   'ai.goal.issues_found': 'A standing goal of an AI agent found issues',
 }
 /** Actions only the server's activity has (no project or organization records them). */
-const INSTANCE_ONLY = /^(instance|instance_token|backups\.|firewall\.|database\.)/
+const INSTANCE_ONLY = /^(instance|instance_token|backups\.|firewall\.|database\.|security\.)/
 
 /** The catalog for a level: groups of { action, description }, the wildcard examples and the template placeholders. */
 export function actionCatalog(level: Level) {

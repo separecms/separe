@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-22
+updated: 2026-12-23
 ---
 
 # The Inbox and tasks
@@ -38,6 +38,8 @@ The Inbox shows everything, whatever you choose here.
 **Something disappeared.** Choose **Done** or **Snoozed** at the top of the tab.
 
 **A task is under All tasks, but not under Needs you.** It waits for somebody else.
+
+**What is a "Sign-in alert"?** Somebody tried a password many times. You get it if you administer the server or the organization. Open it to see the attempts, and ask the colleague whether it was them. If not, ask them to turn on [two-factor](sign-in-and-account.md#turn-on-two-factor-authentication).
 
 **I get too many emails.** Choose the daily digest for the kinds that can wait.
 
