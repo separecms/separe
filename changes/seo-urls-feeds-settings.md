@@ -1,3 +1,5 @@
+## SEO, Languages & URLs and Feeds settings
+
 Summary:
 - Simpler settings: SEO has 6 pages instead of 12, Feeds has two tabs, and Languages & URLs works out what it can by itself.
 - One switch per type decides whether the sitemap lists it, in Settings › Languages & URLs.
