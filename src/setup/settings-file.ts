@@ -32,6 +32,7 @@ import { readSwitchMap } from '../lib/switches.ts'
 import { addedEnvRefs, deepMergeSettingsPatch, isInstanceAdminPrincipal, prepareSettingsPatch } from '../content/project-settings.ts'
 import { settingsKey, settingsKeys } from '../content/settings-keys.ts' // TES-894
 import { normalizeI18n } from '../i18n/permalinks.ts'
+import { unassignedDocuments } from '../content/site-assign.ts'
 import { planSiteChange } from '../content/site-changes.ts'
 import { checkTimeZone } from './project.ts'
 import { updateI18n } from '../server/routes/routes.ts'
@@ -267,6 +268,9 @@ export async function planSettingsFile(app: App, projectId: string, file: unknow
           try {
             const sites = planSiteChange(app, principal ? app.identity.access(principal, projectId) : null, projectId, { sites: prepared.patch?.sites })
             if (sites.trashed.length) warnings.push(`settings.sites: removing ${sites.removed.map((x) => `"${x}"`).join(', ')} moves the per-site singletons ${sites.trashed.map((d) => `${d.dataset}/${d.id}`).join(', ')} to the Trash; adding the site again restores them`)
+            // TES-960: a push gives no documents to a website (that is `assign` of PUT …/sites).
+            const lost = unassignedDocuments(app, projectId, { sites: prepared.patch?.sites })
+            if (lost) warnings.push(`settings.sites: ${lost.documents} document(s) are on none of these websites (${lost.types.map((t) => t.type).join(', ')}). Give them to one with PUT /v1/projects/<project>/sites { "sites": [ … ], "assign": { "sites": ["${prepared.patch?.sites?.[0]?.id}"] } } (MCP update_settings section "sites") instead of the push, or afterwards`)
           } catch (e) {
             if ((e as SepareError).code !== 'site_in_use') throw e
             problems.push({ path: 'settings.sites', code: 'site_in_use', message: (e as SepareError).message, hint: 'Move the documents to another site first (their _sites), or remove the site with PUT /v1/projects/<project>/sites { "sites": [ … ], "force": true } (MCP update_settings section "sites" with force), then push again' })

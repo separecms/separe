@@ -167,7 +167,7 @@ export function approvalStale(id: string, stamp: AiStamp, heldAt: string): Separ
 }
 
 /** Revision kinds that do not change what a document says. */
-const NEUTRAL = new Set(['sync', 'visibility', 'cleanup'])
+const NEUTRAL = new Set(['sync', 'visibility', 'cleanup', 'sites'])
 
 /**
  * The stamp of a version after a write. `base` is the stamp of the content the version holds now (the version before

@@ -389,6 +389,19 @@ export class RedirectService {
     if (changed) this.#changed(project.id, ds.id)
   }
 
+  /**
+   * TES-960: the automatic redirects of a project's one website belong to that website when it becomes the first of
+   * several (and back): RouteService.carrySite. Manual ones without a site stay for every site.
+   */
+  carrySite(projectId: string, from: string, to: string) {
+    // A redirect that is there already for the same source wins.
+    this.db.prepare(`DELETE FROM redirects WHERE project_id = ? AND site_id = ? AND auto = 1 AND EXISTS (SELECT 1 FROM redirects o WHERE o.project_id = redirects.project_id
+      AND o.dataset = redirects.dataset AND o.site_id = ? AND o.lang = redirects.lang AND o.match = redirects.match AND o.source = redirects.source)`).run(projectId, from, to)
+    this.db.prepare('UPDATE redirects SET site_id = ? WHERE project_id = ? AND site_id = ? AND auto = 1').run(to, projectId, from)
+    this.#compiled.clear()
+    this.#version++
+  }
+
   /** Redirects whose exact source is a live page (the redirect wins; editors should know). */
   shadowed(rows: RedirectRow[], isPage: (site: string, path: string) => boolean): RedirectWarning[] {
     return rows.filter((r) => r.enabled && r.match === 'exact' && isPage(r.site, r.from))
