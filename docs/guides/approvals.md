@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-23
+updated: 2026-12-24
 ---
 
 # Approvals
@@ -133,12 +133,7 @@ With no rule above, each project decides for itself. Rules that make agents' cal
 
 ### Ask for the review
 
-In the editor of a covered document, **Publish** reads **Request review**:
-
-1. Click **Request review** and add an optional note for the approvers.
-2. The button reads **Waiting for review**. The notice above it says who approves and how many approvals are there.
-3. The approvers find the request in **Needs you**, and in **All tasks › Reviews before publishing**.
-4. Once it is approved, the button is **Publish** again.
+In the editor of a covered document, **Publish** reads **Request review** ([Ask for a review](../manual/review.md#ask-for-a-review)). While it waits it reads **Waiting for review**, and the notice above it says who approves and how many approvals are there. The approvers find the request in **Needs you**, and in **All tasks › Reviews before publishing**. Once it is approved, the button is **Publish** again.
 
 Whoever may edit the document may ask, also without the permission to publish. The draft must be valid (`422 validation_failed` otherwise). Whoever asked can withdraw the request.
 
@@ -148,11 +143,11 @@ Several documents at once: **Publish** in the bulk actions of a list lists what 
 
 ### Approve or reject
 
-The request shows what changes, field by field, against the published version. An approver picks one:
+The request shows what changes, field by field, against the published version. The approver's choices ([Review somebody's text](../manual/review.md#review-somebodys-text)):
 
-- **Approve**: it may be published as it is. Nothing goes live now.
-- **Approve and publish**: it goes live at once. A document in a release goes live with its release, so it has only **Approve**.
-- **Reject**, with a comment. The draft stays. The editor shows the comment until the review is requested again.
+- **Approve** lets it be published as it is. Nothing goes live now.
+- **Approve and publish** makes it live at once. A document in a release goes live with its release, so it has only **Approve**.
+- **Reject** takes a comment. The draft stays. The editor shows the comment until the review is requested again.
 
 Whoever asked gets the notification **Review decisions** (`review.decided`).
 
@@ -169,9 +164,7 @@ An approval is for the content the approver saw.
 
 With **Unpublishing and deleting need a review too**, a published document the rule covers comes down only after a review. Without the switch, whoever may publish it may take it down.
 
-1. In the document menu (**⋯**), choose **Unpublish after a review…** or **Delete after a review…**.
-2. Write a note for the approvers and send the request.
-3. An approver picks **Approve**, **Approve and unpublish** (or **Approve and delete**), or **Reject**. The document stays live until then.
+The document menu (**⋯**) then has **Unpublish after a review…** and **Delete after a review…** ([Take a published post down](../manual/review.md#take-a-published-post-down)). An approver picks **Approve**, **Approve and unpublish** (or **Approve and delete**), or **Reject**. The document stays live until then.
 
 The approval is for one thing:
 

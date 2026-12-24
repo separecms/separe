@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-23
+updated: 2026-12-24
 ---
 
 # Releases and scheduled publishing
@@ -60,18 +60,15 @@ stateDiagram-v2
 
 ## In the Studio
 
-1. Open **Releases** and click **New release**. Give it a title, a description and when it should publish: as soon as possible, at a date and time, or undecided.
+How to make a release, fill it and publish it: [Publish several things together](../manual/releases.md). What holds behind the steps:
 
-   A date and time is the plan, not a schedule: the release shows **Planned for …, not scheduled yet** and publishes only after you schedule it in step 4. The Schedule dialog starts with the planned time.
-2. Add documents. Each version starts from the document's current draft (or its published document when there is no draft); the draft itself is not changed. There are three ways:
-
-   - On the release's page, click **Add documents**. Search the documents you may edit, pick several (click, or **Enter** on the highlighted one; while a search is still running, **Enter** waits for its results and picks the first match), and click **Add**. Each row shows the document's type and status (draft, changed, published). Documents already in the release are marked **In this release** and cannot be picked again. The documents are added in one step: if one cannot be added, none is. If the release changed meanwhile (someone scheduled or archived it), the dialog shows the server's message, the page behind it shows the release as it is now, and your picks stay.
-   - In a document's editor, choose **Add to release** in the release menu of the header.
-   - In a document list, select documents and choose **Actions › Add to release…** ([Bulk actions](studio/lists-and-views.md#bulk-actions)). Documents already in the release are skipped.
-3. Use the perspective switcher next to the release menu to switch the form between the draft and the document's version in a release. Edits then save to that version, and the draft stays as it is. While you edit a version, the release menu shows the release's name and a bar under the header says **Editing the version in** *release*, with **Back to draft** (and the planned time of a scheduled release). The footer's **Open release** opens it.
-
-   The release stays selected while you open other documents, so you can go through a release document by document. Opening a document from the release's page selects the release too. A document that is not in the selected release opens as its draft, as usual: the switcher says **Draft**, and a quiet line above the form names the release. **Add** there puts the document into the release; the **×** stops viewing the release, so every document opens as its draft again.
-4. Open the release and publish it, or schedule it. A scheduled release is locked, so schedule it once its documents are in.
+- **The date of a new release is the plan, not a schedule.** The release shows **Planned for …, not scheduled yet** and publishes only after you schedule it. The Schedule dialog starts with the planned time.
+- **Each version starts from the document's current draft**, or its published document when there is no draft. The draft itself is not changed.
+- **Add documents** on the release's page finds the documents you may edit, by title, with their type and status. Documents already in the release are marked **In this release**. They are added in one step: if one cannot be added, none is. If the release changed meanwhile (someone scheduled or archived it), the dialog shows the server's message, the page behind it shows the release as it is now, and your picks stay.
+- **Add to release** is also in the release menu of the editor's header, and in a list's bulk actions ([Bulk actions](studio/lists-and-views.md#bulk-actions)), which skip documents already in the release.
+- **The perspective switcher** next to the release menu switches the form between the draft and the document's version in a release. Edits then save to that version. A bar under the header says **Editing the version in** *release*, with **Back to draft** (and the planned time of a scheduled release).
+- **The release stays selected** while you open other documents. Opening a document from the release's page selects the release too. A document that is not in the selected release opens as its draft: the switcher says **Draft**, and a quiet line above the form names the release, with **Add** and **×** (stop viewing the release).
+- **A scheduled release is locked**, so schedule it once its documents are in.
 
 What each screen does:
 
@@ -79,18 +76,14 @@ What each screen does:
 - **The release detail** shows every document in the release with its change (new, changed, unpublish), a field-by-field diff against the published version and its validation status. From here you publish, schedule, unschedule, archive or revert. You can also preview the release in the query playground, whose perspective menu lists open releases.
 - **The release menu** in the editor also removes the document from the release.
 - **Schedule dialog**: pick a date, a time and a time zone. The zone defaults to your browser's. The time is stored in UTC, and the zone is kept for display. Scheduled releases are locked: unschedule a release to edit it again.
-- **Scheduling one document**: **Schedule…** in the editor's publish menu publishes the draft or unpublishes the document at a time. A chip in the editor footer shows the pending schedule and cancels it.
+- **Scheduling one document**: **Schedule…** in the editor's document menu (**⋯** in the header) publishes the draft or unpublishes the document at a time. A chip in the editor footer shows the pending schedule and cancels it.
 - **Document lists** show a small badge on documents that are in an open release or have a pending schedule.
 
 ## Release summary
 
 A release can carry a short summary: what it adds, changes and removes. Reviewers read it on the release's page, and agents read it with `get_release`.
 
-1. Open the release.
-2. Under **Summary**, choose **Draft with AI**. The project's AI model drafts it from the release's versions: the documents it adds, changes and takes offline, with the notable field changes.
-3. Edit the text, then choose **Save summary**.
-
-Or choose **Write summary** to type it without AI. **Edit** changes a saved summary, **Draft again with AI** drafts a new one, and **Remove** deletes it.
+People write it by hand or with **Draft with AI**, under **Summary** on the release's page ([Say what is in the release](../manual/releases.md#say-what-is-in-the-release)). The project's AI model drafts it from the release's versions: the documents it adds, changes and takes offline, with the notable field changes.
 
 - The draft reads the versions with your access. Versions you cannot read are counted, never named, and the text ends with a sentence that says how many.
 - Nothing is stored until you save. Saving needs `content:write`, and works on active and scheduled releases. Published and archived releases show their summary read-only.

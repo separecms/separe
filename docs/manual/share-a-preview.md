@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-22
+updated: 2026-12-24
 ---
 
 # Share a preview
@@ -27,7 +27,8 @@ The draft as it is now. When you change it, the same link shows the change the n
 ## Stop sharing
 
 1. Click **Share** and open **Preview link** again.
-2. Under **Links**, open the menu next to the link. You can end it at once or make it valid longer.
+2. Click **Links**, then the **⋯** menu next to the link.
+3. Choose **Revoke** to end it at once. **Change label or expiry** makes it valid longer or shorter.
 
 A link also ends by itself on its last day. An admin sees all links in **Settings**, **Preview links**.
 
