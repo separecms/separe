@@ -24,7 +24,7 @@ import { SepareError } from '../lib/errors.ts'
 import { networkKey } from '../lib/rate-limit.ts'
 import { newId, nowIso, randomSecret, sha256 } from '../lib/ids.ts'
 import { safeEqual } from './crypto.ts'
-import { isEmail } from '../email/mailer.ts'
+import { isEmail, mailbox } from '../email/mailer.ts'
 import { magicLinkEmail } from '../email/templates.ts'
 import { subKey, hmacHex } from '../lib/keys.ts'
 import { secretKeyFile } from '../setup/secret-key.ts'
@@ -46,8 +46,6 @@ export const SEND_LIMITS = [{ limit: 10, windowMs: 3600e3 }, { limit: 30, window
 /** Rows are kept a day (the longest window), then deleted by the session cleanup job. */
 const KEEP_MS = 24 * 3600e3
 
-/** An address as a mailbox: lower case, without a `+tag` (ann+1@x.test and Ann@X.test count as one). For the limits only. */
-export const mailbox = (a: string) => { const s = a.trim().toLowerCase(); const at = s.lastIndexOf('@'); return at > 0 ? s.slice(0, at).replace(/\+.*$/, '') + s.slice(at) : s }
 const addressHash = (email: string) => sha256(`address|${mailbox(email)}`)
 /** The exact address (a link works only for the address it went to). */
 export const emailHash = (email: string) => sha256(`email|${email.trim().toLowerCase()}`)

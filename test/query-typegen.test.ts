@@ -203,7 +203,7 @@ test('HTTP: POST /schema/typescript/queries needs content:read; agents reach it 
     assert.equal((await req(path, { queries: [] }, owner)).status, 400)
 
     const admin = app.admin.listUsers().find((u) => u.isInstanceAdmin)!
-    // 0.121: generate_query_types only forwarded to this route; call_api judges the POST a read (READ_POSTS).
+    // 0.121: generate_query_types only forwarded to this route; call_api judges the POST a read (the `reads` fact of the route).
     assert.ok(!catalogFor(app, app.project(pid), resolveAccess({ kind: 'user', user: admin }, pid, () => undefined)).some((t) => t.name === 'generate_query_types'))
     assert.equal(parseCall({ method: 'POST', path }).readOnly, true)
   } finally { rmSync(dir, { recursive: true, force: true }) }

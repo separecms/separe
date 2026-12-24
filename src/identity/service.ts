@@ -18,7 +18,7 @@ import type { AdminStore } from '../store/sqlite/admin-store.ts'
 import { tx } from '../store/sqlite/db.ts'
 import type { Permission, Project, Role, User } from '../store/types.ts'
 import { PERMISSIONS } from '../store/types.ts'
-import { Mailer, defaultMailer, isEmail } from '../email/mailer.ts'
+import { Mailer, defaultMailer, isEmail, mailbox } from '../email/mailer.ts'
 import { inviteEmail, resetEmail, emailChangeEmail, emailChangeNoticeEmail, securityNoticeEmail } from '../email/templates.ts'
 import { accountDetails, principalText, type AccountDetailsInput } from '../email/details.ts' // 2026-12-01: the Details block of account emails
 import { ActivityLog, type ActivityInput } from '../activity/log.ts'
@@ -37,8 +37,6 @@ const EMAIL_CHANGE_TTL_MS = 24 * 60 * 60e3
 const INVITE_WINDOW_MS = 60 * 60e3
 const INVITES_PER_HOUR = 5
 const INVITE_RESENDS_PER_HOUR = 3
-/** An address as a mailbox: lower case, without a `+tag` (ann+1@x.test and Ann@X.test are one inbox). */
-const normalizedAddress = (a: string) => { const s = a.trim().toLowerCase(); const at = s.lastIndexOf('@'); return at > 0 ? s.slice(0, at).replace(/\+.*$/, '') + s.slice(at) : s }
 const CHALLENGE_TTL_MS = 5 * 60e3
 /** TES-537: how recent a sign-in confirms a sensitive change for an account without a password (Identity.reauth). */
 export const RECENT_SIGN_IN_MS = 10 * 60e3
@@ -346,7 +344,7 @@ export class Identity {
       rows = this.admin.db.prepare(`SELECT recipients, ref, created_at FROM email_messages WHERE source = 'invite' AND created_at > ? AND ${where} ORDER BY created_at`)
         .all(new Date(now - INVITE_WINDOW_MS).toISOString(), ...args) as typeof rows
     } catch { return null } // no email tables: nothing to count
-    const target = normalizedAddress(email)
+    const target = mailbox(email)
     const counted = rows.filter((r) => {
       let ref: { invitationId?: string; resend?: boolean } = {}
       try { ref = r.ref ? JSON.parse(r.ref) : {} } catch { /* none */ }
@@ -354,7 +352,7 @@ export class Identity {
       if (ref.resend) return false
       let to: string[] = []
       try { to = JSON.parse(r.recipients) } catch { /* none */ }
-      return to.some((x) => normalizedAddress(String(x)) === target)
+      return to.some((x) => mailbox(String(x)) === target)
     })
     const limit = resendOf ? INVITE_RESENDS_PER_HOUR : INVITES_PER_HOUR
     if (counted.length < limit) return null

@@ -75,6 +75,7 @@ test('the facts of every route', async () => {
     if (own.dryRun) f.push('dry')
     if (own.fromAnywhere) f.push('anywhere')
     if (!['GET', 'HEAD', 'OPTIONS'].includes(r.method)) {
+      if (own.reads) f.push('reads')
       if (own.whilePaused) f.push('whilePaused')
       if (own.whileReadOnly) f.push('whileArchived')
     }

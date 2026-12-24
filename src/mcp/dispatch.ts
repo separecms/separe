@@ -13,8 +13,17 @@ const INTERNAL = Symbol('separe.internalPrincipal')
 const RETENTION = Symbol('separe.retentionWrite')
 const apps = new WeakMap<App, Hono<any>>()
 
+/** The routes of the app made last, for readsAt(): what a route declares is the same in every app of the process. */
+let latest: Hono<any> | undefined
+
 /** Called once by createHttpApp(). */
-export function registerInternalHttp(app: App, http: Hono<any>) { apps.set(app, http) }
+export function registerInternalHttp(app: App, http: Hono<any>) { apps.set(app, http); latest = http }
+
+/**
+ * TES-1002: does the route of this method and path only read (`reads` of src/server/route-facts.ts)? For what judges a
+ * call without an app at hand (parseCall). False for an unknown route and before the server has routes: then it is a write.
+ */
+export const readsAt = (method: string, path: string): boolean => !!latest && !!routeAt(latest, method, path)?.facts.reads
 
 /** 0.17: the HTTP route table (call_api, describe_api); `dryRun` is declared with the route (src/server/route-facts.ts). */
 export function routeTable(app: App): { method: string; path: string; handler: unknown; dryRun: boolean }[] {

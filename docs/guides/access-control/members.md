@@ -673,7 +673,7 @@ The server treats every request of your session as that person's. One rule cover
 
 On top of that, the mode has limits of its own:
 
-- **Read-only by default.** Every save, publish, delete and settings change is refused with `403 see_as_read_only`. Queries and validation still run.
+- **Read-only by default.** Every save, publish, delete and settings change is refused with `403 see_as_read_only`. Everything that only reads works: lists and views, their CSV export, search, queries and validation.
 - **Changes need the switch.** Turn on **Allow changes** in the bar and confirm. From then on your changes are made as that person, with their permissions. Turning it on and off is recorded.
 - **Their account stays theirs.** Password, email, two-factor, sessions, sign-in history, personal agent tokens and OAuth approvals answer `403 see_as_account_protected`, with changes allowed too. No API token is created or changed in the mode, and password confirmations are refused.
 - **A time limit.** The first request after it is refused with `403 see_as_expired`. The next one is you again.

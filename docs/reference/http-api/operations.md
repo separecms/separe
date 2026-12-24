@@ -357,7 +357,7 @@ Read-only statistics of the server's databases, for instance admins ([Database s
 
   - `problems`: a check that ran and found problems (`result.problems`, at most 100). `failed`: the action failed (`error`), or some tables failed or were skipped (`result.problems`). `interrupted`: its process was stopped or went away.
   - The stored runs (`recent`) keep at most 20 problems and 20 warnings each; `problemsTotal` and `warningsTotal` count them all.
-  - While a heavy SQLite action holds the main database, every other change answers `503 maintenance_in_progress`. The routes that only read but take a body still answer (GROQ, validation, documents by id, structure resolve, comment counts, calendar plans, embed resolve, preview and integrity checks, automation validate and dry run), as do MCP, this route and `POST /v1/auth/session`. Activity entries and last-used notes wait and are written afterwards.
+  - While a heavy SQLite action holds the main database, every other change answers `503 maintenance_in_progress`. The [`POST` requests that only read](../http-api.md#post-requests-that-only-read) still answer, as do calendar plans, embed resolve, preview checks, automation dry runs, MCP, this route and `POST /v1/auth/session`. Activity entries and last-used notes wait and are written afterwards.
   - Instance tokens, project tokens, organization admins and "See as another user" (`403 see_as_not_allowed`) run nothing.
 
 ## Server backups

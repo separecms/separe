@@ -173,6 +173,26 @@ test('every POST, PUT, PATCH and DELETE route is either declared to answer durin
   } finally { p.end() }
 })
 
+test('reads with a body that write a log entry or ask an index answer during the pause; the entry is written afterwards', async () => {
+  const made = await h.call('POST', `/v1/projects/${h.pid}/schema/deploy`, { body: { schema: { types: [{ name: 'post', type: 'document', fields: [{ name: 'title', type: 'string' }] }] } } })
+  assert.equal(made.status, 200, made.text)
+  const view = await h.call('PUT', `/v1/views/documents/posts?scope=project:${h.pid}&dataset=production`, { body: { type: 'post', name: 'Posts', kind: 'table' } })
+  assert.equal(view.status, 201, view.text)
+  const exports = () => Number((h.app.admin.db.prepare("SELECT COUNT(*) AS n FROM audit_log WHERE action = 'view.exported'").get() as { n: number }).n)
+  assert.equal((await h.call('GET', `/p/${h.pid}/v1/search/production?q=first`)).status, 200) // the index exists
+  const before = exports()
+  const p = holdPause()
+  try {
+    const V = `/v1/projects/${h.pid}/datasets/production/views/posts`
+    for (const [path, body] of [[`${V}/rows`, {}], [`${V}/export`, {}], [`/p/${h.pid}/v1/search/production`, { q: 'first' }], ['/v1/search', { q: 'first' }]] as [string, unknown][]) {
+      const res = await h.call('POST', path, { body })
+      assert.equal(res.status, 200, `${path}: ${res.text.slice(0, 200)}`)
+    }
+    assert.equal(exports(), before, 'the entry waits')
+  } finally { p.end() }
+  assert.equal(exports(), before + 1)
+})
+
 test('a refused change: the full answer for a signed-in caller, code and Retry-After only for anonymous ones, RFC 6749 for /oauth/token', async () => {
   const p = holdPause()
   try {

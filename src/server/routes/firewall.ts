@@ -109,7 +109,7 @@ export function registerFirewall(http: Http, app: App, h: Helpers) {
     app.activity.record({ action: 'firewall.update', projectId: a.projectId, details: { mode: next.mode, presets: next.presets, rules: next.rules.length, autoBan: next.autoBan.enabled }, actor: a })
     return c.json({ firewall: next, status: status(next, a.projectId) })
   })
-  http.post(`${P}/test`, async (c) => {
+  http.post(`${P}/test`, { reads: true }, async (c) => {
     const a = reader(c)
     const b = await body<Record<string, unknown>>(c)
     const input = simulated(b)
@@ -185,7 +185,7 @@ export function registerFirewall(http: Http, app: App, h: Helpers) {
     app.activity.record({ action: 'firewall.update', projectId: null, details: { scope: 'instance', mode: saved.mode, presets: saved.presets, rules: saved.rules.length }, actor: c.get('principal') })
     return c.json({ firewall: saved, status: status(saved, '*') })
   })
-  http.post(`${I}/test`, async (c) => {
+  http.post(`${I}/test`, { reads: true }, async (c) => {
     instanceAdmin(c)
     const b = await body<Record<string, unknown>>(c)
     const input = simulated(b)

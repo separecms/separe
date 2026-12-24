@@ -70,7 +70,7 @@ export function registerData(http: Http, app: App, h: Helpers) {
     }
     return runQuery(c, { query: url.searchParams.get('query') ?? undefined, params, perspective: url.searchParams.get('perspective') ?? undefined, resultSourceMap: bool(url.searchParams.get('resultSourceMap') ?? undefined), visibility: url.searchParams.get('visibility') ?? undefined })
   })
-  p.post('/data/query/:dataset', { whilePaused: true, whileReadOnly: true }, async (c) => runQuery(c, await body(c)))
+  p.post('/data/query/:dataset', { reads: true }, async (c) => runQuery(c, await body(c)))
 
   /** The documents of `ids` the caller may read (GET and POST /data/doc). */
   const readDocs = (c: Context<Env>, ids: string[]) => {
@@ -84,7 +84,7 @@ export function registerData(http: Http, app: App, h: Helpers) {
     return { ctx, anonymous, docs }
   }
   // TES-473: the same read for a list too long for a URL (the SDK's getDocuments falls back to it). Never cached.
-  p.post('/data/doc/:dataset', { whilePaused: true }, async (c) => {
+  p.post('/data/doc/:dataset', { reads: true }, async (c) => {
     const b = await body(c)
     const ids = (b as { ids?: unknown }).ids
     if (!Array.isArray(ids) || !ids.every((x) => typeof x === 'string' && x)) throw badRequest('ids must be an array of document ids', { example: { ids: ['post-1', 'drafts.post-2'] } })
@@ -178,7 +178,7 @@ export function registerData(http: Http, app: App, h: Helpers) {
     }
     return c.json(upsertDocuments(app, ctx, { type: b.type, matchBy: b.matchBy, documents: b.documents, publish: b.publish === true, dryRun, skipErrors: b.skipErrors === true }))
   })
-  p.post('/data/validate/:dataset', { whilePaused: true, whileReadOnly: true }, async (c) => {
+  p.post('/data/validate/:dataset', { reads: true }, async (c) => {
     const ctx = pctx(c); need(ctx.access, 'content:read', ctx.ds.name)
     const b = await body(c)
     let docs: Record<string, unknown>[] = b.documents ?? []
@@ -209,7 +209,7 @@ export function registerData(http: Http, app: App, h: Helpers) {
     c.header('Cache-Control', 'private, no-store')
     return c.json(r)
   })
-  p.post('/data/integrity/:dataset/check', { whilePaused: true }, async (c) => {
+  p.post('/data/integrity/:dataset/check', { reads: true }, async (c) => {
     const ctx = pctx(c); need(ctx.access, 'content:read', ctx.ds.name)
     const b = await body(c)
     c.header('Cache-Control', 'private, no-store')

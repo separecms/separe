@@ -64,7 +64,7 @@ export function registerFiles(http: Http, app: App, h: Helpers) {
   http.get(`${F}/sources`, (c) => { const { project, access } = caller(c); return c.json({ sources: svc.sources(project, access) }) })
   http.get(`${F}/usage`, (c) => { const { project, access } = caller(c); return c.json(svc.usage(project, access)) })
 
-  http.post(`${F}/zip`, async (c) => {
+  http.post(`${F}/zip`, { reads: true }, async (c) => {
     const { project, access } = caller(c)
     const b = await body(c, `Body: { "ids": ["comments:production:catt_…"] } (at most ${FILE_LIMITS.zipFiles} files)`)
     const z = await svc.zip(project, access, b.ids)

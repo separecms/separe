@@ -188,12 +188,7 @@ STUDIO=$(node scripts/gates-deps.mjs studio 2>/dev/null | tr '\n' ' ') || STUDIO
 # which no server reads) is not run again, provided admin/dist was built from this tree's Studio inputs.
 E2E=". :(exclude)TODO.md :(exclude)internal :(exclude)test"
 if [[ $pg == 1 ]]; then
-  # The database for the unit tests and the e2e servers. The URL is exported, not part of the gate's command, so the
-  # result cache works (the port and password of a throwaway server differ every run).
-  if [[ -z "${SEPARE_TEST_PG_URL:-}" ]]; then
-    started=$(node scripts/throwaway-postgres.mjs start gates $$) || { echo "FAIL postgres (could not start a throwaway server)"; exit 1; }
-    pg_container="${started%% *}"; export SEPARE_TEST_PG_URL="${started#* }"
-  fi
+  # The unit tests start a server of their own, in memory (scripts/run-tests.mjs); the e2e servers get theirs below.
   SEPARE_TEST_CACHE_STATS="$(info_of "unit tests (postgres)")"; export SEPARE_TEST_CACHE_STATS
   gate "unit tests (postgres)" "$UNIT" npm run -s test:pg
   if [[ $e2e == 1 ]]; then gate "studio build" "$STUDIO" npm run -s build:admin; fi
@@ -247,6 +242,10 @@ if [[ $e2e == 1 ]]; then
   filters=(); for s in "${specs[@]+"${specs[@]}"}"; do if [[ "$s" == -* ]]; then filters+=("$s"); else filters+=("tests/$s"); fi; done
   label="e2e"
   # --postgres: every server the specs start (scripts/serve-seeded.ts) gets its own schema, named after its data directory.
+  if [[ $pg == 1 && -z "${SEPARE_TEST_PG_URL:-}" ]]; then
+    started=$(node scripts/throwaway-postgres.mjs start gates $$) || { echo "FAIL postgres (could not start a throwaway server)"; exit 1; }
+    pg_container="${started%% *}"; export SEPARE_TEST_PG_URL="${started#* }"
+  fi
   if [[ $pg == 1 ]]; then label="e2e on postgres"; export SEPARE_DATABASE_URL="$SEPARE_TEST_PG_URL" SEPARE_DATABASE_SCHEMA='e2e_*'; fi
   if run "$label${specs[*]:+ (${specs[*]})}" bash -c 'cd e2e && npx playwright test --reporter=line "$@"' _ "${filters[@]+"${filters[@]}"}" && [[ -n "$e2e_key" ]]; then touch "$GATES_CACHE/$e2e_key"; fi
 fi

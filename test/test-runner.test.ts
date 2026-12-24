@@ -1,11 +1,15 @@
 // TES-507: the unit test runner and database engines (scripts/run-tests.mjs, test/engines.ts; CONTRIBUTING § Tests and
 // database engines). `npm test` is SQLite whatever the environment says, files of the other engine are refused, and
-// the engine name is checked. The Postgres side needs Docker and is covered by running the suite with `npm run test:pg`.
+// the engine name is checked. On Postgres each file has a database of its own (scripts/test-postgres.mjs).
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { spawnSync } from 'node:child_process'
-import { readdirSync } from 'node:fs'
+import { mkdtempSync, readdirSync, readFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
+import { PG_URL, POSTGRES_ONLY } from './engines.ts'
+import { PgDatabase } from '../src/store/postgres/db.ts'
+import { REAL_SCHEMA } from '../scripts/test-postgres.mjs'
 
 const ROOT = resolve(import.meta.dirname, '..')
 const run = (args: string[], env: Record<string, string | undefined> = {}) => {
@@ -28,4 +32,20 @@ test('files of the other engine are refused, and so is an unknown engine', () =>
   const bad = run([], { SEPARE_TEST_DB: 'mysql' })
   assert.equal(bad.code, 2)
   assert.match(bad.out, /SEPARE_TEST_DB must be sqlite or postgres/)
+})
+
+test('on Postgres each file has a database of its own from the migrated template, dropped when the file is gone', { skip: POSTGRES_ONLY }, () => {
+  const dir = mkdtempSync(join(tmpdir(), 'separe-own-database-'))
+  const files = ['own', 'killed', 'real'].map((f) => `test/fixtures/postgres/${f}.test.ts`)
+  const r = run(files, { SEPARE_TEST_DB: 'postgres', SEPARE_TEST_PG_URL: PG_URL, FIXTURE_DIR: dir })
+  assert.equal(r.code, 1, r.out) // killed.test.ts
+  assert.match(r.out, /pass 3\n/, r.out)
+  assert.match(r.out, /fail 1\n/, r.out)
+  const template = /^separe_t_\d+_[0-9a-f]{6}/.exec(readFileSync(join(dir, 'killed.name'), 'utf8'))?.[0]
+  const db = new PgDatabase(PG_URL!)
+  try { assert.deepEqual(db.native('SELECT datname FROM pg_database WHERE starts_with(datname, $1)', [template]), []) } finally { db.close() }
+})
+
+test('the test files about migrations start from an empty Postgres database', () => {
+  for (const f of ['migrations', 'upgrade', 'storage-backends', 'security.postgres']) assert.match(readFileSync(join(ROOT, `test/${f}.test.ts`), 'utf8'), REAL_SCHEMA, f)
 })
