@@ -255,6 +255,7 @@ Client skills:
 
 Server skills:
 
+- **`separe-craft`**: a whole project from a person's plain words. Understand, look, plan, model, content, settings, check and hand over, with what stays with a person. [Craft](../self-hosting/modules.md#craft-craft) in the Studio works by the same skill.
 - **`separe-content-ops`**: finding, writing, validating and publishing content. Bulk edits with a snapshot first, releases and schedules, history and the Trash, private documents, the knowledge base and Notion-style views, CSV import and export, Submissions, tasks.
 - **`separe-media`**: uploads, alt text, the media library, replacing a file everywhere, focal points, embeds, private files.
 - **`separe-i18n`**: languages, field- and document-level translation, the translation workflow, the UI dictionary, translated URLs.
