@@ -104,6 +104,7 @@ function fill(path: string, dataset = 'production'): string {
 const PUBLIC: [RegExp, string][] = [
   [/^GET \/v1\/skills\/:name/, 'agent skills are public documentation'],
   [/^GET \/admin\//, 'the Studio SPA shell'],
+  [/^GET \/v1\/auth\/sso\/callback\/:oid$/, 'the way back from a provider: without a sign-in of this browser it goes to the sign-in page, the same for every id (test/sso-protocol.test.ts)'],
 ]
 const isPublic = (key: string) => PUBLIC.some(([re]) => re.test(key))
 

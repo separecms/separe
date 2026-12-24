@@ -43,6 +43,8 @@ const LOOKUP_LIMITS = [{ limit: 120, windowMs: 15 * 60e3 }]
 export function registerSso(http: Http, app: App, h: Helpers) {
   const lookups = new RateLimiter(LOOKUP_LIMITS)
   const starts = new RateLimiter(START_LIMITS)
+  /** Refusals written to an organization's activity log. An answer refused before it is used up can be sent again without end. */
+  const refusals = new RateLimiter(START_LIMITS)
   const https = app.config.publicUrl.startsWith('https')
   const base = app.config.publicUrl.replace(/\/$/, '')
 
@@ -89,7 +91,7 @@ export function registerSso(http: Http, app: App, h: Helpers) {
 
   /** Record a refusal and say to the person only what they can do about it. */
   const refuse = (c: Context<Env>, r: { reason: SsoReason; connection: SsoConnection | null; detail?: string | null; reference: string; email?: string | null; user?: { id: string; email: string } | null; returnTo?: string | null }) => {
-    if (r.connection && r.reason !== 'rate_limited') {
+    if (r.connection && r.reason !== 'rate_limited' && refusals.take(networkKey(clientIp(c))).ok) {
       app.activity.record({ action: 'auth.login_failed', organizationId: r.connection.organizationId, projectId: null, actor: { kind: 'anonymous', id: null, label: null },
         target: r.user ? { type: 'user', id: r.user.id } : { type: 'organization', id: r.connection.organizationId },
         details: { ...(r.email ?? r.user?.email ? { email: r.email ?? r.user?.email } : {}), reason: `sso_${r.reason}`, explanation: reasonText(r.reason), method: 'sso', reference: r.reference, ...(r.detail ? { providerError: r.detail } : {}), ...signInContext(c) } })

@@ -152,6 +152,27 @@ test('mix-up: an answer of one organization\'s provider that comes with the sign
   assert.equal((await h.arrive(victim, again)).signedIn, true, 'the right address still works')
 })
 
+test('the address of the way back tells nobody which organizations exist or have single sign-on', async () => {
+  const plain = h.organization('Plain'), before = h.lastRefusal()?.reference
+  const answers = []
+  for (const oid of [h.oid, plain.id, 'org_nobody']) for (const query of ['', '?state=nobody&code=x', '?query=*']) {
+    const r = await h.browser().req('GET', `/v1/auth/sso/callback/${oid}${query}`)
+    assert.equal(r.cookies.some((c) => c.startsWith('separe_session=')), false)
+    answers.push(`${r.status} ${r.headers.get('location')!.replace(/SSO-[A-Z0-9]{8}/, 'SSO')}`)
+  }
+  assert.deepEqual([...new Set(answers)], ['302 http://cms.test/admin/sign-in/sso#error=expired&ref=SSO'])
+  assert.equal(h.lastRefusal()?.reference, before, 'and nobody\'s activity log gets an entry')
+})
+
+test('an answer that is refused again and again does not fill the activity log', async () => {
+  const back = `/v1/auth/sso/callback/${h.oid}?code=x&state=${new URL(await h.depart(h.browser(), conn.id)).searchParams.get('state')}`
+  const other = h.browser(), log = new Set<string>()
+  let last
+  for (let i = 0; i < 400; i++) { last = await other.req('GET', back, undefined, { 'x-forwarded-for': '203.0.113.77' }); log.add(h.lastRefusal()!.reference) }
+  assert.equal(last!.status, 302, last!.text)
+  assert.ok(log.size > 5 && log.size < 200, `${log.size} entries`)
+})
+
 test('the person cancels, the secret is refused, the provider is down: each with its reason', async () => {
   const n = users(), b = h.browser()
   const state = new URL(await h.depart(b, conn.id)).searchParams.get('state')!
