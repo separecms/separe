@@ -300,7 +300,8 @@ export async function guardedFetch(url: string, init: RequestInit = {}, policy: 
   if (!bytes && !stream && headers['content-length'] === undefined && !['GET', 'HEAD', 'DELETE', 'OPTIONS'].includes(method)) headers['content-length'] = '0'
   const mod = u.protocol === 'https:' ? https : http
   const res = await new Promise<http.IncomingMessage>((resolve, reject) => {
-    const req = mod.request(u, { method, headers, signal: init.signal ?? undefined, ...(lookup ? { lookup: lookup as any } : {}) }, resolve)
+    // A connection of its own, as in once().
+    const req = mod.request(u, { method, headers, signal: init.signal ?? undefined, agent: false, ...(lookup ? { lookup: lookup as any } : {}) }, resolve)
     req.on('error', (e) => reject(e instanceof SepareError ? e : (e as any)?.cause instanceof SepareError ? (e as any).cause : e))
     if (stream) pipeline(Readable.fromWeb(stream as any), req).catch((e) => req.destroy(e))
     else req.end(bytes)
