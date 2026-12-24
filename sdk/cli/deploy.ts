@@ -14,7 +14,7 @@ import { readdirSync, readFileSync, statSync } from 'node:fs'
 import { extname, join, relative, resolve } from 'node:path'
 import { parseArgs, str, list, writeOut as writeFileOrStdout } from './args.ts'
 import { CliError, printError, writeOut, writeErr, reflow, outWidth, plural } from './tty.ts'
-import { apiTarget, loadSiteConfig, type ApiTargetDeps, type CliApi } from './remote.ts'
+import { apiTarget, datasetIn, loadSiteConfig, type ApiTargetDeps, type CliApi } from './remote.ts'
 import type { LoadedConfig } from './config.ts'
 import { planSchemaDeploy, schemaDeployVia, comparePlugins, pluginsTable, EXIT, type SchemaStep, type PluginsComparison } from './schema.ts'
 import { settingsFile, planSettings, settingsProblems, changeLines, pullSettings, ask, type SettingsResult } from './settings-file.ts'
@@ -340,17 +340,20 @@ export async function pullCli(argv: string[], deps: DeployDeps = {}): Promise<nu
     const read = part === 'routes' || part === 'firewall'
     api ??= await apiTarget(values, cfg, { app: deps.app, fetch: deps.fetch }, { command: `separe pull ${part}`, read, tokenHint: part === 'settings' ? 'separe pull settings needs an admin token of the project' : undefined })
     // Status lines go to standard error when the file itself goes to standard output (--out -).
-    const status = str(values.out) === '-' || json ? (l: string) => writeErr(`${l}\n`) : (l: string) => print(l)
+    const toStdout = str(values.out) === '-'
+    const status = json ? () => {} : toStdout ? (l: string) => writeErr(`${l}\n`) : (l: string) => print(l)
+    /** TES-977: --json names what was written; with --out - the file itself is the JSON on standard output. */
+    const wrote = (what: Record<string, unknown>): number => { if (json && !toStdout) print(JSON.stringify({ part, ...what }, null, 2)); return 0 }
     if (part === 'settings') {
       const f = settingsFile(cfg, cwd)
       const path = str(values.out) === '-' ? '-' : str(values.out) ? resolve(cwd, str(values.out)!) : f.path
-      await pullSettings(api, path, str(values.out) ?? f.name, status)
-      return 0
+      const name = str(values.out) ?? f.name
+      return wrote({ file: name, holds: await pullSettings(api, path, name, status) })
     }
     if (part === 'automations') {
       const dir = str(values.out) ? resolve(cwd, str(values.out)!) : automationsDir(cfg, cwd)
-      await pullAutomations(api, dir, status)
-      return 0
+      const name = str(values.out) ?? (relative(cwd, dir) || '.')
+      return wrote({ folder: name, ...await pullAutomations(api, dir, name, status) })
     }
     const dataset = str(values.dataset) ?? cfg?.config.dataset ?? process.env.SEPARE_DATASET ?? 'production'
     const file = str(values.out) ?? (part === 'routes' ? 'separe.routing.json' : 'separe.firewall.json')
@@ -358,14 +361,14 @@ export async function pullCli(argv: string[], deps: DeployDeps = {}): Promise<nu
     if (part === 'routes') {
       const snap = await api.request<{ routes?: unknown[] }>('GET', `/p/${encodeURIComponent(api.project)}/v1/routes/${encodeURIComponent(dataset)}/config`, undefined, { site: str(values.site) })
       writeFileOrStdout(JSON.stringify(snap, null, 2) + '\n', path, () => {})
-      status(`✓ ${path ? `Wrote ${file}` : 'Routing snapshot'} from ${api.label} (dataset ${dataset}${str(values.site) ? `, site ${str(values.site)}` : ''})`)
-      return 0
+      status(`✓ ${path ? `Wrote ${file}` : 'Routing snapshot'} of ${str(values.site) ? `site ${str(values.site)}, ` : ''}${datasetIn(dataset, api)}`)
+      return wrote({ file, dataset, ...(str(values.site) ? { site: str(values.site) } : {}), routes: snap.routes?.length })
     }
     const snap = await api.call<{ version?: string; mode?: string; listsVersion?: string; rules?: unknown[] }>('GET', '/firewall/snapshot')
     if (!snap || !Array.isArray(snap.rules)) throw new CliError('The answer is not a firewall snapshot', { code: 'bad_response', hint: 'separe doctor --url <server> checks the server' })
     writeFileOrStdout(JSON.stringify(snap, null, 2) + '\n', path, () => {})
     status(`✓ ${path ? `Wrote ${file}: ` : ''}mode ${snap.mode}, ${plural(snap.rules.length, 'website rule')}, lists ${snap.listsVersion}, snapshot ${snap.version}`)
-    return 0
+    return wrote({ file, mode: snap.mode, rules: snap.rules.length, listsVersion: snap.listsVersion, version: snap.version })
   } catch (e) {
     return fail(e)
   } finally {

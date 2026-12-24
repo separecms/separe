@@ -393,7 +393,7 @@ test('separe firewall and firewall update-lists --sources [--dry-run]', async ()
     assert.equal(await firewallCli(['update-lists', '--sources', 'none']), 0)
     assert.match(out.join('\n'), /Sources: none/)
     assert.equal(await firewallCli([]), 0)
-    assert.match(out.join('\n'), /off\s+ai-robots-txt\s+MIT/)
+    assert.match(out.join('\n'), /off\s+ai-robots-txt\s+https:\S+\s+MIT/)
     // Nothing selected and no lists URL: no download, nothing to update.
     assert.equal(await firewallCli(['update-lists', '--dry-run']), 0)
     assert.match(out.join('\n'), /nothing to update/)

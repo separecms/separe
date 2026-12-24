@@ -5,7 +5,7 @@
 //   separe-server updater serve   [--socket <path>] [--state-dir <dir>] [--server-url <url>] [--runner docker|local] [--host-command <path>] [--socket-owner uid:gid]
 //   separe-server updater status  [--socket <path>] [--json]
 import { parseArgs } from '../../sdk/cli/args.ts'
-import { printError, CliError } from '../../sdk/cli/tty.ts'
+import { printError, CliError, say } from '../../sdk/cli/tty.ts'
 import { unknownSubcommand } from '../../sdk/cli/commands.ts'
 import { env, processEnvironment } from '../config.ts'
 import { VERSION } from '../version.ts'
@@ -45,7 +45,7 @@ export async function updaterCli(argv: string[]): Promise<number> {
       const s = await updaterStatus({ socket, secret })
       if (v.json) { console.log(JSON.stringify(s, null, 2)); return 0 }
       const j = s.job
-      console.log([`Updater ${s.updater} (${s.runner}) on ${socket}`, s.busy && j ? `Running: the update to ${j.version} (${j.phase})` : 'Idle',
+      say([`Updater ${s.updater} (${s.runner}) on ${socket}`, s.busy && j ? `Running: the update to ${j.version} (${j.phase})` : 'Idle',
         ...(j && !s.busy ? [`Last: ${j.version}: ${j.outcome}${j.message ? `, ${j.message}` : ''}`] : [])].join('\n'))
       return 0
     } catch (err) { printError(err, { json: !!v.json }); return 1 }

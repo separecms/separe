@@ -9,6 +9,7 @@ import { join } from 'node:path'
 import { securityHarness } from './security-helpers.ts'
 import { deployCli, pullCli, type DeployDeps } from '../sdk/cli/deploy.ts'
 import { apiCli, apiPath } from '../sdk/cli/api.ts'
+import { flat } from './cli-helpers.ts'
 import { automationExamples } from './automation-example-helpers.ts'
 import type { AutomationDefinition } from '../src/automations/definition/types.ts'
 import './all-modules.ts' // optional modules are off by default; this file runs with every module on
@@ -103,7 +104,10 @@ test('deploy (local): saves drafts, skips unchanged, --dry-run saves nothing, "e
   const pulled = JSON.parse(readFileSync(join(out, 'lead-routing.json'), 'utf8'))
   assert.equal(pulled.title, 'Changed')
   assert.equal(pulled.enabled, true)
-  assert.match((await pull(['--out', out])).out, /0 written, 3 unchanged/)
+  assert.match(flat((await pull(['--out', out])).out), /0 written, 3 unchanged/)
+  // TES-977: --json says what was written.
+  writeFileSync(join(out, 'lead-routing.json'), '{}')
+  assert.deepEqual(JSON.parse((await pull(['--out', out, '--json'])).out), { part: 'automations', folder: out, written: ['lead-routing.json'], unchanged: templates.map((t) => `${t.id}.json`).filter((f) => f !== 'lead-routing.json').sort() })
 })
 
 test('separe api POST automations/dry-run tests a saved automation (TES-818: the CLI\'s test command)', async () => {

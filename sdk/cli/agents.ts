@@ -99,7 +99,7 @@ export async function agentsCli(argv: string[], deps: AgentsDeps = {}): Promise<
     if (report.mcp) printConfigure(report.mcp, print, report.project ?? undefined, scope)
     if (report.skills && !v.list) {
       for (const r of report.skills) print(`${r.status === 'skipped' ? '✖' : r.status === 'planned' ? '→' : '✓'} skill ${r.name}${r.plugin ? ` (plugin ${r.plugin})` : ''}: ${r.status}${'reason' in r && r.reason ? ` (${r.reason})` : ''}`)
-      if (!dryRun) print(`${plural(report.skills.filter((r) => r.status === 'installed' || r.status === 'updated').length, 'skill')} written to ${report.dir}${source ? ` from ${source.label}` : ''}`)
+      if (!dryRun) print(`\n${report.skills.some((r) => r.status === 'skipped') ? '!' : '✓'} ${plural(report.skills.filter((r) => r.status === 'installed' || r.status === 'updated').length, 'skill')} written to ${report.dir}${source ? ` from ${source.label}` : ''}`)
     }
     for (const w of report.warnings) writeErr(`! ${w}\n`)
     if (dryRun) print('\nNothing was written.')

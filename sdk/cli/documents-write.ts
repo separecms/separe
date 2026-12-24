@@ -9,7 +9,7 @@ import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { CliError } from './tty.ts'
 import { str, list } from './args.ts'
-import type { CliApi } from './remote.ts'
+import { datasetIn, type CliApi } from './remote.ts'
 
 export const WRITE_SUBCOMMANDS = ['create', 'patch', 'publish', 'unpublish', 'delete']
 
@@ -159,13 +159,13 @@ export async function runWrite(i: WriteInput): Promise<number> {
     r = await api.request<WriteResult>('POST', `${base}/actions/${ds}`, { actions: args.map((id) => ({ actionType, publishedId: id, ...(sub === 'delete' && v.force ? { force: true } : {}) })), ...options })
   }
   if (v.json) { i.print(JSON.stringify(r, null, 2)); return 0 }
-  for (const line of summary(r, dryRun, i.dataset, api.label)) i.print(line)
+  for (const line of summary(r, dryRun, datasetIn(i.dataset, api))) i.print(line)
   return 0
 }
 
 const VERBS: Record<string, [string, string]> = { create: ['Created', 'Would create'], update: ['Updated', 'Would update'], delete: ['Deleted', 'Would delete'], none: ['Unchanged', 'Unchanged'] }
 
-function summary(r: WriteResult, dryRun: boolean, dataset: string, label: string): string[] {
+function summary(r: WriteResult, dryRun: boolean, where: string): string[] {
   const lines: string[] = []
   for (const x of r.results ?? []) {
     const [done, would] = VERBS[x.operation] ?? [x.operation, x.operation]
@@ -188,6 +188,6 @@ function summary(r: WriteResult, dryRun: boolean, dataset: string, label: string
     }
   }
   for (const w of r.warnings ?? []) lines.push(`! ${w.id ? `${w.id}  ` : ''}${w.code ? `${w.code}: ` : ''}${w.message}${w.hint ? `\n  hint: ${w.hint}` : ''}`)
-  lines.push(dryRun ? `Dry run on ${dataset} (${label}): nothing was saved.` : `Saved to ${dataset} (${label}), transaction ${r.transactionId ?? '-'}`)
+  lines.push(dryRun ? `Dry run on ${where}: nothing was saved.` : `Saved to ${where}, transaction ${r.transactionId ?? '-'}`)
   return lines
 }

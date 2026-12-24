@@ -41,16 +41,18 @@ export function settingsFile(cfg: LoadedConfig | undefined, cwd: string): { path
   return { path: resolve(cfg?.dir ?? cwd, name), name }
 }
 
-/** `separe pull settings`: writes the project's settings file (`-`: standard output). */
-export async function pullSettings(api: CliApi, path: string, name: string, print: (line: string) => void): Promise<void> {
+/** `separe pull settings`: writes the project's settings file (`-`: standard output); resolves with how many of each part it holds. */
+export async function pullSettings(api: CliApi, path: string, name: string, print: (line: string) => void): Promise<Record<string, number>> {
   const file = await api.call<Record<string, unknown>>('GET', '/settings-file')
   const text = `${JSON.stringify(file, null, 2)}\n`
-  if (path === '-') { process.stdout.write(text); return }
-  writeFileSync(path, text)
   const count = (k: string) => { const x = file[k]; return Array.isArray(x) ? x.length : x && typeof x === 'object' ? Object.keys(x).length : 0 }
   const notify = (file.notifications ?? {}) as { channels?: unknown[]; rules?: unknown[] }
   const n = (notify.channels?.length ?? 0) + (notify.rules?.length ?? 0)
-  print(`✓ Wrote ${name} from ${api.label}: ${count('settings')} settings, ${count('plugins')} plugins, ${count('roles')} roles, ${count('webhooks')} webhooks, ${count('forms')} forms, ${count('views')} views${n ? `, ${n} notification channels and rules` : ''} (no secrets)`)
+  const holds = { ...Object.fromEntries(['settings', 'plugins', 'roles', 'webhooks', 'forms', 'views'].map((k) => [k, count(k)])), notifications: n }
+  if (path === '-') { process.stdout.write(text); return holds }
+  writeFileSync(path, text)
+  print(`✓ Wrote ${name} from ${api.label}: ${plural(count('settings'), 'setting')}, ${plural(count('plugins'), 'plugin')}, ${plural(count('roles'), 'role')}, ${plural(count('webhooks'), 'webhook')}, ${plural(count('forms'), 'form')}, ${plural(count('views'), 'view')}${n ? `, ${n} notification channels and rules` : ''} (no secrets)`)
+  return holds
 }
 
 /**

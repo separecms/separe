@@ -15,8 +15,8 @@ import { pipeline } from 'node:stream/promises'
 import { Readable } from 'node:stream'
 import { resolve, join, relative } from 'node:path'
 import { tmpdir } from 'node:os'
-import { CliError, printError, plural, say, success, printTable, withProgress } from './tty.ts'
-import { str as s, list, datasetsFlag, numberFlag, readJsonFile, outPath } from './args.ts'
+import { CliError, FAIL_GLYPH, answer, minute, printError, plural, say, sayErr, success, printTable, withProgress } from './tty.ts'
+import { str as s, list, datasetsFlag, numberFlag, readJsonFile, outPath, refuseFlags } from './args.ts'
 import { confirmDestructive, CANCELLED } from './confirm.ts'
 import { serverRemote, remoteFetch, remoteJson, remoteProject, remoteToken, projectPath, type Remote } from './remote.ts'
 import { localServer, localEngine } from './local-backend.ts'
@@ -36,6 +36,9 @@ const PRIVATE_FILE = { mode: 0o600 }
 const SUBCOMMANDS: Record<string, string[]> = { dataset: DATASET_SUBCOMMANDS, backup: BACKUP_SUBCOMMANDS, migration: MIGRATION_SUBCOMMANDS }
 
 type Vals = Record<string, string | string[] | boolean | undefined>
+
+/** TES-977: the subcommands with a dry run. The others refuse --dry-run: ignoring it would run the real thing. */
+const DRY_RUN: Record<string, string[]> = { dataset: ['import', 'promote'], backup: ['restore', 'send'], migration: ['run', 'rename-field'] }
 
 const OPTIONS = {
   project: { type: 'string' }, url: { type: 'string' }, token: { type: 'string' }, json: { type: 'boolean' },
@@ -66,6 +69,7 @@ export async function dataopsCli(group: 'dataset' | 'backup' | 'migration', argv
   if (v.help || !sub) { console.log(helpText(group)); return v.help ? 0 : 1 }
   if (!SUBCOMMANDS[group].includes(sub)) { const u = unknownSubcommand(group, sub); printError(new CliError(u.message, u)); return 1 }
   try {
+    refuseFlags(v, group, sub, { 'dry-run': DRY_RUN[group] })
     if (group === 'migration' && sub === 'import-acf') return localEngine('separe migration import-acf').importAcfCli(pos[0], { out: s(v.out), json: !!v.json }, (x = '') => console.log(x))
     const r = serverRemote(v)
     if (r) { remoteProject(r, 'Remote mode needs --url, --project and --token (or SEPARE_TOKEN)'); remoteToken(r, 'Remote mode needs an admin token of the project') }
@@ -95,10 +99,9 @@ export function retentionFlags(v: Record<string, unknown>): Record<string, numbe
   return Object.keys(r).length ? r : undefined
 }
 
-function print(v: Vals, data: unknown, human?: string) {
-  if (v.json || !human) console.log(JSON.stringify(data, null, 2))
-  else say(human) // TES-811: wrapped to the terminal, glyphs and URLs coloured
-}
+const print = (v: Vals, data: unknown, human: string | (() => void)): void => answer(v.json, data, human)
+
+const kb = (bytes: number): string => `${Math.round(bytes / 1024).toLocaleString('en')} KB`
 
 /** The local servers this command opened (their background validation is awaited before it returns). */
 const opened: App[] = []
@@ -133,7 +136,7 @@ async function datasetCmd(sub: string, pos: string[], v: Vals, r: Remote | null)
   switch (sub) {
     case 'list': {
       const datasets: { name: string; visibility?: string }[] = r ? (await remoteJson(r, 'GET', projectPath(r, '/datasets'))).datasets : await (async () => { const { app, pid } = await openApp(v, 'separe dataset list without --url'); return app.admin.datasets(pid) })()
-      print(v, datasets, datasets.map((d) => `${d.name.padEnd(24)} ${d.visibility ?? ''}`.trimEnd()).join('\n') || 'No datasets')
+      print(v, datasets, datasets.length ? () => printTable(datasets.map((d) => [d.name, d.visibility ?? '']), { header: ['DATASET', 'VISIBILITY'] }) : 'No datasets')
       return 0
     }
     case 'export': {
@@ -147,6 +150,7 @@ async function datasetCmd(sub: string, pos: string[], v: Vals, r: Remote | null)
       // TES-517 C13: a selection of one dataset (ids, a GROQ-lite query, their direct references).
       const pick = { ids: list(v.ids), query: s(v.query), references: s(v.references) }
       const selecting = !!(pick.ids || pick.query)
+      let holds: Record<string, unknown> = {}
       if (selecting && !single) throw new CliError('--ids and --query select documents of one dataset', { code: 'bad_request', hint: 'Name it: separe dataset export <dataset> --ids a,b' })
       if (r) {
         const query = { ...(single ? { dataset: single } : datasets ? { datasets: datasets.join(',') } : {}), assets: v['no-assets'] ? '0' : undefined, drafts: v['no-drafts'] ? '0' : undefined, types: s(v.types), comments: v['with-comments'] ? '1' : undefined }
@@ -161,10 +165,12 @@ async function datasetCmd(sub: string, pos: string[], v: Vals, r: Remote | null)
         const { stream, done } = dataops(app).export(pid, { datasets, kind: single ? 'dataset' : 'project', assets: !v['no-assets'], drafts: !v['no-drafts'], types: list(v.types), selection, ...(v['with-comments'] ? { comments: { admin: true } } : {}) })
         await pipeline(stream, createWriteStream(tmp, PRIVATE_FILE))
         const m = await done
-        console.error(`Exported ${m.datasets.map((d) => `${d.name} (${d.documents} docs, ${d.drafts} drafts)`).join(', ')}, ${plural(m.assets.length, 'asset file')}${m.missingAssets.length ? `, ${m.missingAssets.length} missing` : ''}`)
+        holds = { datasets: m.datasets.map((d) => ({ name: d.name, documents: d.documents, drafts: d.drafts })), assets: m.assets.length, missingAssets: m.missingAssets.length }
+        if (!v.json) sayErr(`Exported ${m.datasets.map((d) => `${d.name} (${plural(d.documents, 'document')}, ${plural(d.drafts, 'draft')})`).join(', ')}, ${plural(m.assets.length, 'asset file')}${m.missingAssets.length ? `, ${m.missingAssets.length} missing` : ''}`)
       }
-      if (s(v.put)) { await putToUrl(s(v.put)!, tmp); console.log('Uploaded to the presigned URL') }
-      else console.log(`Wrote ${out} (${Math.round(statSync(tmp).size / 1024)} KB)`)
+      const bytes = statSync(tmp).size
+      if (s(v.put)) await putToUrl(s(v.put)!, tmp)
+      print(v, { ...(s(v.put) ? { uploaded: true } : { file: out }), bytes, ...holds }, success(s(v.put) ? `Uploaded the export to the presigned URL (${kb(bytes)})` : `Wrote ${out} (${kb(bytes)})`))
       } finally { if (s(v.put)) rmSync(join(tmp, '..'), { recursive: true, force: true }) } // the temporary copy goes also when the export or the upload fails
       return 0
     }
@@ -187,8 +193,8 @@ async function datasetCmd(sub: string, pos: string[], v: Vals, r: Remote | null)
       const redirectLine = !rd ? '' : rd.carried ? `\n  redirects: ${rd.created} added, ${rd.updated} changed, ${rd.unchanged} unchanged, ${rd.kept} of ${to} kept${rd.conflicts?.length ? ` (${rd.conflicts.length} with another destination in ${to}: ${from} wins)` : ''}`
         : `\n  redirects: not promoted, ${rd.left} stay in ${from}`
       const draftLine = res.draftsLeft ? `\n  drafts: ${res.draftsLeft} stay in ${from} (--mode all copies them)` : ''
-      print(v, res, `${dryRun ? '[dry run] ' : ''}${from} → ${to}: ${d.added} added, ${d.changed} changed, ${d.removed} removed, ${d.unchanged} unchanged${redirectLine}${draftLine}${res.safetySnapshot ? `\n  safety snapshot: ${res.safetySnapshot}` : ''}\n` +
-        d.changes.slice(0, 30).map((c: any) => `  ${c.op.padEnd(8)} ${c.id}${c.fields ? ` (${c.fields.join(', ')})` : ''}`).join('\n'))
+      print(v, res, `${dryRun ? `Dry run (nothing written): ${from} → ${to}: ` : success(`Promoted ${from} to ${to}: `)}${d.added} added, ${d.changed} changed, ${d.removed} removed, ${d.unchanged} unchanged${redirectLine}${draftLine}${res.safetySnapshot ? `\n  safety snapshot: ${res.safetySnapshot}` : ''}` +
+        d.changes.slice(0, 30).map((c: any) => `\n  ${c.op.padEnd(8)} ${c.id}${c.fields ? ` (${c.fields.join(', ')})` : ''}`).join(''))
       return 0
     }
   }
@@ -227,17 +233,19 @@ async function importCmd(file: string, v: Vals, r: Remote | null): Promise<numbe
     res = await dataops(app).import(systemCtx(app, project, app.dataset(project, s(v.dataset)), 'cli'), createReadStream(file), opts)
     if (!res.dryRun) app.activity.record({ action: 'dataops.import', projectId: pid, dataset: res.dataset, details: { format: res.format, counts: res.counts, conflict: res.conflict, as: res.as, schema: res.schema.applied, settings: res.settings }, actor: { kind: 'system', id: 'cli', label: 'separe dataset import' } })
   }
-  if (v.json) { console.log(JSON.stringify(res, null, 2)); return res.counts.error ? 1 : 0 }
-  for (const i of res.items as { kind: string; id: string; targetId: string; title: string | null; status: string; message?: string; issues?: { path: string; level: string; message: string }[] }[]) {
-    const id = i.targetId !== i.id ? `${i.id} → ${i.targetId}` : i.id
-    console.log(`${i.status.padEnd(9)} ${i.kind.padEnd(8)} ${id}${i.title ? `  ${i.title}` : ''}${i.message ? `  (${i.message})` : ''}`)
-    for (const x of i.issues ?? []) console.log(`          ${x.level} ${x.path}: ${x.message}`)
+  if (v.json) { print(v, res, ''); return res.counts.error ? 1 : 0 }
+  // One row per item, then what is wrong with the ones that have a problem.
+  const items = res.items as { kind: string; id: string; targetId: string; title: string | null; status: string; message?: string; issues?: { path: string; level: string; message: string }[] }[]
+  if (items.length) { printTable(items.map((i) => [i.status, i.kind, i.targetId !== i.id ? `${i.id} → ${i.targetId}` : i.id, i.title ?? '']), { header: ['STATUS', 'KIND', 'ID', 'TITLE'], status: [0] }); say() }
+  for (const i of items) {
+    if (i.message) say(`${i.status === 'error' ? FAIL_GLYPH : '!'} ${i.id}: ${i.message}`)
+    for (const x of i.issues ?? []) say(`${x.level === 'error' ? FAIL_GLYPH : '!'} ${i.id}  ${x.path}: ${x.message}`)
   }
-  for (const m of res.missingReferences) console.log(`missing reference ${m.from} → ${m.to}`)
-  for (const w of res.warnings) console.log(`warning: ${w}`)
+  for (const m of res.missingReferences) say(`! Missing reference: ${m.from} → ${m.to}`)
+  for (const w of res.warnings) say(`! ${w}`)
   const c = res.counts
   const extra = [res.schema.applied !== 'none' ? `schema ${res.schema.applied}` : '', res.settings ? 'settings applied' : '', res.comments ? `${plural(res.comments.restored, 'comment')}` : '', res.safetySnapshot ? `safety snapshot ${res.safetySnapshot}` : ''].filter(Boolean)
-  console.log(`\n${res.dryRun ? 'Dry run (nothing written): ' : `Imported ${res.format} archive into ${res.dataset}: `}${c.create} create, ${c.update} update, ${c.unchanged} unchanged, ${c.skip} skip, ${c.error} error${extra.length ? `; ${extra.join(', ')}` : ''}`)
+  say(`${res.dryRun ? 'Dry run (nothing written): ' : `${c.error ? FAIL_GLYPH : '✓'} Imported ${res.format} archive into ${res.dataset}: `}${c.create} create, ${c.update} update, ${c.unchanged} unchanged, ${c.skip} skip, ${c.error} error${extra.length ? `; ${extra.join(', ')}` : ''}`)
   return c.error ? 1 : 0
 }
 
@@ -268,7 +276,7 @@ async function backupCmd(sub: string, id: string | undefined, v: Vals, r: Remote
     case 'list': {
       const all = r ? (await remoteJson(r, 'GET', p('/snapshots'), { query: { target: s(v.target), rescan: v.rescan ? '1' : undefined } })).snapshots : await ops!.snapshots.list(pid, { target: s(v.target), rescan: !!v.rescan })
       if (v.json || !all.length) print(v, all, 'No snapshots')
-      else printTable(all.map((x: any) => [x.id, x.targetId, x.kind, x.createdAt ? String(x.createdAt).slice(0, 16).replace('T', ' ') : '', x.summary.datasets.map((d: any) => `${d.name}:${d.documents}`).join(' '), x.label ?? '']), { header: ['ID', 'TARGET', 'KIND', 'CREATED', 'DOCUMENTS', 'LABEL'] })
+      else printTable(all.map((x: any) => [x.id, x.targetId, x.kind, minute(x.createdAt), x.summary.datasets.map((d: any) => `${d.name}:${d.documents}`).join(' '), x.label ?? '']), { header: ['ID', 'TARGET', 'KIND', 'CREATED', 'DOCUMENTS', 'LABEL'] })
       return 0
     }
     case 'show': {
@@ -280,7 +288,7 @@ async function backupCmd(sub: string, id: string | undefined, v: Vals, r: Remote
           const { source, cleanup } = await ops!.snapshots.exportSource(pid, id!, holds())
           try { const { stream, done } = srv('separe backup show').streamExport(source); await pipeline(stream, createWriteStream(out, PRIVATE_FILE)); await done } finally { cleanup() }
         }
-        console.log(`Wrote ${out}`)
+        print(v, { id, file: out, bytes: statSync(out).size }, success(`Wrote ${out} (${kb(statSync(out).size)})`))
         return 0
       }
       const against = s(v.against)
@@ -299,20 +307,22 @@ async function backupCmd(sub: string, id: string | undefined, v: Vals, r: Remote
       if (!(await confirmDestructive(`the content of ${list(v.datasets)?.join(', ') ?? 'the snapshot\'s datasets'} with snapshot ${id} (a safety snapshot is taken first)`, { yes: !!v.yes, dryRun, json: !!v.json, command: 'separe backup restore', preview: true }))) { console.error(CANCELLED); return 1 }
       const body = { target, datasets: list(v.datasets), ids: list(v.ids), schema: v['no-schema'] ? false : undefined, settings: !!v.settings, dryRun, ...(v['no-redirects'] ? { redirects: false } : {}) } // TES-750
       const res = r ? await remoteJson(r, 'POST', p(`/snapshots/${enc(id!)}/restore`), { body }) : await ops!.restore(pid, id!, { ...body, target: holds(), author: 'cli' })
-      print(v, res, `${dryRun ? '[dry run] ' : ''}Restore of ${id}: schema ${res.schema}${res.safetySnapshot ? `, safety snapshot ${res.safetySnapshot}` : ''}\n` +
+      print(v, res, `${dryRun ? `Dry run (nothing written): the restore of ${id}` : success(`Restored ${id}`)}\n  schema: ${res.schema}\n${res.safetySnapshot ? `  safety snapshot: ${res.safetySnapshot}\n` : ''}` +
         res.datasets.map((d: any) => `  ${d.dataset}: ${d.upserted} upserted, ${d.deleted} deleted, ${d.unchanged} unchanged${d.comments ? `; comments ${d.comments.restored} restored, ${d.comments.skipped} skipped, ${d.comments.removed} removed` : ''}${d.redirects ? `; redirects ${d.redirects.restored} restored, ${d.redirects.removed} removed, ${d.redirects.unchanged} unchanged` : ''}`).join('\n'))
       return 0
     }
-    case 'delete':
-      if (!(await confirmDestructive(`snapshot ${id}${target || ops ? ` on target ${target ?? holds()}` : ''}`, { yes: !!v.yes, json: !!v.json, command: 'separe backup delete' }))) { console.error(CANCELLED); return 1 }
+    case 'delete': {
+      const at = target ?? (ops ? holds() : undefined)
+      if (!(await confirmDestructive(`snapshot ${id}${at ? ` on target ${at}` : ''}`, { yes: !!v.yes, json: !!v.json, command: 'separe backup delete' }))) { console.error(CANCELLED); return 1 }
       if (r) await remoteJson(r, 'DELETE', p(`/snapshots/${enc(id!)}`), { query: { target } }); else await ops!.snapshots.delete(pid, id!, holds(), { organizationAdmin: true }) // the server's operator
-      console.log(`Deleted ${id}`)
+      print(v, { deleted: { id, ...(at ? { target: at } : {}) } }, success(`Deleted snapshot ${id}${at ? ` on ${at}` : ''}`))
       return 0
+    }
     case 'prune': {
       const what = retention ? `the snapshots on target ${target ?? 'local'} beyond ${Object.entries(retention).map(([k, n]) => `${k.replace(/^keep/, 'keep-').toLowerCase()} ${n}`).join(', ')}, and the files no snapshot uses` : `the files on target ${target ?? 'local'} that no snapshot uses`
       if (!(await confirmDestructive(what, { yes: !!v.yes, json: !!v.json, command: 'separe backup prune' }))) { console.error(CANCELLED); return 1 }
       const res = r ? await remoteJson(r, 'POST', p('/snapshots/prune'), { body: { target, retention } }) : await ops!.prune(pid, target ?? 'local', { retention, organizationAdmin: true })
-      print(v, res, `${res.retention ? `Deleted ${plural(res.retention.deleted.length, 'snapshot')}; ` : ''}removed ${plural(res.deletedBlobs, 'unreferenced blob')}, kept ${res.keptBlobs}${res.skipped ? ` (${res.skipped})` : ''}`)
+      print(v, res, success(`${res.retention ? `Deleted ${plural(res.retention.deleted.length, 'snapshot')} and removed` : 'Removed'} ${plural(res.deletedBlobs, 'unreferenced file')}, kept ${res.keptBlobs}${res.skipped ? ` (${res.skipped})` : ''}`))
       return 0
     }
   }
@@ -339,13 +349,13 @@ async function newProjectCmd(id: string, v: Vals, r: Remote | null): Promise<num
   const res = await srv(what).newProjectFromSnapshot(app, await operator(app, v, project), { projectId: project, snapshotId: id, target: s(v.target), name: s(v.name), dryRun, owner: null, author: 'cli', actor: { kind: 'system', id: null, label: 'CLI' } })
   const b = res.brings, lines = (items: typeof res.off) => items.map((x) => `  ${x.title}${x.count ? ` (${x.count} in the original)` : ''}: ${x.note}`)
   print(v, res, [
-    dryRun ? `[dry run] A new project "${res.name}" from ${id} of ${res.source.name}` : success(`Made the project "${res.name}" (${res.project!.id}) from ${id} of ${res.source.name}`),
+    dryRun ? `Dry run (nothing written): a new project "${res.name}" from ${id} of ${res.source.name}` : success(`Made the project "${res.name}" (${res.project!.id}) from ${id} of ${res.source.name}`),
     'Comes along:',
     ...b.datasets.map((d) => `  Dataset ${d.name} (${d.visibility}): ${plural(d.documents, 'document')}${d.drafts ? `, ${plural(d.drafts, 'draft')}` : ''}`),
     `  Project: ${plural(b.types, 'type')}, ${plural(b.files, 'file')}, ${plural(b.comments, 'comment')}, ${plural(b.discussions, 'discussion')}, ${plural(b.redirects, 'redirect')}, ${plural(b.roles, 'custom role')}`,
     ...(res.filesMissing ? [`  ${plural(res.filesMissing, 'file')} of the snapshot ${res.filesMissing === 1 ? 'is' : 'are'} missing`] : []),
     'Off in the new project:', ...lines(res.off), 'Not in the new project:', ...lines(res.notBrought),
-    ...res.warnings.map((w) => `  Warning: ${w}`), ...(res.project ? [`Open it: ${res.project.url}`] : []),
+    ...res.warnings.map((w) => `! ${w}`), ...(res.project ? [`Open it: ${res.project.url}`] : []),
   ].join('\n'))
   return 0
 }
@@ -356,7 +366,7 @@ async function deletedSnapshotsCmd(v: Vals): Promise<number | null> {
   if (app.admin.project(project) || (!s(v.organization) && !await srv(what).organizationOfSource(app, project))) return null
   const by = await operator(app, v, project), { snapshots, unreadable } = await srv(what).sourceSnapshots(app, by, await srv(what).sourceProject(app, by, project))
   if (v.json || !snapshots.length) print(v, snapshots, 'No snapshots')
-  else printTable(snapshots.map((x) => [x.id, x.targetId, x.kind, x.createdAt.slice(0, 16).replace('T', ' '), x.datasets.map((d) => `${d.name}:${d.documents}`).join(' '), x.label]), { header: ['ID', 'TARGET', 'KIND', 'CREATED', 'DOCUMENTS', 'LABEL'] })
+  else printTable(snapshots.map((x) => [x.id, x.targetId, x.kind, minute(x.createdAt), x.datasets.map((d) => `${d.name}:${d.documents}`).join(' '), x.label]), { header: ['ID', 'TARGET', 'KIND', 'CREATED', 'DOCUMENTS', 'LABEL'] })
   for (const u of unreadable) console.error(`Target ${u.name} did not answer: ${u.error}`)
   return 0
 }
@@ -368,40 +378,46 @@ async function sendCmd(v: Vals, r: Remote | null): Promise<number> {
   const dryRun = !!v['dry-run']
   const body = { target, datasets: list(v.datasets), snapshotId: s(v.snapshot), schema: !v['no-schema'], settings: !v['no-settings'], dryRun }
   const res = r ? await remoteJson(r, 'POST', projectPath(r, '/copy-to-server'), { body }) : await (async () => { const { app, pid } = await openApp(v, 'separe backup send without --url'); return srv('separe backup send').dataops(app).copyToServer(pid, target, body) })()
-  print(v, res, `${dryRun ? '[dry run] ' : ''}Sent snapshot ${res.snapshotId} to ${res.target}\n` + (res.remote.datasets ?? []).map((d: any) => `  ${d.dataset}: ${d.upserted} upserted, ${d.deleted} deleted, ${d.unchanged} unchanged`).join('\n') +
+  print(v, res, `${dryRun ? `Dry run (nothing written there): snapshot ${res.snapshotId} to ${res.target}` : success(`Sent snapshot ${res.snapshotId} to ${res.target}`)}\n` + (res.remote.datasets ?? []).map((d: any) => `  ${d.dataset}: ${d.upserted} upserted, ${d.deleted} deleted, ${d.unchanged} unchanged`).join('\n') +
     (res.remote.safetySnapshot ? `\n  remote safety snapshot: ${res.remote.safetySnapshot}` : ''))
   return 0
+}
+
+/** Whether `backup targets|schedule` got one of its actions; without one it prints the group's help, a wrong one is an error. */
+function subOf(group: string, sub: string | undefined, actions: string[]): void {
+  if (!sub) throw new CliError(`separe backup ${group} needs an action`, { code: 'bad_request', hint: `separe backup ${group} ${actions.join(' | ')}; separe backup --help shows the options` })
+  if (!actions.includes(sub)) throw new CliError(`Unknown command: separe backup ${group} ${sub}`, { code: 'unknown_command', hint: `separe backup ${group} ${actions.join(' | ')}; separe backup --help shows the options` })
 }
 
 async function targetsCmd(pos: string[], v: Vals, r: Remote | null): Promise<number> {
   if (r) throw new CliError('separe backup targets runs where the server is installed', { code: 'server_only', hint: 'Over HTTP: separe api GET targets (or POST, DELETE targets/<name>)' })
   const [sub, name] = pos
-  if (!['list', 'add', 'test', 'remove'].includes(sub ?? '')) { console.error(helpText('backup')); return 1 }
+  subOf('targets', sub, ['list', 'add', 'test', 'remove'])
   const { app, pid } = await openApp(v, 'separe backup targets')
   const ops = srv('separe backup targets').dataops(app)
-  if (sub === 'list') { const all = ops.listTargets(pid); print(v, all, all.map((t) => `${t.name.padEnd(24)} ${t.kind.padEnd(8)} ${t.encrypt ? 'encrypted ' : ''}${t.lastTest ? (t.lastTest.ok ? 'ok' : `failing: ${t.lastTest.message}`) : ''}`).join('\n') || 'No targets'); return 0 }
+  if (sub === 'list') { const all = ops.listTargets(pid); print(v, all, all.length ? () => printTable(all.map((t) => [t.name, t.kind, t.encrypt ? 'yes' : 'no', t.lastTest ? (t.lastTest.ok ? 'ok' : 'failed') : 'never', t.lastTest && !t.lastTest.ok ? t.lastTest.message : '']), { header: ['NAME', 'KIND', 'ENCRYPTED', 'TEST', 'PROBLEM'], status: [3] }) : 'No targets'); return 0 }
   if (sub === 'add') {
     const cfg = s(v.config)
     const config = !cfg ? {} : cfg.startsWith('@') ? readJsonFile(resolve(cfg.slice(1)), cfg.slice(1)) : (() => { try { return JSON.parse(cfg) } catch (e) { throw new CliError(`--config is not valid JSON: ${(e as Error).message}`, { code: 'bad_flag', hint: "Pass --config '{\"bucket\":\"…\"}' or --config @target.json" }) } })()
     const t = ops.createTarget(pid, { name: s(v.name), kind: s(v.kind), encrypt: !!v.encrypt, config: config as Record<string, unknown> })
-    print(v, t, `Added target ${t.name} (${t.kind})`)
+    print(v, t, success(`Added the target ${t.name} (${t.kind})`))
     return 0
   }
-  if (sub === 'test') { const t = await ops.testTarget(pid, name ?? 'local'); print(v, t, `${t.ok ? 'OK' : 'FAILED'}: ${t.message}`); return t.ok ? 0 : 1 }
+  if (sub === 'test') { const t = await ops.testTarget(pid, name ?? 'local'); print(v, t, t.ok ? success(`The target ${name ?? 'local'} works: ${t.message}`) : `${FAIL_GLYPH} The target ${name ?? 'local'} failed: ${t.message}`); return t.ok ? 0 : 1 }
   ops.deleteTarget(pid, need(name, 'backup targets remove <name>'))
-  console.log(`Removed ${name}`)
+  print(v, { removed: { name } }, success(`Removed the target ${name}`))
   return 0
 }
 
 async function scheduleCmd(pos: string[], v: Vals, r: Remote | null): Promise<number> {
   if (r) throw new CliError('separe backup schedule runs where the server is installed', { code: 'server_only', hint: 'Over HTTP: separe api GET schedules (or POST, DELETE schedules/<id>)' })
   const [sub, id] = pos
-  if (!['list', 'add', 'run', 'remove'].includes(sub ?? '')) { console.error(helpText('backup')); return 1 }
+  subOf('schedule', sub, ['list', 'add', 'run', 'remove'])
   const retention = retentionFlags(v)
   const { app, pid } = await openApp(v, 'separe backup schedule')
   const ops = srv('separe backup schedule').dataops(app)
-  if (sub === 'list') { const all = ops.listSchedules(pid); print(v, all, all.map((x) => `${x.id}  ${x.name}  ${x.cron}  → ${x.targetId}  next ${x.nextRunAt ?? '-'}  last ${x.lastStatus ?? '-'}`).join('\n') || 'No schedules'); return 0 }
-  if (sub === 'add') { const x = ops.createSchedule(pid, { name: s(v.name), cron: s(v.cron), target: s(v.target), datasets: list(v.datasets), retention }); print(v, x, `Added schedule ${x.id} (${x.cron}), next run ${x.nextRunAt}`); return 0 }
+  if (sub === 'list') { const all = ops.listSchedules(pid); print(v, all, all.length ? () => printTable(all.map((x) => [x.id, x.name, x.cron, x.targetId, minute(x.nextRunAt) || '-', x.lastStatus ?? '-']), { header: ['ID', 'NAME', 'CRON', 'TARGET', 'NEXT RUN', 'LAST'], status: [5] }) : 'No schedules'); return 0 }
+  if (sub === 'add') { const x = ops.createSchedule(pid, { name: s(v.name), cron: s(v.cron), target: s(v.target), datasets: list(v.datasets), retention }); print(v, x, success(`Added the schedule ${x.id} (${x.cron}), next run ${minute(x.nextRunAt)} UTC`)); return 0 }
   if (sub === 'run') {
     const x = ops.store.schedule(pid, need(id, 'backup schedule run <id>'))
     if (!x) throw new CliError(`Schedule ${id} not found`, { code: 'not_found', hint: 'separe backup schedule list shows the ids' })
@@ -410,7 +426,7 @@ async function scheduleCmd(pos: string[], v: Vals, r: Remote | null): Promise<nu
     return 0
   }
   ops.deleteSchedule(pid, need(id, 'backup schedule remove <id>'))
-  console.log(`Removed ${id}`)
+  print(v, { removed: { id } }, success(`Removed the schedule ${id}`))
   return 0
 }
 
@@ -432,20 +448,26 @@ async function migrationCmd(sub: string, pos: string[], v: Vals, r: Remote | nul
       adapter = localAdapter(app, pid, 'cli:migration')
       datasets = datasetsFlag(v) ?? [app.project(pid).settings.defaultDataset]
     }
-    let failed = false
-    for (const ds of datasets) {
-      const sum = await runMigration(def, adapter, { dataset: ds, dryRun })
-      failed ||= sum.errors.length > 0
-      print(v, sum, summaryText(sum))
+    const sums: MigrationSummary[] = []
+    try {
+      for (const ds of datasets) {
+        sums.push(await runMigration(def, adapter, { dataset: ds, dryRun }))
+        if (!v.json) say(summaryText(sums.at(-1)!))
+      }
+    } finally {
+      // One JSON document: the summary of the one dataset, or { datasets } with a summary each (also of the ones done
+      // before a later one failed).
+      if (v.json && sums.length) print(v, datasets.length === 1 ? sums[0] : { datasets: sums }, '')
     }
-    return failed ? 1 : 0
+    return sums.some((x) => x.errors.length) ? 1 : 0
   }
   const type = s(v.type), from = s(v.from), to = s(v.to)
   if (!type || !from || !to) throw new CliError('separe migration rename-field needs --type, --from and --to', { code: 'bad_request', hint: 'separe migration rename-field --type post --from summary --to excerpt --dry-run' })
   const body = { type, from, to, datasets: datasetsFlag(v), schema: !v['no-schema'], dryRun }
   const res = r ? await remoteJson(r, 'POST', projectPath(r, '/migrate/rename-field'), { body }) : await (async () => { const { app, pid } = await openApp(v, 'separe migration rename-field without --url'); return srv('separe migration rename-field').renameField(app, pid, { ...body, author: 'cli' }) })()
-  print(v, res, `${dryRun ? '[dry run] ' : ''}${type}.${from} → ${to}${res.snapshot ? ` (snapshot ${res.snapshot})` : ''}${res.schemaUpdated ? ', schema updated' : ''}\n` + res.datasets.map((d: MigrationSummary) => `  ${summaryText(d)}`).join('\n'))
-  return res.datasets.some((d: MigrationSummary) => d.errors.length) ? 1 : 0
+  const failed = res.datasets.some((d: MigrationSummary) => d.errors.length)
+  print(v, res, [`${dryRun ? `Dry run (nothing written): ${type}.${from} → ${to}` : `${failed ? FAIL_GLYPH : '✓'} Renamed ${type}.${from} to ${to}`}${res.snapshot ? ` (snapshot ${res.snapshot})` : ''}${res.schemaUpdated ? ', schema updated' : ''}`, ...res.datasets.map((d: MigrationSummary) => summaryLines(d, '  '))].join('\n'))
+  return failed ? 1 : 0
 }
 
 /**
@@ -497,15 +519,18 @@ export function remoteAdapter(r: Remote, o: { /** tests */ renewMs?: number; /**
   }
 }
 
-function summaryText(s: MigrationSummary): string {
-  return `${s.dryRun ? '[dry run] ' : ''}${s.title} on ${s.dataset}: ${s.scanned} scanned, ${s.changed} changed, ${plural(s.mutations, 'mutation')} in ${plural(s.transactions, 'transaction')}` +
-    (s.snapshot ? `, snapshot ${s.snapshot}` : '') + (s.errors.length ? `\n  errors:\n    ${s.errors.slice(0, 20).map((e) => `${e.id ? `${e.id}: ` : ''}${e.message}`).join('\n    ')}` : '')
+/** What a content migration did to one dataset: `<dataset>: <counts>`, and an error per line under it. */
+function summaryLines(s: MigrationSummary, indent = ''): string {
+  return [`${indent}${s.dataset}: ${s.scanned} scanned, ${s.changed} changed, ${plural(s.mutations, 'mutation')} in ${plural(s.transactions, 'transaction')}${s.snapshot ? `, snapshot ${s.snapshot}` : ''}`,
+    ...s.errors.slice(0, 20).map((e) => `${indent}  ${FAIL_GLYPH} ${e.id ? `${e.id}: ` : ''}${e.message}`), ...(s.errors.length > 20 ? [`${indent}  … and ${s.errors.length - 20} more (--json prints them all)`] : [])].join('\n')
 }
+/** The result line of `migration run` for one dataset. */
+const summaryText = (s: MigrationSummary): string => (s.dryRun ? `Dry run (nothing written): ${s.title} on ` : `${s.errors.length ? FAIL_GLYPH : '✓'} ${s.title} on `) + summaryLines(s)
 
 /** What a snapshot holds, for a person (the JSON with --json). */
 function renderSnapshot(x: any): string {
   const snap = x.snapshot ?? x
-  const lines = [`Snapshot ${snap.id ?? ''}${snap.label ? ` "${snap.label}"` : ''} on ${snap.targetId ?? ''}${snap.createdAt ? `, ${String(snap.createdAt).slice(0, 16).replace('T', ' ')}` : ''}`]
+  const lines = [`Snapshot ${snap.id ?? ''}${snap.label ? ` "${snap.label}"` : ''} on ${snap.targetId ?? ''}${snap.createdAt ? `, ${minute(snap.createdAt)}` : ''}`]
   for (const d of snap.summary?.datasets ?? []) lines.push(`  ${d.name}: ${plural(d.documents, 'document')}`)
   if (snap.summary?.assets !== undefined) lines.push(`  ${plural(snap.summary.assets, 'asset')}`)
   lines.push(`Next: separe backup show ${snap.id ?? '<id>'} --against live (what a restore changes)`)
@@ -560,15 +585,14 @@ export async function importNotionFile(file: string, v: Vals, remote: Remote | n
     r = await importNotion(app, systemCtx(app, project, app.dataset(project, s(v.dataset)), 'cli'), bytes, { dryRun, pageType: s(v['page-type']), publish, overwrite, columns: columns as never })
     if (!r.dryRun) app.activity.record({ action: 'dataops.import_notion', projectId: pid, dataset: r.dataset, details: { documents: r.documents, transactionIds: r.transactionIds ?? [] }, actor: { kind: 'system', id: 'cli', label: 'separe dataset import' } })
   }
-  if (v.json) { console.log(JSON.stringify(r, null, 2)); return 0 }
-  console.log(notionReport(r))
+  print(v, r, notionReport(r))
   return 0
 }
 
 /** The report for a person: the source, the types (with their fields), the documents, files and what falls back. */
 export function notionReport(r: NotionImportReport): string {
   const out: string[] = []
-  out.push(`${r.dryRun ? 'Dry run (nothing written)' : 'Imported'} into ${r.dataset}: ${r.source.pages} pages, ${r.source.databases} databases (${r.source.rows} rows), ${r.source.files} files in the export`)
+  out.push(`${r.dryRun ? 'Dry run (nothing written)' : '✓ Imported'} into ${r.dataset}: ${r.source.pages} pages, ${r.source.databases} databases (${r.source.rows} rows), ${r.source.files} files in the export`)
   out.push('', 'Types:')
   for (const t of r.types) {
     out.push(`  ${t.action === 'create' ? '+' : '='} ${t.name} (${t.source === 'pages' ? 'pages' : `database “${t.title}”`})${t.action === 'reuse' ? ', exists' : ''}`)
@@ -582,7 +606,7 @@ export function notionReport(r: NotionImportReport): string {
   if (u.length) { out.push('', 'Fell back or left out:'); for (const [k, x] of u) out.push(`  ${k.padEnd(24)} ${String(x.count).padStart(4)}  e.g. ${x.example}`) }
   if (r.warnings.length) { out.push('', 'Warnings:'); for (const w of r.warnings) out.push(`  ${w.code}: ${w.message}`) }
   if (r.source.skipped.length) { out.push('', 'Skipped:'); for (const x of r.source.skipped) out.push(`  ${x.reason}: ${x.path}`) }
-  if (r.invalid.length) out.push('', `${r.invalid.length} document(s) have validation errors; they are kept as drafts (fix them in the Studio).`)
+  if (r.invalid.length) out.push('', `! ${plural(r.invalid.length, 'document')} with validation errors: kept as ${r.invalid.length === 1 ? 'a draft' : 'drafts'} (fix ${r.invalid.length === 1 ? 'it' : 'them'} in the Studio).`)
   if (r.published !== undefined) out.push('', `Published: ${r.published}`)
   return out.join('\n')
 }

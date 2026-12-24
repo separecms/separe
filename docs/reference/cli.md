@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-23
+updated: 2026-12-24
 ---
 
 # CLI reference
@@ -193,7 +193,7 @@ The options every command takes. `separe --help` lists them once; the command pa
 - **`--dataset <name>`**: the dataset. Default `SEPARE_DATASET`, the config's `dataset`, or the project's default dataset.
 - **`--config <file>`**: the `separe.config.*` to read. Default: the one in this directory.
 - **`--json`**: print the result, or the error, as JSON ([Output for scripts and agents](#output-for-scripts-and-agents)).
-- **`--dry-run`**: show what would change. Nothing is written.
+- **`--dry-run`**: show what would change. Nothing is written. A subcommand that has no dry run refuses the flag (`bad_flag`) and runs nothing.
 - **`--yes`**, **`-y`**: confirm a destructive command ([Confirmations](#confirmations)).
 - **`--no-color`**: plain output ([Colour](#colour)).
 - **`--help`**, **`-h`**: print the command's page ([Help pages](#help-pages)). It never runs the command.
@@ -216,6 +216,15 @@ Checks:
   ✖ This command has no JSON output: --json is not one of its flags
     Next: Leave out --json; the commands with JSON output are listed in docs/reference/cli.md (Output for scripts and agents)
     unknown_flag
+  ```
+
+- **A flag of another subcommand.** It is an error before anything runs, and the `Next:` line names the subcommands that take it:
+
+  ```text
+  ✖ separe backup delete does not take --dry-run
+    Next: --dry-run is for backup restore, backup send; separe backup --help lists
+          the flags
+    bad_flag
   ```
 
 - **Bad values.** A flag that needs a value and has none (`--out` at the end), or a value of the wrong kind, is an error before anything runs (`bad_flag`). A number flag such as `--limit`, `--older-than-days` or `--keep-last` must be a whole number:
@@ -256,12 +265,14 @@ The server CLI says whether this directory has a setup (a `.env`):
 
 ```text
   This directory has a setup (.env).
-  Next: separe serve   (the Studio at http://localhost:4400/admin/)
+  Next:     separe serve
+  Studio:   http://localhost:4400/admin/
 ```
 
 ```text
   No setup in this directory yet.
-  Next: separe init    (or try it first: separe demo, then separe serve)
+  Next:     separe init
+  Try it:   separe demo, then separe serve
 ```
 
 The client CLI shows the server, the project and the login it would use, from `SEPARE_URL`, `separe.config.*` or the only stored login ([Target order](#target-order)):
@@ -279,7 +290,8 @@ The client CLI shows the server, the project and the login it would use, from `S
 
   ```text
     Not connected yet.
-    Next: separe login --url https://cms.example.com   (a new server: npm create separe)
+    Next:     separe login --url https://cms.example.com
+    Or:       npm create separe (a new server)
   ```
 
 Piped output and `--help` print the command list alone.
@@ -495,11 +507,13 @@ The codes the CLI itself raises, besides the codes of the server's answers ([HTT
 With `--json`, a command prints one JSON document on standard output and nothing else there: no banner, no colour, no progress lines.
 
 - The shapes are stable: a release adds fields, and removes or renames one only with an upgrade note.
-- An error is JSON too, with the exit code `1`:
+- An error is JSON too, with the exit code of the error:
 
   ```json
   { "error": { "code": "not_found", "message": "Project nope not found", "status": 404, "hint": "…", "details": { "project": "nope" } } }
   ```
+
+  Text errors are always on standard error. A JSON error is on standard error too, with these exceptions, where it is the command's answer on standard output: `agents`, `database`, `backup server`, `demo website`, `deploy`, `instance`, `login`, `logout`, `whoami`, `project`, `pull` and `upgrade`. A script that reads both streams, or checks the exit code first, handles every command the same way.
 
   `message` is the sentence alone. `status` is the HTTP status when a server answered; `hint` (the `Next:` line) and `details` are there when the error has them.
 
@@ -508,6 +522,8 @@ With `--json`, a command prints one JSON document on standard output and nothing
   - [`deploy`](cli/content.md#deploy): the plan of every part, and what was saved.
   - [`users create`](cli/server.md#users): the user and the sign-in address.
   - [`tokens create`, `tokens revoke`](cli/server.md#tokens): the token with its secret, and the MCP connect command.
+  - [`dataset`, `backup` and `migration`](cli/data.md#json-results): the file, the snapshot, the plan or what was removed.
+  - [`pull`](cli/content.md#pull) and [`schema pull --out`](cli/content.md#schema): the file and what it holds.
   - [`typegen`](cli/content.md#typegen): the file, where the schema came from, the queries and their issues.
 - The read commands with `--json` (`doctor`, `instance`, `tokens list --instance`, `backup list`, `database status`, `documents query`, …) say so in their `--help`.
 - A command without JSON output refuses `--json` (error `unknown_flag`), so a script never parses text by mistake.
@@ -530,7 +546,9 @@ Both CLIs lay their output out the same way.
 - **Commands to copy** (`claude mcp add …`, `npx separe …`) are never wrapped. A terminal wraps a long one softly, so it copies as one line.
 - **Status glyphs**: `✓` done, `!` warning, `✖` error, `–` skipped.
 - **Success.** A command that changed something says so in one line: `✓` and what it did, in the past tense (`✓ Created the API token "Deploy" in project p1`).
-- **Tables** (`tokens list --instance`, `instance`, `backup list`, `agents --list`, …) have a muted header row and colour their status column. On a terminal, a row too wide is cut with `…`. Piped output keeps whole rows.
+- **Tables** (`tokens list --instance`, `instance`, `backup list`, `cors list`, `agents --list`, …) have a muted header row and colour their status column. On a terminal, a row too wide is cut with `…`: names and labels first, so an id, an address or a date stays whole as long as it fits. Piped output keeps whole rows.
+- **Counts** are written out: `1 document`, `2 documents`.
+- **Dry runs** start with `Dry run`.
 - **Reports.** A command that sets something up prints its result in sections of label rows, with one value column per report: `demo` (Sign in, Demo content, Website, Tokens) and `init` (Created, Instance, Next).
 - **Progress.** A long step (`demo`, `init`, `backup create`) shows a spinner on standard error, then one line with its result (`✓ Wrote .env with 2 generated secrets`). Only on a terminal: piped output, `--json` and `--dry-run` show none of it.
 - **Secrets.** A secret shown once (`tokens create`) is printed last, alone on its line.

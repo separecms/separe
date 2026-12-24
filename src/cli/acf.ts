@@ -7,22 +7,22 @@ import { importAcf } from '../schema/acf.ts'
 import { checkSchema } from '../schema/meta.ts'
 import { schemaToCode } from '../schema/code.ts'
 import { stableStringify } from '../lib/json.ts'
-import { writeErr, plural } from '../../sdk/cli/tty.ts'
+import { CliError, sayErr, plural } from '../../sdk/cli/tty.ts'
 
 const EXIT = { ok: 0, error: 1 } as const
 
 export function importAcfCli(file: string | undefined, values: { out?: string; json?: boolean }, print: (s?: string) => void): number {
-  if (!file) { writeErr('✖ Usage: separe migration import-acf <acf-export.json> [--out schema.ts|schema.json] [--json]\n'); return EXIT.error }
+  if (!file) throw new CliError('separe migration import-acf needs an ACF export', { code: 'bad_request', hint: 'separe migration import-acf acf-export.json --out schema.ts' })
   let input: unknown
-  try { input = JSON.parse(readFileSync(resolve(file), 'utf8')) } catch (e) { writeErr(`✖ Cannot read ${file}: ${(e as Error).message}\n`); return EXIT.error }
+  try { input = JSON.parse(readFileSync(resolve(file), 'utf8')) } catch (e) { throw new CliError(`Cannot read ${file}: ${(e as Error).message}`, { code: 'bad_request', hint: 'Pass the JSON file of ACF → Tools → Export' }) }
   const { schema, report } = importAcf(input)
-  if (!schema.types.length) { writeErr('✖ No ACF field groups found (export them from ACF → Tools → Export)\n'); return EXIT.error }
+  if (!schema.types.length) throw new CliError(`No ACF field groups in ${file}`, { code: 'bad_request', hint: 'Export the field groups in WordPress: ACF → Tools → Export' })
   const issues = checkSchema(schema)
   // 0.17: --out schema.ts writes defineType code (the default), --out *.json the JSON wire format.
   if (values.out) writeFileSync(resolve(values.out), extname(values.out) === '.json' ? stableStringify(schema, 2) + '\n' : schemaToCode(schema))
   if (values.json) { print(JSON.stringify({ schema: values.out ? undefined : schema, report, issues }, null, 2)); return issues.length ? EXIT.error : EXIT.ok }
   if (!values.out) print(schemaToCode(schema))
-  const err = (s: string) => writeErr(s + '\n')
+  const err = sayErr
   err(`✓ ${plural(report.groups, 'field group')}, ${plural(report.fields, 'field')} → ${report.types.map((t) => `${t.name} (${t.singleton ? 'singleton' : t.kind})`).join(', ')}${values.out ? ` → ${values.out}` : ''}`)
   for (const [from, m] of Object.entries(report.mapped)) err(`  ${from.padEnd(18)} → ${m.to} ×${m.count}`)
   if (report.renamed.length) { err('Renamed:'); for (const r of report.renamed) err(`  ${r.path}: ${r.from} → ${r.to}`) }

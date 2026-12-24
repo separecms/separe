@@ -31,7 +31,10 @@ export const ENGINE_HINT = 'Install the server package next to separe: npm insta
  */
 export function localServer(what: string): LocalServerModules {
   if (registered) return registered
-  throw new CliError(`${what} works on this machine's data directory, which needs the Separe server`, { code: 'server_only', hint: SERVER_HINT })
+  // A command that goes remote only with --url got here with SEPARE_URL set: naming the variable would send the reader in a circle.
+  const url = process.env.SEPARE_URL
+  const hint = url && / without --url$/.test(what) ? `This command does not read SEPARE_URL: add --url ${url} and --project <id>, or run it where the server is installed: npx separe-server …` : SERVER_HINT
+  throw new CliError(`${what} works on this machine's data directory, which needs the Separe server`, { code: 'server_only', hint })
 }
 
 /**

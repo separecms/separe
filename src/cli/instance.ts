@@ -10,9 +10,9 @@
 //   separe instance move --to postgres://…|s3     0.17: the data to Postgres, the files to S3 (server stopped)
 // Agents elsewhere use the MCP tools get_instance_status and update_settings { scope: "instance" }, and
 // PUT /v1/instance/site-address (MCP call_api).
-import { parseArgs } from '../../sdk/cli/args.ts'
+import { parseArgs, refuseFlags } from '../../sdk/cli/args.ts'
 import { join, resolve } from 'node:path'
-import { CliError, printError, printTable, say } from '../../sdk/cli/tty.ts'
+import { CliError, FAIL_GLYPH, answer, plural, printError, printTable, say, sayErr, success } from '../../sdk/cli/tty.ts'
 import { str } from '../../sdk/cli/args.ts'
 import { unknownSubcommand } from '../../sdk/cli/commands.ts'
 import type { ChangeResult, SiteAddressCheck, SiteAddressView } from '../setup/site-address.ts'
@@ -37,6 +37,8 @@ export async function instanceCli(argv: string[]): Promise<number> {
   const sub = pos[0]
   if (v.help) { console.log(helpText('instance')); return 0 }
   if (sub && !INSTANCE_SUBCOMMANDS.includes(sub)) { printError(new CliError(unknownSubcommand('instance', sub).message, unknownSubcommand('instance', sub))); return 1 }
+  // TES-977: `off <name> --dry-run` switched it off. A flag that would do nothing is refused.
+  if (sub) try { refuseFlags(v, 'instance', sub, { 'dry-run': ['address', 'base-domain', 'move'] }) } catch (e) { printError(e); return 2 }
   if (sub === 'move') return move(v)
   if ((sub === 'on' || sub === 'off') && pos.length < 2) { printError(new CliError(`separe instance ${sub} needs a name: a module, a sign-in method or allowed_addresses`, { code: 'bad_request', hint: `separe instance (it lists the names and their state)` })); return 2 }
   if (sub === 'address' && (!['check', 'set'].includes(pos[1] ?? '') || !pos[2])) { printError(new CliError('separe instance address needs check or set and an address, such as cms.example.com', { code: 'bad_request', hint: 'separe instance address check cms.example.com' })); return 2 }
@@ -87,6 +89,7 @@ export async function instanceCli(argv: string[]): Promise<number> {
         setInstanceModules(app, changes)
         app.activity.record({ action: 'instance.modules', actor: { kind: 'system', id: 'cli', label: 'separe instance' }, details: { changes } })
       }
+      if (!v.json) say(`${success(`Turned ${sub} ${names.join(', ')}. A running server picks it up within seconds.`)}\n`)
       return await show(app, v, { switches: true })
     }
     if (!sub) return await show(app, v, { switches: true, address: true })
@@ -106,8 +109,7 @@ export async function instanceCli(argv: string[]): Promise<number> {
       if (r.changed) app.activity.record({ action: 'instance.site_address_changed', actor: { kind: 'system', id: 'cli', label: 'separe instance' }, target: { type: 'instance', id: 'site_address' }, details: { from: r.from, to: r.to, graceDays: r.graceDays, via: 'cli' } })
       out = r
     }
-    if (v.json) console.log(JSON.stringify(out, null, 2))
-    else console.log(sub === 'base-domain' ? renderBaseDomain(out as BaseDomainChange) : pos[1] === 'check' ? renderCheck(out as SiteAddressCheck) : 'affects' in (out as object) ? renderChange(out as ChangeResult) : `Site address: ${(out as { to: string }).to}`)
+    answer(v.json, out, sub === 'base-domain' ? renderBaseDomain(out as BaseDomainChange) : pos[1] === 'check' ? renderCheck(out as SiteAddressCheck) : 'affects' in (out as object) ? renderChange(out as ChangeResult) : success(`The site address is ${(out as { to: string }).to}`))
     return pos[1] === 'check' && !(out as SiteAddressCheck).ok ? 1 : 0
   } catch (e) {
     printError(e, { json: !!v.json, ...(v.json ? { print: (l: string) => console.log(l) } : {}) })
@@ -150,7 +152,7 @@ async function move(values: Values): Promise<number> {
   const dryRun = !!values['dry-run']
   try {
     const config = loadConfig()
-    const log = json ? () => {} : (l: string) => console.log(`  ${l}`)
+    const log = json ? () => {} : (l: string) => sayErr(`  ${l}`)
     if (/^postgres(ql)?:\/\//i.test(to)) {
       const { migrateDatabase } = await import('../store/migrate.ts')
       const from = str(values.from) ?? `sqlite:${join(config.dataDir, 'separe.db')}`
@@ -158,9 +160,9 @@ async function move(values: Values): Promise<number> {
       if (json) console.log(JSON.stringify(r, null, 2))
       else {
         const rows = r.tables.reduce((n, t) => n + t.source, 0)
-        console.log(`${dryRun ? 'Dry run: would copy' : 'Copied'} ${rows} row(s) in ${r.tables.length} table(s) from ${r.from} to ${r.to}${dryRun ? '' : ', counts verified'}`)
-        for (const w of r.warnings) console.log(`  warning: ${w}`)
-        if (!dryRun) console.log(`Next: set SEPARE_DATABASE_URL (and SEPARE_DATABASE_SCHEMA if you used --schema) and start Separe. Analytics and the firewall's shared state stay in SQLite files in SEPARE_DATA_DIR.`)
+        say(`${dryRun ? 'Dry run: would copy' : `${r.ok ? '✓' : FAIL_GLYPH} Copied`} ${plural(rows, 'row')} in ${plural(r.tables.length, 'table')} from ${r.from} to ${r.to}${!dryRun && r.ok ? ', counts verified' : ''}`)
+        for (const w of r.warnings) say(`! ${w}`)
+        if (!dryRun && r.ok) say(`Next: set SEPARE_DATABASE_URL (and SEPARE_DATABASE_SCHEMA if you used --schema) and start Separe. Analytics and the firewall's shared state stay in SQLite files in SEPARE_DATA_DIR.`)
       }
       return r.ok ? 0 : 1
     }
@@ -171,8 +173,8 @@ async function move(values: Values): Promise<number> {
       const r = await migrateMedia({ from: resolve(from.replace(/^local:(\/\/)?/i, '')), s3: config.s3, cacheDir: join(config.dataDir, 'cache', 'blobs'), dryRun, log })
       if (json) console.log(JSON.stringify(r, null, 2))
       else {
-        console.log(`${dryRun ? 'Dry run: would upload' : 'Uploaded'} ${dryRun ? r.files - r.existing : r.uploaded} of ${r.files} file(s) (${(r.bytes / 1048576).toFixed(1)} MB) from ${r.from} to ${r.to}; ${r.existing} already there`)
-        if (!dryRun) console.log(r.ok ? `Verified: all ${r.verified} file(s) are in the bucket. Set SEPARE_S3_URL on the server and restart.` : `Missing after upload: ${r.missing.slice(0, 10).join(', ')}${r.missing.length > 10 ? ', …' : ''}`)
+        say(`${dryRun ? 'Dry run: would upload' : `${r.ok ? '✓' : FAIL_GLYPH} Uploaded`} ${dryRun ? r.files - r.existing : r.uploaded} of ${plural(r.files, 'file')} (${(r.bytes / 1048576).toFixed(1)} MB) from ${r.from} to ${r.to}; ${r.existing} already there`)
+        if (!dryRun) say(r.ok ? `Verified: the bucket has ${r.verified === 1 ? 'the file' : `all ${plural(r.verified ?? 0, 'file')}`}.\nNext: set SEPARE_S3_URL on the server and restart.` : `Missing after upload: ${r.missing.slice(0, 10).join(', ')}${r.missing.length > 10 ? ', …' : ''}`)
       }
       return r.ok ? 0 : 1
     }
@@ -197,25 +199,25 @@ function renderView(s: SiteAddressView & { projectHosts: BaseDomainView }): stri
 }
 
 function renderBaseDomain(r: BaseDomainChange): string {
-  const lines = [r.dryRun ? `Dry run: project hosts ${r.from ?? 'off'} → ${r.to ?? 'off'} (nothing changed)` : r.changed ? `Project hosts: ${r.from ?? 'off'} → ${r.to ?? 'off'}` : `Project hosts are ${r.to ?? 'off'} already.`]
+  const lines = [r.dryRun ? `Dry run: project hosts ${r.from ?? 'off'} → ${r.to ?? 'off'} (nothing changed)` : r.changed ? success(`Project hosts: ${r.from ?? 'off'} → ${r.to ?? 'off'}`) : `Project hosts are ${r.to ?? 'off'} already.`]
   if (r.to) lines.push(`  https://<projectId>.${r.to}/v1/… serves each project's API`)
-  if (r.check) lines.push(`${r.check.ok ? 'ok   ' : 'warn '} ${r.check.message}`, ...(r.check.hint ? [`      ${r.check.hint}`] : []))
-  for (const w of r.warnings) if (!r.check || !w.startsWith(r.check.message)) lines.push(`warn  ${w}`)
+  if (r.check) lines.push(`${r.check.ok ? '✓' : '!'} ${r.check.message}`, ...(r.check.hint ? [`  ${r.check.hint}`] : []))
+  for (const w of r.warnings) if (!r.check || !w.startsWith(r.check.message)) lines.push(`! ${w}`)
   return lines.join('\n')
 }
 
 function renderCheck(c: SiteAddressCheck): string {
-  const lines = [`${c.ok ? 'ok   ' : 'fail '} ${c.message}`]
-  if (c.hint) lines.push(`      ${c.hint}`)
-  lines.push(`      DNS: A ${c.dns.a.join(', ') || '(none)'}; AAAA ${c.dns.aaaa.join(', ') || '(none)'}${c.dns.skipped ? ` (${c.dns.skipped})` : ''}`)
-  for (const a of c.roundTrip.attempts) lines.push(`      IPv${a.family}: ${a.ok ? `ok in ${a.ms} ms` : a.tested ? `failed (${a.status ? `HTTP ${a.status}` : a.error})` : `not tested (${a.error})`}`)
-  for (const w of c.warnings) lines.push(`warn  ${w}`)
+  const lines = [`${c.ok ? '✓' : FAIL_GLYPH} ${c.message}`]
+  if (c.hint) lines.push(`  ${c.hint}`)
+  lines.push(`  DNS: A ${c.dns.a.join(', ') || '(none)'}; AAAA ${c.dns.aaaa.join(', ') || '(none)'}${c.dns.skipped ? ` (${c.dns.skipped})` : ''}`)
+  for (const a of c.roundTrip.attempts) lines.push(`  IPv${a.family}: ${a.ok ? `ok in ${a.ms} ms` : a.tested ? `failed (${a.status ? `HTTP ${a.status}` : a.error})` : `not tested (${a.error})`}`)
+  for (const w of c.warnings) lines.push(`! ${w}`)
   return lines.join('\n')
 }
 
 function renderChange(r: ChangeResult): string {
   if (!r.changed && !r.dryRun) return `The site address is ${r.to} already.`
-  const lines = [r.dryRun ? `Dry run: ${r.from} → ${r.to} (nothing changed)` : `Changed: ${r.from} → ${r.to}`]
+  const lines = [r.dryRun ? `Dry run: ${r.from} → ${r.to} (nothing changed)` : success(`Changed the site address: ${r.from} → ${r.to}`)]
   if (r.checks) lines.push(renderCheck(r.checks))
   if (r.certificate) lines.push(`Certificate: ${r.certificate.issuer ?? '?'}, valid to ${r.certificate.validTo ?? '?'}`)
   if (r.previous) lines.push(`${r.from} redirects to ${r.to} until ${r.previous.until}`)

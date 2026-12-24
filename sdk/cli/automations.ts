@@ -8,7 +8,7 @@
 // Lists, runs, enabling by hand and approval tasks are routes: `separe api GET automations` and the MCP tools.
 import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { basename, join, resolve } from 'node:path'
-import { CliError } from './tty.ts'
+import { CliError, plural } from './tty.ts'
 import { stableStringify } from './json.ts'
 import { hasLocalServer, localEngine } from './local-backend.ts'
 import type { CliApi } from './remote.ts'
@@ -119,18 +119,19 @@ export async function applyAutomations(api: CliApi, list: LoadedAutomation[], pl
   }
 }
 
-/** `separe pull automations`: every automation's draft into <dir>/<id>.json, with `"enabled": true` when it is on. */
-export async function pullAutomations(api: CliApi, dir: string, print: (line: string) => void): Promise<void> {
+/** `separe pull automations`: every automation's draft into <dir>/<id>.json, with `"enabled": true` when it is on; resolves with the file names. */
+export async function pullAutomations(api: CliApi, dir: string, name: string, print: (line: string) => void): Promise<{ written: string[]; unchanged: string[] }> {
   const r = await api.call<{ automations: Automation[] }>('GET', '/automations')
   mkdirSync(dir, { recursive: true })
-  let written = 0
+  const written: string[] = [], unchanged: string[] = []
   for (const a of r.automations) {
     const file = join(dir, `${a.id}.json`)
     const text = fileText(a.draft, a.enabled)
-    if (existsSync(file) && readFileSync(file, 'utf8') === text) continue
+    if (existsSync(file) && readFileSync(file, 'utf8') === text) { unchanged.push(`${a.id}.json`); continue }
     writeFileSync(file, text)
-    written++
-    print(`  wrote ${file}`)
+    written.push(`${a.id}.json`)
   }
-  print(`✓ ${r.automations.length} automation${r.automations.length === 1 ? '' : 's'} from ${api.label}: ${written} written, ${r.automations.length - written} unchanged`)
+  print(`✓ Pulled ${plural(r.automations.length, 'automation')} from ${api.label} into ${name}: ${written.length} written, ${unchanged.length} unchanged`)
+  for (const f of written) print(`  ${f}`)
+  return { written, unchanged }
 }

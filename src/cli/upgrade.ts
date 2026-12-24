@@ -20,7 +20,7 @@ import { spawnSync } from 'node:child_process'
 import { createInterface } from 'node:readline/promises'
 import { loadConfig, type Config } from '../config.ts'
 import { VERSION } from '../version.ts'
-import { CliError, printError } from '../../sdk/cli/tty.ts'
+import { CliError, plural, printError, say, sayErr, success } from '../../sdk/cli/tty.ts'
 import { str } from '../../sdk/cli/args.ts'
 import { compareVersions, changeKind, normalizeVersion } from '../lib/semver.ts'
 import { entryTitle, notesSpan, parseChangelog, summarizeNotes } from '../updates/notes.ts'
@@ -151,7 +151,7 @@ export function migrationSummary(d: Pick<PlanDatabase, 'pending' | 'state' | 'st
   if (!d.state) return null
   if (d.state === 'empty') return 'A new database: the next start creates the schema'
   if (d.state === 'unknown') {
-    if (d.unknown.length) return `The new version does not know ${d.unknown.length} migration(s) this database records (${d.unknown.slice(0, 3).join(', ')}), so it will refuse to start on it (database_schema_unknown)`
+    if (d.unknown.length) return `The new version does not know ${plural(d.unknown.length, 'migration')} this database records (${d.unknown.slice(0, 3).join(', ')}), so it will refuse to start on it (database_schema_unknown)`
     return `The schema of the database does not match the squash record of ${d.stamps[0]?.version}, so the new version will refuse to start on it (database_schema_unknown)`
   }
   if (d.state === 'current') return 'No migrations to run: the database is up to date for the new version'
@@ -448,7 +448,7 @@ export async function runUpgrade(plan: UpgradePlan, opts: { config: Config; rest
       // TES-435: the server backup archive made before the upgrade (databases only), with the server's own restore.
       const { restoreServer } = await import('../backups/restore.ts')
       const passphrase = state.backup.encrypted ? archivePassphrase(opts.config, opts.passphraseFile) : undefined
-      const r = await restoreServer(opts.config, state.backup.path, { passphrase, log: opts.quiet ? undefined : (l) => console.log(`  ${l}`) })
+      const r = await restoreServer(opts.config, state.backup.path, { passphrase, log: opts.quiet ? undefined : (l) => sayErr(`  ${l}`) })
       kept = r.safetyDir
       // Run as root (sudo): the restored files belong to the data directory's owner, as before.
       const owner = statSync(opts.config.dataDir)
@@ -551,10 +551,10 @@ export async function upgradeCli(argv: string[]): Promise<number> {
     const text = renderPlan(plan, dryRun)
     if (dryRun || plan.upToDate || !plan.modifies) {
       if (json) console.log(JSON.stringify({ ok: true, dryRun, upgraded: false, plan }, null, 2))
-      else console.log(text)
+      else say(text)
       return !dryRun && !plan.upToDate && !plan.modifies ? 2 : 0
     }
-    if (!json) console.log(text + '\n')
+    if (!json) say(text + '\n')
     if (!v.yes) {
       const q = plan.action === 'rollback' ? `Roll back to ${plan.target} and replace the database with the pre-upgrade backup?` : `Upgrade to ${plan.target}?`
       if (!process.stdin.isTTY || json) { printError(new CliError(`${plan.action === 'rollback' ? 'Rolling back' : 'Upgrading'} needs confirmation`, { code: 'confirmation_required', hint: 'Run with --dry-run to see the plan, then with --yes' }), { json, print: json ? (l) => console.log(l) : undefined }); return 1 } // TES-467: one rule, exit 1
@@ -565,11 +565,11 @@ export async function upgradeCli(argv: string[]): Promise<number> {
     else {
       const out: string[] = []
       if (plan.action === 'rollback') {
-        out.push(`Rolled back to ${PKG} ${result.installed}.`)
+        out.push(success(`Rolled back to ${PKG} ${result.installed}.`))
         if (result.keptDatabase) out.push(`The database from after the upgrade is kept at ${result.keptDatabase}.`)
         if (result.note) out.push(result.note)
       } else {
-        out.push(`Installed ${PKG} ${result.installed}.`)
+        out.push(success(`Installed ${PKG} ${result.installed}.`))
         if (result.archive) out.push(`Backup: server backup archive ${result.archive.id} (${result.backup}${result.archive.targets.length ? `, on ${result.archive.targets.join(', ')}` : ''}). separe upgrade --rollback puts it back.`)
         else if (result.backup) out.push(`Backup: ${result.backup} (separe upgrade --rollback puts it back).`)
         if (result.note) out.push(result.note)
@@ -577,7 +577,7 @@ export async function upgradeCli(argv: string[]): Promise<number> {
         else if (result.pending) out.push(result.pending.length ? `${result.pending.length} migration${result.pending.length === 1 ? '' : 's'} will run on the next start: ${result.pending.join(', ')}.` : 'No migrations to run.')
       }
       out.push(result.restarted === true ? `Restarted ${v.restart}.` : result.restarted === false ? `systemctl restart ${v.restart} failed: restart the server yourself.` : 'Restart the server now (e.g. sudo systemctl restart separe); it applies migrations on start. Then run separe doctor.')
-      console.log(out.join('\n'))
+      for (const l of out) say(l)
     }
     return 0
   } catch (e) {

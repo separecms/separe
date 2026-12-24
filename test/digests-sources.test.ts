@@ -295,7 +295,7 @@ test('MCP: call_api pauses and resumes the digests; a credential without admin i
 test('CLI: separe digest list, preview and send, locally and over HTTP; a token without admin is refused', async () => {
   const { digestCli } = await import('../sdk/cli/digest.ts')
   const out: string[] = []
-  const local = (args: string[]) => digestCli(args, (l) => out.push(l), { app, cwd: h.dir })
+  const local = (args: string[]) => digestCli(args, (l) => out.push(l), { app, cwd: h.dir, error: (l) => out.push(l) })
   assert.equal(await local(['list', '--project', pid]), 0, out.join('\n'))
   assert.ok(out.some((l) => l.includes('Paused one') && l.includes(weeklyId)), out.join('\n'))
   out.length = 0
@@ -306,12 +306,12 @@ test('CLI: separe digest list, preview and send, locally and over HTTP; a token 
   assert.match(out.join('\n'), /confirmation_required/)
   out.length = 0
   assert.equal(await local(['send', weeklyId, '--project', pid, '--dry-run']), 0)
-  assert.ok(out.some((l) => l.startsWith('Would send')))
+  assert.ok(out.some((l) => l.startsWith('Dry run: would send')))
   assert.equal(await local(['list', '--instance', '--json']), 0)
   assert.equal(await local(['list', '--instance', '--org', 'x']), 1)
   // Over HTTP with tokens.
   const viaHttp = ((url: string, init?: RequestInit) => h.http.request(url, init)) as (url: string, init?: RequestInit) => Promise<Response>
-  const remote = (args: string[], token: string) => digestCli([...args, '--url', 'http://cms.test', '--project', pid, '--token', token], (l) => out.push(l), { fetch: viaHttp, cwd: h.dir })
+  const remote = (args: string[], token: string) => digestCli([...args, '--url', 'http://cms.test', '--project', pid, '--token', token], (l) => out.push(l), { fetch: viaHttp, cwd: h.dir, error: (l) => out.push(l) })
   out.length = 0
   assert.equal(await remote(['send', weeklyId, '--yes'], await h.token(['admin'])), 0, out.join('\n'))
   assert.ok(out.some((l) => l.startsWith('✓ Sent')))

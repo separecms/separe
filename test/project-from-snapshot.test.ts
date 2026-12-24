@@ -279,7 +279,7 @@ test('on the server itself: separe-server backup restore --new-project, also for
   assert.match(listed.all, new RegExp(id))
   const dry = await run('restore', id, '--project', pid, '--new-project', '--dry-run')
   assert.equal(dry.code, 0, dry.all)
-  assert.match(dry.all, /\[dry run\] A new project "Command shop \(restored\)"[\s\S]*Off in the new project:\n {2}Webhooks/)
+  assert.match(dry.all, /a new project "Command shop \(restored\)"[\s\S]*Off in the new project:\n {2}Webhooks/)
   const made = await run('restore', id, '--project', pid, '--new-project', '--name', 'From the shell', '--json')
   assert.equal(made.code, 0, made.all)
   assert.match(made.all, /"name": "From the shell"/)

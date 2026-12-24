@@ -6,7 +6,7 @@
 //   separe firewall update-lists [--file lists.json | --reset | --sources <ids|none>] [--dry-run] [--force]
 import { parseArgs } from './args.ts'
 import { resolve } from 'node:path'
-import { CliError, printError } from './tty.ts'
+import { CliError, FAIL_GLYPH, answer, minute, plural, printError, printTable, renamed, say, success } from './tty.ts'
 import { str, readJsonFile } from './args.ts'
 import { localServer } from './local-backend.ts'
 import { unknownSubcommand } from './commands.ts'
@@ -36,13 +36,15 @@ export async function firewallCli(argv: string[]): Promise<number> {
   if (!sub) {
     const sources = fw.listSources()
     const bans = allBans(app)
-    if (values.json) { console.log(JSON.stringify({ lists: fw.listsInfo(), sources: sources.sources, custom: sources.custom, bans }, null, 2)); return 0 }
     const info = fw.listsInfo() as { version?: string; source?: string; names?: Record<string, number> }
-    console.log(`Lists ${info.version ?? '?'} (${info.source ?? 'builtin'})${info.names ? `: ${Object.entries(info.names).map(([n, c]) => `${n} ${c}`).join(', ')}` : ''}`)
-    for (const x of sources.sources) console.log(`  ${x.enabled ? 'on ' : 'off'}  ${x.id.padEnd(20)} ${x.licence}  ${x.homepage}`)
-    console.log(`  Lists URL: ${sources.custom.url ?? 'not set (SEPARE_FIREWALL_LISTS_URL)'}`)
-    console.log(bans.length ? `\nBans (${bans.length})` : '\nNo bans')
-    for (const b of bans) console.log(`  ${b.target.padEnd(24)} ${b.scope.padEnd(12)} until ${b.until}  ${String(b.hits).padStart(6)} hits  ${b.auto ? 'auto-ban' : 'manual'}: ${b.reason}`)
+    answer(values.json, { lists: info, sources: sources.sources, custom: sources.custom, bans }, () => {
+      say(`Lists ${info.version ?? '?'} (${info.source ?? 'builtin'})${info.names ? `: ${Object.entries(info.names).map(([n, c]) => `${n} ${c}`).join(', ')}` : ''}`)
+      say(`  Lists URL: ${sources.custom.url ?? 'not set (SEPARE_FIREWALL_LISTS_URL)'}`)
+      say('\nPublic sources')
+      printTable(sources.sources.map((x) => [x.enabled ? 'on' : 'off', x.id, x.homepage, x.licence]), { header: ['STATE', 'SOURCE', 'HOMEPAGE', 'LICENCE'], status: [0], indent: 2 })
+      say(bans.length ? `\nBans (${bans.length})` : '\nNo bans')
+      if (bans.length) printTable(bans.map((b) => [b.target, b.scope, b.until ? minute(b.until) : '', String(b.hits), b.auto ? 'auto-ban' : 'manual', b.reason]), { header: ['TARGET', 'SCOPE', 'UNTIL', 'HITS', 'KIND', 'REASON'], indent: 2 })
+    })
     return 0
   }
   // update-lists
@@ -50,36 +52,8 @@ export async function firewallCli(argv: string[]): Promise<number> {
   const picked = [values.file, values.reset, values.sources].filter((x) => x !== undefined && x !== false).length
   if (picked > 1) { printError(new CliError('--file, --reset and --sources do not go together', { code: 'bad_request', hint: 'separe firewall update-lists --sources ai-robots-txt --dry-run' })); return 1 }
   try {
-    const file = str(values.file)
-    if (file || values.reset || (!values.sources && fw.listSources().custom.configured)) {
-      const doc = file ? readJsonFile(resolve(file), file) : undefined
-      const r = values.reset ? fw.resetLists(opts) : file ? fw.applyListsDocument(doc, { source: 'file', by: 'cli' }, opts) : await fw.updateListsFromUrl(opts)
-      for (const [name, d] of Object.entries(r.diff)) console.log(`  ${name}: +${d.added.length} -${d.removed.length}${d.added.length ? `  (added ${d.added.slice(0, 5).join(', ')}${d.added.length > 5 ? ', …' : ''})` : ''}`)
-      if (!r.changed) console.log(`Lists unchanged (${r.lists.version})`)
-      else console.log(`${r.dryRun ? 'Dry run: would activate' : 'Active:'} lists ${r.lists.version} (${r.lists.source})${r.dryRun ? '' : '. A running server picks them up within a minute'}`)
-      if (r.changed && !r.dryRun) fw.syncShared() // tell other processes at once when the shared backend is on
-      if (file || values.reset) return 0
-    }
-    // The public sources: --sources chooses them (stored), then they are checked and merged.
-    const ids = str(values.sources)
-    if (ids !== undefined) {
-      if (opts.dryRun) console.log(`Dry run: the sources would be ${ids === 'none' ? 'none' : ids}`)
-      else {
-        const r = fw.setListSources(ids === 'none' ? [] : ids.split(',').map((x) => x.trim()).filter(Boolean), { by: 'cli', actor })
-        console.log(`Sources: ${r.selected.join(', ') || 'none'}`)
-      }
-    }
-    if (!fw.listSources().selected.length && ids === undefined) {
-      if (!fw.listSources().custom.configured) console.log('No public sources are chosen and no lists URL is set: nothing to update. Next: separe firewall update-lists --sources ai-robots-txt,crawler-user-agents')
-      return 0
-    }
-    if (ids === 'none' || (ids !== undefined && opts.dryRun)) return 0
-    const check = await fw.checkLists({ by: 'cli', actor })
-    printCheck(check)
-    if (opts.dryRun || check.upToDate) return 0
-    const r = await fw.applyLists({ checkId: check.id, by: 'cli', actor })
-    console.log(`Applied: ${Object.entries(r.lists.added ?? {}).map(([n, c]) => `${n} ${c}`).join(', ')} entries from sources. A running server picks them up within a minute`)
-    fw.syncShared()
+    const report = await updateLists(fw, values, opts, actor)
+    answer(values.json, report, () => printUpdate(report))
     return 0
   } catch (e) {
     printError(e)
@@ -89,15 +63,82 @@ export async function firewallCli(argv: string[]): Promise<number> {
 
 type Fw = import('../../src/firewall/index.ts').Firewall
 
-function printCheck(c: Awaited<ReturnType<Fw['checkLists']>>) {
-  for (const s of c.sources) {
-    const v = s.version ? ` ${s.version.etag ?? s.version.sha256.slice(0, 12)}` : ''
-    const skipped = Object.entries(s.skipped).map(([r, n]) => `${r} ${n}`).join(', ')
-    console.log(`  ${s.id}${v}: ${s.error ? `failed (${s.error.message}); keeps ${s.kept} entries` : `${s.total} in the source, ${s.merged} new`}${skipped ? `; skipped: ${skipped}` : ''}`)
+type Lists = ReturnType<Fw['applyListsDocument']>
+type Check = Awaited<ReturnType<Fw['checkLists']>>
+type Diff = Record<string, { added: (string | { pattern: string })[]; removed: unknown[] }>
+
+/** What `update-lists` did, or with --dry-run would do (its --json). The parts that did not run are left out. */
+interface UpdateReport {
+  dryRun: boolean
+  /** Whether lists or sources changed (with --dry-run: would change). */
+  changed: boolean
+  /** The lists of the file, the lists URL or the release. */
+  lists?: Lists
+  /** The public sources chosen with --sources. */
+  sources?: string[]
+  /** What the check of the public sources found. */
+  check?: Check
+  /** The entries per list that came from the public sources. */
+  applied?: Record<string, number>
+}
+
+async function updateLists(fw: Fw, values: Record<string, string | boolean | undefined>, opts: { dryRun: boolean; force: boolean; by: string }, actor: { kind: 'system'; id: null; label: string }): Promise<UpdateReport> {
+  const report: UpdateReport = { dryRun: opts.dryRun, changed: false }
+  const file = str(values.file)
+  if (file || values.reset || (!values.sources && fw.listSources().custom.configured)) {
+    const doc = file ? readJsonFile(resolve(file), file) : undefined
+    report.lists = values.reset ? fw.resetLists(opts) : file ? fw.applyListsDocument(doc, { source: 'file', by: 'cli' }, opts) : await fw.updateListsFromUrl(opts)
+    report.changed = report.lists.changed
+    if (report.changed && !opts.dryRun) fw.syncShared() // tell other processes at once when the shared backend is on
+    if (file || values.reset) return report
   }
-  if (c.custom) console.log(`  lists URL: ${c.custom.status}${c.custom.version ? ` (${c.custom.version})` : ''}`)
-  for (const [name, d] of Object.entries(c.diff)) console.log(`  ${name}: +${d.added.length} -${d.removed.length}${d.added.length ? `  (added ${d.added.slice(0, 5).map((x) => x.pattern).join(', ')}${d.added.length > 5 ? ', …' : ''})` : ''}`)
-  console.log(c.upToDate ? 'The lists are up to date' : `Check ${c.id}: ${Object.values(c.counts).reduce((n, x) => n + x.added + x.removed, 0)} changes`)
+  // The public sources: --sources chooses them (stored), then they are checked and merged.
+  const ids = str(values.sources)
+  if (ids !== undefined) {
+    const chosen = ids === 'none' ? [] : ids.split(',').map((x) => x.trim()).filter(Boolean)
+    const before = fw.listSources().selected
+    report.sources = opts.dryRun ? chosen : fw.setListSources(chosen, { by: 'cli', actor }).selected
+    report.changed ||= [...before].sort().join() !== [...report.sources].sort().join()
+    if (ids === 'none' || opts.dryRun) return report
+  } else if (!fw.listSources().selected.length) return report
+  report.check = await fw.checkLists({ by: 'cli', actor })
+  report.changed ||= !report.check.upToDate
+  if (opts.dryRun || report.check.upToDate) return report
+  report.applied = (await fw.applyLists({ checkId: report.check.id, by: 'cli', actor })).lists.added ?? {}
+  fw.syncShared()
+  return report
+}
+
+const PICKED_UP = 'A running server picks them up within a minute.'
+const counts = (x: Record<string, number>): string => Object.entries(x).map(([n, c]) => `${n} ${c}`).join(', ')
+
+/** What changes per list, a line each. */
+function printDiff(diff: Diff): void {
+  for (const [name, d] of Object.entries(diff)) {
+    const some = d.added.slice(0, 5).map((x) => (typeof x === 'string' ? x : x.pattern)).join(', ')
+    say(`  ${name}: +${d.added.length} -${d.removed.length}${some ? ` (added ${some}${d.added.length > 5 ? ', …' : ''})` : ''}`)
+  }
+}
+
+function printUpdate(r: UpdateReport): void {
+  const { lists, sources, check } = r
+  if (lists) {
+    say(!lists.changed ? `The lists are unchanged (${lists.lists.version})` : r.dryRun ? `Dry run: would activate lists ${lists.lists.version} (${lists.lists.source})` : success(`Activated lists ${lists.lists.version} (${lists.lists.source}). ${PICKED_UP}`))
+    printDiff(lists.diff)
+  }
+  if (sources) say(r.dryRun ? `Dry run: the sources would be ${sources.join(', ') || 'none'}` : success(`Sources: ${sources.join(', ') || 'none'}`))
+  if (check) {
+    say(check.upToDate ? 'The lists are up to date' : `Check ${check.id}: ${plural(Object.values(check.counts).reduce((n, x) => n + x.added + x.removed, 0), 'change')}`)
+    for (const s of check.sources) {
+      const v = s.version ? ` ${s.version.etag ?? s.version.sha256.slice(0, 12)}` : ''
+      const skipped = counts(s.skipped)
+      say(`  ${s.error ? FAIL_GLYPH : '✓'} ${s.id}${v}: ${s.error ? `failed (${s.error.message}); keeps ${plural(s.kept, 'entry', 'entries')}` : `${s.total} in the source, ${s.merged} new`}${skipped ? `; skipped: ${skipped}` : ''}`)
+    }
+    if (check.custom) say(`  Lists URL: ${check.custom.status}${check.custom.version ? ` (${check.custom.version})` : ''}`)
+    printDiff(check.diff)
+  }
+  if (r.applied) say(success(`Applied the entries of the sources: ${counts(r.applied)}. ${PICKED_UP}`))
+  if (!lists && !sources && !check) say(`No public sources are chosen and no lists URL is set: nothing to update.\nNext: ${renamed('separe firewall update-lists', 'err')} --sources ai-robots-txt,crawler-user-agents`)
 }
 
 /** TES-767: block and unblock on this machine's data (the server's own code, like Server admin › Live traffic). */
@@ -112,18 +153,20 @@ async function blockCli(sub: 'block' | 'unblock', positionals: string[], values:
     const input = blockInput(app, { target, scope: values.scope, ...(sub === 'block' ? { duration: values.duration, reason: values.reason, mode: values.mode } : {}), dryRun: !!values['dry-run'] }, { duration: sub === 'block' })
     const cli = { kind: 'anonymous' } as const // the server CLI: recorded as the system (cli)
     const r = sub === 'block' ? blockClient(app, input, cli) : unblockClient(app, input, cli)
-    if (values.json) { console.log(JSON.stringify(r, null, 2)); return 0 }
+    // Stored and announced before the answer, in every form of it (--json too).
+    if (!input.dryRun) { firewall(app).flushBans(); firewall(app).syncShared() }
+    if (values.json) { answer(true, r, ''); return 0 }
+    const done = (did: string, would: string, what: string) => say(r.dryRun ? `Dry run: would ${would} ${what}` : success(`${did} ${what}`))
     if (sub === 'block') {
       const b = r as ReturnType<typeof blockClient>
-      console.log(`${b.dryRun ? 'Dry run: would block' : 'Blocked'} ${b.plan.target} in ${b.plan.scope}${b.plan.until ? ` until ${b.plan.until}` : ' (blocked-clients rule)'}`)
-      console.log(`  last 24 hours: ${b.preview.securityEvents} security events${b.preview.requests !== null ? `, ${b.preview.requests} logged requests` : ''}`)
-      if ('warning' in b && b.warning) console.log(`  ${b.warning}`)
+      done('Blocked', 'block', `${b.plan.target} in ${b.plan.scope}${b.plan.until ? ` until ${minute(b.plan.until)} UTC` : ' (blocked-clients rule)'}`)
+      say(`  Last 24 hours: ${plural(b.preview.securityEvents, 'security event')}${b.preview.requests !== null ? `, ${plural(b.preview.requests, 'logged request')}` : ''}`)
+      if ('warning' in b && b.warning) say(`! ${b.warning}`)
     } else {
       const u = r as ReturnType<typeof unblockClient>
-      console.log(`${u.dryRun ? 'Dry run: would lift' : 'Lifted'} ${[u.plan.ban ? 'the ban' : null, u.plan.rule ? 'the permanent block' : null].filter(Boolean).join(' and ')} of ${u.plan.target} in ${u.plan.scope}`)
+      done('Lifted', 'lift', `${[u.plan.ban ? 'the ban' : null, u.plan.rule ? 'the permanent block' : null].filter(Boolean).join(' and ')} of ${u.plan.target} in ${u.plan.scope}`)
     }
-    if (!input.dryRun) { firewall(app).flushBans(); firewall(app).syncShared() }
-    if (!input.dryRun) console.log('A running server picks the change up within a minute (with SEPARE_FIREWALL_SHARED=sqlite at once; a ban by this command is otherwise read on its next start)')
+    if (!input.dryRun) say('  A running server picks the change up within a minute (with SEPARE_FIREWALL_SHARED=sqlite at once; a ban by this command is otherwise read on its next start).')
     return 0
   } catch (e) { printError(e); return 1 }
 }
