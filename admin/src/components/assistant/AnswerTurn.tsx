@@ -77,13 +77,16 @@ export function AnswerTurn({ turn: t, chat, onRetry }: { turn: Turn; chat: Chat;
       {t.content && <div className={cn(t.streaming && 'assistant-streaming')} data-streaming={t.streaming || undefined}><AssistantMarkdown text={t.content} pid={pid} ds={ds} citations={t.citations} /></div>}
       {/* TES-934: one line that says what it is doing now; the finished steps are above it. LiveStatus reads it out. */}
       {line && <div className="flex min-w-0 items-center gap-2 text-xs text-muted-foreground" data-testid="assistant-doing"><Loader2 className="size-3.5 shrink-0 animate-spin motion-reduce:animate-none" aria-hidden /><span className="min-w-0 truncate" title={line}>{line}…</span></div>}
+      {/* TES-1000: in a conversation of someone else (an admin reads it) the cards say what happened and do nothing. */}
+      {(t.proposals.length > 0 || t.steps.some((s) => s.held)) && <fieldset disabled={chat.readOnly} className="min-w-0 space-y-2">
       {t.proposals.map((pr) => pr.kind === 'schema' && pr.schema
         ? <SchemaProposalCard key={pr.id} anchor={anchor(pr.id)} proposal={{ ...pr, schema: pr.schema }} href={pathOf(pr)} tasksHref={`/p/${pid}/${pr.dataset}/inbox?tab=tasks&view=review`} busy={busy?.id === pr.id && busy.kind !== 'run' && busy.kind !== 'cancel' ? busy.kind : null} onApply={(o) => void chat.decide(pr, 'apply', o)} onDiscard={() => void chat.decide(pr, 'discard')} onRequest={() => void chat.request(pr)} onUndo={() => void chat.undo(pr)} name={name} termsHref={(x) => `/p/${pid}/${pr.dataset}/content/${encodeURIComponent(x)}`} />
-        : <ProposalCard key={pr.id} anchor={anchor(pr.id)} proposal={pr} name={name} href={pathOf(pr)} readOnly={false} busy={busy?.id === pr.id && (busy.kind === 'apply' || busy.kind === 'discard') ? busy.kind : null} onApply={(paths) => void chat.decide(pr, 'apply', paths ? { paths } : {})} onDiscard={() => void chat.decide(pr, 'discard')} />)}
+        : <ProposalCard key={pr.id} anchor={anchor(pr.id)} proposal={pr} name={name} href={pathOf(pr)} readOnly={chat.readOnly} busy={busy?.id === pr.id && (busy.kind === 'apply' || busy.kind === 'discard') ? busy.kind : null} onApply={(paths) => void chat.decide(pr, 'apply', paths ? { paths } : {})} onDiscard={() => void chat.decide(pr, 'discard')} />)}
       {t.steps.filter((s) => s.held).map((s) => (
         <CallCard key={s.held!.approvalId} anchor={anchor(s.held!.approvalId)} call={s.held!} {...(pid ? { to: (...x: (string | undefined)[]) => `/p/${pid}/${ds}/${x.map((s) => encodeURIComponent(s ?? '')).join('/')}`, dataset: ds, onNavigate: keepChat } : {})} appliesFirst={appliesFirst(s.held!)} secrets={secrets[s.held!.approvalId]} busy={busy?.id === s.held!.approvalId && (busy.kind === 'run' || busy.kind === 'cancel') ? busy.kind : null}
           onRun={() => void chat.decideCall(s.held!, 'run')} onCancel={() => void chat.decideCall(s.held!, 'cancel')} />
       ))}
+      </fieldset>}
       {craft && <ApplyAll turn={t} chat={chat} />}
       {t.citations.length > 0 && <Sources citations={t.citations} />}
       {t.error && <div data-testid="assistant-error" data-code={t.error.code}><TurnErrorView error={t.error} who={errorWho} onRetry={t.retried ? undefined : onRetry} /></div>}
@@ -94,8 +97,8 @@ export function AnswerTurn({ turn: t, chat, onRetry }: { turn: Turn; chat: Chat;
         <RunLine runId={t.runId ?? null} summary={t.runSummary ?? null} usage={used ? t.usage! : null} model={t.model ?? null} pid={pid} ds={ds}
           leading={<>
             {t.content && <CopyAnswer text={t.content} />}
-            {t.messageId && t.content && pid && <AnswerFeedback pid={pid} target={{ messageId: t.messageId }} value={chat.ratings.byMessage.get(t.messageId) ?? null} onChange={(v) => t.messageId && chat.ratings.set(t.messageId, v)} />}
-            {memory.can && t.content && !t.remember && (
+            {t.messageId && t.content && pid && !chat.readOnly && <AnswerFeedback pid={pid} target={{ messageId: t.messageId }} value={chat.ratings.byMessage.get(t.messageId) ?? null} onChange={(v) => t.messageId && chat.ratings.set(t.messageId, v)} />}
+            {memory.can && t.content && !t.remember && !chat.readOnly && (
               <Tooltip><TooltipTrigger asChild>
                 <Button type="button" variant="ghost" size="icon-xs" className="size-6 text-muted-foreground" aria-label="Remember something from this chat" onClick={() => memory.start(t)} data-testid="assistant-remember-start"><Bookmark className="size-3.5" /></Button>
               </TooltipTrigger><TooltipContent>Remember…</TooltipContent></Tooltip>

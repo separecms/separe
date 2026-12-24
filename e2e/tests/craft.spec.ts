@@ -455,3 +455,68 @@ test('Craft: a conversation moves in from the panel, a spent budget leaves it to
     expect(errors).toEqual([])
   } finally { await api.dispose(); await context.close() }
 })
+
+test('Craft: loading, a server error, the keyboard, a long title, reduced motion, and a conversation of someone else', async ({ browser }) => {
+  const { context, page, errors } = await open(browser)
+  const api = await adminApi()
+  const email = `${uid('writer-')}@craft.test`
+  await ok(api.post('/v1/instance/users', { data: { email, name: 'Writer', password: 'writer-password-1' } }))
+  await ok(api.post(`/v1/projects/${PID}/members`, { data: { email, role: 'editor' } }))
+  const writer = await request.newContext({ baseURL: url })
+  try {
+    await page.setViewportSize({ width: 1280, height: 720 })
+    await page.emulateMedia({ reducedMotion: 'reduce' })
+    // Loading, then a failed status with a way to try again.
+    const status = '**/ai/assistant/status?*surface=craft*'
+    let release = () => {}
+    const held = new Promise<void>((r) => { release = r })
+    await page.route(status, async (route) => { await held; await route.fulfill({ status: 500, contentType: 'application/json', body: '{"error":{"code":"internal","message":"Something broke"}}' }) })
+    await page.goto(`/admin/p/${PID}/production/craft`)
+    await expect(page.getByLabel('Loading Craft')).toBeVisible()
+    await shot(page, 'craft-loading')
+    release()
+    await expect(page.getByText('Craft could not be loaded')).toBeVisible()
+    await shot(page, 'craft-error')
+    await page.unroute(status)
+    await page.getByRole('button', { name: /Try again|Retry/ }).click()
+    const input = page.getByTestId('assistant-input')
+    await expect(input).toBeFocused()
+    await noOverflow(page)
+
+    // Everything in the message box is reached with Tab, then the starters.
+    const reached: string[] = []
+    for (let i = 0; i < 8; i++) { await page.keyboard.press('Tab'); reached.push(await page.evaluate(() => (document.activeElement as HTMLElement | null)?.dataset.testid ?? '')) }
+    expect(reached).toContain('voice-button')
+    expect(reached.indexOf('craft-starter')).toBeGreaterThan(reached.indexOf('voice-button'))
+
+    // One calm level with reduced motion.
+    await page.getByTestId('voice-button').click()
+    await expect(page.getByTestId('voice-time')).toHaveText('0:01')
+    await expect(page.getByTestId('voice-level')).not.toHaveAttribute('data-level')
+    await page.getByTestId('voice-cancel').click()
+    await expect(input).toBeFocused()
+
+    // A long title is cut in the list and in the header; a search without a match says so.
+    const long = 'Hello, we need a complete overview of every landing page of the spring campaign with its owner'
+    await input.fill(long)
+    await input.press('Enter')
+    await expect(page.getByTestId('assistant-answer').last()).toContainText('Hello.')
+    await expect(page.getByTestId('craft-title')).toContainText('Hello, we need')
+    await noOverflow(page)
+    await page.getByLabel('Search your conversations').fill('zeppelinquark')
+    await expect(page.getByTestId('assistant-conversations')).toHaveCount(0)
+    await shot(page, 'craft-no-match')
+
+    // Someone else's conversation: an admin who may read it cannot write in it.
+    const login = await ok(writer.post('/v1/auth/login', { data: { email, password: 'writer-password-1' } }))
+    const r = await writer.post(`/p/${PID}/v1/ai/assistant/production`, { data: { message: 'Hello from the writer', surface: 'craft' }, headers: { 'x-csrf-token': (await login.json()).csrfToken } })
+    const id = /"id":"([^"]+)"/.exec((await r.text()).split('event: conversation')[1])![1]
+    await page.goto(`/admin/p/${PID}/production/craft/${id}`)
+    await expect(page.getByTestId('craft-read-only')).toBeVisible()
+    await expect(input).toHaveCount(0)
+    await expect(page.getByTestId('assistant-answer').last()).toContainText('Hello.')
+    await expect(page.getByTestId('assistant-remember-start')).toHaveCount(0)
+    await shot(page, 'craft-read-only')
+    expect(errors).toEqual([])
+  } finally { await writer.dispose(); await api.dispose(); await context.close() }
+})

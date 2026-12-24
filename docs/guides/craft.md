@@ -8,7 +8,7 @@ Craft is a full screen for building with AI. You say what you want to have. Craf
 
 In the Studio: [Build with Craft](../manual/craft.md).
 
-It is the [AI assistant](ai-assistant.md) with more room. The access, the budget, the AI log, [Ask or Do it](ai-assistant.md#ask-or-do-it) and the rules for changes are the same.
+It is the [AI assistant](ai-assistant.md) with more room and [higher limits per message](ai-assistant.md#limits). The access, the budget, the AI log, [Ask or Do it](ai-assistant.md#ask-or-do-it) and the rules for changes are the same.
 
 **On this page**
 
@@ -71,17 +71,15 @@ Some changes always need a click of their own:
 
 ## Speak a message
 
-The microphone in the message box records a message and turns it into text. It is in Craft and in the assistant's panel. The words go into the message box at the caret. Nothing is sent by itself.
+The microphone is in the message box of Craft and of the assistant's panel. Your words go to the caret. Limits, costs and setup: [Speak instead of typing](ai-assistant.md#speak-instead-of-typing).
 
-A recording has at most 5 minutes and stops by itself then. Separe does not store it. If turning it into text fails, **Send it again** uses the same recording.
+If turning the recording into text fails, **Send it again** uses the same recording.
 
 What turns speech into text:
 
-1. **The server's transcription model**, when it has one: Server admin › AI › Use for › Transcription.
+1. **The server's transcription model**, when it has one.
 2. **The browser's own speech recognition**, in browsers that have one. The Studio says first that the maker of the browser may process what you say. The notice shows once per browser.
 3. **Neither:** the button is crossed out. A click on it says why.
-
-Browsers give the microphone only to pages on `https` or on `localhost`. The Studio needs no setting for that.
 
 ## Outside projects
 
