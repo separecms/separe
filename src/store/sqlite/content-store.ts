@@ -303,7 +303,7 @@ export class SqliteContentStore implements ContentStore {
     // `rowid`: writes of the same millisecond, in the order they were made. The wrong one here is a lost revision.
     type Last = { document_id: string; rev: string; author: string; kind: string; created_at: string; agent: string | null }
     const rows: Last[] = []
-    if (ids.length === 1) rows.push(...(stmt(this.db, 'SELECT document_id, rev, author, kind, created_at, agent FROM revisions WHERE dataset_id = ? AND document_id = ? ORDER BY created_at DESC, rowid DESC LIMIT 1').all(ds.id, ids[0]) as Last[]))
+    if (ids.length === 1) rows.push(...(stmt(this.db, `SELECT document_id, rev, author, kind, created_at, agent FROM ${this.#revisionsByDocument} WHERE dataset_id = ? AND document_id = ? ORDER BY created_at DESC, rowid DESC LIMIT 1`).all(ds.id, ids[0]) as Last[]))
     else {
       // TES-509: in parts. One IN list with every id failed a commit of more than 32,766 edits on SQLite ("too many SQL variables").
       for (let i = 0; i < ids.length; i += STORE_LIMITS.coalesceIds) {
@@ -351,12 +351,19 @@ export class SqliteContentStore implements ContentStore {
     return !!this.db.prepare('SELECT 1 FROM transactions WHERE dataset_id = ? AND id = ?').get(ds.id, id)
   }
 
+  /**
+   * The revisions of one document, newest first, by their index. Without statistics (the default) SQLite otherwise reads
+   * the dataset's revisions backwards in time until it has enough of the document's, because that order needs no sort:
+   * all of them for an old document. Postgres keeps statistics and has no such clause.
+   */
+  get #revisionsByDocument(): string { return this.#pg ? 'revisions' : 'revisions INDEXED BY revisions_doc_time' }
+
   history(ds: Dataset, id: string, limit: number): RevisionMeta[] {
     // One index range per id (revisions_doc_time: dataset, document, newest first), merged. `document_id IN (?, ?)
     // ORDER BY created_at` made SQLite walk every revision of the dataset by time instead (it keeps no statistics):
     // 70 ms per call at 200,000 revisions, growing with the dataset. At the same time: the published document before its
     // draft (a publish writes both), then the later write first.
-    const one = 'SELECT rev, transaction_id, author, kind, created_at, snapshot IS NULL AS deleted, agent, document_id, rowid AS seq FROM revisions WHERE dataset_id = ? AND document_id = ? ORDER BY created_at DESC, rowid DESC LIMIT ?'
+    const one = `SELECT rev, transaction_id, author, kind, created_at, snapshot IS NULL AS deleted, agent, document_id, rowid AS seq FROM ${this.#revisionsByDocument} WHERE dataset_id = ? AND document_id = ? ORDER BY created_at DESC, rowid DESC LIMIT ?`
     const draft = `drafts.${id.replace(/^drafts\./, '')}`
     const rows = (id === draft
       ? stmt(this.db, one).all(ds.id, id, limit)
