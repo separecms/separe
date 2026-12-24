@@ -90,7 +90,7 @@ Ask what one entry is called and what people do with it. Build that one type wel
 
 ## Before you say it is done
 
-- Every type with a page has a title, an address and a pattern for it: [languages-and-addresses](languages-and-addresses.md).
+- Every type with a page has a title, an address with a pattern for it, and the SEO field where the plugin is on: [languages-and-addresses](languages-and-addresses.md).
 - Every list on the website has a field to sort by.
 - Everything with personal data that readers must not see is private.
 - There is one place for each fact.
