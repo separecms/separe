@@ -28,11 +28,10 @@ test.describe('Content', () => {
     await expect(page.getByTestId('editor-footer')).toBeVisible()
   })
 
-  test('the content root: newest documents as cards, the rest by day, narrowed to my edits and to what is not published', async ({ page }) => {
+  test('the content root: the rest by day, narrowed to my edits and to what is not published', async ({ page }) => {
     await page.goto(studio('/content'))
     const recent = page.getByTestId('content-recent')
     const rows = recent.getByTestId('content-recent-row')
-    await expect(recent.getByTestId('gallery-cover').first()).toBeVisible()
     await expect(recent.getByRole('region', { name: 'Today' }).or(recent.getByRole('region', { name: 'Yesterday' })).or(recent.getByRole('region', { name: 'Last 7 days' })).or(recent.getByRole('region', { name: 'Earlier' })).first()).toBeVisible()
     await expect(recent.getByTestId('content-upcoming').getByRole('link').first()).toBeVisible()
     await recent.getByRole('radio', { name: 'Not published' }).click()
@@ -41,6 +40,28 @@ test.describe('Content', () => {
     await expect.poll(async () => { const n = await rows.count(); return n > 0 && n === await rows.getByText(/^(Draft|Changed)$/).count() }).toBe(true)
     await recent.getByRole('radio', { name: 'By me' }).click()
     await expect(rows.first().or(recent.getByText('Nothing of yours yet'))).toBeVisible()
+  })
+
+  // The cards show when one of the four newest documents has a picture. The seeded project gets documents without one from the
+  // other specs all the time, so this has a project of its own.
+  test('the content root: the newest documents are cards with their picture', async ({ page, api }) => {
+    const created = await api.post('/v1/projects', { data: { name: uid('Covers ') } })
+    expect(created.status(), await created.text()).toBe(201)
+    const pid = (await created.json()).project.id as string
+    try {
+      const schema = await api.put(`/v1/projects/${pid}/schema`, { data: { types: [{ name: 'story', type: 'document', title: 'Story', fields: [{ name: 'title', type: 'string' }, { name: 'cover', type: 'image' }], preview: { select: { title: 'title', media: 'cover' } } }] } })
+      expect(schema.ok(), await schema.text()).toBe(true)
+      const image = await api.post(`/p/${pid}/v1/assets/images/production?filename=cover.svg`, { data: Buffer.from('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 40 25" width="40" height="25"><rect width="40" height="25" fill="#2563eb"/></svg>'), headers: { 'content-type': 'image/svg+xml' } })
+      expect(image.ok(), await image.text()).toBe(true)
+      const cover = { _type: 'image', asset: { _type: 'reference', _ref: (await image.json()).document._id } }
+      const made = await api.post(`/p/${pid}/v1/data/mutate/production`, { data: { mutations: [1, 2, 3, 4, 5].map((n) => ({ create: { _id: `drafts.story-${n}`, _type: 'story', title: `Story ${n}`, cover } })) } })
+      expect(made.ok(), await made.text()).toBe(true)
+      await page.goto(`/admin/p/${pid}/production/content`)
+      const recent = page.getByTestId('content-recent')
+      await expect(recent.getByTestId('content-recent-row')).toHaveCount(5)
+      await expect(recent.getByTestId('gallery-cover')).toHaveCount(4)
+      await expect(recent.getByRole('region', { name: 'Today' }).getByTestId('content-recent-row')).toHaveCount(1)
+    } finally { await api.delete(`/v1/projects/${pid}?confirm=${pid}`) }
   })
 
   test('a type list opens wide with the structure folded; a document narrows it to the pane; a crumb shows the structure', async ({ page }) => {

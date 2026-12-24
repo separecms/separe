@@ -3,7 +3,7 @@
 // TES-642: there is no table browser and no row preview; operators read rows with sqlite3 or psql on the server.
 // Routes: src/server/routes/database.ts. MCP: get_instance_status { part: "database" }. Guide: docs/self-hosting/database.md.
 //
-// The databases: the main one (SQLite separe.db or Postgres), analytics.db and
+// The databases: the main one (SQLite separe.db or Postgres), the analytics (analytics.db or a Postgres schema) and
 // firewall-shared.db. Measuring (dbstat over every SQLite page, the data directory walk) runs in a worker thread and is
 // cached for CACHE_MS; Postgres answers from its catalog. Nothing here writes. Maintenance actions are
 // src/store/maintenance/ (TES-460).
@@ -25,6 +25,10 @@ import type { MeasureJob, MeasureResult } from './measure-worker.ts'
 import type { WalkResult } from './walk.ts'
 import { lastIntegrityCheck } from '../maintenance/index.ts' // TES-460
 import { fileSize, pgOf } from './shared.ts'
+import { analytics } from '../../analytics/index.ts'
+import { describeFailure } from '../../analytics/postgres/db.ts'
+import { analyticsStatus } from '../backends.ts'
+import { analyticsPg, foldPartitions, withAnalyticsPg } from './analytics.ts'
 
 export type DbId = 'main' | 'analytics' | 'firewall'
 
@@ -45,7 +49,7 @@ export function databasesOf(app: App): DbDef[] {
     : { id: 'main', label: 'Main database', engine: 'sqlite', path: join(home, 'separe.db'), role: 'Content, history, users, settings and every module\'s data' }
   return [
     main,
-    { id: 'analytics', label: 'Analytics', engine: 'sqlite', path: join(home, 'analytics.db'), role: 'Request log, rollups, query statistics and alerts' },
+    { id: 'analytics', label: 'Analytics', ...(analyticsPg(app) ? { engine: 'postgres' as const, path: null } : { engine: 'sqlite' as const, path: join(home, 'analytics.db') }), role: 'Request log, rollups, query statistics and alerts' },
     { id: 'firewall', label: 'Firewall shared state', engine: 'sqlite', path: join(home, 'firewall-shared.db'), role: 'Rate limits and bans shared by the server\'s processes' },
   ]
 }
@@ -78,7 +82,7 @@ function lockSafe<T>(pg: PgDatabase, fn: () => T): T {
 
 // ------------------------------------------------------------------------------------------------ measuring
 
-interface Measurement { at: number; ms: number; sqlite: MeasureResult['sqlite']; walk: MeasureResult['walk']; pg: PgTable[] | null; pgError?: string; assets: { count: number; bytes: number } | null }
+interface Measurement { at: number; ms: number; sqlite: MeasureResult['sqlite']; walk: MeasureResult['walk']; pg: PgTable[] | null; pgError?: string; /** The analytics on Postgres. */ analytics: PgTable[] | null; analyticsError?: string; assets: { count: number; bytes: number } | null }
 const cache = new WeakMap<App, { m?: Measurement; pending?: Promise<Measurement> }>()
 
 function runWorker(job: MeasureJob): Promise<MeasureResult> {
@@ -111,7 +115,14 @@ async function measure(app: App, refresh = false): Promise<Measurement> {
     let pg: PgTable[] | null = null, pgError: string | undefined
     const p = pgOf(app)
     if (p) { try { pg = lockSafe(p, () => pgTables(pgQuery(p))) } catch (e) { pgError = (e as Error).message } }
-    return { at: Date.now(), ms: Math.round(performance.now() - t0), sqlite: r.sqlite, walk: r.walk, pg, pgError, assets: assetTotals(app, pg) }
+    let own: PgTable[] | null = null, analyticsError: string | undefined
+    const a = analyticsPg(app)
+    if (a) {
+      const { problem } = analytics(app).engine.health()
+      if (problem) analyticsError = problem.message
+      else try { own = foldPartitions(await withAnalyticsPg(a, (q) => pgTables(q))) } catch (e) { analyticsError = describeFailure(e, a.target).message }
+    }
+    return { at: Date.now(), ms: Math.round(performance.now() - t0), sqlite: r.sqlite, walk: r.walk, pg, pgError, analytics: own, analyticsError, assets: assetTotals(app, pg) }
   })()
   slot.pending = run
   try { return (slot.m = await run) } catch (e) {
@@ -144,9 +155,9 @@ function tableRows(app: App, m: Measurement): TableRow[] {
   const out: Omit<TableRow, 'share'>[] = []
   for (const d of databasesOf(app)) {
     if (d.engine === 'postgres') {
-      for (const t of m.pg ?? []) {
-        const area = areaOf('main', t.name)
-        out.push({ database: 'main', name: t.name, area, areaLabel: areaLabel(area), rows: t.rows, rowsExact: t.rowsExact, dataBytes: t.dataBytes, indexBytes: t.indexBytes,
+      for (const t of (d.id === 'main' ? m.pg : m.analytics) ?? []) {
+        const area = areaOf(d.id, t.name)
+        out.push({ database: d.id, name: t.name, area, areaLabel: areaLabel(area), rows: t.rows, rowsExact: t.rowsExact, dataBytes: t.dataBytes, indexBytes: t.indexBytes,
           totalBytes: t.dataBytes + t.indexBytes, indexCount: t.indexCount, internal: t.name.startsWith('_'), deadRows: t.deadRows, lastAnalyze: t.lastAnalyze, lastVacuum: t.lastVacuum })
       }
       continue
@@ -164,7 +175,7 @@ function tableRows(app: App, m: Measurement): TableRow[] {
 }
 
 function sizeSources(app: App, m: Measurement): Record<string, 'dbstat' | 'estimate' | 'postgres' | 'missing' | 'error'> {
-  return Object.fromEntries(databasesOf(app).map((d) => [d.id, d.engine === 'postgres' ? (m.pg ? 'postgres' : 'error')
+  return Object.fromEntries(databasesOf(app).map((d) => [d.id, d.engine === 'postgres' ? ((d.id === 'main' ? m.pg : m.analytics) ? 'postgres' : 'error')
     : !m.sqlite[d.id] ? 'missing' : m.sqlite[d.id].ok ? (m.sqlite[d.id] as { value: SqliteMeasure }).value.sizeSource : 'error']))
 }
 
@@ -244,7 +255,8 @@ export async function databaseOverview(app: App, o: { refresh?: boolean } = {}) 
     const own = tables.filter((t) => t.database === d.id)
     const sum = { tables: own.length, rows: own.reduce((n, t) => n + t.rows, 0), dataBytes: own.reduce((n, t) => n + t.dataBytes, 0), indexBytes: own.reduce((n, t) => n + t.indexBytes, 0) }
     if (d.engine === 'postgres') {
-      return { id: d.id, label: d.label, role: d.role, engine: d.engine, exists: true, ...sum, bytes: sum.dataBytes + sum.indexBytes, files: [], ...(pgError ? { error: pgError } : {}) }
+      const own = d.id === 'analytics' ? analyticsPg(app) : null, error = own ? m.analyticsError : pgError
+      return { id: d.id, label: d.label, role: d.role, engine: d.engine, exists: true, ...sum, bytes: sum.dataBytes + sum.indexBytes, files: [], ...(own ? { location: own.label } : {}), ...(error ? { error } : {}) }
     }
     const exists = !!d.path && existsSync(d.path)
     const files = exists ? [
@@ -298,7 +310,7 @@ export async function databaseOverview(app: App, o: { refresh?: boolean } = {}) 
     engine: main.engine, engineVersion,
     location: main.engine === 'postgres' ? pgLocation(app, pg) : { kind: 'sqlite' as const, file: main.path!, directory: home },
     ...(main.engine === 'postgres' ? { postgres: pg ? { ...pg, schemaBytes: databases[0].bytes } : null, ...(pgError ? { postgresError: pgError } : {}) } : {}),
-    databases,
+    databases, analytics: analyticsStatus(app), // TES-995: where the analytics are and whether they answer
     bytes: { databases: databases.reduce((n, d) => n + d.bytes, 0), tables: allBytes, ...(pg ? { postgresDatabase: pg.databaseBytes } : {}) },
     areas,
     // TES-642: sizes by table, largest first (rows, data and index bytes, the share of every table's bytes).

@@ -6,6 +6,10 @@
 import type { Browser, Page } from '@playwright/test'
 import { test, expect, uid, createDoc, openDoc, seeded, studio, PID } from '../support/fixtures.ts'
 
+// TES-918: Enter on the Share button right after the page loads once opened nothing, and 40 runs with a slow browser and API
+// answers in random order did not repeat it. A failure here keeps its trace (test-results/), which shows what had the focus.
+test.use({ trace: 'retain-on-failure' })
+
 async function signIn(browser: Browser, email: string): Promise<Page> {
   const { viewport } = test.info().project.use
   const ctx = await browser.newContext({ baseURL: seeded.url, storageState: { cookies: [], origins: [] }, viewport })

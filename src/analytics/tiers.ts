@@ -1,7 +1,6 @@
 // TES-508: the day and month rows of the hourly rollups of analytics.db: which tables have them, which parts of a range
-// they answer (tierSpans), and which rows are already in them (rolledUp). The rows are made and trimmed in short steps by
-// ./sqlite/retention.ts; AnalyticsStore (./store.ts) writes and reads them.
-import type { Hist } from './hist.ts'
+// they answer (tierSpans), and which rows are already in them (rolledUp). ./sqlite/retention.ts and ./postgres/upkeep.ts
+// make and trim the rows, a late flush adds to them (tierRows in ./tables.ts), and ReportStore (./store.ts) reads them.
 
 /** TES-362 (0.32): the dimensions of the filterable rollups, in key order. */
 export const CUBE_DIMS = ['dataset', 'grp', 'principal', 'source', 'origin', 'client', 'tag', 'method', 'route', 'status', 'cache', 'fw', 'tool', 'caller', 'types'] as const
@@ -62,13 +61,12 @@ export const BUCKET_INDEXED = new Set(['rollup_minute', 'rollup_hour', 'route_mi
 export const everyProject = (t: string) => `project IN (WITH RECURSIVE p(v) AS (SELECT min(project) FROM ${t} UNION ALL SELECT (SELECT min(project) FROM ${t} WHERE project > p.v) FROM p WHERE p.v IS NOT NULL) SELECT v FROM p WHERE v IS NOT NULL)`
 
 export const HOUR = 3600, DAY = 86400
-const monthFloor = (s: number) => { const d = new Date(s * 1000); return Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), 1) / 1000 }
+/** The start of the UTC month of a time (epoch seconds). */
+export const monthFloor = (s: number) => { const d = new Date(s * 1000); return Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), 1) / 1000 }
 const monthAfter = (m: number) => { const d = new Date(m * 1000); return Date.UTC(d.getUTCFullYear(), d.getUTCMonth() + 1, 1) / 1000 }
 export const monthCeil = (s: number) => { const m = monthFloor(s); return m === s ? s : monthAfter(m) }
 export type Tier = 'hour' | 'day' | 'month'
 export interface Span { tier: Tier; from: number; to: number }
-/** The start of the day or month (UTC) an hour belongs to. */
-const unitOf = (tier: 'day' | 'month', bucket: number) => (tier === 'day' ? Math.floor(bucket / DAY) * DAY : monthFloor(bucket))
 
 /** What the day and month rows cover: the hours from `from` (the retention cut) to `until` (the watermark); null: nothing. */
 export interface TierBounds { from: number; until: number | null }
@@ -119,43 +117,15 @@ export type Key = (string | number)[]
  */
 export interface RollCursor { to: number; at: Key | null }
 
-/** Is the hourly row with this key (project, bucket, key columns, as in a batch's map) in the day and month rows already? */
-export function rolledUp(family: TierFamily, key: string[], until: number, cursor: RollCursor | null): boolean {
-  const bucket = Number(key[1])
+/** Is this hourly row (project, bucket, key columns, then its values) in the day and month rows already? */
+export function rolledUp(family: TierFamily, row: readonly (string | number | null)[], until: number, cursor: RollCursor | null): boolean {
+  const bucket = row[1] as number
   if (bucket < until) return true
   if (!cursor?.at || bucket >= cursor.to) return false
-  const own: Key = [FAMILIES.indexOf(family), key[0], bucket, ...familyDef(family).keys.map((c, i) => (c === 'status' ? Number(key[i + 2]) : key[i + 2]))]
+  const own = [FAMILIES.indexOf(family), row[0], bucket, ...row.slice(2, 2 + familyDef(family).keys.length)]
   for (let i = 0; i < cursor.at.length; i++) {
     const c = sqlCompare(own[i], cursor.at[i])
     if (c) return c < 0
   }
   return true
-}
-
-/**
- * TES-508: add one aggregate into another of the same shape (counts add up, msMax is the maximum, histograms merge;
- * other values keep the first one, except a label, where the latest one that is set wins, as in the hourly rows).
- */
-function mergeAgg<T extends object>(into: T, from: T) {
-  const a = into as Record<string, any>, b = from as Record<string, any>
-  for (const k of Object.keys(b)) {
-    if (k === 'hist') { for (const [x, n] of b.hist as Hist) a.hist.set(x, (a.hist.get(x) ?? 0) + n) }
-    else if (k === 'msMax') a.msMax = Math.max(a.msMax, b.msMax)
-    else if (k === 'label') a.label = b.label ?? a.label
-    else if (typeof b[k] === 'number') a[k] = (a[k] ?? 0) + b[k]
-  }
-}
-/** The entries of an hourly map that `take` picks (by their key), re-keyed by their day or month and summed. */
-export function unitMap<T extends object>(map: Map<string, T>, take: (key: string[]) => boolean, tier: 'day' | 'month'): Map<string, T> {
-  const out = new Map<string, T>()
-  for (const [k, v] of map) {
-    const parts = k.split(SEP)
-    if (!take(parts)) continue
-    parts[1] = String(unitOf(tier, Number(parts[1])))
-    const key = parts.join(SEP)
-    const have = out.get(key)
-    if (have) mergeAgg(have, v)
-    else { const h = (v as { hist?: Hist }).hist; out.set(key, (h ? { ...v, hist: new Map(h) } : { ...v })) }
-  }
-  return out
 }

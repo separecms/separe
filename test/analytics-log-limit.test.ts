@@ -9,8 +9,10 @@ import { join } from 'node:path'
 import './all-modules.ts'
 import { securityHarness, type Res } from './security-helpers.ts'
 import { analytics } from '../src/analytics/index.ts'
-import { AnalyticsStore, SEP, emptyRollup, newBatch, type RawRow } from '../src/analytics/store.ts'
-import { LIMIT_GRACE_MS, levelFor, logBytes, logSizes } from '../src/analytics/sqlite/request-log.ts'
+import { AnalyticsStore } from '../src/analytics/sqlite/store.ts'
+import { SEP, emptyRollup, newBatch, type RawRow } from '../src/analytics/batch.ts'
+import { levelFor } from '../src/analytics/log-limit.ts'
+import { LIMIT_GRACE_MS, logBytes, logSizes } from '../src/analytics/sqlite/request-log.ts'
 import { drain } from '../src/analytics/sqlite/steps.ts'
 
 const DAY = 86400_000
@@ -130,7 +132,7 @@ test('people and agents see the limit: the server settings, the project settings
 
     // The limit cannot be set this low through the API; the engine takes any.
     await c.engine.retain({ now, requestDays: () => 7, minuteDays: 30, minuteStatsHours: 48, hourDays: 400, log: { maxBytes: before.requestLog.bytes / 2, chosen: true } })
-    const oldest = c.store().oldestRequest(pid)!
+    const oldest = (await c.store().oldestRequest(pid))!
     const st = ok(await h.call('GET', settings))
     assert.equal(st.storage.log.limitedBy, 'size')
     assert.equal(Date.parse(st.storage.log.completeSince), oldest - 60_000 + 1, 'since the request after the last deleted one')

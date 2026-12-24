@@ -429,7 +429,7 @@ Going back is an export and import: [Backups and migration](backups-and-migratio
 
 ## What stays on the local disk
 
-`SEPARE_DATA_DIR` is needed with Postgres and S3 too. It then holds no `separe.db` or `blobs/`, but it keeps `analytics.db`, the activity archive, the caches and, without `SEPARE_SECRET_KEY`, the secret key. The full layout, with what to back up: [Data directory layout](../reference/configuration.md#data-directory-layout).
+`SEPARE_DATA_DIR` is needed with Postgres and S3 too. It then holds no `separe.db` or `blobs/`, but it keeps `analytics.db` (unless the [analytics are in Postgres](analytics.md#keep-the-analytics-in-postgres)), the activity archive, the caches and, without `SEPARE_SECRET_KEY`, the secret key. The full layout, with what to back up: [Data directory layout](../reference/configuration.md#data-directory-layout).
 
 With `SEPARE_SECRET_KEY` set, a fresh data directory is enough to run an instance whose data lives in Postgres and S3.
 
@@ -459,7 +459,7 @@ The API answers the same on both. The whole test suite and the Studio's end-to-e
   - Any other value Separe stores loses the character on the way into Postgres.
   - A value Separe looks up or compares with (an id, an email, a search) matches nothing on Postgres. `a\u0000b` never finds `ab`.
   - Documents are not affected: they are stored as JSON, where the character is written as an escape.
-- **Analytics** stay in `analytics.db` (SQLite) on every backend ([What stays on the local disk](#what-stays-on-the-local-disk)).
+- **Analytics** have a database of their own, whatever the content uses: `analytics.db` (SQLite), or Postgres ([Keep the analytics in Postgres](analytics.md#keep-the-analytics-in-postgres)). There they use an ordinary connection pool, so a request never waits for them.
 
 ## Performance and sizing
 

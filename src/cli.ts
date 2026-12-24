@@ -153,6 +153,7 @@ switch (cmd) {
   case 'whoami': await done(await (await import('../sdk/cli/login.ts')).loginCli(cmd as 'login' | 'logout' | 'whoami', rest)) // TES-344
   case 'firewall': await done(await (await import('../sdk/cli/firewall.ts')).firewallCli(rest)) // WS-F (TES-269)
   case 'updater': await done(await (await import('./cli/updater.ts')).updaterCli(rest)) // TES-775: the opt-in updater service (serve, status)
+  case 'analytics': await done(await (await import('./cli/analytics.ts')).analyticsCli(rest)) // TES-995: SQLite or Postgres
   case 'database': await done(await (await import('./cli/database.ts')).databaseCli(rest)) // TES-460: status, maintenance, search index
   case 'cors': await done(await (await import('../sdk/cli/cors.ts')).corsCli(rest)) // 0.17
   case 'digest': await done(await (await import('../sdk/cli/digest.ts')).digestCli(rest)) // TES-819
@@ -208,15 +209,15 @@ async function startOrExplain(overrides: Parameters<typeof start>[0]) {
 }
 
 /** Clean shutdown on SIGTERM/SIGINT. Required as PID 1 in a container, where signals without a handler are ignored. */
-function stopOnSignals({ stop, server }: { stop: () => void; server: { once(event: 'error', fn: (e: NodeJS.ErrnoException) => void): unknown } }) {
+function stopOnSignals({ stop, server }: { stop: () => Promise<void>; server: { once(event: 'error', fn: (e: NodeJS.ErrnoException) => void): unknown } }) {
   // The port is taken (or may not be bound): one plain line with the fix instead of Node's unhandled 'error' event.
   server.once('error', (e) => {
-    stop()
+    void stop()
     if (e.code === 'EADDRINUSE') portInUse()
     if (e.code === 'EACCES') fail(`Separe cannot start: no permission to listen on port ${env.raw('SEPARE_PORT') ?? env.raw('PORT') ?? env.str('SEPARE_PORT', {})}`, 'Ports below 1024 need root. Pick another one, e.g. SEPARE_PORT=4400 (in .env or the environment)')
     failWith(e)
   })
-  const shutdown = (sig: string) => { console.log(`  ${sig}: shutting down`); stop(); process.exit(0) }
+  const shutdown = (sig: string) => { console.log(`  ${sig}: shutting down`); void stop().finally(() => process.exit(0)) }
   process.once('SIGTERM', () => shutdown('SIGTERM'))
   process.once('SIGINT', () => shutdown('SIGINT'))
 }

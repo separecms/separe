@@ -31,7 +31,7 @@ import { translation } from '../src/i18n/translation/index.ts'
 import { firewall } from '../src/firewall/index.ts'
 import { analytics } from '../src/analytics/index.ts' // TES-766, TES-764
 import { ANALYTICS_DEFAULTS } from '../src/analytics/settings.ts'
-import { AnalyticsStore } from '../src/analytics/store.ts' // TES-919
+import { AnalyticsStore } from '../src/analytics/sqlite/store.ts' // TES-919
 import { generateDemoHistory } from '../src/analytics/demo.ts'
 import { mediaReport } from '../src/analytics/media.ts' // TES-983
 import { Approx, parsePaging, parseRange } from '../src/analytics/filters.ts'
@@ -792,13 +792,13 @@ test('TES-983: Analytics › Media has traffic per file: busy files, downloads, 
   assert.equal(lib.assets.filter((a) => a.visibility === 'private' && (a as { requests?: number }).requests).length, 0, 'no traffic for private files')
 })
 
-test('TES-919: the demo traffic has slow requests whatever the time of the seed', () => {
+test('TES-919: the demo traffic has slow requests whatever the time of the seed', async () => {
   // Every three hours of a Monday: the request log covers the last two days, so these are the quiet weekend ones. The
   // history is the same on every run for a given time, so twice what the test above asks for is a safe margin.
   for (let h = 1; h < 24; h += 3) {
     const store = new AnalyticsStore(':memory:')
     try {
-      generateDemoHistory(store, { projectId: 'demo', days: 3, now: Date.UTC(2026, 11, 21, h, h * 2), tokens: { read: { id: 'tok_r', label: 'Website' } } })
+      await generateDemoHistory(store, { projectId: 'demo', days: 3, now: Date.UTC(2026, 11, 21, h, h * 2), tokens: { read: { id: 'tok_r', label: 'Website' } } })
       const { n } = store.db.prepare('SELECT count(*) AS n FROM requests WHERE ms >= ?').get(ANALYTICS_DEFAULTS.slowQueryMs) as { n: number }
       assert.ok(n >= 20, `${n} slow requests for a seed at ${h}:00 UTC`)
     } finally { store.close() }

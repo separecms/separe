@@ -10,7 +10,7 @@ import { spawn, spawnSync } from 'node:child_process'
 import { join } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { writeFileSync } from 'node:fs'
-import { AnalyticsStore } from '../src/analytics/store.ts'
+import { AnalyticsStore } from '../src/analytics/sqlite/store.ts'
 import { hashPassword } from '../src/auth/password.ts'
 import { ACTION_DEFS, acquireLease, diskOverride, releaseLease, testHooks, LEASE, startMaintenance, waitForRun } from '../src/store/maintenance/index.ts'
 import { databaseOverview, forgetMeasurement } from '../src/store/inspect/index.ts'
@@ -238,7 +238,7 @@ test('a run whose process went away shows as interrupted, and its expired lock i
   const view = (await h.call('GET', M)).json
   assert.equal(view.running, null)
   assert.equal(view.recent[0].status, 'interrupted')
-  const r = startMaintenance(h.app, { action: 'quick-check', database: 'analytics' }, { actor: { kind: 'system', id: 'test', label: 'test' }, via: 'system' })
+  const r = await startMaintenance(h.app, { action: 'quick-check', database: 'analytics' }, { actor: { kind: 'system', id: 'test', label: 'test' }, via: 'system' })
   assert.equal((await waitForRun(h.app, r.id, 30_000))?.status, 'ok')
   const after = (await h.call('GET', M)).json.recent
   assert.equal(after[0].id, r.id)

@@ -11,7 +11,6 @@
 import { existsSync, mkdirSync, renameSync, rmSync, readdirSync, statSync, writeFileSync, chmodSync, readFileSync, accessSync, constants } from 'node:fs'
 import { env } from '../config.ts'
 import { join, resolve, dirname } from 'node:path'
-import { createHash } from 'node:crypto'
 import type { Config } from '../config.ts'
 import { SepareError } from '../lib/errors.ts'
 import { VERSION } from '../version.ts'
@@ -23,6 +22,9 @@ import { dumpPostgres, restorePostgres, sqliteProblem } from './database.ts'
 import { secretKeyFile } from '../setup/secret-key.ts'
 import { S3BlobStorage } from '../media/s3-blobs.ts'
 import { SERVER_RESTORED_KEY } from '../store/live-projects.ts'
+import { databaseSchemaFor } from '../store/schema-name.ts'
+import { INSTANCE_KEY, analyticsPlace } from '../analytics/target.ts'
+import { cliProbe } from '../setup/doctor.ts'
 
 export interface RestorePlanItem { path: string; action: 'replace' | 'create' | 'postgres' | 'upload' | 'check'; detail?: string }
 export interface RestoreReport {
@@ -43,7 +45,6 @@ export interface RestoreReport {
 }
 
 const stamp = () => new Date().toISOString().replace(/[-:]/g, '').replace(/\..*$/, '').replace('T', '-')
-const schemaOf = (config: Config) => config.databaseSchema?.replace('*', createHash('sha256').update(config.dataDir).digest('hex').slice(0, 12))
 
 function walk(dir: string, out: string[] = []): string[] {
   if (!existsSync(dir)) return out
@@ -78,6 +79,10 @@ export function checkCompatibility(m: Pick<ServerManifest, 'separeVersion'>, cur
   return { migrate: cmp < 0 }
 }
 
+/** TES-995: the SQLite files next to the main database that the archive has and this server uses. */
+const sideFiles = (config: Config, names: { has(n: string): boolean }): string[] =>
+  ['analytics.db', 'firewall-shared.db'].filter((n) => names.has(`db/${n}`) && (n !== 'analytics.db' || analyticsPlace(config).engine === 'sqlite'))
+
 /** What restoring an archive with these entries replaces on this server, and what to warn about (the dry run and the Studio's review). */
 export function restorePlan(config: Config, m: ServerManifest, names: string[]): { plan: RestorePlanItem[]; warnings: string[]; postgres: boolean } {
   const home = config.dataDir
@@ -86,9 +91,13 @@ export function restorePlan(config: Config, m: ServerManifest, names: string[]):
   const warnings: string[] = []
   const postgres = !!config.databaseUrl
   const main = join(home, 'separe.db')
-  if (postgres) plan.push({ path: `Postgres ${schemaOf(config) ?? 'public'}`, action: 'postgres', detail: `every table replaced from ${m.database === 'postgres' ? 'db/postgres.sqlite' : 'db/separe.db'} in one transaction` })
+  if (postgres) plan.push({ path: `Postgres ${databaseSchemaFor(config) ?? 'public'}`, action: 'postgres', detail: `every table replaced from ${m.database === 'postgres' ? 'db/postgres.sqlite' : 'db/separe.db'} in one transaction` })
   else plan.push({ path: main, action: existsSync(main) ? 'replace' : 'create' })
-  for (const n of ['analytics.db', 'firewall-shared.db']) if (has.has(`db/${n}`)) plan.push({ path: join(home, n), action: existsSync(join(home, n)) ? 'replace' : 'create' })
+  for (const n of sideFiles(config, has)) plan.push({ path: join(home, n), action: existsSync(join(home, n)) ? 'replace' : 'create' })
+  if (m.analytics === 'postgres') warnings.push('The archive has no analytics: they were in a Postgres database, which is backed up on its own. The analytics of this server stay as they are')
+  else if (has.has('db/analytics.db') && analyticsPlace(config).engine === 'postgres') {
+    warnings.push('The analytics in the archive are not restored: this server keeps its analytics in Postgres, and they stay as they are. To take over the ones in the archive, unset SEPARE_ANALYTICS_DATABASE_URL, restore, then run `separe-server analytics setup`')
+  }
   const keyFile = secretKeyFile(config)
   if (has.has('secret/secret.key')) plan.push({ path: keyFile, action: existsSync(keyFile) ? 'replace' : 'create' })
   else if (m.secretKey === false) warnings.push('The archive has no secret key (it is not encrypted): keep SEPARE_SECRET_KEY (or secret.key) of the old server, or sealed credentials and 2FA secrets cannot be read')
@@ -135,7 +144,7 @@ export function rollbackRestore(config: Config, r: Pick<RestoreReport, 'moved' |
   }
   if (r.postgresReplaced && r.safetyDir && existsSync(join(r.safetyDir, 'postgres.sqlite'))) {
     log('Copying the previous database back into Postgres')
-    const back = restorePostgres(config.databaseUrl!, schemaOf(config), join(r.safetyDir, 'postgres.sqlite'), (l) => log(`  ${l}`))
+    const back = restorePostgres(config.databaseUrl!, databaseSchemaFor(config), join(r.safetyDir, 'postgres.sqlite'), (l) => log(`  ${l}`))
     if (!back.ok) problems.push('the Postgres copy back did not verify')
   }
   if (problems.length) {
@@ -168,6 +177,20 @@ export function settleArchiveRun(dbFile: string, m: ServerManifest, bytes: numbe
     db.exec('PRAGMA wal_checkpoint(TRUNCATE)')
     return true
   } finally { db.close() }
+}
+
+/**
+ * TES-995: an archive from before the analytics were in Postgres has no id of the instance. It keeps the one of this server,
+ * or the schema with its analytics would belong to another instance.
+ */
+function keepInstanceId(config: Config, dbFile: string) {
+  if (analyticsPlace(config).engine !== 'postgres') return
+  const probe = cliProbe(config)
+  let id: unknown
+  try { id = probe?.all('SELECT value FROM meta WHERE key = ?', [INSTANCE_KEY])[0]?.value } catch { /* an empty database */ } finally { probe?.close() }
+  if (typeof id !== 'string') return
+  const db = new DatabaseSync(dbFile)
+  try { db.prepare('INSERT INTO meta (key, value) VALUES (?, ?) ON CONFLICT (key) DO NOTHING').run(INSTANCE_KEY, id); db.exec('PRAGMA wal_checkpoint(TRUNCATE)') } finally { db.close() }
 }
 
 export async function restoreServer(config: Config, archive: string, opts: { passphrase?: string; dryRun?: boolean; force?: boolean; log?: (l: string) => void } = {}): Promise<RestoreReport> {
@@ -210,6 +233,8 @@ export async function restoreServer(config: Config, archive: string, opts: { pas
     // mainDb is an SQLite file in the staging directory).
     try { settleArchiveRun(mainDb, m, statSync(file).size) } catch (e) { log(`Could not record the archive's own backup run as finished: ${(e as Error).message}`) }
 
+    try { keepInstanceId(config, mainDb) } catch (e) { log(`Could not keep the id of this instance for its analytics: ${(e as Error).message}`) }
+
     // Safety copy first: everything this restore replaces.
     const safety = join(home, `pre-restore-${stamp()}`)
     mkdirSync(safety, { recursive: true, mode: 0o700 })
@@ -218,10 +243,8 @@ export async function restoreServer(config: Config, archive: string, opts: { pas
     const place = (to: string) => { if (!placed.includes(to)) placed.push(to) }
     try {
       log(`Moving the current files to ${safety}`)
-      if (postgres) await dumpPostgres(config.databaseUrl!, schemaOf(config), join(safety, 'postgres.sqlite'))
-      for (const n of ['separe.db', 'analytics.db', 'firewall-shared.db']) {
-        if (postgres && n === 'separe.db') continue
-        if (!res.files.has(`db/${n}`) && !(n === 'separe.db' && res.files.has('db/postgres.sqlite'))) continue
+      if (postgres) await dumpPostgres(config.databaseUrl!, databaseSchemaFor(config), join(safety, 'postgres.sqlite'))
+      for (const n of [...(postgres ? [] : ['separe.db']), ...sideFiles(config, res.files)]) {
         for (const suf of ['', '-wal', '-shm']) moveAside(join(home, n + suf), safety, n + suf, moved)
       }
       if (archiveKey) moveAside(keyFile, safety, 'secret.key', moved)
@@ -231,7 +254,7 @@ export async function restoreServer(config: Config, archive: string, opts: { pas
       // Put the archive's files in place.
       if (postgres) {
         log('Copying the database into Postgres')
-        const r = restorePostgres(config.databaseUrl!, schemaOf(config), mainDb, (l) => log(`  ${l}`))
+        const r = restorePostgres(config.databaseUrl!, databaseSchemaFor(config), mainDb, (l) => log(`  ${l}`))
         if (!r.ok) throw new SepareError(500, 'restore_failed', 'The Postgres copy did not verify; nothing was committed', { details: r, hint: `The previous database is unchanged; the safety copy is in ${safety}` })
         report.postgresReplaced = true
       } else {
@@ -239,7 +262,7 @@ export async function restoreServer(config: Config, archive: string, opts: { pas
         place(to)
         renameSync(mainDb, to)
       }
-      for (const n of ['analytics.db', 'firewall-shared.db']) { const f = res.files.get(`db/${n}`); if (f) { place(join(home, n)); renameSync(f, join(home, n)) } }
+      for (const n of sideFiles(config, res.files)) { place(join(home, n)); renameSync(res.files.get(`db/${n}`)!, join(home, n)) }
       if (archiveKey) {
         mkdirSync(dirname(keyFile), { recursive: true, mode: 0o700 })
         place(keyFile)

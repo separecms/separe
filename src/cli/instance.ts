@@ -155,6 +155,7 @@ async function move(values: Values): Promise<number> {
     const log = json ? () => {} : (l: string) => sayErr(`  ${l}`)
     if (/^postgres(ql)?:\/\//i.test(to)) {
       const { migrateDatabase } = await import('../store/migrate.ts')
+      const { analyticsPlace } = await import('../analytics/target.ts')
       const from = str(values.from) ?? `sqlite:${join(config.dataDir, 'separe.db')}`
       const r = migrateDatabase({ from: resolve(from.replace(/^sqlite:(\/\/)?/i, '')), to, schema: str(values.schema) ?? config.databaseSchema, dryRun, log })
       if (json) console.log(JSON.stringify(r, null, 2))
@@ -162,7 +163,7 @@ async function move(values: Values): Promise<number> {
         const rows = r.tables.reduce((n, t) => n + t.source, 0)
         say(`${dryRun ? 'Dry run: would copy' : `${r.ok ? '✓' : FAIL_GLYPH} Copied`} ${plural(rows, 'row')} in ${plural(r.tables.length, 'table')} from ${r.from} to ${r.to}${!dryRun && r.ok ? ', counts verified' : ''}`)
         for (const w of r.warnings) say(`! ${w}`)
-        if (!dryRun && r.ok) say(`Next: set SEPARE_DATABASE_URL (and SEPARE_DATABASE_SCHEMA if you used --schema) and start Separe. Analytics and the firewall's shared state stay in SQLite files in SEPARE_DATA_DIR.`)
+        if (!dryRun && r.ok) say(`Next: set SEPARE_DATABASE_URL (and SEPARE_DATABASE_SCHEMA if you used --schema) and start Separe.${analyticsPlace(config).engine === 'sqlite' ? ' The analytics stay in SQLite (analytics.db); once Separe runs on Postgres, `separe analytics setup --to main` moves them there too.' : ' The analytics stay in their own Postgres database.'}`)
       }
       return r.ok ? 0 : 1
     }

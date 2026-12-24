@@ -98,6 +98,7 @@ test('the location is wrapped as data in the newest message, says no document is
   assert.ok(newest.includes(LOCATION_BLOCK))
   assert.match(newest, /Screen: Trash \(trash\)\nPath: \/p\/[^/]+\/production\/trash\?type=post\nParameters: dataset=production; type=post; kind=documents\nSelected: 3 \(a1, b2, …\)/)
   assert.match(newest, /It replaces any location given earlier in this conversation/)
+  assert.match(newest, /answer in two or three sentences/) // TES-972: the person sees the screen
   assert.match(newest, /<\/separe_data>\nNo document is open\./)
   assert.ok(!systemString(req.system).includes(LOCATION_BLOCK) && !systemString(req.system).includes('No document is open'), 'never in the system prompt (the cached prefix)')
   const got = await call('GET', `/p/${pid}/v1/ai/assistant/conversations/${convId}`, editor)

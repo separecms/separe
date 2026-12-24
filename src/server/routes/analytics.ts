@@ -424,7 +424,8 @@ export function registerAnalytics(http: Http, app: App, h: Helpers) {
       emailStatus: mail.status,
       // WS-A: webhooks an alert can be sent to (names only; URLs and secrets stay on the webhooks routes).
       webhooks: scope ? [] : app.admin.hooks(pid).map((w) => ({ id: w.id, name: w.name, enabled: w.enabled })),
-      storage,
+      // Null while the analytics database does not answer. The engine only: where it is, is for instance admins.
+      storage, engine: collector.engine.name,
     }
   }
   http.get('/v1/projects/:pid/analytics/settings', async (c) => {

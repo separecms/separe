@@ -11,7 +11,8 @@ import { App } from '../src/server/context.ts'
 import { createHttpApp } from '../src/server/http.ts'
 import { analytics } from '../src/analytics/index.ts'
 import { callApi } from '../src/mcp/dispatch.ts'
-import { AnalyticsStore, SEP, newBatch } from '../src/analytics/store.ts'
+import { AnalyticsStore } from '../src/analytics/sqlite/store.ts'
+import { SEP, newBatch } from '../src/analytics/batch.ts'
 import { generateDemoHistory } from '../src/analytics/demo.ts'
 import { DIM_CAP } from '../src/analytics/collector.ts'
 import { LIVE } from '../src/analytics/live.ts'
@@ -378,7 +379,7 @@ test('usage: months with requests by source, cached share, bytes, MCP calls and 
   assert.ok(cur.content.some((x: any) => x.dataset === 'production' && x.documents === 2))
   assert.equal(u.current.documents, 3)
   const store = analytics(app).store()
-  assert.ok(store.hasContentDay(pid, new Date().toISOString().slice(0, 10)), 'the snapshot is stored in analytics.db')
+  assert.ok(await store.hasContentDay(pid, new Date().toISOString().slice(0, 10)), 'the snapshot is stored in analytics.db')
   assert.equal((await call('GET', `/v1/projects/${pid}/analytics/usage?months=40`, { session: owner })).status, 400)
   const scoped = (await call('GET', `/v1/projects/${pid}/analytics/usage`, { token: tokens.scoped })).json
   assert.ok(scoped.current.datasets.every((x: any) => x.dataset === 'staging'))
@@ -594,25 +595,25 @@ test('rollup keys: the filterable rollups are written per hour and per minute wi
   assert.ok(SEP)
 })
 
-test('demo history: the grouped rollups, caller labels and content snapshots cover the whole history like live recording', () => {
+test('demo history: the grouped rollups, caller labels and content snapshots cover the whole history like live recording', async () => {
   const s = new AnalyticsStore(':memory:')
   const now = Date.UTC(2026, 10, 13, 12)
-  const n = generateDemoHistory(s, { projectId: 'demo', now, days: 2, historyDays: 75, tokens: { read: { id: 'tok_r', label: 'Website build' } },
+  const n = await generateDemoHistory(s, { projectId: 'demo', now, days: 2, historyDays: 75, tokens: { read: { id: 'tok_r', label: 'Website build' } },
     content: [{ dataset: 'production', documents: 120, assets: 40, assetBytes: 9_000_000 }] })
   const f = { project: 'demo', scope: null }
   const all = { from: now - 78 * 86400_000, to: now }
   // Every request is in both the 0.31 rollups and the grouped ones, over the whole history.
-  const legacy = s.totals(f, all, 'rollup_hour'), grouped = s.cubeTotals(f, all, 'dim_hour')
+  const legacy = await s.totals(f, all, 'rollup_hour'), grouped = await s.cubeTotals(f, all, 'dim_hour')
   assert.equal(grouped.requests, legacy.requests)
   assert.equal(legacy.requests, n)
   assert.equal(grouped.s5, legacy.s5)
   const old = { from: now - 77 * 86400_000, to: now - 60 * 86400_000 }
-  const bySource = Object.fromEntries(s.cubeGroup(f, old, 'dim_hour', ['source']).map((x) => [x.key.source, x.metrics.requests]))
+  const bySource = Object.fromEntries((await s.cubeGroup(f, old, 'dim_hour', ['source'])).map((x) => [x.key.source, x.metrics.requests]))
   for (const src of ['website', 'server', 'studio', 'mcp']) assert.ok(bySource[src] > 0, `${src} two months ago`)
-  assert.ok(s.cubeGroup(f, old, 'dim_hour', ['tag']).some((x) => String(x.key.tag).startsWith('website.')))
-  assert.equal(s.actorLabels('demo', ['tok_r']).get('tok_r')?.label, 'Website build')
+  assert.ok((await s.cubeGroup(f, old, 'dim_hour', ['tag'])).some((x) => String(x.key.tag).startsWith('website.')))
+  assert.equal((await s.actorLabels('demo', ['tok_r'])).get('tok_r')?.label, 'Website build')
   // Daily content snapshots growing to today's counts.
-  const days = s.contentDays('demo', '2026-01-01')
+  const days = await s.contentDays('demo', '2026-01-01')
   assert.ok(days.length >= 70)
   assert.equal(days[days.length - 1].documents, 120)
   assert.ok(days[0].documents < 120 && days[0].documents > 0)

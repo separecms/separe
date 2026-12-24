@@ -77,7 +77,7 @@ What to know:
 - **A second checkout** (a git worktree) shares the database unless it gets its own schema or container: `SEPARE_DATABASE_SCHEMA=feature npm run dev:pg`, or `SEPARE_DEV_PG_NAME=separe-dev-pg-feature SEPARE_DEV_PG_PORT=5433 npm run dev:pg` (its env file is `~/.config/separe/separe-dev-pg-feature.env`).
 - **An existing container** named `separe-dev-pg` is used as it is, and a `SEPARE_DATABASE_URL` already in the env file is never changed. `SEPARE_DEV_ENV_FILE` names another file.
 - **Tests never use this database.** `npm test` pins SQLite, `npm run test:pg` and `scripts/gates.sh --postgres` start their own throwaway server, and the benchmark servers read no `.env`.
-- `analytics.db` and uploaded files stay in `SEPARE_DATA_DIR` on every backend ([Storage](docs/self-hosting/storage.md#what-stays-on-the-local-disk)).
+- `analytics.db` (unless `SEPARE_ANALYTICS_DATABASE_URL` is set) and uploaded files stay in `SEPARE_DATA_DIR` on every backend ([Storage](docs/self-hosting/storage.md#what-stays-on-the-local-disk)).
 
 ## Repository layout
 
@@ -317,7 +317,7 @@ node scripts/ai-scenarios.mjs --compare <before.json> <after.json>    # what cha
 - Every scenario also gets two checks: **claims match what happened** (an answer that mentions a Run or Apply card needs a held call or a proposal, "I created", "published" or "saved" needs a write, a document link needs a document) and **no writes outside the scope**.
 - Every question to the assistant also gets **brief**: the final answer (its text after the last tool step) stays within about 120 words, or a list of up to 8 items (160 words). It does not open with a warm-up ("Sure", "Great question") or by restating the question, and it has no emoji. Scenarios that ask for a written piece (`long: true`, such as an article) are exempt.
 - Screen scenarios send a `location` with the message, the way the Studio does: "What is on this screen?" in the Trash with a selection (after a turn about a post), on a filtered content list and in the editor.
-- The structure scenarios (`--only structure,assistant-structure`) build a taxonomy, a type and fields on a schema edited in the Studio, and put the schema back afterwards. With `--mock` the stand-in model plays the model's part, so their checks run for free.
+- The structure scenarios (`--only structure,assistant-structure`) build a taxonomy, a type and fields on a schema edited in the Studio, and put the schema back afterwards. With `--mock` the stand-in model plays the model's part, so their checks run for free. It does the same for `agent-alt-text` and `assistant-screen-list`.
 - An agent run that waits for an approval the scenario expects (a delegation to the writer, a media update) is approved the way a person does it in All tasks (`POST …/tasks/decide`); any other wait ends the scenario, and the report says what it waited for.
 
 **Models.** The settings file defines one or two models. The first is `main` (the instance default) and the second `cheap`; when the file gives both prices (`priceInput`, `priceOutput`), the pricier one is `main`. `--model main|cheap|both` picks them; each pass sets the project's model.
@@ -532,16 +532,19 @@ Rules for the SQL:
 
 ### The side databases
 
-`analytics.db` and `firewall-shared.db` are SQLite files next to the admin database on every engine, Postgres included. They have their own steps, append-only like the admin migrations:
+`analytics.db` and `firewall-shared.db` are SQLite files next to the admin database on every engine, Postgres included. The analytics can be in Postgres instead, whatever the content uses. Each has its own steps, append-only like the admin migrations:
 
 ```text
 src/analytics/migrations/001_baseline.sql     the schema of 0.102.0
 src/analytics/migrations/002_<topic>.sql      the next change
+src/analytics/postgres/migrations/001_baseline.sql
 src/firewall/migrations/001_baseline.sql
 ```
 
 - **Adding a step:** the next number in that folder, with no gaps (the number is the file's schema version). Never edit a released step; `scripts/check-migrations.mjs` compares them with the release tags too.
 - **At start** `src/store/side-migrations.ts` applies the steps a file lacks. Each runs in its own transaction, and the version is kept in the file's `meta` table as `schema_version`. A failing step is rolled back (`migration_failed`). A file of a newer Separe is refused (`database_schema_unknown`).
+- **The two engines of the analytics** have the same steps by name, each in its own SQL (partitions, types). A step that changes nothing on one engine is a file with a comment that says so. A change of a table also goes into the one table list, `src/analytics/tables.ts`; `test/analytics-contract.test.ts` compares the answers of both engines on the same data.
+- **In Postgres** the server applies the steps when it first reaches the database, under an advisory lock, and does not wait for it at start (`src/analytics/postgres/schema.ts`).
 - **Tests:** `test/side-migrations.test.ts` upgrades a file of 0.102.0 with its rows and compares it with a fresh one. A new step that changes rows adds a case there.
 
 ### The squashed baseline
