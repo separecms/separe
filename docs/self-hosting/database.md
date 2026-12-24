@@ -49,7 +49,7 @@ The areas:
 - **History**: revisions and transactions.
 - **Identity**: users, sessions, roles, tokens, OAuth, organizations.
 - **Activity**: the activity log and its archives.
-- **Analytics**: every table of `analytics.db`.
+- **Analytics**: every table of the analytics, in `analytics.db` or in Postgres. The days of the request log are one table.
 - **AI**, **Automations**, **Email**, **Webhooks**, **Backups**, **Plugins**, **Forms**: their own tables.
 - **Firewall**: firewall settings and lists, and every table of `firewall-shared.db`.
 - **System**: migrations, settings and SQLite's own tables.
@@ -60,7 +60,7 @@ The areas:
 One block per database:
 
 - **Main database**: `separe.db` on SQLite, or your Postgres schema with `SEPARE_DATABASE_URL`.
-- **Analytics**: `analytics.db`, the request log and rollups.
+- **Analytics**: the request log and rollups, in `analytics.db` or [in Postgres](analytics.md#keep-the-analytics-in-postgres), with the command that moves them.
 - **Firewall shared state**: `firewall-shared.db`, rate limits and bans that several server processes share.
 
 For SQLite you see each file with its size: the database, its write-ahead log (`-wal`) and its shared memory file (`-shm`). Then tables and rows, data and index bytes, pages and free pages, the journal mode, auto-vacuum, foreign keys and the `synchronous` setting.
@@ -178,7 +178,7 @@ Change data only through Separe: the Studio, the API, MCP and the CLI keep histo
 **Server admin › Database & storage › Maintenance** runs maintenance on two databases:
 
 - **Main database**: `separe.db` on SQLite, or the tables of Separe's schema on Postgres.
-- **Analytics**: `analytics.db`, the request log and its rollups. It is an SQLite file on every engine, Postgres included. The [size limit of the request log](analytics.md#the-size-of-the-request-log) keeps it from growing; a full vacuum shrinks the file.
+- **Analytics**: the request log and its rollups, in `analytics.db` or in Postgres. Its actions are the ones of its own engine, whatever the content uses. The [size limit of the request log](analytics.md#the-size-of-the-request-log) keeps it from growing; in SQLite, a full vacuum shrinks the file.
 
 `firewall-shared.db` holds rate-limit counters that rebuild as the server runs. It has no maintenance.
 
@@ -206,7 +206,7 @@ One action runs at a time per server. That holds for every process of the server
 - **Activity entries and small notes wait in memory** and are written when the action ends: activity log entries, API usage counts, "last seen" and "last used" times. Repeated notes of the same session or token are kept once.
   - A server that crashes during the run loses what waited.
   - A server that stops normally writes it first, if the file is free.
-- With `analytics.db` as the target, only the request statistics wait (kept in memory, written afterwards); saving content goes on.
+- With the analytics as the target, only the request statistics wait (kept in memory, written afterwards); saving content goes on.
 
 The confirmation says how long, for example: "Saving is paused for about 40 seconds while this runs; the website and reading keep working."
 
@@ -330,7 +330,7 @@ Check the main database:
 separe-server database check
 ```
 
-The quick check of `analytics.db`:
+The quick check of the analytics:
 
 ```bash
 separe-server database check --quick --database analytics
@@ -361,7 +361,7 @@ What `vacuum` runs:
 - **SQLite:** the full vacuum. `vacuum --incremental` returns free pages only.
 - **Postgres:** `VACUUM (ANALYZE)`. `vacuum --full` is `VACUUM FULL`. There is no `--incremental` (`maintenance_unavailable`).
 
-`--database analytics` runs an action on `analytics.db` instead of the main database. `--json` prints the result as JSON.
+`--database analytics` runs an action on the analytics instead of the main database. `--json` prints the result as JSON.
 
 `separe-server database status` is read-only and not maintenance. It lists the schema migrations the database has applied and the ones the next start applies ([Deployment: database migrations](deployment.md#database-migrations)).
 

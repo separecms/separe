@@ -77,7 +77,7 @@ What to know:
 - **A second checkout** (a git worktree) shares the database unless it gets its own schema or container: `SEPARE_DATABASE_SCHEMA=feature npm run dev:pg`, or `SEPARE_DEV_PG_NAME=separe-dev-pg-feature SEPARE_DEV_PG_PORT=5433 npm run dev:pg` (its env file is `~/.config/separe/separe-dev-pg-feature.env`).
 - **An existing container** named `separe-dev-pg` is used as it is, and a `SEPARE_DATABASE_URL` already in the env file is never changed. `SEPARE_DEV_ENV_FILE` names another file.
 - **Tests never use this database.** `npm test` pins SQLite, `npm run test:pg` and `scripts/gates.sh --postgres` start their own throwaway server, and the benchmark servers read no `.env`.
-- `analytics.db` and uploaded files stay in `SEPARE_DATA_DIR` on every backend ([Storage](docs/self-hosting/storage.md#what-stays-on-the-local-disk)).
+- `analytics.db` (unless `SEPARE_ANALYTICS_DATABASE_URL` is set) and uploaded files stay in `SEPARE_DATA_DIR` on every backend ([Storage](docs/self-hosting/storage.md#what-stays-on-the-local-disk)).
 
 ## Repository layout
 
@@ -532,16 +532,19 @@ Rules for the SQL:
 
 ### The side databases
 
-`analytics.db` and `firewall-shared.db` are SQLite files next to the admin database on every engine, Postgres included. They have their own steps, append-only like the admin migrations:
+`analytics.db` and `firewall-shared.db` are SQLite files next to the admin database on every engine, Postgres included. The analytics can be in Postgres instead, whatever the content uses. Each has its own steps, append-only like the admin migrations:
 
 ```text
 src/analytics/migrations/001_baseline.sql     the schema of 0.102.0
 src/analytics/migrations/002_<topic>.sql      the next change
+src/analytics/postgres/migrations/001_baseline.sql
 src/firewall/migrations/001_baseline.sql
 ```
 
 - **Adding a step:** the next number in that folder, with no gaps (the number is the file's schema version). Never edit a released step; `scripts/check-migrations.mjs` compares them with the release tags too.
 - **At start** `src/store/side-migrations.ts` applies the steps a file lacks. Each runs in its own transaction, and the version is kept in the file's `meta` table as `schema_version`. A failing step is rolled back (`migration_failed`). A file of a newer Separe is refused (`database_schema_unknown`).
+- **The two engines of the analytics** number their steps apart, because their tables differ (partitions, types). A change of a table goes into both folders and into the one table list, `src/analytics/tables.ts`; `test/analytics-contract.test.ts` compares the answers of both engines on the same data.
+- **In Postgres** the server applies the steps when it first reaches the database, under an advisory lock, and does not wait for it at start (`src/analytics/postgres/schema.ts`).
 - **Tests:** `test/side-migrations.test.ts` upgrades a file of 0.102.0 with its rows and compares it with a fresh one. A new step that changes rows adds a case there.
 
 ### The squashed baseline

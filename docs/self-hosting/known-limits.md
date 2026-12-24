@@ -47,7 +47,8 @@ Run one Separe process per database ([Scaling](deployment.md#scaling)).
 
 - **All organizations and projects of a server share one database.** An organization cannot have a database, a region or a server backup of its own. Run a separate Separe server for a client who needs that.
 - **SQLite is a file on the server's disk.** Separe does not connect to hosted SQLite services. Use Postgres for a managed database.
-- **API analytics and the shared firewall counters** are SQLite files on the server's disk, also with Postgres.
+- **The shared firewall counters** are an SQLite file on the server's disk, also with Postgres.
+- **API analytics** are an SQLite file on the server's disk by default, also with Postgres. They can be [in Postgres](analytics.md#keep-the-analytics-in-postgres); server backups do not contain them there.
 
 ## SQLite or Postgres
 
@@ -110,6 +111,8 @@ Queries are GROQ-lite, a large part of GROQ. [GROQ-lite](../reference/groq-lite.
 - **Requests logged one by one:** 500 a second per project
 - **Time of one report:** 30 s
 - **Reports in line:** 50, nobody longer than 30 s
+- **Request log kept in memory while Postgres is away:** 32 MB
+- **Rows of counts kept in memory while Postgres is away:** 200,000
 
 Charts and counts have no such limit: they cover every request ([The size of the request log](analytics.md#the-size-of-the-request-log)).
 

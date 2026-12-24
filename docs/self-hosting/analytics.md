@@ -32,6 +32,7 @@ The data stays on your server. Read it in the Studio under **Analytics** (the si
 - [API and export](#api-and-export)
 - [For agents](#for-agents)
 - [Storage, retention and overhead](#storage-retention-and-overhead)
+- [Keep the analytics in Postgres](#keep-the-analytics-in-postgres)
 - [Firewall integration](#firewall-integration)
 
 ## What is recorded
@@ -583,7 +584,7 @@ Each project has up to 20 rules. A rule watches one value over a window of the p
 - A firing rule notifies once. It is not repeated while it keeps firing.
 - `cooldownMinutes` (0–10080, default 60) is the least time between two notifications of the same rule. A rule that resolves and fires again within the cooldown is recorded in the history, but sends nothing, and resolves quietly.
 
-Rules are evaluated in the background, never on the request path, about every 30 seconds. Their state and history live in `analytics.db`.
+Rules are evaluated in the background, never on the request path, about every 30 seconds. Their state and history are stored with the analytics.
 
 ### Channels
 
@@ -670,7 +671,7 @@ What else to know:
 - **The referer** is stored as its origin only, and so is the request's [origin](#where-requests-come-from). Page paths come from request tags, which a website sets itself.
 - **No geolocation, no tracking.** There is no IP geolocation, and no tracking of visitors across requests.
 - **Tags, clients and sources** hold no secrets, and are always recorded.
-- **Its own file.** Analytics lives in its own database file, `analytics.db`. You can leave it out of backups, or delete it, without touching content.
+- **Its own database.** Analytics is stored apart from the content, in the file `analytics.db` or [in Postgres](#keep-the-analytics-in-postgres). You can delete it without touching the content.
 
 ## Access
 
@@ -736,17 +737,17 @@ An agent that has `analytics:read` and `content:read` can find a slow query, rea
 
 ## Storage, retention and overhead
 
-Analytics is stored in `analytics.db` in the data directory. It is separate from the content database, so recording never waits for content writes.
+Analytics is stored in `analytics.db` in the data directory, or [in Postgres](#keep-the-analytics-in-postgres). It is separate from the content, so recording never waits for content writes.
 
 - Requests are counted in memory as they finish. They are written in one transaction about once per second, and on shutdown. Nothing is written to disk on the request path.
 - The request log keeps at most 500 rows per project per second, after sampling, and has a [size limit](#the-size-of-the-request-log) for the whole server. Rollups count every request.
 - Compaction runs every 10 minutes in the background (the `analytics-compaction` job). It deletes what is past its retention ([What is recorded](#what-is-recorded)): request log rows, minute rollups, per-minute statistics, and hourly data with its day and month rows. The alert history goes after 13 months, and the data of deleted projects at once.
-- Rows are deleted in small steps, and the server answers requests between them. A large clean-up takes longer that way, and one that a restart interrupts goes on after the start.
-- Reports are read in a thread of their own, so a report over a year does not hold up the API. They are answered one after the other. Two people who ask for the same report at once share one answer.
+- In SQLite, rows are deleted in small steps, and the server answers requests between them. A large clean-up takes longer that way, and one that a restart interrupts goes on after the start.
+- A report over a year does not hold up the API: SQLite is read in a thread of its own, Postgres over connections of its own. Reports are answered one after the other. Two people who ask for the same report at once share one answer.
   - A report that takes longer than 30 seconds ends with `504 analytics_timeout`.
   - More than 50 reports in line, or 30 seconds in it, answer `503 analytics_busy`.
-  - The thread starts with the first report and stops after 5 minutes without one.
-- While the module is off, an existing `analytics.db` is still compacted once an hour by the `analytics-retention` job. So no request log row outlives its retention.
+  - The thread of SQLite starts with the first report and stops after 5 minutes without one.
+- While the module is off, existing analytics are still compacted once an hour by the `analytics-retention` job. So no request log row outlives its retention.
 - After each compaction, the hours that have ended are added to the day and month rows. A request counted late for an hour that is already in them is added there too.
   - History that has no day and month rows yet is rolled up two days at a time, with the server free between steps. Until then, reports read the hourly rows, with the same results.
   - Measured times are in [Benchmarks: analytics](../reference/benchmarks.md#analytics).
@@ -779,7 +780,7 @@ To keep a longer log within the same size, turn off **reads** or lower the sampl
 
 **A server whose log is already larger than the default limit** keeps everything for 24 hours after it starts with the limit. The server log and the Limits page say from when on requests are deleted. Save a higher limit before then to keep them. Any other size than the default applies as soon as you save it.
 
-**The file does not shrink by itself.** SQLite reuses the space of deleted rows for new ones, so `analytics.db` stays as large as it once was and stops growing. To give the space back to the disk, run a full vacuum of `analytics.db` in a quiet hour. Counting goes on in memory meanwhile, and is written when it is done:
+**The SQLite file does not shrink by itself.** SQLite reuses the space of deleted rows for new ones, so `analytics.db` stays as large as it once was and stops growing. To give the space back to the disk, run a full vacuum of `analytics.db` in a quiet hour. Counting goes on in memory meanwhile, and is written when it is done:
 
 ```bash
 separe-server database vacuum --database analytics --dry-run
@@ -798,6 +799,115 @@ The demo project (`separe demo`) comes with about six months of synthetic histor
 - Its queries cover what the [recommendations](#recommendations) look for: whole documents, unbounded lists, subqueries per result, and a public search that rarely hits the cache.
 - [Media traffic](#media-traffic) covers 100 days: a few busy pictures, downloads of the PDFs, a website that shows a picture of the demo, and a deleted picture that pages still ask for.
 - Two of the queries fail on purpose, with the server's real errors: an agent's unfinished query (400 `query_parse_error`), and a reporting export that sometimes runs over the evaluation budget (422 `query_too_expensive`).
+
+## Keep the analytics in Postgres
+
+Analytics is stored in SQLite by default, also when the content is in Postgres. It can be in a Postgres database instead. Every combination of the two works, and the Studio, the API and the MCP tools show the same numbers.
+
+**Stay on SQLite** when the server has a lasting disk. It is the right choice for most servers: there is nothing to run, and the size limit keeps the file small.
+
+**Use Postgres** when one of these is true:
+
+- The server has no lasting disk, so a deploy would empty the analytics.
+- The request log is large (tens of GB). Postgres deletes a day of it at once and gives the disk space back.
+- Reports read many days of the request log. Postgres reads only the days in question.
+- You already run, back up and monitor Postgres.
+
+**Which Postgres:**
+
+- **`main`**: the database of the content, in a schema of its own. Nothing else to run. The analytics share its memory, disk and connections.
+- **A database of its own**: for high traffic. A busy request log then does not slow down the content.
+
+It needs Postgres 14 or newer, a database with the encoding UTF8, and a user that may create a schema. It uses no extension.
+
+### Set it up
+
+Run the setup on the server, in the directory with the `.env` file. Look at the plan first:
+
+```bash
+npx separe-server analytics setup --to main --dry-run
+```
+
+Then run it, and restart Separe:
+
+```bash
+npx separe-server analytics setup --to main
+```
+
+For another Postgres, put the URL into the environment of the command, so the password does not end up in the shell history:
+
+```bash
+read -rs SEPARE_ANALYTICS_DATABASE_URL && export SEPARE_ANALYTICS_DATABASE_URL
+npx separe-server analytics setup --to postgres
+```
+
+Paste the URL (`postgres://user:password@host:5432/analytics`) and press Enter; it is not shown. Without the variable, the command asks for the URL. `--to postgres://…` works too, but a shell keeps it in its history.
+
+What the setup does:
+
+1. It checks the connection, the version, the rights and the free connections.
+2. It creates the database when it is missing and the user may, then the schema and the tables.
+3. It copies the counts and statistics: the charts, routes, queries, usage, media traffic and the alert history.
+4. It writes `SEPARE_ANALYTICS_DATABASE_URL` into `.env`. Other lines stay as they are.
+
+What to know before:
+
+- **The request log is not copied.** It starts empty in the new database. The old one stays where it was.
+- **Restart soon after the setup.** What the running server counts between the copy and the restart goes into the old database only.
+- **The same command can run again.** It asks before it replaces numbers that are in the target already. `--no-history` copies nothing.
+- **`analytics.db` is not deleted.** Delete it by hand when you do not need it any more. `separe-server doctor` reminds you.
+
+With Docker Compose, run it in a container of its own. The container cannot write the `.env` file of the host, so it prints the line to add:
+
+```bash
+docker compose run --rm separe analytics setup --to main
+```
+
+A new server is set up in one go with `separe-server init --analytics main`, or with `--analytics` of the [install script](install-script.md). All flags: [CLI: analytics](../reference/cli/server.md#separe-server-analytics).
+
+### See the state
+
+```bash
+npx separe-server analytics status
+```
+
+It shows where the analytics are, how large they are, and whether the database answers. The same is in **Server admin › Database & storage**, in the check `analytics` of [`separe-server doctor`](install-and-configure.md#separe-doctor), in `GET /v1/instance/storage` and in the [metrics](performance-and-caching.md#monitoring).
+
+### When the database does not answer
+
+The content is not affected. The server starts and works without the analytics database.
+
+- **Counting goes on in memory**, and is stored when the database answers again. Separe looks for it every 1 to 30 seconds.
+- **The memory is limited:** 32 MB of request log and 200,000 rows of counts. Counts of the same minute, route or query share a row, so this usually lasts for hours.
+- **When it is full, the request log goes first**, oldest requests first. Counts go last. What is missing is counted, and shown in the status, `doctor` and the Studio.
+- **A restart meanwhile loses** what waits in memory.
+- **Reports answer** `503 analytics_unavailable`.
+
+### Go back to SQLite
+
+The same command moves the counts and statistics back:
+
+```bash
+npx separe-server analytics setup --to sqlite
+```
+
+Restart Separe. The command prints the SQL statement that removes the old schema from Postgres.
+
+### Size and backups
+
+- **Disk:** Postgres needs more than SQLite: about one and a half times as much for the request log, and about twice as much for the counts. The [size limit](#the-size-of-the-request-log) applies to the request log on both.
+- **Connections:** up to 5 for each Separe server. A connection pooler works, also in transaction mode.
+- **Retention:** the request log has a partition for each UTC day. A day past the retention, or over the size limit, is dropped at once. The space is free right away, without a vacuum.
+- **Backups:** the [server backup](server-backups.md#what-is-in-a-backup) does not contain analytics that are in Postgres. Back up the schema with the tools of your database, for example:
+
+  ```bash
+  pg_dump --schema separe_analytics "$SEPARE_ANALYTICS_DATABASE_URL" > analytics.sql
+  ```
+
+- **One schema for each Separe server.** Separe refuses the schema of another instance. Two instances in one database need two schemas: set `SEPARE_ANALYTICS_DATABASE_SCHEMA`.
+- **Certificates:** `SEPARE_DATABASE_CA` is used for this connection too.
+
+Measured times of both: [Benchmarks: analytics](../reference/benchmarks.md#analytics).
 
 ## Firewall integration
 

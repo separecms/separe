@@ -67,10 +67,12 @@ It names variables it does not know, with the closest known name.
 ### Storage
 
 - **`SEPARE_DATABASE_URL`**: A `postgres://` URL: run on Postgres. It needs the pg driver (`npm i pg`; the Docker image has it). Connection options, the Postgres timeouts (`statement_timeout`, `lock_timeout`, `idle_in_transaction_session_timeout`) and `pipeline=0` are parameters of the URL. Unset: SQLite in the data directory. Secret. See [Storage: Postgres](../self-hosting/storage.md#postgres).
-- **`SEPARE_DATABASE_CA`**: The PEM text of the CA certificate that signed the Postgres server certificate (for platforms without a disk to keep it on). It turns on verified TLS and replaces `sslrootcert` in the URL. Several certificates in a row, or one line with a backslash-n for each line break, work too. A value without a certificate stops the server with `database_ca_invalid`. Text. See [Storage: TLS](../self-hosting/storage.md#tls).
+- **`SEPARE_DATABASE_CA`**: The PEM text of the CA certificate that signed the Postgres server certificate (for platforms without a disk to keep it on), for the content and the analytics. It turns on verified TLS and replaces `sslrootcert` in the URL. Several certificates in a row, or one line with a backslash-n for each line break, work too. A value without a certificate stops the server with `database_ca_invalid`. Text. See [Storage: TLS](../self-hosting/storage.md#tls).
 - **`SQLITE_TMPDIR`**: Where SQLite writes its temporary files, such as the copy a full VACUUM makes. Unset: TMPDIR, then /var/tmp, /usr/tmp, /tmp. Database maintenance checks the free space there. Text. Not a Separe variable: the platform or another tool sets it.
 - **`TMPDIR`**: The temporary folder of the system. SQLite uses it when SQLITE_TMPDIR is unset. Text. Not a Separe variable: the platform or another tool sets it.
 - **`SEPARE_DATABASE_SCHEMA`**: The Postgres schema of the tables (default public), created if missing. The connection's `search_path` is always pinned to it. A * becomes a random suffix (test isolation). Text.
+- **`SEPARE_ANALYTICS_DATABASE_URL`**: Where the analytics are kept. Unset: SQLite (analytics.db in the data directory), also when the content is on Postgres. main: the Postgres of the content, in a schema of its own. A `postgres://` URL: another Postgres database, with the same URL parameters as `SEPARE_DATABASE_URL`. Any other value stops the server with `analytics_database_url_invalid`. separe-server analytics setup sets it and copies the numbers. Secret.
+- **`SEPARE_ANALYTICS_DATABASE_SCHEMA`**: The Postgres schema of the analytics tables, created if missing. Nothing else may be in it, and each instance needs its own. A * becomes a random suffix (test isolation). Text. Default: `separe_analytics`.
 - **`SEPARE_S3_URL`**: Media in S3-compatible storage: `s3://KEY:SECRET@host/bucket?region=…`. Unset: files in the data directory. Secret. See [Storage: the URL format](../self-hosting/storage.md#the-url-format).
 - **`AWS_ACCESS_KEY_ID`**: The S3 access key when `SEPARE_S3_URL` carries no credentials. Text. Not a Separe variable: the platform or another tool sets it.
 - **`AWS_SECRET_ACCESS_KEY`**: The S3 secret when `SEPARE_S3_URL` carries no credentials. Secret. Not a Separe variable: the platform or another tool sets it.
@@ -456,7 +458,7 @@ Use a long random preview secret, and set the same value as `SEPARE_PREVIEW_SECR
 The server keeps everything under `SEPARE_DATA_DIR` (`./data` by default, `/data` in the Docker image).
 
 - **`separe.db`** (with `-wal` and `-shm`): the main database. Users, projects, tokens, schema, documents, revisions and settings.
-- **`analytics.db`** (with `-wal` and `-shm`): the request log, rollups and query statistics.
+- **`analytics.db`** (with `-wal` and `-shm`): the request log, rollups and query statistics, unless they are [in Postgres](../self-hosting/analytics.md#keep-the-analytics-in-postgres).
 - **`firewall-shared.db`** (with `-wal` and `-shm`): rate limits and bans shared by the server's processes.
 - **`secret.key`**: the generated secret key, when `SEPARE_SECRET_KEY` is unset.
 - **`blobs/<projectId>/images/<sha1>-<w>x<h>.<ext>`**: original images, content-addressed.

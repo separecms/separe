@@ -258,7 +258,7 @@ flowchart TB
   - A failing migration stops the start (`migration_failed`).
   - A database that records migrations the running version does not have is refused (`database_schema_unknown`).
   - Details: [CONTRIBUTING: database migrations](https://github.com/separecms/separe/blob/main/CONTRIBUTING.md#database-migrations).
-- **Analytics** stay in `analytics.db` in the data directory on every backend.
+- **Analytics** have an engine of their own (`src/analytics/engine.ts`): `analytics.db` in the data directory, or a Postgres schema over an asynchronous pool, never the worker of the content. The reports and merge rules are shared; an outage of that database does not touch the content ([Analytics](../self-hosting/analytics.md#keep-the-analytics-in-postgres)).
 - **Moving data:** `separe instance move` copies an instance between backends ([Storage](../self-hosting/storage.md)).
 - **Choosing a backend:** see [Storage](../self-hosting/storage.md) for sizing.
 
