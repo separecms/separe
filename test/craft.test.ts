@@ -188,3 +188,46 @@ test('outside projects: Craft on the server\'s model, with the plan and its own 
   assert.deepEqual((await call('GET', '/v1/ai/assistant/conversations?surface=craft')).json.conversations.map((c: any) => c.id), [id])
   assert.ok(!(await call('GET', '/v1/ai/assistant/conversations')).json.conversations.some((c: any) => c.id === id))
 })
+
+test('the guide: Craft\'s prompt carries the skill as a cached segment, the panel\'s does not; read_docs opens its topic files', async () => {
+  setInstanceModules(app, { ai: true, craft: true })
+  setProjectModules(app, pid, {})
+  fake.script = [() => ({ calls: [{ name: 'read_docs', args: { path: 'separe://skill/separe-craft/references/content-model.md' } }, { name: 'read_docs', args: { path: 'separe://skill/separe-craft/references/nope.md' } }] })]
+  const r = await ask({ message: 'We need a blog.', surface: 'craft' }, editor)
+  assert.equal(r.status, 200, r.text)
+  const req = fake.requests.at(-2)!
+  const segments = req.system as { id: string; text: string; cache: string }[]
+  const guide = segments.find((s) => s.id === 'skill')!
+  assert.equal(guide.cache, 'stable')
+  assert.match(guide.text, /^# How to build in Separe\n/)
+  assert.match(guide.text, /\]\(separe:\/\/skill\/separe-craft\/references\/content-model\.md\)/)
+  assert.doesNotMatch(guide.text, /Audience|separe-version|_Separe \d/)
+  const results = fake.requests.at(-1)!.messages.filter((m) => m.role === 'tool').map((m) => m.content as string)
+  assert.match(results[0], /From words to things/)
+  assert.match(results[1], /skill_file_not_found/)
+  assert.deepEqual(of(r.events, 'citation'), [], 'a topic file is not a source of an answer')
+  await ask({ message: 'Hi' }, editor)
+  assert.ok(!(fake.requests.at(-1)!.system as { id: string }[]).some((s) => s.id === 'skill'))
+})
+
+test('documents of one answer refer to each other before they are applied; the next turn knows which ones were', async () => {
+  let author = ''
+  assert.equal((await call('POST', `/v1/projects/${pid}/schema/deploy`, { body: { schema: { types: [
+    { name: 'person', type: 'document', title: 'Person', fields: [{ name: 'name', type: 'string' }] },
+    { name: 'post', type: 'document', title: 'Post', fields: [{ name: 'title', type: 'string' }, { name: 'author', type: 'reference', to: [{ type: 'person' }] }] }] } } })).status, 200)
+  const result = (req: ChatRequest) => JSON.parse(/\{[\s\S]*\}/.exec(req.messages.filter((m) => m.role === 'tool').at(-1)!.content as string)![0])
+  fake.script = [
+    () => ({ calls: [{ name: 'propose_create', args: { type: 'person', attributes: { name: 'Eva' }, summary: 'The author' } }] }),
+    (req) => { author = result(req).documentId; return { calls: [{ name: 'propose_create', args: { type: 'post', attributes: { title: 'First', author }, summary: 'The article' } }, { name: 'propose_create', args: { type: 'post', attributes: { title: 'Second' }, summary: 'Another' } }] } },
+  ]
+  const r = await ask({ message: 'Two articles by Eva.', surface: 'craft' }, editor)
+  const conv = of(r.events, 'conversation')[0].id
+  const proposals = of(r.events, 'proposal').map((e) => e.proposal)
+  assert.deepEqual(proposals.map((p) => p.valid), [true, true, true])
+  const act = async (id: string, what: string) => assert.equal((await call('POST', `${P}/production/proposals/${id}/${what}`, { ...editor, body: { conversationId: conv } })).status, 200)
+  await act(proposals[0].id, 'apply'); await act(proposals[1].id, 'apply'); await act(proposals[2].id, 'discard')
+  await ask({ message: 'Go on.', conversationId: conv }, editor)
+  const notes = fake.requests.at(-1)!.messages.filter((m) => m.role === 'user' && /What the person did/.test(m.content as string))
+  assert.equal(notes.length, 1, 'one note for the answer')
+  assert.match(notes[0].content as string, new RegExp(`- person ${author}: applied to the draft\\n- post [\\w-]+: applied to the draft\\n- post [\\w-]+: discarded`))
+})

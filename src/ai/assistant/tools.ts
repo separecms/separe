@@ -225,7 +225,7 @@ export function assistantTools(tc: ToolContext): Tool[] {
       inputSchema: obj({ documentId: str('The document id'), set: { type: 'object', description: 'Field path → new value' }, unset: { type: 'array', items: { type: 'string' } }, summary: str('One sentence: what this proposal changes and why') }, ['documentId', 'summary']),
       run: (a, ctx, e) => propose(tc, ctx, envOf(e), 'propose_edit', a) },
     { ...base, surfaces: ['assistant', 'agent_run'], name: 'propose_create', toolset: 'content', title: 'Propose a document', group: 'content.write', perm: 'content:write', annotations: PROPOSE, proposes: true,
-      description: 'Propose a new draft document. The person reviews it and creates the draft or discards it. attributes follow the type\'s fields (Portable Text accepts Markdown; references accept a plain id). To correct a proposal that still waits, pass replaces with all fields again.',
+      description: 'Propose a new draft document. The person reviews it and creates the draft or discards it. attributes follow the type\'s fields (Portable Text accepts Markdown; references accept a plain id, also the documentId of a document you proposed before). To correct a proposal that still waits, pass replaces with all fields again.',
       inputSchema: obj({ type: str('Document type'), attributes: { type: 'object', description: 'Field values' }, summary: str('One sentence: what this document is'), replaces: str('The proposalId this one corrects') }, ['type', 'attributes', 'summary']),
       run: (a, ctx, e) => propose(tc, ctx, envOf(e), 'propose_create', a) },
     // TES-456: a schema change as a proposal. Whoever may propose edits may propose one (the card says who can apply

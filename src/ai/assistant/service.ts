@@ -64,7 +64,7 @@ import { openDocument, schemaSummary, wrapData } from './prompt.ts'
 import { storedLocation, type AssistantLocation } from './location.ts'
 import { runContext, type RunContext, type RunRef } from './run-context.ts' // TES-770: Continue in chat
 import { argsSummary } from './tools.ts'
-import { assertSurface, SET_CRAFT_PLAN, surfaceConflict, type AssistantSurface, type CraftPlan } from './craft.ts' // TES-1000
+import { assertSurface, craftSkill, SET_CRAFT_PLAN, surfaceConflict, type AssistantSurface, type CraftPlan } from './craft.ts' // TES-1000
 import { checkCall } from '../../agent/call-check.ts' // TES-933
 import { describeCall, type PreviewTool } from '../../agent/call-preview.ts'
 import { catalogText, loadedOf, loadInto, offeredTools, toolbox, type Toolbox } from './toolsets.ts'
@@ -398,6 +398,9 @@ export interface TurnRequest { conversationId?: string | null; message: string; 
 export const continuationText = (tool: string, id: string, ran: boolean) =>
   `[Separe] The person ${ran ? 'clicked Run on' : 'cancelled'} your call ${tool} (${id}); the outcome is above. Continue: tell the person what happened and finish what they asked. Make no other change they did not ask for.`
 
+/** TES-1000: opens the note about the documents the person applied or discarded. */
+const DECIDED_NOTE = '[Separe] What the person did with the documents you proposed:'
+
 /** TES-945: the message that lets the model go on after the person applied its schema change. */
 export const appliedText = (id: string) =>
   `[Separe] The person applied your schema change (${id}); the outcome is above. Continue: finish what they asked, then report in a few sentences what you made or changed. The card links the types and terms already: link only documents whose id a tool gave you. Make no other change they did not ask for.`
@@ -511,7 +514,7 @@ export class AssistantService {
     const tools = this.offered(box, loaded)
     const compiled = compile({ ...base, tools: tools.map((t) => ({ name: t.name, title: t.title, group: t.group })),
       platform: { text: assistantPlatform({ name: agent.name, projectName: ctx.project.name, dataset: ctx.ds.name, canPropose, person: personOf(ctx.access, assistantPerson(this.app, ctx.access)), knowledge: knowledge.map((k) => k.dataset), catalog: hasCatalog,
-        loadTools: tools.some((t) => t.name === 'load_tools'), doIt }) } })
+        loadTools: tools.some((t) => t.name === 'load_tools'), doIt, craft: surface === 'craft' }) }, skill: craftSkill(surface) })
     return { compiled, system: compiled.segments.map((x) => ({ id: x.id, text: x.text, cache: x.cache })), tools, box, agent, canPropose, knowledge }
   }
 
@@ -648,7 +651,7 @@ export class AssistantService {
     const tools = this.offered(box, loaded)
     const me = { id: person.user.id, name: person.user.name?.trim() || person.user.email, role: null }
     const compiled = compile({ ...base, tools: tools.map((t) => ({ name: t.name, title: t.title, group: t.group })),
-      platform: { text: instanceAssistantPlatform({ name: agent.name, person: me, role, catalog: hasCatalog, loadTools: tools.some((t) => t.name === 'load_tools') }) } })
+      platform: { text: instanceAssistantPlatform({ name: agent.name, person: me, role, catalog: hasCatalog, loadTools: tools.some((t) => t.name === 'load_tools'), craft: surface === 'craft' }) }, skill: craftSkill(surface) })
     return { compiled, system: compiled.segments.map((x) => ({ id: x.id, text: x.text, cache: x.cache })), tools, box, agent, canPropose: false, knowledge: [] }
   }
 
@@ -1034,6 +1037,7 @@ export class AssistantService {
       if (!proposals.transition(proposalId, 'pending', 'discarded', `user:${user.id}`)) throw decided()
       this.store.setProposalStatus(conv.id, proposalId, 'discarded')
       if (plan) this.#note(conv.id, proposalId, `[Separe] The person dismissed your schema change (${proposalId}): nothing changed. Do not propose it again unless they ask.`)
+      else this.#noteDocument(conv.id, view, 'discarded, nothing changed; do not propose it again unless they ask')
       this.app.activity.record({ action: 'ai.proposal_discarded', category: 'agents', projectId: ctx.project.id, dataset: ctx.ds.name, actor: ctx.access, target: plan ? { type: 'schema', id: view.type, label: view.title } : { type: 'document', id: view.documentId, label: view.title }, ...(plan ? {} : { docType: view.type }),
         summary: `Discarded the assistant's proposal for ${view.title} (${label})`, details: { conversationId: conv.id, proposalId, fields: view.changes.map((c) => c.path), agent: { label } } })
       return { ok: true, status: 'discarded' as const }
@@ -1066,6 +1070,7 @@ export class AssistantService {
     const r = { result }
     this.store.setProposalStatus(conv.id, proposalId, 'applied', keep ? { appliedPaths: keep } : {})
     const skipped = keep ? all.filter((p) => !keep.includes(p)) : []
+    this.#noteDocument(conv.id, view, `applied to the draft${skipped.length ? `, without ${skipped.join(', ')}` : ''}`)
     this.app.activity.record({ action: 'ai.proposal_applied', category: 'agents', projectId: ctx.project.id, dataset: ctx.ds.name, actor: ctx.access, target: { type: 'document', id: view.documentId, label: view.title }, docType: view.type,
       revision: r.result?.transactionId, changes: keep ?? all, summary: `Applied the assistant's proposal to the draft of ${view.title}${skipped.length ? ` (${keep!.length} of ${all.length} fields)` : ''} (${label})`,
       details: { conversationId: conv.id, proposalId, created: view.created, transactionId: r.result?.transactionId ?? null, agent: { label }, ...(skipped.length ? { skipped } : {}) } })
@@ -1364,13 +1369,25 @@ export class AssistantService {
     return p && p.conversationId === conv.id && p.owner === `user:${userId}` && p.status === 'applied' && p.decision?.schema && !p.decision.undone ? p.id : null
   }
 
+  /**
+   * TES-1000: what the person did with the proposed documents of one answer, so a longer piece of work goes on from what
+   * is there. One note per answer, a line per document (ids and field paths only, no text of a document).
+   */
+  #noteDocument(convId: string, p: { id: string; documentId: string; type: string }, outcome: string) {
+    this.#note(convId, p.id, `- ${p.type} ${p.documentId}: ${outcome}`, DECIDED_NOTE)
+  }
+
   /** TES-945: add what became of a proposal to the transcript of its answer, so the model reads it in the next turn. */
-  #note(convId: string, proposalId: string, note: string) {
+  #note(convId: string, proposalId: string, note: string, /** TES-1000: notes under one heading are one message */ heading?: string) {
     tx(this.app.admin.db, () => {
       const m = this.store.messages(convId).find((x) => x.proposals.some((p) => p.id === proposalId))
       if (!m) return
+      if (heading && m.transcript.some((t) => t.role === 'user' && t.content.startsWith(heading))) {
+        this.store.updateMessage(m.id, { transcript: m.transcript.map((t) => (t.role === 'user' && t.content.startsWith(heading) ? { ...t, content: `${t.content}\n${note}` } : t)) })
+        return
+      }
       const base = m.transcript.length ? m.transcript : [{ role: 'assistant' as const, content: m.content || '(no answer)' }]
-      this.store.updateMessage(m.id, { transcript: [...base, { role: 'user', content: note }, { role: 'assistant', content: 'Noted.' }] })
+      this.store.updateMessage(m.id, { transcript: [...base, { role: 'user', content: heading ? `${heading}\n${note}` : note }, { role: 'assistant', content: 'Noted.' }] })
     })
   }
 

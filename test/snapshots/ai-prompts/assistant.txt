@@ -848,7 +848,7 @@ Document types:
  },
  {
   "name": "propose_create",
-  "description": "Propose a new draft document. The person reviews it and creates the draft or discards it. attributes follow the type's fields (Portable Text accepts Markdown; references accept a plain id). To correct a proposal that still waits, pass replaces with all fields again.",
+  "description": "Propose a new draft document. The person reviews it and creates the draft or discards it. attributes follow the type's fields (Portable Text accepts Markdown; references accept a plain id, also the documentId of a document you proposed before). To correct a proposal that still waits, pass replaces with all fields again.",
   "parameters": {
    "type": "object",
    "properties": {
@@ -1206,6 +1206,27 @@ Document types:
    },
    "required": [
     "query"
+   ],
+   "additionalProperties": false
+  }
+ },
+ {
+  "name": "read_docs",
+  "description": "One page of the Separe documentation as Markdown, by its path relative to docs/ (\"guides/content-modeling.md\"; \"README.md\" is the index). anchor returns only that section (from search_docs). A page over 40,000 characters comes back cut before a heading (truncated: true, with every heading and its anchor): read the rest section by section. updated: when the page last changed. Links inside a page are relative to it. path also takes the links of MCP resources: separe://docs/<path>, separe://skill/<name>, separe://skill/<name>/references/<topic>.md (Agent Skills).",
+  "parameters": {
+   "type": "object",
+   "properties": {
+    "path": {
+     "type": "string",
+     "description": "Page path relative to docs/, e.g. \"getting-started/ai-coding-agents.md\", or a separe:// link"
+    },
+    "anchor": {
+     "type": "string",
+     "description": "A heading anchor from search_docs: return only that section"
+    }
+   },
+   "required": [
+    "path"
    ],
    "additionalProperties": false
   }

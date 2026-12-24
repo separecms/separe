@@ -7,6 +7,8 @@ import { isObj } from '../../lib/json.ts'
 import { ANN, registerToolProvider, type Tool } from '../../mcp/registry.ts'
 import { moduleDisabled, moduleEnabled } from '../../modules.ts'
 import { ToolOutput } from '../runtime/output.ts'
+import { renderSkillFile } from '../../skills/index.ts'
+import { CRAFT_GUIDE } from '../platform.ts'
 
 /** Where a conversation lives: the assistant's panel, or the Craft screen. */
 export const SURFACES = ['assistant', 'craft'] as const
@@ -28,6 +30,22 @@ export function assertSurface(app: App, surface: AssistantSurface, projectId?: s
 export function surfaceConflict(id: string, stored: AssistantSurface): SepareError {
   return new SepareError(409, 'conversation_surface', stored === 'craft' ? 'This conversation belongs to Craft' : 'This conversation belongs to the assistant', { details: { conversationId: id, surface: stored },
     hint: stored === 'craft' ? 'Send surface "craft", or leave surface out; a Craft conversation does not move back to the panel' : 'Leave surface out to answer here, or move the conversation first: PATCH …/conversations/<id> { "surface": "craft" }' })
+}
+
+// ------------------------------------------------------------------------------------------------ the skill
+
+/** The server skill Craft works by (skills/separe-craft/): the same one agents read over MCP. */
+export const CRAFT_SKILL = 'separe-craft'
+
+/**
+ * The skill's body as a segment of Craft's prompt: without its front matter, the audience note and the footer, with
+ * links read_docs opens (separe://skill/separe-craft/references/… and separe://docs/…). Null on the panel.
+ */
+export function craftSkill(surface: AssistantSurface): { name: string; title: string; text: string } | null {
+  if (surface !== 'craft') return null
+  const text = renderSkillFile(CRAFT_SKILL, 'SKILL.md', undefined, { served: true })
+    .replace(/^---\n[\s\S]*?\n---\n/, '').replace(/^# .*\n/m, '').replace(/^> \*\*Audience:\*\*.*\n/m, '').replace(/\n---\n\n_[^\n]*_\n$/, '\n').replace(/\n{3,}/g, '\n\n').trim()
+  return { name: CRAFT_SKILL, title: CRAFT_GUIDE, text: `# ${CRAFT_GUIDE}\n\n${text}` }
 }
 
 // ------------------------------------------------------------------------------------------------ the plan
