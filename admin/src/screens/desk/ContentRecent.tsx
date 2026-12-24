@@ -96,7 +96,7 @@ export function ContentRecent({ title, scope, initialValues, hrefFor, order, lis
     <div className="@container h-full overflow-y-auto" data-testid="content-recent">
       <div className="mx-auto w-full max-w-6xl space-y-6 px-6 py-6 @3xl:px-8 @3xl:py-8">
         <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
-          <h2 id="content-recent-title" className="min-w-0 flex-1 truncate text-lg font-semibold">{heading}</h2>
+          <h2 id="content-recent-title" className="max-w-full flex-auto truncate text-lg font-semibold">{heading}</h2>
           <ToggleGroup type="single" variant="outline" size="sm" value={show} onValueChange={(v) => { if (v) setShow(v as RecentShow) }} aria-label="Show" data-testid="content-recent-show">
             {SHOW.map((x) => <ToggleGroupItem key={x.id} value={x.id} className="px-3 text-xs">{x.label}</ToggleGroupItem>)}
           </ToggleGroup>

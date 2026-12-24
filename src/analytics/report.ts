@@ -230,7 +230,7 @@ function insights(t: Totals, p: Totals, routes: ReturnType<AnalyticsStore['route
     out.push({ level: 'warning', code: 'latency_regression', message: `p95 latency rose to ${t.p95} ms from ${p.p95} ms in the previous period.`, hint: 'Compare the slowest routes and queries with the previous range' })
   }
   if (p.requests > 100 && t.requests > p.requests * 2) out.push({ level: 'info', code: 'traffic_spike', message: `Traffic is ${Math.round(t.requests / p.requests * 10) / 10}× the previous period (${t.requests} vs ${p.requests} requests).` })
-  if (fw.blocked + fw.rateLimited > 0) out.push({ level: 'info', code: 'firewall_activity', message: `The firewall blocked ${fw.blocked} and rate-limited ${fw.rateLimited} requests.`, link: { tab: 'requests', params: { 'not.firewall': 'allowed' } } })
+  if (fw.blocked + fw.rateLimited > 0) out.push({ level: 'info', code: 'firewall_activity', message: `The firewall ${[fw.blocked && `blocked ${fw.blocked}`, fw.rateLimited && `rate-limited ${fw.rateLimited}`].filter(Boolean).join(' and ')} ${fw.blocked + fw.rateLimited === 1 ? 'request' : 'requests'}.`, link: { tab: 'requests', params: { 'not.firewall': 'allowed' } } })
   if (ag.calls > 0 && (ag.errors + ag.denied) / ag.calls > 0.2) {
     out.push({ level: 'warning', code: 'agent_failures', message: `${ag.errors + ag.denied} of ${ag.calls} agent tool calls failed or were denied.`, hint: 'Group the requests by MCP tool to see which tools fail: denials mean the agent policy or permissions block a tool the agent tries to use', link: { tab: 'requests', params: { groupBy: 'tool', source: 'mcp' } } })
   }

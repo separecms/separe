@@ -26,9 +26,9 @@ export function StoragePanel() {
   const status = useQuery({ queryKey: ['instance', 'storage'], queryFn: () => api<StorageStatus>('/v1/instance/storage') })
   const u = usage.data
   const columns: Column<UsageAnswer['projects'][number]>[] = [
-    { id: 'name', header: 'Project', primary: true, className: 'max-w-0', cell: (p) => <span className="block truncate font-medium">{p.name}</span> },
+    { id: 'name', header: 'Project', primary: true, className: 'min-w-40 max-w-60', cell: (p) => <span className="block truncate font-medium" title={p.name}>{p.name}</span> },
     ...(u?.sources ?? []).map((s, i): Column<UsageAnswer['projects'][number]> => ({
-      id: s.id, header: s.label, align: 'right', width: '9rem', showFrom: (['md', 'lg', 'xl', '2xl', '3xl'] as const)[Math.min(i, 4)],
+      id: s.id, header: s.label, align: 'right', width: '8.5rem', showFrom: (['md', 'lg', 'xl', '2xl', '3xl'] as const)[Math.min(i, 4)],
       className: 'text-muted-foreground tabular-nums', cell: (p) => formatBytes(p.bySource[s.id] ?? 0),
     })),
     { id: 'total', header: 'Total', align: 'right', width: '7rem', className: 'font-medium tabular-nums', cell: (p) => formatBytes(p.total) },

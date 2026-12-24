@@ -241,7 +241,7 @@ export function Login() {
                 <div className="flex justify-end"><Link to="/forgot" className="rounded-sm text-sm text-muted-foreground underline-offset-4 hover:text-foreground hover:underline">Forgot password?</Link></div>
               </div>
               <RememberMe checked={remember} onChange={setRemember} />
-              <FormError error={pw.error} />
+              <FormError error={wrong ? (pw.error as Error).message : pw.error} />{/* a wrong password is no fault to report: no code, no Details */}
               <Submit busy={pw.busy}>Sign in</Submit>
               {methods.magicLink && <>
                 <Or />
