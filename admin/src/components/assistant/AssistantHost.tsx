@@ -5,11 +5,13 @@
 // project (the project list, organization screens, Account, Server admin: InstanceShell) it works in the instance
 // scope, on the server's model, with the tools of the person's role there. The scope comes from where it is mounted.
 import { lazy, Suspense, useEffect, useState } from 'react'
+import { useLocation } from 'react-router'
 import { useAuth } from '@/lib/auth'
 import { storage, useShortcut } from '@/lib/hooks'
 import { comboCaps, SHORTCUTS } from '@/lib/shortcuts'
 import { isMac } from '@/components/app/common'
 import { ASSISTANT_CLOSED, assistantDockStore, assistantDocStore, assistantLabel, assistantShown, assistantStore, chatInView, craftStore, openAssistant, scopeId, useAssistantScope, useAssistantStatus, type AssistantPanelState, type DocContext } from '@/lib/assistant'
+import { isCraftPath } from '@/lib/assistant-craft'
 import { Button } from '@/components/ui/button'
 import { AssistantIcon, CountBadge } from './AssistantDock'
 
@@ -43,6 +45,7 @@ export function AssistantHost() {
   // TES-1000: one chat at a time. While Craft is open the panel is away: a chat that was on screen waits minimized (an
   // answer that still comes goes on in it), and comes back when the person leaves Craft.
   const craft = craftStore.use().open
+  const { pathname } = useLocation() // a panel that was open does not flash while Craft's screen loads
   useEffect(() => { if (craft) assistantStore.set((s) => (chatInView(s) ? { ...s, minimized: true } : s)) }, [craft, state.open])
   // TES-786: ⌘J opens the chat, or closes it while it is on screen; in Craft it goes to the message box.
   useShortcut('assistant', (e) => {
@@ -51,7 +54,7 @@ export function AssistantHost() {
     else openAssistant()
   }, assistantShown(status.data))
   if (!used || !assistantShown(status.data)) return null
-  return <Suspense fallback={null}><AssistantPanel status={status.data} scope={scope} away={craft} /></Suspense>
+  return <Suspense fallback={null}><AssistantPanel status={status.data} scope={scope} away={craft || isCraftPath(pathname)} /></Suspense>
 }
 
 /** The "Ask <name>" button of the top bar, shown only when the assistant is available: an icon with "Ask" from

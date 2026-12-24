@@ -15,6 +15,8 @@ It only sees and does what you may. A conversation starts with **Ask**: nothing 
 
 Switch a conversation to **Do it** and the assistant makes safe changes itself ([Ask or Do it](#ask-or-do-it)).
 
+For longer work, such as building a content model with its first content, use [Craft](craft.md): the same assistant on a full screen, with a plan and a list of changes. A chat moves there with **More** › **Open in Craft**. You can also [speak a message](craft.md#speak-a-message) instead of typing it, here and there.
+
 For agents outside the Studio, read [Agent policies, AI actions and Tasks](ai-agents.md). Your own agent can talk to the assistant too ([Ask it from your agent](#ask-it-from-your-agent)).
 
 **On this page**

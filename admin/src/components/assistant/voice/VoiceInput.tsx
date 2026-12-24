@@ -11,7 +11,7 @@ import { useAuth } from '@/lib/auth'
 import { clock } from '@/lib/craft'
 import { useMediaQuery } from '@/lib/hooks'
 import { cn } from '@/lib/utils'
-import { LEVELS, type Voice, type VoiceWay } from './useVoice'
+import { type Voice, type VoiceWay } from './useVoice'
 
 const NO_WAY: Record<Extract<VoiceWay, { kind: 'none' }>['why'], string> = {
   insecure: 'Browsers give out the microphone only on a secure address (https). Open the Studio on one to speak a message.',
@@ -101,10 +101,9 @@ function Level({ levels }: { levels: number[] }) {
   const still = useMediaQuery('(prefers-reduced-motion: reduce)')
   const now = levels.at(-1) ?? 0
   if (still) return <div className="h-1.5 min-w-0 flex-1 overflow-hidden rounded-full bg-muted" aria-hidden data-testid="voice-level"><div className="h-full rounded-full bg-brand" style={{ width: `${Math.round(now * 10) * 10}%` }} /></div>
-  const bars = [...Array<number>(Math.max(0, LEVELS - levels.length)).fill(0), ...levels]
   return (
-    <div className="flex h-8 min-w-0 flex-1 items-center justify-end gap-[3px] overflow-hidden" aria-hidden data-testid="voice-level" data-level={now.toFixed(2)}>
-      {bars.map((l, i) => <span key={i} className={cn('w-[3px] shrink-0 rounded-full', l > 0.02 ? 'bg-brand' : 'bg-border')} style={{ height: `${Math.max(10, Math.round(l * 100))}%` }} />)}
+    <div className="relative flex h-8 min-w-0 flex-1 items-center justify-end gap-[3px] overflow-hidden before:absolute before:inset-x-0 before:top-1/2 before:h-px before:bg-border" aria-hidden data-testid="voice-level" data-level={now.toFixed(2)}>
+      {levels.map((l, i) => <span key={i} className={cn('relative w-[3px] shrink-0 rounded-full', l > 0.02 && 'bg-brand')} style={{ height: `${Math.max(12, Math.round(l * 100))}%` }} />)}
     </div>
   )
 }

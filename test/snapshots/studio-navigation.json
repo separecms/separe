@@ -1056,18 +1056,17 @@
   "viewer, modules all": {
    "sidebar": [
     "Content: content media releases calendar relations presentation translations trash other/gallery",
-    "Work: notes inbox discussions",
+    "Work: craft notes inbox discussions",
     "Insights: seo/seo",
     "Developer: query other/tool"
    ],
    "defaults": "content media craft inbox",
-   "palette": "dashboard content media releases calendar relations presentation translations trash submissions notes inbox discussions query",
+   "palette": "dashboard content media releases calendar relations presentation translations trash craft submissions notes inbox discussions query",
    "refused": {
     "activity/:tab?": "role",
     "analytics/:tab?/:item?": "role",
     "automations/:id/runs/:runId": "role",
     "automations/:id?/:tab?": "role",
-    "craft/:conversationId?": "module craft is off",
     "email/:tab?/:item?": "role",
     "schema/:type?": "role"
    },
@@ -1192,18 +1191,17 @@
   "contributor, modules all": {
    "sidebar": [
     "Content: content media releases calendar relations presentation translations trash other/gallery",
-    "Work: notes inbox discussions",
+    "Work: craft notes inbox discussions",
     "Insights: seo/seo",
     "Developer: query other/tool"
    ],
    "defaults": "content media craft inbox",
-   "palette": "dashboard content media releases calendar relations presentation translations trash submissions notes inbox discussions query",
+   "palette": "dashboard content media releases calendar relations presentation translations trash craft submissions notes inbox discussions query",
    "refused": {
     "activity/:tab?": "role",
     "analytics/:tab?/:item?": "role",
     "automations/:id/runs/:runId": "role",
     "automations/:id?/:tab?": "role",
-    "craft/:conversationId?": "module craft is off",
     "email/:tab?/:item?": "role",
     "schema/:type?": "role"
    },
@@ -1328,16 +1326,15 @@
   "editor, modules all": {
    "sidebar": [
     "Content: content media releases calendar relations presentation translations trash other/gallery",
-    "Work: notes inbox discussions automations",
+    "Work: craft notes inbox discussions automations",
     "Insights: seo/seo",
     "Developer: query other/tool"
    ],
    "defaults": "content media craft inbox",
-   "palette": "dashboard content media releases calendar relations presentation translations trash submissions notes inbox discussions automations query",
+   "palette": "dashboard content media releases calendar relations presentation translations trash craft submissions notes inbox discussions automations query",
    "refused": {
     "activity/:tab?": "role",
     "analytics/:tab?/:item?": "role",
-    "craft/:conversationId?": "module craft is off",
     "email/:tab?/:item?": "role",
     "schema/:type?": "role"
    },
@@ -1460,15 +1457,14 @@
   "developer, modules all": {
    "sidebar": [
     "Content: content media releases calendar relations presentation translations trash other/gallery",
-    "Work: notes inbox discussions automations",
+    "Work: craft notes inbox discussions automations",
     "Insights: analytics email seo/seo",
     "Developer: schema query other/tool"
    ],
    "defaults": "content media craft inbox schema query",
-   "palette": "dashboard content media releases calendar relations presentation translations trash submissions notes inbox discussions automations analytics email schema query",
+   "palette": "dashboard content media releases calendar relations presentation translations trash craft submissions notes inbox discussions automations analytics email schema query",
    "refused": {
-    "activity/:tab?": "role",
-    "craft/:conversationId?": "module craft is off"
+    "activity/:tab?": "role"
    },
    "settings": [
     "Project: general websites languages[languages redirects] structure",
@@ -1582,15 +1578,13 @@
   "admin, modules all": {
    "sidebar": [
     "Content: content media releases calendar relations presentation translations trash other/gallery",
-    "Work: notes inbox discussions automations",
+    "Work: craft notes inbox discussions automations",
     "Insights: analytics activity email seo/seo",
     "Developer: schema query other/tool"
    ],
    "defaults": "content media releases craft inbox activity",
-   "palette": "dashboard content media releases calendar relations presentation translations trash submissions notes inbox discussions automations analytics activity email schema query",
-   "refused": {
-    "craft/:conversationId?": "module craft is off"
-   },
+   "palette": "dashboard content media releases calendar relations presentation translations trash craft submissions notes inbox discussions automations analytics activity email schema query",
+   "refused": {},
    "settings": [
     "Project: general websites languages[languages redirects] structure",
     "Content and AI: media[media embeds] feeds[website custom] ai[settings instructions personas agents usage calls]",
@@ -2192,14 +2186,13 @@
   "admin, suspended organization": {
    "sidebar": [
     "Content: content media releases calendar relations presentation translations trash other/gallery",
-    "Work: notes inbox automations",
+    "Work: craft notes inbox automations",
     "Insights: analytics activity email seo/seo",
     "Developer: query other/tool"
    ],
    "defaults": "content media craft inbox",
-   "palette": "dashboard content media releases calendar relations presentation translations trash submissions notes inbox automations analytics activity email query",
+   "palette": "dashboard content media releases calendar relations presentation translations trash craft submissions notes inbox automations analytics activity email query",
    "refused": {
-    "craft/:conversationId?": "module craft is off",
     "discussions": "role",
     "discussions/:id": "role",
     "schema/:type?": "role"
@@ -2303,16 +2296,15 @@
   "editor, an empty project": {
    "sidebar": [
     "Content: content media releases calendar relations trash other/gallery",
-    "Work: notes inbox discussions automations",
+    "Work: craft notes inbox discussions automations",
     "Insights: seo/seo",
     "Developer: query other/tool"
    ],
    "defaults": "content media craft inbox",
-   "palette": "dashboard content media releases calendar relations presentation translations trash submissions notes inbox discussions automations query",
+   "palette": "dashboard content media releases calendar relations presentation translations trash craft submissions notes inbox discussions automations query",
    "refused": {
     "activity/:tab?": "role",
     "analytics/:tab?/:item?": "role",
-    "craft/:conversationId?": "module craft is off",
     "email/:tab?/:item?": "role",
     "schema/:type?": "role"
    },

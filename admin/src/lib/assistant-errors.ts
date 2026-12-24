@@ -29,7 +29,7 @@ export const isAbort = (e: unknown) => (e as { name?: string })?.name === 'Abort
 /** TES-934: causes only an administrator of the server can fix (the server names them to nobody else: agent_provider_setup). */
 const SETUP = new Set(['agent_provider_auth', 'agent_provider_no_credit', 'agent_provider_model_unknown', 'agent_provider_setup'])
 /** A hint of the server (without a full stop) as a sentence. */
-const sentence = (s: string | null | undefined) => (s ? s.replace(/[.\s]*$/, '.') : undefined)
+export const sentence = (s: string | null | undefined) => (s ? s.replace(/[.\s]*$/, '.') : undefined)
 const PROVIDERS = '/instance/ai/providers'
 /** Server admin › AI › Projects › this project: where the budget is. */
 const budgetPage = (pid: string) => `/instance/ai/projects/${encodeURIComponent(pid)}`

@@ -2,7 +2,7 @@
 // (Enter sends, Shift+Enter is a new line; files by the paperclip, paste or drop), Send or Stop, and one quiet row: the
 // persona, what a message can change and what the conversation cost so far. TES-1000: a message can be spoken (voice/); in
 // Craft (`page`) all of it is one large box: the text on top, the row with everything else under it.
-import { useRef, useState, type ClipboardEvent, type DragEvent, type FormEvent, type KeyboardEvent } from 'react'
+import { useEffect, useRef, useState, type ClipboardEvent, type DragEvent, type FormEvent, type KeyboardEvent } from 'react'
 import { toast } from 'sonner'
 import { ArrowUp, Bot, FileText, ListChecks, MapPin, Square, Upload, Workflow, X } from 'lucide-react'
 import { Button } from '@/components/ui/button'
@@ -31,10 +31,16 @@ export function Composer({ chat, onRemoveRun, page, placeholder }: { chat: Chat;
     const text = next.text.slice(0, status.limits.messageChars)
     chat.setInput(text)
     if (text.length < next.text.length) toast.info('The message is full', { description: 'The end of what you said did not fit.' })
-    // The message box is back on the next render.
-    setTimeout(() => { const el = chat.textarea.current; el?.focus(); el?.setSelectionRange(next.caret, next.caret) }, 0)
+    caret.current = [next.caret, next.caret]
   } })
   const speaking = voice.active
+  // The message box is away while the bar is there; when it is back, the keyboard and the caret are where they were.
+  const spoke = useRef(false)
+  useEffect(() => {
+    const el = chat.textarea.current
+    if (!speaking && spoke.current && el) { el.focus(); if (caret.current) el.setSelectionRange(...caret.current) }
+    spoke.current = speaking
+  }, [speaking, chat.textarea])
   const keepCaret = () => { const el = chat.textarea.current; if (el) caret.current = [el.selectionStart, el.selectionEnd] }
   const onSubmit = (e: FormEvent) => { e.preventDefault(); void chat.send(input) }
   const onKey = (e: KeyboardEvent<HTMLTextAreaElement>) => {

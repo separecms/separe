@@ -6,7 +6,7 @@ import { useEffect, useRef, useState } from 'react'
 import { useLocation } from 'react-router'
 import type { assistantApi, VoiceStatus } from '@/lib/assistant'
 import { ApiError } from '@/lib/api'
-import { isAbort } from '@/lib/assistant-errors'
+import { isAbort, sentence } from '@/lib/assistant-errors'
 import { storage } from '@/lib/hooks'
 
 type Api = ReturnType<typeof assistantApi>
@@ -31,7 +31,7 @@ const NOTICE_KEY = 'voice.browserNotice'
 /** Shorter than this is a slip of the finger, not a message. */
 const MIN_SECONDS = 0.4
 /** Levels kept for the picture of the voice, the newest last. */
-export const LEVELS = 48
+const LEVELS = 90
 const TICK_MS = 90
 
 /** How this person can speak a message here. */
@@ -65,12 +65,13 @@ const micProblem = (e: unknown): VoiceProblem => {
   if (name === 'NotReadableError' || name === 'AbortError') return { title: 'The microphone is busy', text: 'Another app uses it. Close that app, then try again.' }
   return { title: 'The recording did not start', text: 'Try again, or type the message.' }
 }
+const said = (e: ApiError) => [sentence(e.message), sentence(e.hint)].filter(Boolean).join(' ')
 const sendProblem = (e: unknown): VoiceProblem => {
   const code = e instanceof ApiError ? e.code : ''
-  if (code === 'transcription_unavailable') return { title: 'Speech cannot be turned into text now', text: (e as ApiError).message, again: true }
+  if (code === 'transcription_unavailable') return { title: 'Speech cannot be turned into text now', text: said(e as ApiError), again: true }
   if (code === 'audio_too_long' || code === 'payload_too_large') return { title: 'The recording is too long', text: 'Speak the message in shorter parts.' }
   if (code === 'unsupported_audio') return { title: 'The server cannot read this recording', text: 'Try another browser, or type the message.' }
-  return { title: 'The recording was not turned into text', text: e instanceof ApiError && e.status ? e.message : 'The server did not answer.', again: true }
+  return { title: 'The recording was not turned into text', text: e instanceof ApiError && e.status ? said(e) : 'The server did not answer.', again: true }
 }
 
 const FORMATS = ['audio/webm;codecs=opus', 'audio/mp4', 'audio/ogg;codecs=opus']

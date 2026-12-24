@@ -8,6 +8,9 @@ import { useOptionalProject } from './project'
 export const craftPath = (scope: AssistantScope, conversationId?: string | null) =>
   `${scope.kind === 'project' ? `/p/${encodeURIComponent(scope.pid)}/${encodeURIComponent(scope.ds)}` : ''}/craft${conversationId ? `/${encodeURIComponent(conversationId)}` : ''}`
 
+/** Is this address Craft's, in a project or outside? (Known at once; the screen itself loads after it.) */
+export const isCraftPath = (pathname: string) => /^(\/p\/[^/]+\/[^/]+)?\/craft(\/|$)/.test(pathname)
+
 /** Is Craft on here? Whether this person may use it is the server's answer (the assistant's status). */
 export function useCraftOn(scope: AssistantScope): boolean {
   const project = useOptionalProject()

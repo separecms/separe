@@ -64,7 +64,7 @@ export function ConversationList({ scope, current, onPick, onNew, page }: { /** 
   return (
     <div className="flex min-h-0 flex-1 flex-col">
       <div className={cn('shrink-0 p-2', !page && 'border-b')}>
-        <SearchField ref={search} autoFocus={!page} type="search" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search conversations" aria-label="Search your conversations" maxLength={200} inputClassName="h-8 pr-14 text-sm" data-testid="assistant-search"
+        <SearchField ref={search} autoFocus={!page} type="search" value={q} onChange={(e) => setQ(e.target.value)} placeholder={page ? 'Search' : 'Search conversations'} aria-label="Search your conversations" maxLength={200} inputClassName="h-8 pr-14 text-sm" data-testid="assistant-search"
           onKeyDown={(e) => { if (e.key === 'Escape' && q) { e.stopPropagation(); setQ('') } }}>
           {list.isFetching && searching ? <Loader2 className="absolute top-1/2 right-2.5 size-3.5 -translate-y-1/2 animate-spin text-muted-foreground" aria-label="Searching" />
             : !q && <Kbd className="absolute top-1/2 right-2 -translate-y-1/2">/</Kbd>}

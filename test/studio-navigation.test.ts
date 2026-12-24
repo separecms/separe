@@ -26,7 +26,7 @@ const { ACCOUNT, accountEnv, accountPath } = await studioModule('lib/account-nav
 const icon = (i: Any) => i?.displayName ?? i?.name ?? null
 
 // ------------------------------------------------------------------------------------------------ the people
-const MODULES = ['forms', 'workspace', 'workspace.notes', 'workspace.discussions', 'automations', 'analytics', 'ai', 'feeds', 'profiles', 'notifications', 'firewall']
+const MODULES = ['forms', 'workspace', 'workspace.notes', 'workspace.discussions', 'automations', 'analytics', 'ai', 'craft', 'feeds', 'profiles', 'notifications', 'firewall']
 const MODULE_STATES: Record<string, string[]> = { all: MODULES, none: [], some: ['forms', 'ai', 'notifications'] }
 const FORM = { name: 'contact', type: 'document', visibility: 'private', form: {}, fields: [] }
 /** A project as ProjectLayout gives it to the navigation. */

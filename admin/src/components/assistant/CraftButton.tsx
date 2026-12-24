@@ -3,12 +3,12 @@ import { Hammer } from 'lucide-react'
 import { Link, useLocation } from 'react-router'
 import { Button } from '@/components/ui/button'
 import { assistantShown, INSTANCE_SCOPE, useAssistantStatus } from '@/lib/assistant'
-import { craftPath, useCraftOn } from '@/lib/assistant-craft'
+import { craftPath, isCraftPath, useCraftOn } from '@/lib/assistant-craft'
 
 export function CraftButton() {
   const on = useCraftOn(INSTANCE_SCOPE)
   const status = useAssistantStatus(INSTANCE_SCOPE, on, 'craft')
-  const active = /^\/craft(\/|$)/.test(useLocation().pathname)
+  const active = isCraftPath(useLocation().pathname)
   if (!on || !assistantShown(status.data)) return null
   return (
     <Button asChild variant={active ? 'secondary' : 'ghost'} size="sm" className="hidden shrink-0 gap-1.5 px-2 lg:inline-flex" data-testid="craft-open-topbar">
