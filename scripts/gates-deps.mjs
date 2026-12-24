@@ -56,8 +56,8 @@ export const GLOBAL_INPUTS = [
  * a global input, and every change to the demo re-ran all 590 files for the few dozen that use it.
  */
 export const SEED_INPUTS = ['src/cli/seed.ts', 'src/cli/seed/', 'test/demo-seed.ts', 'test/demo-seed-template.ts']
-/** Inputs of every pass on Postgres only: how the throwaway server is started. */
-export const POSTGRES_INPUTS = ['scripts/throwaway-postgres.mjs']
+/** Inputs of every pass on Postgres only: how the throwaway server is started, and the databases of the test files. */
+export const POSTGRES_INPUTS = ['scripts/throwaway-postgres.mjs', 'scripts/test-postgres.mjs']
 const names = (list, rel) => list.some((g) => (g.endsWith('/') ? rel.startsWith(g) : rel === g))
 /** Never cached: they read the repository's release tags and history in ways a key of HEAD and tags may not catch. */
 export const NEVER_CACHED = new Set([])
