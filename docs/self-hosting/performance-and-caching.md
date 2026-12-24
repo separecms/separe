@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-23
+updated: 2026-12-24
 ---
 
 # Performance and caching
@@ -556,6 +556,7 @@ NODE_OPTIONS=--max-old-space-size=8192 npx separe-server serve
   - the image transform pool;
   - CDN purges;
   - the database: read cache hits and misses, and on Postgres, the round trips the server waited for and the time it waited. These are `database.postgres.roundTrips` and `waitMs`, or `separe_database_round_trips_total` and `separe_database_wait_seconds_total` in Prometheus. A rising wait time per request means the database is far away or slow ([Storage: performance and sizing](storage.md#performance-and-sizing)).
+  - the [analytics](analytics.md) database: whether it answers, what waits in memory and what is missing. These are `analytics`, or `separe_analytics_available`, `separe_analytics_waiting_requests`, `separe_analytics_lost_requests_total` and `separe_analytics_lost_log_rows_total` in Prometheus. Alert on `separe_analytics_available == 0` when the analytics are in Postgres.
 - **`GET /v1/projects/:id/cache`**, for project admins: the project's cache counters, the effective `Cache-Control`, the purge hook and its last result.
 - **`POST /v1/projects/:id/cache/invalidate`**, with `{ "dataset"?, "purgeCdn"? }`, drops the project's cached results, and optionally purges the CDN. It is useful after you change settings that affect results. It is never needed after content changes.
 - **Agents** with an `admin` token do the same with `call_api`: `GET /v1/projects/<project>/cache`, and `POST …/cache/invalidate` to drop entries.

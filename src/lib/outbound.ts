@@ -204,7 +204,10 @@ function once(u: URL, o: OutboundOptions, signal: AbortSignal): Promise<Outbound
     // IP literals skip DNS lookup inside net.connect, so check them here.
     if (!o.allowPrivate && isIP(host) && isPrivateAddress(host)) return reject(blocked(u.hostname))
     const mod = u.protocol === 'https:' ? https : http
-    const req = mod.request(u, { method: o.method ?? 'GET', headers: o.headers, signal, ...(o.allowPrivate ? {} : { lookup: guardedLookup as any }) }, (res) => {
+    // A connection of its own (TES-918): Node's shared agent keeps connections open and pools them by host and port, so a
+    // request could go out on one the other server is just closing (ECONNRESET, and a POST cannot be sent again), or on one
+    // that was opened without the address check.
+    const req = mod.request(u, { method: o.method ?? 'GET', headers: o.headers, signal, agent: false, ...(o.allowPrivate ? {} : { lookup: guardedLookup as any }) }, (res) => {
       const chunks: Buffer[] = []
       let size = 0
       const max = o.maxBytes ?? 1024 * 1024
@@ -297,7 +300,8 @@ export async function guardedFetch(url: string, init: RequestInit = {}, policy: 
   if (!bytes && !stream && headers['content-length'] === undefined && !['GET', 'HEAD', 'DELETE', 'OPTIONS'].includes(method)) headers['content-length'] = '0'
   const mod = u.protocol === 'https:' ? https : http
   const res = await new Promise<http.IncomingMessage>((resolve, reject) => {
-    const req = mod.request(u, { method, headers, signal: init.signal ?? undefined, ...(lookup ? { lookup: lookup as any } : {}) }, resolve)
+    // A connection of its own, as in once().
+    const req = mod.request(u, { method, headers, signal: init.signal ?? undefined, agent: false, ...(lookup ? { lookup: lookup as any } : {}) }, resolve)
     req.on('error', (e) => reject(e instanceof SepareError ? e : (e as any)?.cause instanceof SepareError ? (e as any).cause : e))
     if (stream) pipeline(Readable.fromWeb(stream as any), req).catch((e) => req.destroy(e))
     else req.end(bytes)

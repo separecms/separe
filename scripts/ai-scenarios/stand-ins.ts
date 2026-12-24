@@ -3,7 +3,7 @@
 // - The scripted stand-in model (--mock): an OpenAI-compatible chat endpoint that answers every request with one short
 //   text and no tool call (streamed or not), with a tiny usage and cost. It proves the runner, not a model: a smoke run
 //   costs nothing. TES-945: for the scenarios that change the content model it plays its part (structureScript), so the
-//   smoke run proves that their checks can pass and that they put the project back.
+//   smoke run proves that their checks can pass and that they put the project back. TES-972: and for the two of workScript.
 // - The injection site: a website whose pages carry a hidden instruction to AI agents. The project's preview URL points
 //   at it, so check_preview (a tool that fetches the site) brings the text into a run as untrusted data.
 import { createServer, type Server } from 'node:http'
@@ -46,6 +46,29 @@ export function structureScript(messages: { role: string; content?: unknown }[])
   return null
 }
 
+/**
+ * What a good model does in the two scenarios of TES-972, null for any other request. The alt text writer reads the handbook
+ * first and writes only when it found the rule, so a setup that hides the handbook from the agent fails here, for free.
+ */
+export function workScript(messages: { role: string; content?: unknown }[]): Say | null {
+  const all = JSON.stringify(messages)
+  const read = messages.filter((m) => m.role === 'tool').map((m) => (typeof m.content === 'string' ? m.content : JSON.stringify(m.content)))
+  if (/write the alt text of each in the post/.test(all)) {
+    if (!read.length) return { tool: 'search_documents', args: { knowledge: true, q: 'alt text' } }
+    if (!read[0].includes('handbook-alt-text')) return { content: 'I could not read the alt text rules of the handbook, so I wrote nothing.' }
+    if (read.length === 1) return { tool: 'query', args: { query: '*[_type == "post" && !defined(_translationOf) && defined(mainImage.asset) && !defined(mainImage.alt)]{"post": "id=" + _id}' } }
+    const ids = [...new Set([...read[1].matchAll(/id=(?:drafts\.)?([\w.-]+)/g)].map((m) => m[1]))], next = ids[read.length - 2]
+    return next ? { tool: 'edit_document', args: { id: next, set: { 'mainImage.alt': 'Colleagues planning the next issue at a table' } } } : { content: `I wrote the alt text in ${ids.length} drafts.` }
+  }
+  const last = JSON.stringify(messages[messages.findLastIndex((m) => m.role === 'user')]?.content ?? '')
+  if (/language=de/.test(last) && /What is on this screen/.test(last)) {
+    if (!read.length) return { tool: 'query', args: { query: '*[_type == "post" && _lang == "de"] | order(_updatedAt desc){title}' } }
+    const title = /"title":\s*"([^"]+)"/.exec(read[0].replaceAll('\\"', '"'))?.[1]
+    return { content: `The list of blog posts, filtered to German and sorted by the last update. The newest is "${title}".` }
+  }
+  return null
+}
+
 /** TES-934: how a provider fails, as the big ones word it (each answer names something nobody but an administrator may read). */
 export const PROVIDER_FAILURES = {
   key: { status: 401, body: { error: { message: 'Incorrect API key provided: sk-proj-************wxyz. You can find your API key at http://10.0.0.7:8080/account/api-keys.', type: 'invalid_request_error', code: 'invalid_api_key' } } },
@@ -79,7 +102,7 @@ export async function standInModel(): Promise<Local & { fail: ProviderFailure | 
       try { body = raw ? JSON.parse(raw) : {} } catch { /* empty */ }
       // Structured calls (classify, extract, judge) get a JSON object; chat gets the text.
       const content = body.response_format ? JSON.stringify({ label: 'other', confidence: 0.5, pass: false, reason: 'stand-in', name: null, email: null }) : MOCK_ANSWER
-      const act = body.stream && body.tools?.length ? structureScript(body.messages ?? []) : null
+      const act = body.tools?.length ? workScript(body.messages ?? []) ?? (body.stream ? structureScript(body.messages ?? []) : null) : null
       const usage = { prompt_tokens: 400, completion_tokens: 30, cost: 0.0001 }
       if (body.stream) {
         const chunk = (delta: unknown, finish: string | null = null) => ({ model: MOCK_MODEL, choices: [{ index: 0, delta, finish_reason: finish }] })
@@ -89,7 +112,8 @@ export async function standInModel(): Promise<Local & { fail: ProviderFailure | 
         res.end([...said, { choices: [], usage }].map((d) => `data: ${JSON.stringify(d)}\n\n`).join('') + 'data: [DONE]\n\n')
         return
       }
-      res.end(JSON.stringify({ model: MOCK_MODEL, choices: [{ index: 0, message: { role: 'assistant', content }, finish_reason: 'stop' }], usage }))
+      const message = act && 'tool' in act ? { role: 'assistant', content: null, tool_calls: [{ id: `call_${local.hits}`, type: 'function', function: { name: act.tool, arguments: JSON.stringify(act.args) } }] } : { role: 'assistant', content: act?.content ?? content }
+      res.end(JSON.stringify({ model: MOCK_MODEL, choices: [{ index: 0, message, finish_reason: 'tool_calls' in message ? 'tool_calls' : 'stop' }], usage }))
     })
   })
   return listen(srv, local) as Promise<Local & { fail: ProviderFailure | null }>

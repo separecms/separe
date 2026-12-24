@@ -33,6 +33,7 @@ import { describeS3, type S3BlobConfig } from '../store/backend-config.ts'
 import { TARGET_KINDS } from '../dataops/targets/index.ts'
 import { rcloneVersion, RCLONE_IMAGE_VERSION } from '../dataops/targets/rclone.ts'
 import { redactUrl, PgDatabase } from '../store/postgres/db.ts'
+import { PG_MIN_VERSION_NUM } from '../store/postgres/connection.ts'
 import { migrationStatus, migrationsDir, describeApplied } from '../store/migrations.ts'
 import { schemaChecksum, schemaDump } from '../store/schema-dump.ts'
 import { checkForUpdates, updateCheckEnabled, type UpdateCheck } from '../updates/check.ts' // TES-355
@@ -167,7 +168,7 @@ function nearestExisting(p: string): string {
 }
 
 /** Postgres older than this (server_version_num) gets a warning. */
-export const PG_MIN_VERSION_NUM = 140000
+export { PG_MIN_VERSION_NUM }
 
 /** The server version, the connected role and database, and whether the role may create schemas in the database. */
 export function postgresBasics(native: (sql: string) => Record<string, unknown>[]): { version: string; num: number; user: string; database: string; canCreate: boolean; canCreateTables: boolean; superuser: boolean; collation: string } {
@@ -391,7 +392,7 @@ export async function runDoctor(opts: DoctorOptions = {}): Promise<DoctorReport>
       }
     }
     if (want('database')) await timed('database', openDb)
-    else if (['setup_token', 'migrations', 'postgres', 'search', 'file_moves', 'data_integrity', 'clock', 'memory', 'backups', 'server_backups', 'rclone', 'project_email', 'single_sign_on', 'email', 'ai', 'project_hosts'].some(want)) openDb()
+    else if (['setup_token', 'migrations', 'postgres', 'analytics', 'search', 'file_moves', 'data_integrity', 'clock', 'memory', 'backups', 'server_backups', 'rclone', 'project_email', 'single_sign_on', 'email', 'ai', 'project_hosts'].some(want)) openDb()
   }
   const db = probe as DbProbe | null
   /** One instance setting of the `meta` table (undefined without a database, before the first migration, or when unset). */
@@ -485,6 +486,9 @@ export async function runDoctor(opts: DoctorOptions = {}): Promise<DoctorReport>
       add('postgres', issues.length ? 'warn' : 'ok', issues.length ? issues.join('; ') : `Postgres ${version || '(version unknown)'}${sslmode ? `, sslmode=${sslmode}` : ''}${ca ? ', CA from SEPARE_DATABASE_CA' : ''}${note}`, { hint: hint ?? collationHint, details: { host, version, ...(superuser === undefined ? {} : { superuser, collation }) } })
     }
   }
+
+  // analytics (TES-995): loaded here, as the checks of the modules.
+  if (config && want('analytics')) await timed('analytics', async () => (await import('./doctor-analytics.ts')).checkAnalytics({ app: opts.app, config: config!, offline: !!opts.offline, setting, add: (...a) => add('analytics', ...a) }))
 
   // search (TES-432): Postgres keeps typo tolerance and words inside words in pg_trgm, which the server creates when it may.
   if (want('search')) {

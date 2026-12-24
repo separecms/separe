@@ -4,6 +4,7 @@ import * as React from "react"
 import { cn } from "@/lib/utils"
 import { DropdownMenu as DropdownMenuPrimitive } from "radix-ui"
 import { CheckIcon, ChevronRightIcon } from "lucide-react"
+import { beneathModal } from "@/components/ui/escape-guard"
 
 function DropdownMenu({
   ...props
@@ -36,7 +37,8 @@ function DropdownMenuTrigger({
  * - a press on the menu's own button is never a press outside: the button opens and closes the menu. A click on it
  *   while the menu fades out used to open the menu and close it again at once (the fading content's outside press);
  * - focus the person moved elsewhere in that time (a field, a tab, a dialog an item opened) stays there. With nothing
- *   focused (the focus was in the menu), it goes back to the button, so the keyboard can open the menu again.
+ *   focused (the focus was in the menu), it goes back to the button, so the keyboard can open the menu again. A button
+ *   below an open dialog never gets it: that dialog has the focus.
  */
 function DropdownMenuContent({
   className,
@@ -67,7 +69,10 @@ function DropdownMenuContent({
           onCloseAutoFocus?.(e)
           if (e.defaultPrevented) return
           const active = document.activeElement
-          if (active && active !== document.body && !own.current?.contains(active)) e.preventDefault()
+          if (active && active !== document.body && !own.current?.contains(active)) return e.preventDefault()
+          // The content is out of the page by now; the event still names it, and it names its button.
+          const button = document.getElementById((e.target as Element).getAttribute("aria-labelledby") ?? "")
+          if (button && beneathModal(button)) e.preventDefault()
         }}
         sideOffset={sideOffset}
         align={align}

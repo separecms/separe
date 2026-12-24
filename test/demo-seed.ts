@@ -17,7 +17,7 @@ import { join } from 'node:path'
 import { loadConfig } from '../src/config.ts'
 import { App } from '../src/server/context.ts'
 import { seed } from '../src/cli/seed.ts'
-import { databaseSchemaFor } from '../src/store/backends.ts'
+import { databaseSchemaFor } from '../src/store/schema-name.ts'
 import { openPostgres } from '../src/store/postgres/db.ts'
 
 export type DemoSeed = Awaited<ReturnType<typeof seed>>

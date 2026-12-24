@@ -14,7 +14,11 @@ import assert from 'node:assert/strict'
 import { mkdtempSync, readFileSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { AnalyticsStore, CUBE_DIMS, newBatch, SEP, seriesTiers, type Batch, type CubeDim, type Filter, type Range } from '../src/analytics/store.ts'
+import { AnalyticsStore } from '../src/analytics/sqlite/store.ts'
+import { CUBE_DIMS, type CubeDim } from '../src/analytics/tiers.ts'
+import { newBatch, SEP, type Batch } from '../src/analytics/batch.ts'
+import { seriesTiers } from '../src/analytics/store.ts'
+import type { Filter, Range } from '../src/analytics/reads.ts'
 import { tierSpans } from '../src/analytics/tiers.ts'
 import { accAdd, accEncode, decode, encode, histAcc } from '../src/analytics/hist.ts'
 import { alignOffset, parseRange, type ResolvedRange } from '../src/analytics/filters.ts'
@@ -53,7 +57,7 @@ test('tierSpans: every hour of the range exactly once, whole days and months bef
   assert.deepEqual(tierSpans(now - 2 * HOUR, now, { from: 0, until: Math.floor(now / HOUR) * HOUR }), [{ tier: 'hour', from: now - 2 * HOUR, to: now }])
 })
 
-test('the dense histogram accumulator: the same strings as decode and encode, also for odd input', () => {
+test('the dense histogram accumulator: the same strings as decode and encode, also for odd input', async () => {
   const slow = (xs: unknown[]) => { const h = new Map(); for (const x of xs) decode(x as string, h); return encode(h) }
   const fast = (xs: unknown[]) => { const a = histAcc(); for (const x of xs) accAdd(a, x); return accEncode(a) }
   const cases: unknown[][] = [[], [''], [null], ['3:1'], ['0:2,5:7,64:1', '5:3,10:1'], ['12:1000000000000', '12:1'], ['3:0,4:2'],
@@ -146,36 +150,36 @@ const seriesZones = (r: Range) => [...new Set([(r as Partial<ResolvedRange>).tz 
 const offOf = (r: Range, tz: string, step: number) => alignOffset({ ...r, step, label: 'custom', tz }, step)
 
 /** Every tiered read (and the instance reads that changed plan) of one store, for one range. */
-function reads(s: AnalyticsStore, r: Range) {
+async function reads(s: AnalyticsStore, r: Range) {
   const out: Record<string, unknown> = {}
   // Series by days in the reader's zone: day rows where the days are UTC days, hourly rows otherwise.
   for (const [z, tz] of seriesZones(r).entries()) {
     const off = offOf(r, tz, DAY)
-    for (const [i, f] of (z ? FILTERS.slice(0, 1) : FILTERS).entries()) out[`timeseries ${tz} ${i}`] = s.timeseries(f, r, 'rollup_hour', DAY, off)
+    for (const [i, f] of (z ? FILTERS.slice(0, 1) : FILTERS).entries()) out[`timeseries ${tz} ${i}`] = await s.timeseries(f, r, 'rollup_hour', DAY, off)
     for (const [i, f] of (z ? CUBE_FILTERS.slice(2, 3) : CUBE_FILTERS).entries()) {
-      out[`cube series ${tz} ${i}`] = s.cubeSeries(f, r, 'dim_hour', DAY, off)
+      out[`cube series ${tz} ${i}`] = await s.cubeSeries(f, r, 'dim_hour', DAY, off)
       if (i !== 2) continue // one filter with dimensions is enough for the per-group series
-      out[`cube group series ${tz} ${i}`] = s.cubeGroupSeries(f, r, 'dim_hour', ['source', 'types'], DAY, off).map((x) => ({ key: x.key, metrics: x.metrics, hist: encode(x.hist), raw: x.raw }))
+      out[`cube group series ${tz} ${i}`] = (await s.cubeGroupSeries(f, r, 'dim_hour', ['source', 'types'], DAY, off)).map((x) => ({ key: x.key, metrics: x.metrics, hist: encode(x.hist), raw: x.raw }))
         .sort((a, b) => JSON.stringify(a.key).localeCompare(JSON.stringify(b.key)))
     }
   }
   for (const [i, f] of FILTERS.slice(0, 1).entries()) {
-    out[`mcp daily ${i}`] = s.mcp(f, r, DAY)
-    out[`mcp by bucket ${i}`] = s.mcpByBucket(f, r, DAY).sort((a, b) => a.t - b.t || a.tool.localeCompare(b.tool) || a.credential.localeCompare(b.credential) || a.outcome.localeCompare(b.outcome))
-    out[`firewall daily ${i}`] = s.firewallSeries(f, r, DAY).sort((a, b) => a.t - b.t || a.source.localeCompare(b.source) || a.action.localeCompare(b.action))
+    out[`mcp daily ${i}`] = await s.mcp(f, r, DAY)
+    out[`mcp by bucket ${i}`] = (await s.mcpByBucket(f, r, DAY)).sort((a, b) => a.t - b.t || a.tool.localeCompare(b.tool) || a.credential.localeCompare(b.credential) || a.outcome.localeCompare(b.outcome))
+    out[`firewall daily ${i}`] = (await s.firewallSeries(f, r, DAY)).sort((a, b) => a.t - b.t || a.source.localeCompare(b.source) || a.action.localeCompare(b.action))
   }
   for (const [i, f] of FILTERS.entries()) {
-    out[`totals ${i}`] = s.totals(f, r, 'rollup_hour')
-    for (const by of ['grp', 'principal', 'dataset', 'project'] as const) out[`breakdown ${by} ${i}`] = s.breakdown(f, r, 'rollup_hour', by)
-    out[`routes ${i}`] = s.routes(f, r, 'hour')
-    out[`queries ${i}`] = s.queries(f, r, {}, 'hour').map((q) => ({ ...q, firstSeen: null, lastSeen: null }))
-    out[`mcp ${i}`] = s.mcp(f, r, 3600)
-    out[`firewall ${i}`] = s.firewall(f, r)
+    out[`totals ${i}`] = await s.totals(f, r, 'rollup_hour')
+    for (const by of ['grp', 'principal', 'dataset', 'project'] as const) out[`breakdown ${by} ${i}`] = await s.breakdown(f, r, 'rollup_hour', by)
+    out[`routes ${i}`] = await s.routes(f, r, 'hour')
+    out[`queries ${i}`] = (await s.queries(f, r, {}, 'hour')).map((q) => ({ ...q, firstSeen: null, lastSeen: null }))
+    out[`mcp ${i}`] = await s.mcp(f, r, 3600)
+    out[`firewall ${i}`] = await s.firewall(f, r)
   }
   for (const [i, f] of CUBE_FILTERS.entries()) {
-    out[`cube totals ${i}`] = s.cubeTotals(f, r, 'dim_hour')
-    for (const by of [['source'], ['types'], ['project', 'route'], ['origin', 'status']] as const) out[`cube ${by.join(',')} ${i}`] = s.cubeGroup(f, r, 'dim_hour', [...by] as any).map((x) => ({ key: x.key, metrics: x.metrics, hist: encode(x.hist), raw: x.raw }))
-    out[`cube top ${i}`] = s.cubeGroup(f, r, 'dim_hour', ['client'], { limit: 2 }).map((x) => ({ key: x.key, metrics: x.metrics }))
+    out[`cube totals ${i}`] = await s.cubeTotals(f, r, 'dim_hour')
+    for (const by of [['source'], ['types'], ['project', 'route'], ['origin', 'status']] as const) out[`cube ${by.join(',')} ${i}`] = (await s.cubeGroup(f, r, 'dim_hour', [...by] as any)).map((x) => ({ key: x.key, metrics: x.metrics, hist: encode(x.hist), raw: x.raw }))
+    out[`cube top ${i}`] = (await s.cubeGroup(f, r, 'dim_hour', ['client'], { limit: 2 })).map((x) => ({ key: x.key, metrics: x.metrics }))
   }
   return out
 }
@@ -193,18 +197,18 @@ function same(a: unknown, b: unknown, path: string) {
   assert.deepEqual(a, b, path)
 }
 
-test('parity: day and month rows give the results of the hourly rows (backfill, late writes, retention cut)', () => {
+test('parity: day and month rows give the results of the hourly rows (backfill, late writes, retention cut)', async () => {
   const r = rng(508)
   const tiered = new AnalyticsStore(':memory:'), hourly = new AnalyticsStore(':memory:')
   const hours = dataHours(r)
   for (let i = 0; i < hours.length; i += 400) { const b = batchFor(r, hours.slice(i, i + 400)); tiered.write(b); hourly.write(b) }
   const rs = ranges(r)
-  const compare = (label: string, every = 1) => {
+  const compare = async (label: string, every = 1) => {
     let n = 0
     for (const [i, range] of rs.entries()) {
       if (i % every) continue
       const parts = (x: Range & { compare?: Range }) => [x, ...(x.compare ? [x.compare] : []), { from: x.from - (x.to - x.from), to: x.from }]
-      for (const x of parts(range)) { same(reads(tiered, x), reads(hourly, x), `${label} ${new Date(x.from).toISOString()}..${new Date(x.to).toISOString()}`); n++ }
+      for (const x of parts(range)) { same(await reads(tiered, x), await reads(hourly, x), `${label} ${new Date(x.from).toISOString()}..${new Date(x.to).toISOString()}`); n++ }
     }
     return n
   }
@@ -213,18 +217,18 @@ test('parity: day and month rows give the results of the hourly rows (backfill, 
   // A backfill in progress: the watermark somewhere in the history.
   assert.equal(tiered.rollUp(NOW, 24 * 100), false)
   assert.ok(tiered.tiersUntil()! < NOW / 1000 - 200 * DAY)
-  compare('backfill', 4)
+  await compare('backfill', 4)
   while (!tiered.rollUp(NOW)) { /* the rest of the history */ }
   assert.equal(tiered.tiersUntil(), Math.floor(NOW / 1000 / HOUR) * HOUR)
   const rows = (t: string) => Number((tiered.db.prepare(`SELECT count(*) n FROM ${t}`).get() as { n: number }).n)
   assert.ok(rows('dim_month') > 0 && rows('dim_day') > rows('dim_month') && rows('rollup_month') > 0 && rows('query_day') > 0 && rows('route_month') > 0)
-  const compared = compare('rolled up')
+  const compared = await compare('rolled up')
   assert.ok(compared > 120, `${compared} ranges`)
 
   // Late writes: hours before the watermark (a late flush, a generated history) add themselves to the day and month rows.
   const late = batchFor(r, [hours[3], hours[Math.floor(hours.length / 2)], Math.floor(NOW / 1000 / HOUR) * HOUR - HOUR, Math.floor(NOW / 1000 / HOUR) * HOUR - 410 * DAY])
   tiered.write(late); hourly.write(late)
-  compare('late writes', 4)
+  await compare('late writes', 4)
 
   // Retention: the hourly rows before the cut go, the day and month the cut falls in are read from finer rows.
   const cutOf = (now: number) => Math.ceil((now / 1000 - 400 * DAY) / HOUR) * HOUR
@@ -238,7 +242,7 @@ test('parity: day and month rows give the results of the hourly rows (backfill, 
     }
     const opts = { now, rawDays: () => 7, minuteDays: 30, hourDays: 400, minuteStatsHours: 48 }
     tiered.compact(opts); hourly.compact(opts)
-    compare(`compacted at ${new Date(now).toISOString()}`, 4)
+    await compare(`compacted at ${new Date(now).toISOString()}`, 4)
   }
   const cut = Math.ceil((NOW / 1000 + 21 * DAY + 3 * HOUR - 400 * DAY) / HOUR) * HOUR
   assert.equal(Number((tiered.db.prepare('SELECT count(*) n FROM rollup_day WHERE bucket < ?').get(Math.floor(cut / DAY) * DAY) as { n: number }).n), 0, 'days before the cut are gone')
@@ -258,7 +262,7 @@ test('seriesTiers: day rows only for series whose buckets are whole UTC days', (
   assert.equal(seriesTiers(DAY, alignOffset(parseRange({ range: '1y', tz: 'Europe/Bratislava' }, Date.UTC(2026, 11, 14)), DAY)), false)
 })
 
-test('0.202: the step that adds agent and firewall day and month rows to a rolled-up file gives the hourly results', () => {
+test('0.202: the step that adds agent and firewall day and month rows to a rolled-up file gives the hourly results', async () => {
   const r = rng(202)
   const tiered = new AnalyticsStore(':memory:'), hourly = new AnalyticsStore(':memory:')
   const hours = dataHours(r)
@@ -276,17 +280,17 @@ test('0.202: the step that adds agent and firewall day and month rows to a rolle
   }
   for (const range of ranges(r).filter((_, i) => i % 3 === 0)) {
     for (const [i, f] of FILTERS.entries()) {
-      for (const step of [3600, DAY]) same(tiered.mcp(f, range, step), hourly.mcp(f, range, step), `mcp ${i} ${step} ${range.from}..${range.to}`)
-      same(tiered.firewall(f, range), hourly.firewall(f, range), `firewall ${i} ${range.from}..${range.to}`)
+      for (const step of [3600, DAY]) same(await tiered.mcp(f, range, step), await hourly.mcp(f, range, step), `mcp ${i} ${step} ${range.from}..${range.to}`)
+      same(await tiered.firewall(f, range), await hourly.firewall(f, range), `firewall ${i} ${range.from}..${range.to}`)
     }
   }
   // The reads do use the new rows: a changed month row shows in a year's numbers.
   const year = parseRange({ range: '1y' }, NOW)
-  const calls = () => tiered.mcp(FILTERS[0], year, DAY).all.reduce((a: number, x: { n: number }) => a + x.n, 0)
-  const blocked = () => tiered.firewall(FILTERS[0], year).reduce((a, x) => a + x.n, 0)
-  const [c0, b0] = [calls(), blocked()]
+  const calls = async () => (await tiered.mcp(FILTERS[0], year, DAY)).all.reduce((a: number, x: { n: number }) => a + x.n, 0)
+  const blocked = async () => (await tiered.firewall(FILTERS[0], year)).reduce((a, x) => a + x.n, 0)
+  const [c0, b0] = [await calls(), await blocked()]
   tiered.db.exec('UPDATE mcp_month SET n = n + 1; UPDATE firewall_month SET n = n + 1')
-  assert.ok(calls() > c0 && blocked() > b0, 'a year reads month rows')
+  assert.ok(await calls() > c0 && await blocked() > b0, 'a year reads month rows')
   // A file that never rolled up gets nothing from the step (its first roll-up starts at its oldest hour).
   hourly.db.exec('DELETE FROM mcp_day; DELETE FROM firewall_day;')
   hourly.db.exec(step.replace(/CREATE TABLE IF NOT EXISTS[^;]+;/g, ''))
@@ -294,7 +298,7 @@ test('0.202: the step that adds agent and firewall day and month rows to a rolle
   tiered.close(); hourly.close()
 })
 
-test('the overview top lists: one grouping by every dimension gives what one grouping per dimension gives', () => {
+test('the overview top lists: one grouping by every dimension gives what one grouping per dimension gives', async () => {
   const r = rng(77)
   const s = new AnalyticsStore(':memory:')
   const hours = dataHours(r)
@@ -305,8 +309,8 @@ test('the overview top lists: one grouping by every dimension gives what one gro
   let n = 0
   for (const range of ranges(r).filter((_, i) => i % 2 === 0)) {
     for (const [i, f] of CUBE_FILTERS.entries()) {
-      const each = s.cubeGroupEach(f, range, 'dim_hour', lists)
-      lists.forEach((l, j) => { same(each[j].map(out), s.cubeGroup(f, range, 'dim_hour', [l.dim], { limit: l.limit }).map(out), `${l.dim} ${l.limit} filter ${i} ${range.from}..${range.to}`); n++ })
+      const each = await s.cubeGroupEach(f, range, 'dim_hour', lists)
+      for (const [j, l] of lists.entries()) { same(each[j].map(out), (await s.cubeGroup(f, range, 'dim_hour', [l.dim], { limit: l.limit })).map(out), `${l.dim} ${l.limit} filter ${i} ${range.from}..${range.to}`); n++ }
     }
   }
   assert.ok(n > 300)
@@ -328,7 +332,7 @@ test('roll-up: a new file starts its watermark at the current hour, one call cat
   s.close()
 })
 
-test('a roll-up in steps: late writes between the steps and restarts in the middle give the hourly results', () => {
+test('a roll-up in steps: late writes between the steps and restarts in the middle give the hourly results', async () => {
   const r = rng(994)
   const dir = mkdtempSync(join(tmpdir(), 'separe-tiers-'))
   const file = join(dir, 'a.db')
@@ -352,6 +356,6 @@ test('a roll-up in steps: late writes between the steps and restarts in the midd
     }
     assert.ok(steps > 20 && restarts > 3, `${steps} steps, ${restarts} restarts`)
     assert.equal(tiered.retention.cursor(), null)
-    for (const range of ranges(r).filter((_, i) => i % 6 === 0)) same(reads(tiered, range), reads(hourly, range), `${range.from}..${range.to}`)
+    for (const range of ranges(r).filter((_, i) => i % 6 === 0)) same(await reads(tiered, range), await reads(hourly, range), `${range.from}..${range.to}`)
   } finally { tiered.close(); hourly.close(); rmSync(dir, { recursive: true, force: true }) }
 })

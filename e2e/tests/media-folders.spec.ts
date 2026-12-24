@@ -6,6 +6,10 @@
 import type { APIRequestContext, Locator, Page } from '@playwright/test'
 import { test, expect, uid, groq, studio, PID, isPhoneWidth, createDoc, openDoc } from '../support/fixtures.ts'
 
+// TES-937: the drag onto a folder did nothing now and then with four browsers, and 37 runs with a slow browser and API answers in
+// random order did not repeat it. A failure here keeps its trace (test-results/), which shows where the drag ended.
+test.use({ trace: 'retain-on-failure' })
+
 const svg = (color: string) => `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 40 40" width="40" height="40"><rect id="r${uid()}" width="40" height="40" fill="${color}"/></svg>`
 async function uploadSvg(api: APIRequestContext, name: string, color: string) {
   const res = await api.post(`/p/${PID}/v1/assets/images/production?filename=${encodeURIComponent(name)}`, { data: Buffer.from(svg(color)), headers: { 'content-type': 'image/svg+xml' } })

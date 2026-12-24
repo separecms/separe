@@ -67,6 +67,7 @@ export const CLI_COMMANDS: CliCommand[] = [
   { name: 'users', subcommands: ['create', 'reset-link'], group: 'Server', summary: 'create a user; a one-time password link' },
   { name: 'organizations', subcommands: ['sso'], group: 'Server', summary: 'single sign-on of the organizations; turn it off when nobody gets in' }, // TES-582
   { name: 'database', subcommands: ['status', 'optimize', 'check', 'vacuum', 'reindex', 'unlock', 'rebuild-search'], group: 'Server', summary: 'status, maintenance, the search index' }, // TES-460
+  { name: 'analytics', subcommands: ['status', 'setup'], group: 'Server', summary: 'where the analytics are kept: SQLite or Postgres' }, // TES-995
   { name: 'firewall', subcommands: ['block', 'unblock', 'update-lists'], group: 'Server', summary: 'bans, blocks and the curated lists' },
   { name: 'embeds', subcommands: ['refresh'], group: 'Server', summary: 're-resolve stale embed previews (cron)' }, // WS-G (TES-179)
 ]

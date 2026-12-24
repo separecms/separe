@@ -6,25 +6,15 @@
 // range. A run with nothing to delete makes one index seek per project and table.
 import type { DatabaseSync } from 'node:sqlite'
 import { stmt } from '../../store/sqlite/db.ts'
-import { compactMedia, dayOf } from '../media-store.ts'
+import { dayOf } from '../media-store.ts'
+import { PROJECT_TABLES, TABLES, keysOf } from '../tables.ts'
+import { compactMedia } from './media.ts'
 import { RequestLog } from './request-log.ts'
 import { Steps, type Work } from './steps.ts'
-import { CUBE_DIMS, DAY, FAMILIES, HOUR, familyColumns, familyDef, monthCeil, type Key, type RollCursor, type TierFamily } from '../tiers.ts'
+import { DAY, FAMILIES, HOUR, familyColumns, familyDef, monthCeil, type Key, type RollCursor, type TierFamily } from '../tiers.ts'
 
-/** The tables keyed (project, bucket, …): the key columns after those two. */
-const BUCKET_KEYS: Record<string, string[]> = {
-  rollup_minute: familyDef('rollup').keys, route_minute: familyDef('route').keys, query_minute: familyDef('query').keys, dim_minute: [...CUBE_DIMS],
-  query_caller_hour: ['dataset', 'fp', 'caller'], query_error_hour: ['dataset', 'fp', 'code'],
-  file_day: ['dataset', 'file', 'missing', 'source'], file_origin_day: ['dataset', 'file', 'missing', 'origin'],
-  ...Object.fromEntries(FAMILIES.flatMap((f) => (['hour', 'day', 'month'] as const).map((t) => [`${f}_${t}`, familyDef(f).keys]))),
-}
-/** The tables keyed (project, …) without a period: the key columns after the project, and the time column their age counts from. */
-const OTHER_KEYS: Record<string, { keys: string[]; age: string | null }> = {
-  queries: { keys: ['fp'], age: 'last_seen' }, query_callers: { keys: ['fp', 'caller'], age: 'last_seen' }, dim_labels: { keys: ['dim', 'value'], age: 'last' },
-  content_daily: { keys: ['day', 'dataset'], age: 'ts' }, file_seen: { keys: ['dataset', 'file'], age: 'last' }, alert_state: { keys: ['rule'], age: null },
-}
-/** Every table that holds rows of a project (the storage view, the erase, retention of deleted projects). */
-export const PROJECT_TABLES = ['requests', 'alert_events', ...Object.keys(OTHER_KEYS), ...Object.keys(BUCKET_KEYS)]
+/** The tables with a period, keyed (project, bucket, …), and those without one, keyed (project, …). */
+const BUCKETED = Object.keys(TABLES).filter((t) => TABLES[t].bucket), OTHERS = Object.keys(TABLES).filter((t) => !TABLES[t].bucket)
 
 export interface CompactOptions {
   now: number
@@ -64,7 +54,7 @@ export class Retention {
   // ---------------------------------------------------------------------------------------------- deletes
   /** Delete the rows of one project (before `cut`, in tables with a period) along the key. */
   *#deleteKeyed(table: string, project: string, cut?: number): Work {
-    const keys = [...(BUCKET_KEYS[table] ? ['bucket', ...BUCKET_KEYS[table]] : OTHER_KEYS[table].keys)]
+    const keys = keysOf(table).slice(1)
     const cond = cut === undefined ? 'project = ?' : 'project = ? AND bucket < ?', args = cut === undefined ? [project] : [project, cut]
     if (!stmt(this.#db, `SELECT 1 FROM ${table} WHERE ${cond} LIMIT 1`).get(...args)) return
     const list = keys.join(', ')
@@ -80,8 +70,8 @@ export class Retention {
   }
   /** Rows of a table without an index on their age: the table is read once, a window of its key at a time. */
   *#sweep(table: string, cut: number): Work {
-    const { keys, age } = OTHER_KEYS[table]
-    const all = ['project', ...keys], list = all.join(', '), key = `(${list})`
+    const { age } = TABLES[table]
+    const all = keysOf(table), list = all.join(', '), key = `(${list})`
     let at: Key | null = null
     yield* this.steps.all(`sweep ${table}`, (n) => {
       const from = at ? `${key} > (${marks(all.length)})` : '1'
@@ -107,7 +97,7 @@ export class Retention {
     // The request log and who did what first: the rows with personal data.
     yield* this.#deleteRequests(project)
     yield* this.#deleteAlerts(project)
-    for (const t of [...Object.keys(OTHER_KEYS), ...Object.keys(BUCKET_KEYS)]) { yield* this.#deleteKeyed(t, project); yield* this.steps.breathe() }
+    for (const t of [...OTHERS, ...BUCKETED]) { yield* this.#deleteKeyed(t, project); yield* this.steps.breathe() }
     this.log.forget(project)
   }
 
@@ -142,7 +132,7 @@ export class Retention {
     yield* compactMedia(this.steps, { now: o.now, projects: () => this.projectsOf('file_day'), meta: (k) => this.#meta(k), setMeta: (k, v) => this.#setMeta(k, v) })
     // Tables without an index on the age are read whole: once an hour.
     if (this.#meta('swept') === String(first)) return
-    for (const [t, x] of Object.entries(OTHER_KEYS)) if (x.age) yield* this.#sweep(t, t === 'file_seen' ? mediaCut : old)
+    for (const t of OTHERS) if (TABLES[t].age) yield* this.#sweep(t, TABLES[t].ageSeconds ? mediaCut : old)
     this.steps.tx(() => this.#setMeta('swept', String(first)))
   }
 

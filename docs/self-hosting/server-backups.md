@@ -57,6 +57,7 @@ Always in:
 
 - **The databases**, copied consistently while the server runs:
   - SQLite: `separe.db`, `analytics.db` and `firewall-shared.db`. Each copy is taken in one read transaction, so writes go on and the copy is one point in time.
+  - Not [analytics in Postgres](analytics.md#keep-the-analytics-in-postgres): back up that schema with the tools of your database. They are no part of the content, so a server also comes back without them.
   - Postgres: a logical copy of every table into an SQLite file of the same schema, read in one `REPEATABLE READ` transaction. No `pg_dump` is needed.
   - Everything in them comes back with a restore: users, projects, content, history, [comments](../guides/comments.md) and [discussions](../guides/discussions.md). The files of comments and discussion posts come with the media (below).
 - **The configuration**: the `SEPARE_*` environment with passwords, keys, tokens and URL credentials replaced by `REDACTED`.
@@ -468,12 +469,12 @@ One `.tar` file per backup, `.tar.enc` when encrypted. A plain archive opens wit
 Entries:
 
 - `separe-backup.json`: first. The format, id, time and Separe version.
-- `db/separe.db.zst`, `db/analytics.db.zst`, `db/firewall-shared.db.zst`; on Postgres `db/postgres.sqlite.zst`.
+- `db/separe.db.zst`, `db/analytics.db.zst`, `db/firewall-shared.db.zst`; on Postgres `db/postgres.sqlite.zst` instead of the first. No `analytics.db` when the analytics are in Postgres.
 - `config/env.json.zst`: the redacted environment.
 - `secret/secret.key.zst`: encrypted archives only.
 - `media/blobs/…`: media files (`media/s3-manifest.json` and `media/s3/…` for S3).
 - `files/archive/…`: the activity archive.
-- `manifest.json`: last. Every entry with its compression, original and stored size and SHA-256. Also the database kind, media, the compression method and level, encryption and whether the secret key is inside.
+- `manifest.json`: last. Every entry with its compression, original and stored size and SHA-256. Also the database kind, where the analytics were, media, the compression method and level, encryption and whether the secret key is inside.
 
 The encrypted form wraps the whole tar: a `SEPAREBK` header with the scrypt parameters and salt, then AES-256-GCM chunks.
 

@@ -626,7 +626,7 @@ What the numbers say:
 
 ## Analytics
 
-`bench/analytics.ts` measures [analytics](../self-hosting/analytics.md) (`analytics.db`, always SQLite) in process. It creates 10 projects in a temp data directory and gives each the demo traffic history: a website, the Studio, agents, scripts and bots, over 30 days per minute and 335 older days per hour. That is 51 million requests. `--log-rows` fills the request log to a chosen size; with about 744,000 logged requests `analytics.db` is 1.7 GB.
+`bench/analytics.ts` measures [analytics](../self-hosting/analytics.md) in process, in `analytics.db` or in Postgres. The numbers up to [SQLite and Postgres](#sqlite-and-postgres) are SQLite. It creates 10 projects in a temp data directory and gives each the demo traffic history: a website, the Studio, agents, scripts and bots, over 30 days per minute and 335 older days per hour. That is 51 million requests. `--log-rows` fills the request log to a chosen size; with about 744,000 logged requests `analytics.db` is 1.7 GB.
 
 Measured on the Apple M4 Pro with much other work on the machine, so the numbers are relative: compare them with each other, not with other machines.
 
@@ -641,7 +641,6 @@ Writing the rollups:
 - **The collector's flush:** 13 ms per 1,000 requests. That covers 20,000 real requests through the in-process server, aggregated into every rollup and written in batches.
 - **Filling the history:** 41 s for the 51 million synthetic requests.
 - **Rolling the history up into day and month rows:** 15 s in 183 steps of two days, the longest step 302 ms.
-- **The roll-up of one hour** (after each retention run): 12 ms.
 
 Deleting, in small steps:
 
@@ -678,6 +677,35 @@ What stays slower, and why:
 - **Charts by day in a zone east or west of UTC** read hourly rows (539 ms for a year of the instance). Their days start at midnight in the reader's zone, and such a day holds no whole UTC day, so no day row fits it. Zones with a half-hour offset could not use rows of any whole hour either. Charts in steps under a day (up to 30 days) read hourly rows in every zone.
 - **The overview of 24 hours** reads per-minute rows (the rollups and the filterable rollups keep minutes for short ranges): most of its time goes to the breakdowns and the top lists.
 - **A year's instance overview** spends about a third of its time in the one grouping for the top lists (about 55,000 rows), and a fifth in the latest errors of the request log (in a profile of three projects).
+
+### SQLite and Postgres
+
+The same data in both engines: 5 projects, 30 days per minute and 150 older days per hour, 12.7 million requests, 200,000 of them in the request log. Postgres 17 in Docker on the same machine, with its default settings. Other work ran on the machine, and the runs were one after the other, so read the numbers as an order of magnitude.
+
+```bash
+node --disable-warning=ExperimentalWarning bench/analytics.ts --projects 5 --days 30 --history 150 --log-rows 200000
+SEPARE_ANALYTICS_DATABASE_URL=postgres://… node --disable-warning=ExperimentalWarning bench/analytics.ts --projects 5 --days 30 --history 150 --log-rows 200000
+```
+
+Postgres writes to a schema of its own, `separe_analytics_bench`, and drops it at the end.
+
+| | SQLite | Postgres |
+|---|---|---|
+| Size of all analytics | 610 MB | 1,135 MB |
+| A row of the request log | 978 bytes | 1,445 bytes |
+| Flush, per 1,000 requests | 24 ms | 55 ms |
+| Retention, 100,000 log rows | 9.2 s | 0.37 s |
+| Size limit, about 90,000 log rows | 3.6 s | 0.22 s |
+| Erase one project | 0.88 s | 0.55 s |
+| Overview, 24 h, instance | 277 ms | 179 ms |
+| Overview, 30 d, instance | 144 ms | 119 ms |
+| Queries, 7 d, instance | 10 ms | 55 ms |
+| Timeseries in a zone, 1 y, instance | 156 ms | 20 ms |
+| Request log, 7 d, one project | 50 ms | 38 ms |
+
+- **Deleting is the large difference.** Postgres drops a day of the request log at once. SQLite deletes its rows in small steps.
+- **Writing is slower on Postgres**, and needs about twice the disk space. The longest wait of the event loop in a report was 12 ms on SQLite and 11 ms on Postgres.
+- **Reports** are about as fast on both. Large ones gain from Postgres, small ones from SQLite, which has no round trip.
 
 ## Validation after an import
 

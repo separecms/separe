@@ -451,6 +451,21 @@ describe('separe init: values, URLs and the config file', () => {
     assert.match(readFileSync(join(d, '.env'), 'utf8'), /^SEPARE_DATABASE_URL=postgres:\/\/u:secret@127\.0\.0\.1:1\/db$/m)
   })
 
+  test('--analytics: main needs Postgres, another Postgres is tested, and its URL can come from the environment (TES-995)', async () => {
+    const d = dirFor('init-analytics')
+    const main = await cli(['init', '--yes', '--json', '--no-test', '--with', 'postgres,docker', '--analytics', 'main'], d)
+    assert.equal(main.code, 0, main.out)
+    assert.deepEqual(main.json.env.find((e: { key: string }) => e.key === 'SEPARE_ANALYTICS_DATABASE_URL')?.value, 'main')
+    assert.match(readFileSync(join(d, '.env'), 'utf8'), /^SEPARE_ANALYTICS_DATABASE_URL=main$/m)
+    const alone = await cli(['init', '--yes', '--json', '--analytics', 'main'], dirFor('init-analytics-main'))
+    assert.deepEqual([alone.code, alone.json.error.details.errors.map((e: { path: string }) => e.path)], [1, ['analytics']])
+    const gone = await cli(['init', '--yes', '--json', '--analytics', 'postgres://u:secret@127.0.0.1:1/db'], dirFor('init-analytics-gone'))
+    assert.equal(gone.json.error.code, 'init_check_failed')
+    assert.ok(!gone.out.includes('secret@'), 'the password is never echoed')
+    const none = await cli(['init', '--yes', '--json', '--no-test', '--analytics', 'postgres'], dirFor('init-analytics-none'))
+    assert.match(none.json.error.message, /SEPARE_ANALYTICS_DATABASE_URL/)
+  })
+
   test('config JSON: unknown keys and bad values are listed with paths', async () => {
     const d = dirFor('init-config')
     writeFileSync(join(d, 'setup.json'), JSON.stringify({ where: 'moon', publicUrl: 'cms.example.com', with: ['s3'], s3Url: 'https://x', admin: { email: 'nope', password: 'password1234' }, colour: 'blue', starter: 'blog' }))

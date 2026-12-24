@@ -11,7 +11,8 @@
 //    step's), or a migration reuses the name of a squashed one;
 //  - a squash record is newer than the last one (LAST_SQUASH) while squashes are closed (SQUASHES_ALLOWED is false);
 //  - TES-555: a released step of a side database (analytics.db, the firewall's shared state; SIDE_MIGRATION_DIRS) is
-//    changed or removed, or its folder does not start at 001_baseline.sql, numbered without gaps.
+//    changed or removed, or its folder does not start at 001_baseline.sql, numbered without gaps;
+//  - a side database with two engines (the analytics; SIDE_ENGINE_DIRS) has steps of different names.
 //
 //   node scripts/check-migrations.mjs [--json]
 import { spawnSync } from 'node:child_process'
@@ -19,7 +20,7 @@ import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs'
 import { join, relative } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { BASELINE, FROZEN_SINCE, LAST_SQUASH, SQUASHES_ALLOWED, migrationNames } from '../src/store/migrations.ts'
-import { SIDE_MIGRATION_DIRS } from '../src/store/side-migrations.ts'
+import { SIDE_ENGINE_DIRS, SIDE_MIGRATION_DIRS } from '../src/store/side-migrations.ts'
 import { compareVersions, parseVersion } from '../src/lib/semver.ts'
 
 const ROOT = join(import.meta.dirname, '..')
@@ -181,6 +182,10 @@ export function checkMigrations({ root = ROOT, frozenSince = FROZEN_SINCE, squas
     const names = migrationNames(dir)
     if (names[0] !== '001_baseline.sql') problems.push(`${d} does not start with 001_baseline.sql`)
     names.forEach((n, i) => { if (n.split('_')[0] !== String(i + 1).padStart(3, '0')) problems.push(`${d}/${n}: the steps are numbered 001, 002, … without gaps (the number is the file's schema version)`) })
+  }
+  for (const dirs of SIDE_ENGINE_DIRS) {
+    const [x, y] = dirs.map((d) => (existsSync(join(root, d)) ? migrationNames(join(root, d)) : []))
+    if (x.length && x.join() !== y.join()) problems.push(`${dirs[0]} and ${dirs[1]} have different steps: only the first ${JSON.stringify(x.filter((n) => !y.includes(n)))}, only the second ${JSON.stringify(y.filter((n) => !x.includes(n)))}. Every step needs a file of the same name for both engines (one that changes nothing on an engine says so in a comment)`)
   }
   if (!squashesAllowed) {
     for (const e of ENGINES) for (const v of state[e].records.keys()) {

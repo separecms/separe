@@ -9,6 +9,10 @@
 // TES-939: closing gives the focus back to what opened the layer. Radix does it only for its own Trigger; most of our
 // dialogs are opened by state, so the root remembers the focused element when it opens. A menu item is gone by then:
 // its menu's button gets the focus.
+//
+// TES-989: a closing layer keeps its place until its exit animation ends, and on a busy machine two of them end in one
+// frame: the menu that opened a dialog, and a picker inside that dialog. The menu then finds nothing focused. It must not
+// put the focus on its button below the dialog, and focus found there is lost, not placed (beneathModal).
 import * as React from 'react'
 
 type Guard = { veto: React.RefObject<boolean>; openers: HTMLElement[] }
@@ -47,6 +51,9 @@ function currentOpeners(): HTMLElement[] {
   }
   return out
 }
+
+/** Is this element under an open modal layer? Radix hides everything outside the modal on top from assistive technology. */
+export const beneathModal = (el: Element) => !!el.closest('[aria-hidden="true"]')
 
 type RootProps = { open?: boolean; defaultOpen?: boolean; onOpenChange?: (open: boolean) => void; children?: React.ReactNode }
 
@@ -107,8 +114,8 @@ export function useEscapeGuard<E extends HTMLElement>(ref: React.Ref<E> | undefi
     onCloseAutoFocus?.(e)
     if (e.defaultPrevented) return
     const at = document.activeElement
-    if (at && at !== document.body && !own.current?.contains(at)) { e.preventDefault(); return }
-    const opener = guard?.openers.find((el) => el.isConnected)
+    if (at && at !== document.body && !own.current?.contains(at) && !beneathModal(at)) { e.preventDefault(); return }
+    const opener = guard?.openers.find((el) => el.isConnected && !beneathModal(el))
     if (opener) { e.preventDefault(); opener.focus({ preventScroll: true }) }
   }
   return { ref: setRef, onEscapeKeyDown: handle, onCloseAutoFocus: returnFocus }

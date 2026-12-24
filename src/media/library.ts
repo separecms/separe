@@ -394,7 +394,8 @@ class MediaLibrary {
     out.versions = this.versions(ctx, d) // TES-545
     // TES-983: who asked for it, for callers who read analytics (the module is on). Earlier versions count with it.
     const traffic = trafficFor(this.app, ctx)
-    if (traffic) out.traffic = await traffic.file(this.app, ctx, [d, ...earlierVersions(libraryGet(raw), d)])
+    // The file does not wait for its numbers: without the analytics database it has none.
+    if (traffic) try { out.traffic = await traffic.file(this.app, ctx, [d, ...earlierVersions(libraryGet(raw), d)]) } catch (e) { out.trafficUnavailable = (e as Error).message }
     if (opts.history !== false) {
       const name = this.#uploaderNames(ctx)
       out.history = this.app.store.history(ctx.ds, id, 50).map((r) => ({ rev: r.rev, kind: r.kind, createdAt: r.createdAt, author: name(r.author), agent: r.agent ?? null }))

@@ -278,7 +278,7 @@ Read it over HTTP or MCP as `abilities`, on one custom agent and on the answer o
 
 ### Types it cannot read
 
-An agent reads a private type only when **Reads types** names it. The form lists the private types it gets nothing from, and warns when its instructions name one. **Run** warns too when the task names one. **Let it read …** adds the type.
+An agent reads a private type only when **Reads types** names it. The form lists the private types it gets nothing from, and warns when its instructions name one. **Run** warns too when the task names one. **Let it read …** adds the type. An agent made over the API or MCP gets no such warning: name the private types it needs in `scope.types.read`. During a run, an empty search names the private types the agent may not read, and the agent finishes without them and says so in its report.
 
 Reading a form's submissions also needs the role `contributor` or `editor`.
 

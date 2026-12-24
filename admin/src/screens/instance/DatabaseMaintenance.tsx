@@ -135,13 +135,13 @@ function TargetCard({ t, busy, onRun }: { t: MaintenanceTargetView; busy: boolea
   const pg = t.postgres
   return (
     <SectionCard title={<span className="flex flex-wrap items-center gap-2"><Database className="size-4 text-muted-foreground" aria-hidden />{t.label}<Badge variant="outline" className="font-normal">{t.engine === 'postgres' ? 'Postgres' : 'SQLite'}</Badge></span>}
-      description={t.engine === 'postgres' ? <>The tables of the schema <code className="font-mono text-xs">{pg?.schema}</code></> : t.path ? <span className="font-mono text-xs [overflow-wrap:anywhere]">{t.path}</span> : undefined}>
+      description={t.engine === 'postgres' ? (pg ? <>The tables of the schema <code className="font-mono text-xs">{pg.schema}</code></> : undefined) : t.path ? <span className="font-mono text-xs [overflow-wrap:anywhere]">{t.path}</span> : undefined}>
       <div className="space-y-4" data-testid={`db-maintenance-target-${t.id}`} data-exists={t.exists}>
         {!t.exists ? (
           <EmptyState size="compact" variant="card" icon={Database} title="Not created yet">The server creates this database when it first needs it; there is nothing to maintain.</EmptyState>
         ) : <>
           {t.error && <p role="alert" className="text-sm text-destructive">Cannot read it: {t.error}</p>}
-          <dl className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+          {!t.error && <dl className="grid grid-cols-2 gap-3 sm:grid-cols-4">
             <Fact label={t.engine === 'postgres' ? 'Tables and indexes' : 'Size'}>{formatBytes(t.bytes)}</Fact>
             {t.engine === 'sqlite' ? <>
               <Fact label="Free pages inside">{formatBytes(t.freeBytes)}</Fact>
@@ -152,7 +152,7 @@ function TargetCard({ t, busy, onRun }: { t: MaintenanceTargetView; busy: boolea
               <Fact label="Last vacuum">{pg?.lastVacuum ? <TimeAgo date={pg.lastVacuum} /> : 'never'}</Fact>
               <Fact label="amcheck">{pg?.amcheck ? `installed (${pg.amcheck})` : 'not installed'}</Fact>
             </>}
-          </dl>
+          </dl>}
           <ul className="@container -mb-1 divide-y border-t" aria-label={`Actions for the ${t.label.toLowerCase()}`}>
             {t.actions.map((a) => <ActionRow key={a.id} a={a} busy={busy} onRun={() => onRun(a)} />)}
           </ul>

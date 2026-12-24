@@ -9,8 +9,8 @@ import { SepareError } from '../../lib/errors.ts'
 import { Approx, type Approximation } from '../filters.ts'
 import type { ReadName } from '../reads.ts'
 import type { ReadOptions } from '../report.ts'
-import { AnalyticsStore } from '../store.ts'
-import { runRead } from './reads.ts'
+import { runRead } from '../run-read.ts'
+import { AnalyticsStore } from './store.ts'
 
 export interface WorkerData { file: string; opts: ReadOptions }
 export interface Ask { id: number; name: ReadName | 'checkpoint'; input: unknown }
@@ -20,11 +20,11 @@ export type Answer = { id: number; value: unknown; approximate: Approximation[] 
 const { file, opts } = workerData as WorkerData
 let store: AnalyticsStore | null = null
 
-function read(name: ReadName, input: unknown): { value: unknown; approximate: Approximation[] } {
+async function read(name: ReadName, input: unknown): Promise<{ value: unknown; approximate: Approximation[] }> {
   store ??= new AnalyticsStore(file, { readOnly: true })
   const approx = new Approx()
   store.db.exec('BEGIN')
-  try { return { value: runRead(store, opts, approx, name, input as never), approximate: approx.list } } finally { store.db.exec('COMMIT') }
+  try { return { value: await runRead({ store, opts, log: store.retention.log }, approx, name, input as never), approximate: approx.list } } finally { store.db.exec('COMMIT') }
 }
 
 function checkpoint(): void {
@@ -32,13 +32,16 @@ function checkpoint(): void {
   try { db.exec('PRAGMA busy_timeout = 2000; PRAGMA wal_checkpoint(PASSIVE)') } finally { db.close() }
 }
 
-parentPort!.on('message', ({ id, name, input }: Ask) => {
+/** One message at a time: a report reads in one transaction. The reader sends the next one after the answer; this keeps it so. */
+let last: Promise<void> = Promise.resolve()
+parentPort!.on('message', (m: Ask) => { last = last.then(() => answer(m)) })
+async function answer({ id, name, input }: Ask): Promise<void> {
   let out: Answer
   try {
-    if (name === 'checkpoint') { checkpoint(); out = { id, value: null, approximate: [] } } else out = { id, ...read(name, input) }
+    if (name === 'checkpoint') { checkpoint(); out = { id, value: null, approximate: [] } } else out = { id, ...await read(name, input) }
   } catch (e) {
     const x = e as Error
     out = { id, error: x instanceof SepareError ? { message: x.message, status: x.status, code: x.code, details: x.details, hint: x.hint } : { message: x.message, stack: x.stack } }
   }
   parentPort!.postMessage(out)
-})
+}

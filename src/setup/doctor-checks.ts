@@ -65,6 +65,7 @@ export const CHECKS = {
   database: { title: 'Database', area: 'database', docs: `${GUIDE}#data`, why: 'Without its database the server cannot start or answer.' },
   migrations: { title: 'Migrations', area: 'database', docs: `${GUIDE}#data`, why: 'The database must match this version of Separe: the server applies new migrations when it starts and refuses a database it does not know.' },
   postgres: { title: 'Postgres settings', area: 'database', docs: 'docs/self-hosting/storage.md#postgres-role', why: 'These settings decide how safe the connection is and whether the server sees changes made by other processes.' },
+  analytics: { title: 'Analytics database', area: 'database', docs: 'docs/self-hosting/analytics.md#keep-the-analytics-in-postgres', why: 'While this database does not answer, the Studio shows no analytics; what is counted waits in memory, which is limited.' }, // TES-995
   search: { title: 'Search', area: 'database', docs: 'docs/guides/search.md#postgres', why: 'Search still works, but it corrects fewer typos and does not find words inside words.' },
   media: { title: 'Media storage', area: 'storage', docs: 'docs/self-hosting/storage.md', why: 'Uploads and image delivery fail while the media storage cannot be reached.' },
   file_moves: { title: 'File visibility moves', area: 'storage', docs: 'docs/guides/access-control/private-content.md#when-a-file-move-fails', why: 'Files of a document that became private can stay reachable at their public address until the move succeeds.' },

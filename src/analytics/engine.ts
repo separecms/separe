@@ -41,9 +41,28 @@ export interface RetentionPolicy {
   log: { maxBytes: number; chosen: boolean }
 }
 
+/**
+ * TES-995: does the database answer, and what has the server not stored? One in the same process always answers; one
+ * behind a connection can be away for a while: recording goes on in memory meanwhile, up to a limit (./outbox.ts).
+ */
+export interface EngineHealth {
+  available: boolean
+  /** Since when it does not answer (ms), and why, without credentials. */
+  since: number | null
+  problem: { code: string; message: string; hint: string } | null
+  /** Waits in memory: counted requests, and rows of the request log. */
+  waiting: { requests: number; logRows: number }
+  /** Given up since the server started, because the memory for it was full or the database refused it. */
+  lost: { requests: number; logRows: number }
+}
+export const HEALTHY: EngineHealth = { available: true, since: null, problem: null, waiting: { requests: 0, logRows: 0 }, lost: { requests: 0, logRows: 0 } }
+
 export interface AnalyticsEngine {
-  /** `sqlite`: a file of this server (analytics.db). */
-  readonly name: string
+  /** `sqlite`: a file of this server (analytics.db). `postgres`: a schema of a Postgres database. */
+  readonly name: 'sqlite' | 'postgres'
+  /** Where the numbers are, for an admin: a file or an address without its password. */
+  readonly location: string
+  health(): EngineHealth
 
   // ---------------------------------------------------------------------------------------------- recording
   /** Is anything stored? Answers without creating a database. */
@@ -51,7 +70,10 @@ export interface AnalyticsEngine {
   /** Has this process used the database? The periodic work leaves a server that never recorded alone. */
   active(): boolean
   known(need: KnownRequest): Awaitable<Known>
-  /** Store one flush, all or nothing. Sets `id` on the rows of the request log (the live stream sends them). */
+  /**
+   * Store one flush, all or nothing, or keep it until the database answers again. Sets `id` on the rows of the request
+   * log that are stored (the live stream sends them).
+   */
   write(b: Batch): Awaitable<void>
   setAlertState(r: AlertStateRow): Awaitable<void>
   /** Forget the state of the rules of a project that are not in `keep`. */
@@ -89,4 +111,6 @@ export interface EngineOptions {
   minuteDays: number; minuteStatsHours: number
   /** Heavy maintenance holds the database: `retain` stops and an erase waits. */
   paused: () => boolean
+  /** The id of this instance: a database that several servers can reach holds the analytics of one (made with the first use). */
+  instance: () => string
 }

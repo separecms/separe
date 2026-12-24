@@ -3,7 +3,7 @@
 //  - renderEnv(): a commented .env from grouped entries; writeEnvFile(): mode 0600, never overwrites without force,
 //    backs up an existing file first.
 // Guide: docs/self-hosting/install-and-configure.md#the-env-file.
-import { existsSync, readFileSync, writeFileSync, chmodSync, copyFileSync, statSync, lstatSync, unlinkSync } from 'node:fs'
+import { existsSync, readFileSync, writeFileSync, chmodSync, chownSync, copyFileSync, statSync, lstatSync, realpathSync, renameSync, rmSync, unlinkSync } from 'node:fs'
 import { join } from 'node:path'
 import { SepareError } from '../lib/errors.ts'
 import { invokedName } from '../cli/invoked.ts'
@@ -73,6 +73,35 @@ export function writeSecretFile(path: string, content: string, opts: { force?: b
   writeFileSync(path, content, { mode: 0o600, flag: 'wx' })
   try { chmodSync(path, 0o600) } catch { /* best effort (Windows) */ }
   return { path, backup, mode: modeOf(path) }
+}
+
+/**
+ * Set variables in an existing .env file, or remove them (null), under a comment; every other line stays as it is. The new file takes the
+ * old one's place in one step, with its owner and mode 0600. Throws when that is not possible (a file mounted into a container).
+ */
+export function changeEnvFile(path: string, changes: Record<string, string | null>, comment?: string): void {
+  const file = realpathSync(path), { uid, gid } = statSync(file)
+  const lines = readFileSync(file, 'utf8').replace(/\r?\n$/, '').split('\n')
+  const note = comment === undefined ? -1 : lines.indexOf(`# ${comment}`)
+  if (note >= 0) lines.splice(note > 0 && !lines[note - 1].trim() ? note - 1 : note, note > 0 && !lines[note - 1].trim() ? 2 : 1)
+  for (const [key, value] of Object.entries(changes)) {
+    const at = lines.flatMap((l, i) => (new RegExp(`^\\s*(export\\s+)?${key}\\s*=`).test(l) ? [i] : []))
+    const line = value === null ? [] : [`${key}=${quoteEnv(value, key)}`]
+    // The first one stays in its place; the last one counted for some readers and the first for others.
+    for (const i of at.slice(1).reverse()) lines.splice(i, 1)
+    const own = value !== null && comment !== undefined ? ['', `# ${comment}`] : []
+    if (value !== null) comment = undefined
+    if (at.length) lines.splice(at[0], 1, ...own, ...line)
+    else lines.push(...own, ...line)
+  }
+  const next = `${file}.${process.pid}.new`
+  try {
+    writeFileSync(next, lines.join('\n') + '\n', { mode: 0o600, flag: 'wx' })
+    chmodSync(next, 0o600)
+    const own = statSync(next)
+    if (own.uid !== uid || own.gid !== gid) chownSync(next, uid, gid)
+    renameSync(next, file)
+  } catch (e) { rmSync(next, { force: true }); throw e }
 }
 
 /** The permission bits of a file as an octal string ("600"). */

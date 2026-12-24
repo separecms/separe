@@ -1,6 +1,7 @@
 // TES-555: versioned schema steps for the side SQLite files next to the admin database: analytics.db
-// (src/analytics/store.ts) and the firewall's shared state (src/firewall/shared.ts). They live outside the admin
-// database's runner (src/store/migrations.ts) because they are their own files, SQLite only, opened by every process.
+// (src/analytics/sqlite/store.ts) and the firewall's shared state (src/firewall/shared.ts). They live outside the admin
+// database's runner (src/store/migrations.ts) because they are their own files, opened by every process. The analytics
+// can be kept in Postgres too: the same steps by name in src/analytics/postgres/migrations/, run by ../schema.ts there.
 //
 // Files: <area>/migrations/001_baseline.sql, then 002_<topic>.sql, 003_<topic>.sql, … Append-only like the admin
 // migrations: a released file is never edited (scripts/check-migrations.mjs checks it against the release tags). The
@@ -27,6 +28,10 @@ export function sideVersion(db: DatabaseSync): number {
   return row ? Number(row.v) : 0
 }
 
+/** A side database that a newer Separe wrote. */
+export const newerSchema = (label: string, version: number, known: number, hint: string) =>
+  new SepareError(500, 'database_schema_unknown', `${label} has schema version ${version}; this version of Separe knows up to ${known}`, { details: { file: label, version, known }, hint })
+
 /**
  * Bring a side file to the newest step in `dir`; returns the names of the steps it applied. `label` names the file in
  * errors (analytics.db, the firewall's shared state). The baseline must create the `meta (k TEXT PRIMARY KEY, v …)` table.
@@ -34,10 +39,7 @@ export function sideVersion(db: DatabaseSync): number {
 export function migrateSideDb(db: DatabaseSync, dir: string, label: string): string[] {
   const steps = sideSteps(dir)
   const top = steps.at(-1)?.level ?? 0
-  const newer = (v: number) => new SepareError(500, 'database_schema_unknown', `${label} has schema version ${v}; this version of Separe knows up to ${top}`, {
-    details: { file: label, version: v, known: top },
-    hint: 'The file was written by a newer Separe: upgrade Separe, do not downgrade. Or move the file away; Separe makes a new one on the next start',
-  })
+  const newer = (v: number) => newerSchema(label, v, top, 'The file was written by a newer Separe: upgrade Separe, do not downgrade. Or move the file away; Separe makes a new one on the next start')
   const at = sideVersion(db)
   if (at > top) throw newer(at)
   const applied: string[] = []
@@ -66,5 +68,7 @@ export function migrateSideDb(db: DatabaseSync, dir: string, label: string): str
 }
 
 /** The migration folders of the side databases (scripts/check-migrations.mjs checks them too). */
-export const SIDE_MIGRATION_DIRS = ['src/analytics/migrations', 'src/firewall/migrations'] as const
-export const sideDir = (area: 'analytics' | 'firewall'): string => join(import.meta.dirname, '..', area, 'migrations')
+export const SIDE_MIGRATION_DIRS = ['src/analytics/migrations', 'src/analytics/postgres/migrations', 'src/firewall/migrations'] as const
+/** The folders of one side database on several engines: the same steps, by name. */
+export const SIDE_ENGINE_DIRS = [['src/analytics/migrations', 'src/analytics/postgres/migrations']] as const
+export const sideDir = (area: 'analytics' | 'analytics/postgres' | 'firewall'): string => join(import.meta.dirname, '..', area, 'migrations')

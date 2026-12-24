@@ -21,6 +21,7 @@ import { MAX_ZIP_BYTES, MAX_ZIP_ENTRIES } from '../src/media/zip.ts'
 import { LOGGING_LIMIT_DEFAULTS } from '../src/activity/limits.ts'
 import { ANALYTICS_TUNING } from '../src/analytics/settings.ts'
 import { READER_LIMITS } from '../src/analytics/sqlite/reader.ts'
+import { OUTBOX_LIMITS } from '../src/analytics/outbox.ts'
 
 const { MAX_TEMPLATES } = await import('../plugins/seo/studio/lib/templates.js' as string)
 const { RENDER_LIMITS } = await import('../plugins/seo/cards/draw.js' as string)
@@ -76,6 +77,8 @@ const LIMITS: Record<string, string> = {
   'Time of one report': `${READER_LIMITS.runMs / 1000} s`,
   'Sign in at the provider again after': `${REAUTH_DAYS.default} days, set per organization from ${REAUTH_DAYS.min} to ${REAUTH_DAYS.max}`,
   'Reports in line': `${READER_LIMITS.queue}, nobody longer than ${READER_LIMITS.waitMs / 1000} s`,
+  'Request log kept in memory while Postgres is away': `${OUTBOX_LIMITS.logSize / 1024 ** 2} MB`,
+  'Rows of counts kept in memory while Postgres is away': n(OUTBOX_LIMITS.rows),
 }
 
 test('known limits: every limit on the page is the one the code applies', () => {

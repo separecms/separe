@@ -11,7 +11,7 @@ import { createHttpApp } from '../src/server/http.ts'
 import { hashPassword } from '../src/auth/password.ts'
 import { analytics } from '../src/analytics/index.ts'
 import { normalizeAnalyticsSettings } from '../src/analytics/settings.ts'
-import { SEP, addTo, emptyRollup, newBatch } from '../src/analytics/store.ts'
+import { SEP, addTo, emptyRollup, newBatch } from '../src/analytics/batch.ts'
 import { MemoryTransport } from '../src/email/mailer.ts'
 import { ANALYTICS_TUNING } from '../src/analytics/settings.ts'
 ANALYTICS_TUNING.alertMs = 3_600_000 // the tests evaluate explicitly, with simulated clocks
@@ -203,7 +203,7 @@ test('p95 and minRequests: quiet windows never fire', async () => {
   // Removing the rules drops their state.
   await call('PATCH', `/v1/projects/${other}/analytics/settings`, { session: owner, body: { alerts: null } })
   await c.alerts.evaluate(t + 3000)
-  assert.equal(c.store().alertStates(other).length, 0)
+  assert.equal((await c.store().alertStates(other)).length, 0)
 })
 
 test('test notifications: admin only, need a channel', async () => {
@@ -273,8 +273,8 @@ test('per-minute route and query statistics for ranges up to 6 hours (TES-255)',
   assert.equal(ov.range.statsResolution, 'minute')
   // Hour and minute tables count the same requests (over the current hour).
   const hourStart = { from: Math.floor(Date.now() / 3600_000) * 3600_000, to: Date.now() + 1000 }
-  const pick = (t: 'hour' | 'minute') => c.store().routes({ project: pid, scope: null }, hourStart, t).find((r) => r.route === '/p/:pid/:ver/data/query/:dataset')?.requests
-  assert.equal(pick('minute'), pick('hour'))
+  const pick = async (t: 'hour' | 'minute') => (await c.store().routes({ project: pid, scope: null }, hourStart, t)).find((r) => r.route === '/p/:pid/:ver/data/query/:dataset')?.requests
+  assert.equal(await pick('minute'), await pick('hour'))
   // Minute statistics are kept for ANALYTICS_TUNING.minuteStatsHours (48).
   c.store().db.prepare('INSERT INTO route_minute VALUES (?,?,?,?,?,?,1,0,0,1,1,1,0,0,?)').run(pid, Math.floor(Date.now() / 1000) - 50 * 3600, 'production', 'GET', '/old', 'other', '{}')
   await c.compact()
@@ -301,14 +301,14 @@ test('erase a project\'s analytics: dry run, typed confirmation, audit, other pr
   assert.equal(missing.json.error.code, 'confirmation_required')
   assert.match(missing.json.error.hint, new RegExp(`confirm=${pid}`))
   assert.equal((await call('DELETE', `${base}?confirm=${other}`, { session: owner })).status, 400)
-  const otherBefore = c.store().sizes(other)
+  const otherBefore = await c.store().sizes(other)
   const r = await call('DELETE', `${base}?confirm=${pid}`, { session: owner })
   assert.equal(r.status, 200)
   assert.equal(r.json.erased, true)
-  const after = c.store().sizes(pid)
+  const after = await c.store().sizes(pid)
   assert.ok(Object.values(after.rows).every((n) => n === 0), JSON.stringify(after.rows))
-  assert.equal(c.store().alertStates(pid).length, 0)
-  assert.deepEqual(c.store().sizes(other), otherBefore)
+  assert.equal((await c.store().alertStates(pid)).length, 0)
+  assert.deepEqual(await c.store().sizes(other), otherBefore)
   // Settings and alert rules are kept.
   assert.equal((await call('GET', `${base}/settings`, { session: owner })).json.settings.alerts.rules.length, 3)
   const audit = await call('GET', `/v1/projects/${pid}/activity?action=analytics.erased`, { session: owner })
@@ -343,14 +343,14 @@ test('MCP: alert and settings tools are annotated and admin-gated; the erase (ca
   // with the Studio address and erases nothing; a person erases in the Studio (the test above).
   const erase = (token: string, more: Record<string, unknown>) => mcp(token, 'call_api', { method: 'DELETE', path: `/v1/projects/${pid}/analytics`, ...more })
   inject(pid, [{ status: 200, ms: 5, n: 4 }])
-  const rowsBefore = analytics(app).store().sizes(pid).rows
+  const rowsBefore = (await analytics(app).store().sizes(pid)).rows
   for (const more of [{ query: { confirm: pid } }, { dryRun: true }, { query: { confirm: pid }, confirm: true }]) {
     const refused = await erase(tokens.admin, more)
     assert.equal(refused.isError, true, JSON.stringify(refused))
     assert.equal(refused.structuredContent.error.code, 'studio_only', JSON.stringify(refused))
     assert.match(refused.structuredContent.error.details.url, new RegExp(`/admin/p/${pid}/production/analytics/settings$`))
   }
-  assert.deepEqual(analytics(app).store().sizes(pid).rows, rowsBefore, 'nothing erased')
+  assert.deepEqual((await analytics(app).store().sizes(pid)).rows, rowsBefore, 'nothing erased')
   const denied = await erase(tokens.analyst, { query: { confirm: pid }, confirm: true })
   assert.equal(denied.isError, true)
 })
