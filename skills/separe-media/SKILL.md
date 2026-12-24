@@ -184,9 +184,9 @@ Files of private documents and form uploads are private files (ids `private-imag
 
 Assets of a private dataset are not public: their URLs need `exp` and `sig` ([Private datasets](../../docs/guides/images-and-media/other-files-and-privacy.md#private-datasets)). Your query and tool results already carry signed URLs, valid up to one hour; hand them on as they are and do not strip the parameters. For a link with its own lifetime (an email, a review link) use `call_api` `GET /p/<project>/v1/assets/private-url/<dataset>/<assetId>` with `query: { "ttl": <seconds> }` (60–86400) → `{ url, expiresAt }`. Promoting or copying into a public dataset makes the asset public. If a user asks why an image of a private dataset returns `403 invalid_signature`, the URL was used without its signature or by someone who cannot read the dataset; `410 url_expired` means fetch the document again.
 
-## Other files
+## Attachments
 
-Files outside the library ([Other files](../../docs/guides/images-and-media/other-files-and-privacy.md#other-files)): comment and discussion attachments, form uploads, files of private documents and plugin sources. Their tools are in the toolset `media` (`/mcp?toolsets=core,media`) and need `files:manage`. The procedure (listing, data subject requests, copying into the library, orphaned files, storage by source; deleting is Studio only) is in the server skill `separe-admin`, reference `backups-and-storage`, section "Other files and orphaned files".
+Files outside the library ([Attachments](../../docs/guides/images-and-media/other-files-and-privacy.md#attachments)): comment and discussion attachments, form uploads, files of private documents and plugin sources. Their tools are in the toolset `media` (`/mcp?toolsets=core,media`) and need `files:manage`. The procedure (listing, data subject requests, copying into the library, orphaned files, storage by source; deleting is Studio only) is in the server skill `separe-admin`, reference `backups-and-storage`, section "Attachments and orphaned files".
 
 ## Media host and CDN
 

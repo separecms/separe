@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-23
+updated: 2026-12-24
 ---
 
 # MCP: credentials, projects and policies
@@ -131,7 +131,7 @@ The [agent boundaries](../permissions.md#agent-boundaries) come first, whatever 
 The groups:
 
 - `context` (never waits), `api`;
-- `content.read`, `content.write`, `content.publish`, `media`, `media.public` (making private media public), `media.files` (Other files), `forms`, `schema`, `structure`, `settings`;
+- `content.read`, `content.write`, `content.publish`, `media`, `media.public` (making private media public), `media.files` (Attachments), `forms`, `schema`, `structure`, `settings`;
 - `plugins.config`, `plugins.tools`;
 - `admin.schema`, `admin.datasets`, `admin.members`, `admin.tokens`, `admin.integrations`, `admin.audit`, `admin.firewall`;
 - `admin.agents`: the project's AI agents (`list_ai_agents`, and `set_ai_agents_paused` with `paused: true`);
@@ -292,7 +292,7 @@ Every capability of the HTTP API and the Studio, and how an agent reaches it. "�
 - **Structure** (get; set and reset on live-edited schemas): `get_structure`, `update_structure` (`reset`, `repair`).
 - **Plugins** (catalog, details and README, install and uninstall bundled plugins, instance switch, instance options and secrets, test, per-project enable, disable and options): `list_plugin_catalog`, `get_plugin`, `update_settings` section `plugins` (the switches of every level; they wait for approval), `get_plugin_settings`, `update_plugin_settings` (the settings pages of a project, or of the server with `scope: "instance"`; they wait for approval, and secret options are –), `call_api` (install, uninstall and test on `/v1/instance/plugins/<name>/…`; a plugin's background jobs on `/v1/projects/<project>/plugins/<name>/jobs`; `…/plugins`).
 - **Search** (full-text search, the index state, rebuild): `search_documents`, `refresh_search_index` (the state: `GET …/search/status` through `call_api`).
-- **Other files** (comment attachments, form uploads, private files, plugin sources; list, download, delete, copy to the library, orphans, storage by source): `list_other_files`, `copy_file_to_library`, `clean_up_orphaned_files` (scan and dry run; the cleanup is –). Delete: –. Download and the ZIP: the signed `url` of each file with `&dl=1`, or `call_api` (`…/files/zip`). Storage by source: `call_api` (`…/files/usage`), `get_organization` (`usage.storageBySource`).
+- **Attachments** (comment attachments, form uploads, private files, plugin sources; list, download, delete, copy to the library, orphans, storage by source): `list_other_files`, `copy_file_to_library`, `clean_up_orphaned_files` (scan and dry run; the cleanup is –). Delete: –. Download and the ZIP: the signed `url` of each file with `&dl=1`, or `call_api` (`…/files/zip`). Storage by source: `call_api` (`…/files/usage`), `get_organization` (`usage.storageBySource`).
 - **Content** (query, documents, write, publish, visibility, history, validation, duplicate, restore): `query`, `get_document`, `create_document`, `edit_document`, `mutate`, `publish`, `unpublish`, `discard_draft`, `delete_document`, the visibility action (`run_document_actions`), `run_document_actions`, `get_history`, `validate_documents`, `list_deleted_documents`, `restore_deleted_document`. Delete from the Trash for good: –.
 - **Data integrity** (stored data the schema does not describe; check with paths, clean up with a dry run): `check_data_integrity`, `clean_up_document_data`.
 - **Revision history retention** (settings, last run, prune with dry run): `get_settings` (`history`), `update_settings` (`retention` for the days and `historyKeepLast`, `history` for the grouping window). Prune: –.

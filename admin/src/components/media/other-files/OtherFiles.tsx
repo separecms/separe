@@ -1,15 +1,14 @@
-// TES-587: Media › Other files. Every file outside the media library of this dataset, from every file source: comment
+// TES-587: Media › Attachments. Every file outside the media library of this dataset, from every file source: comment
 // attachments, form uploads, files of private documents and plugin sources. Filters (source, kind, state, uploader,
-// date, size, "files of this person", name) live in the URL with the `of.` prefix; the list is a DataTable with
-// selection; bulk actions download a ZIP, copy to the library or delete (dry run shown in the confirmation). A file opens
+// date, size, "files of a person", name) are the shared list header's (components/app/list-header) and live in the URL
+// with the `of.` prefix; the list is a DataTable with selection; bulk actions download a ZIP, copy to the library or delete (dry run shown in the confirmation). A file opens
 // in a side sheet with a preview. Shown only to people with files:manage (MediaPage decides).
-import { useEffect, useMemo, useState, type ReactNode } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { Link } from 'react-router'
 import { useSearchParams } from '@/lib/search-params'
-import { Check, ChevronDown, Copy, Download, FileQuestion, Files, ListFilter, Loader2, SlidersHorizontal, Trash2, UserSearch, X, Eraser } from 'lucide-react'
+import { Copy, Download, Eraser, FileQuestion, Loader2, Paperclip, Trash2 } from 'lucide-react'
 import { toast } from 'sonner'
 import { useProject } from '@/lib/project'
-import { useDebounced } from '@/lib/hooks'
 import { dateOnly, fullDate } from '@/lib/time'
 import { cn } from '@/lib/utils'
 import { toastError } from '@/lib/toast'
@@ -17,30 +16,24 @@ import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Badge } from '@/components/ui/badge'
-import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
-import { DataTable, useTableState, type Column } from '@/components/app/data-table'
+import { DataTable, useTableState, type Column, type TableState } from '@/components/app/data-table'
 import { EmptyState, NoMatches } from '@/components/app/layout'
-import { DateFilter } from '../MediaToolbar'
-import { KIND_ICONS, KIND_LABELS, checker } from '../shared'
-import type { MediaFilters } from '../api'
+import { ListHeader, type ListDim, type ListHeaderProps, type ListSort, type ListViewApi } from '@/components/app/list-header'
+import { DateChoice } from '@/components/app/filter-bar/DateChoice'
+import { DATE_PRESETS } from '@/lib/datefilter'
+import { DateChip } from '../MediaToolbar'
+import { KIND_ICONS, KIND_LABELS, KIND_PLURAL, checker } from '../shared'
 import { ASSET_KINDS, type AssetKind } from '../api'
 import {
   NO_OTHER_FILTERS, SIZE_BUCKETS, STATE_HINTS, STATE_LABELS, activeOtherFilters, filesApi, otherFiltersFrom, otherFiltersTo, otherQuery, useInvalidateOtherFiles, useOtherFiles,
-  type FileState, type OtherFile, type OtherFilters, type FileSourceInfo,
+  type FileListPage, type FileState, type OtherFile, type OtherFilters, type FileSourceInfo,
 } from './api'
 import { FileSheet } from './FileSheet'
 import { CopyToLibraryDialog, DeleteFilesDialog } from './dialogs'
 import { OrphansSheet } from './OrphansSheet'
 import { formatBytes } from '@/lib/format'
-import { SearchField } from '@/components/app/SearchField'
 
 const STATES: FileState[] = ['live', 'trashed', 'history', 'pending', 'unused']
-const KIND_PLURAL: Record<AssetKind, string> = { image: 'Images', vector: 'Vectors', pdf: 'PDFs', document: 'Documents', video: 'Video', audio: 'Audio', archive: 'Archives', other: 'Other' }
-const SORTS = [
-  { value: 'createdAt:desc', label: 'Newest first' }, { value: 'createdAt:asc', label: 'Oldest first' },
-  { value: 'size:desc', label: 'Largest first' }, { value: 'name:asc', label: 'Name A–Z' },
-]
 
 /** The source badge: a neutral chip with the source's name (plugin sources say so). */
 export function SourceBadge({ file, sources }: { file: Pick<OtherFile, 'source' | 'sourceLabel'>; sources?: FileSourceInfo[] }) {
@@ -98,6 +91,8 @@ export function OtherFilesView() {
   const [orphans, setOrphans] = useState(false)
 
   const filtered = activeOtherFilters(filters) > 0
+  // The text above the list explains the one source that is shown, else all of them.
+  const one = filters.source.length === 1 ? data?.sources.find((s) => s.id === filters.source[0]) : undefined
   const columns: Column<OtherFile>[] = [
     { id: 'name', header: 'Name', primary: true, className: 'max-w-0', sortable: true, firstOrder: 'asc', cell: (f) => (
       <span className="flex min-w-0 items-center gap-3">
@@ -118,22 +113,21 @@ export function OtherFilesView() {
 
   return (
     <div className="space-y-4" data-testid="other-files">
-      {/* The same order as the library's toolbar: search and filters, then the chips, then the active filters. */}
-      <Toolbar filters={filters} data={data} onChange={setFilters} sort={`${table.sort ?? 'createdAt'}:${table.order}`} onSort={(v) => { const [s, o] = v.split(':'); table.setSort(s, o as 'asc' | 'desc') }} onOrphans={() => setOrphans(true)}
-        chips={<SourceChips sources={data?.sources} value={filters.source} onChange={(source) => setFilters({ source })} />} />
-      <DataTable label="Other files" testId="other-files-list" rows={files} rowKey={(f) => f.id} total={data?.total} state={table} loading={list.isLoading} fetching={list.isFetching && !list.isLoading}
+      <OtherFilesHeader filters={filters} data={data} onChange={setFilters} sort={table} onOrphans={() => setOrphans(true)}
+        selection={{ count: selected.size, total: files?.length ?? 0, onSelectAll: () => setSelected(new Set([...selected, ...(files ?? []).map((f) => f.id)])), onClear: () => setSelected(new Set()), testId: 'other-files-bulk',
+          actions: <BulkActions files={chosen} onCopy={() => setCopyFiles(chosen)} onDelete={() => setDeleteFiles(chosen)} /> }} />
+      <p className="max-w-3xl text-sm text-pretty text-muted-foreground" data-testid="attachments-about">{one?.description ?? 'Files that came with a comment, a discussion, a form or a private document.'} They are private and not in the library; only people who manage files see them here. To use one on the website, copy it to the library.</p>
+      <DataTable label="Attachments" testId="other-files-list" rows={files} rowKey={(f) => f.id} total={data?.total} state={table} loading={list.isLoading} fetching={list.isFetching && !list.isLoading}
         error={list.error} onRetry={() => list.refetch()} onRowClick={(f) => setOpen(f.id)} rowLabel={(f) => f.name} selectedKey={openId} itemLabel="files" maxHeight={null}
         selection={{ selected, onChange: setSelected, label: (f) => `Select ${f.name}`, allLabel: 'Select all files on this page' }}
         rowProps={(f) => ({ 'data-file': f.id, 'data-source': f.source })}
+        pageKeys
         footer={data && data.total > 0 ? <span className="tabular-nums">{formatBytes(data.bytes)} in {data.total.toLocaleString('en')} {data.total === 1 ? 'file' : 'files'}</span> : undefined}
         empty={filtered
           ? <NoMatches filtered onClear={() => setFilters(NO_OTHER_FILTERS)} />
-          : <EmptyState icon={Files} title="No other files yet" variant="card">Comment attachments, form uploads and files of private documents show up here. They are never part of the media library.</EmptyState>}
+          : <EmptyState icon={Paperclip} title="No attachments yet" variant="card">A file added to a comment, a discussion or a private document, or sent with a form, shows up here.</EmptyState>}
         columns={columns} />
 
-      {selected.size > 0 && (
-        <BulkBar files={chosen} count={selected.size} onClear={() => setSelected(new Set())} onCopy={() => setCopyFiles(chosen)} onDelete={() => setDeleteFiles(chosen)} />
-      )}
       <FileSheet id={openId} onOpenChange={(o) => { if (!o) setOpen(null) }} sources={data?.sources}
         onCopy={(f) => setCopyFiles([f])} onDelete={(f) => setDeleteFiles([f])} />
       <CopyToLibraryDialog files={copyFiles} onOpenChange={(o) => { if (!o) setCopyFiles(null) }} />
@@ -144,160 +138,101 @@ export function OtherFilesView() {
   )
 }
 
-function SourceChips({ sources, value, onChange }: { sources?: FileSourceInfo[]; value: string[]; onChange: (v: string[]) => void }) {
-  if (!sources) return <div className="h-7" aria-hidden />
-  const total = sources.reduce((n, s) => n + (s.count ?? 0), 0)
-  const shown = sources.filter((s) => (s.count ?? 0) > 0 || value.includes(s.id))
-  return (
-    <div className="-mx-1 flex gap-1.5 overflow-x-auto px-1 pb-0.5 [scrollbar-width:none]" role="group" aria-label="Filter by source" data-testid="other-files-sources">
-      <Chip on={!value.length} onClick={() => onChange([])} label="All sources" count={total} />
-      {shown.map((s) => <Chip key={s.id} on={value.includes(s.id)} label={s.label} count={s.count} title={s.description}
-        onClick={() => onChange(value.includes(s.id) ? value.filter((x) => x !== s.id) : [...value, s.id])} />)}
-    </div>
-  )
-}
+/** The header's dimensions; the URL keeps the `of.` keys (api.ts), this only maps them to and from the filter bar. */
+const DIMS: ListDim[] = [
+  { id: 'source', label: 'Source', hint: 'Where the file came from: a comment, a form, a private document' },
+  { id: 'kind', label: 'Kind', hint: 'Images, vectors, PDFs, documents, video, audio…' },
+  { id: 'state', label: 'State', hint: 'In use, in the Trash, only in the history, never sent', values: STATES.map((s) => ({ value: s, label: STATE_LABELS[s] })) },
+  { id: 'date', label: 'Uploaded', hint: 'When the file was uploaded: a preset or a range', single: true, values: DATE_PRESETS.map((d) => ({ value: d.id, label: d.label })) },
+  { id: 'uploader', label: 'Uploaded by', hint: 'The person, visitor or token that uploaded it' },
+  { id: 'size', label: 'Size', hint: 'Small, medium or large files', single: true, values: SIZE_BUCKETS.map((b) => ({ value: b.value, label: b.label })) },
+  { id: 'person', label: 'Files of a person', hint: 'Everything of one person, for a data subject request', single: true, labelled: true },
+]
+const SORTS: ListSort[] = [{ id: 'createdAt', label: 'Uploaded', kind: 'time' }, { id: 'name', label: 'Name', kind: 'text', firstOrder: 'asc' }, { id: 'size', label: 'Size', kind: 'number' }]
 
-function Chip({ on, onClick, label, count, title }: { on: boolean; onClick: () => void; label: string; count?: number; title?: string }) {
-  return (
-    <button type="button" aria-pressed={on} onClick={onClick} title={title}
-      className={cn('inline-flex h-7 shrink-0 items-center gap-1.5 rounded-full border px-3 text-xs font-medium transition-colors outline-none focus-visible:ring-3 focus-visible:ring-ring/50',
-        on ? 'border-primary bg-primary text-primary-foreground' : 'bg-background hover:bg-muted')}>
-      {label}{count !== undefined && <span className={cn('tabular-nums', on ? 'opacity-80' : 'text-muted-foreground')}>{count}</span>}
-    </button>
-  )
-}
-
-function Toolbar({ filters, data, onChange, sort, onSort, onOrphans, chips: sourceChips }: {
-  filters: OtherFilters; data?: ReturnType<typeof useOtherFiles>['data']; onChange: (patch: Partial<OtherFilters>) => void
-  sort: string; onSort: (v: string) => void; onOrphans: () => void; chips: ReactNode
+function OtherFilesHeader({ filters, data, onChange, sort, onOrphans, selection }: {
+  filters: OtherFilters; data?: FileListPage; onChange: (patch: Partial<OtherFilters>) => void
+  sort: Pick<TableState, 'sort' | 'order' | 'setSort'>; onOrphans: () => void; selection: ListHeaderProps['selection']
 }) {
-  const [q, setQ] = useState(filters.q)
-  const dq = useDebounced(q, 250)
-  useEffect(() => { if (dq !== filters.q) onChange({ q: dq }) }, [dq]) // eslint-disable-line react-hooks/exhaustive-deps
-  useEffect(() => { setQ(filters.q) }, [filters.q])
-  const uploaderName = (id: string) => data?.facets.uploaders.find((u) => u.id === id)?.name ?? (id === 'visitor' ? 'Website visitor' : 'Someone')
-  const chips: { label: string; clear: () => void }[] = [
-    ...filters.kind.map((k) => ({ label: KIND_PLURAL[k] ?? k, clear: () => onChange({ kind: filters.kind.filter((x) => x !== k) }) })),
-    ...filters.state.map((s) => ({ label: STATE_LABELS[s] ?? s, clear: () => onChange({ state: filters.state.filter((x) => x !== s) }) })),
-    ...filters.uploader.map((u) => ({ label: `By ${uploaderName(u)}`, clear: () => onChange({ uploader: filters.uploader.filter((x) => x !== u) }) })),
-    ...(filters.size ? [{ label: SIZE_BUCKETS.find((b) => b.value === filters.size)?.label ?? filters.size, clear: () => onChange({ size: '' }) }] : []),
-    ...(filters.person ? [{ label: `Files of ${filters.person}`, clear: () => onChange({ person: '' }) }] : []),
-  ]
-  const asMedia = { date: filters.date, from: filters.from, to: filters.to } as unknown as MediaFilters
+  const dims = DIMS.map((d): ListDim => (d.id === 'date' ? { ...d, editor: (done: () => void) => <DateChoice anyTime label="Upload date" value={null} onChange={(v) => { onChange({ date: v?.preset ?? '', from: v?.from ?? '', to: v?.to ?? '' }); done() }} /> }
+    : d.id === 'person' ? { ...d, editor: (done: () => void) => <PersonFields value={filters.person} onChange={(person) => { onChange({ person }); done() }} /> }
+    : d))
+  const active: ListViewApi['dims'] = {}
+  for (const [id, vals] of Object.entries({ source: filters.source, kind: filters.kind, state: filters.state, uploader: filters.uploader, date: [filters.date], size: [filters.size], person: [filters.person] })) {
+    const on = vals.filter(Boolean)
+    if (on.length) active[id] = { in: on, not: [] }
+  }
+  const view: ListViewApi = {
+    q: filters.q, dims: active,
+    setQ: (q) => onChange({ q: q ?? '' }),
+    setDim: (id, v) => {
+      const vals = v?.in ?? []
+      switch (id) {
+        case 'source': return onChange({ source: vals })
+        case 'kind': return onChange({ kind: vals.filter((k): k is AssetKind => (ASSET_KINDS as readonly string[]).includes(k)) })
+        case 'state': return onChange({ state: vals.filter((x): x is FileState => (STATES as string[]).includes(x)) })
+        case 'uploader': return onChange({ uploader: vals })
+        case 'date': return onChange({ date: (vals[0] ?? '') as OtherFilters['date'], from: '', to: '' })
+        case 'size': return onChange({ size: (vals[0] ?? '') as OtherFilters['size'] })
+        case 'person': return onChange({ person: vals[0] ?? '' })
+      }
+    },
+    clearAll: () => onChange(NO_OTHER_FILTERS),
+  }
+  const facets = (dim: string) => {
+    switch (dim) {
+      case 'source': return data?.sources.filter((s) => (s.count ?? 0) > 0 || filters.source.includes(s.id)).map((s) => ({ value: s.id, label: s.label, count: s.count ?? 0, note: s.description }))
+      case 'kind': return data?.facets.kind.map((k) => ({ value: k.id, label: KIND_PLURAL[k.id], count: k.count }))
+      case 'state': return data?.facets.state.map((s) => ({ value: s.id, label: STATE_LABELS[s.id], count: s.count }))
+      case 'uploader': return data?.facets.uploaders.map((u) => ({ value: u.id, label: u.name, count: u.count }))
+    }
+    return undefined
+  }
+  const label = (dim: string, v: string) => (dim === 'uploader' && v === 'visitor' ? 'Website visitor' : dim === 'kind' ? KIND_PLURAL[v as AssetKind] : undefined)
+    ?? facets(dim)?.find((x) => x.value === v)?.label ?? dims.find((d) => d.id === dim)?.values?.find((x) => x.value === v)?.label ?? v
   return (
-    <div className="space-y-3">
-      <div className="flex flex-wrap items-center gap-2">
-        <SearchField className="min-w-0 flex-1 basis-56" type="search" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search file names…" aria-label="Search other files" inputClassName="h-8" />
-        <div className="flex flex-wrap items-center gap-2">{/* wraps as one group, as in the library's toolbar */}
-          <DateFilter value={asMedia} onChange={(patch) => onChange(patch as Partial<OtherFilters>)} />
-          <MoreFilters filters={filters} data={data} onChange={onChange} />
-          <PersonFilter value={filters.person} onChange={(person) => onChange({ person })} />
-          <Select value={sort} onValueChange={onSort}>
-            <SelectTrigger size="sm" className="w-auto gap-1.5" aria-label="Sort"><ListFilter className="size-4 text-muted-foreground" /><SelectValue /></SelectTrigger>
-            <SelectContent align="end">{SORTS.map((s) => <SelectItem key={s.value} value={s.value}>{s.label}</SelectItem>)}</SelectContent>
-          </Select>
-          <Button size="sm" variant="outline" onClick={onOrphans} data-testid="orphans-open"><Eraser />Orphaned files</Button>
-        </div>
-      </div>
-      {sourceChips}
-      {chips.length > 0 && (
-        <div className="flex flex-wrap items-center gap-1.5" aria-label="Active filters">
-          {chips.map((c) => (
-            <span key={c.label} className="inline-flex max-w-full items-center gap-1 rounded-full border bg-muted/50 py-0.5 pr-1 pl-2.5 text-xs">
-              <span className="truncate">{c.label}</span><button type="button" onClick={c.clear} className="rounded-full p-0.5 text-muted-foreground hover:bg-background hover:text-foreground" aria-label={`Remove filter ${c.label}`}><X className="size-3" /></button>
-            </span>
-          ))}
-          {chips.length > 1 && <Button size="xs" variant="ghost" onClick={() => onChange({ kind: [], state: [], uploader: [], size: '', person: '' })}>Clear all</Button>}
-        </div>
-      )}
-    </div>
+    // The same place and the same bar as the library's (MediaListHeader): switching tabs moves nothing above the files.
+    <ListHeader id="other-files" className="sticky top-0 z-20 -mx-1 bg-background px-1 py-1.5" view={view} dims={dims} facets={facets} valueLabel={label} search={{ placeholder: 'Search file names…', label: 'Search attachments' }}
+      sort={{ state: sort, options: SORTS, defaultSort: 'createdAt' }} linkDrop={['file']}
+      renderChip={(dim) => (dim === 'date' ? <DateChip value={filters} onChange={onChange} /> : undefined)}
+      actions={<Button size="sm" variant="outline" onClick={onOrphans} data-testid="orphans-open"><Eraser />Orphaned files</Button>}
+      count={data ? `${data.total.toLocaleString('en')} ${data.total === 1 ? 'file' : 'files'}` : undefined} selection={selection} />
   )
 }
 
-function Opt({ on, onClick, children, count }: { on: boolean; onClick: () => void; children: ReactNode; count?: number }) {
-  return (
-    <button type="button" role="menuitemcheckbox" aria-checked={on} onClick={onClick} className="flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left text-sm hover:bg-accent focus-visible:bg-accent focus-visible:outline-none">
-      <span className={cn('flex size-4 shrink-0 items-center justify-center rounded border', on && 'border-primary bg-primary text-primary-foreground')}>{on && <Check className="size-3" />}</span>
-      <span className="min-w-0 flex-1 truncate">{children}</span>{count !== undefined && <span className="text-xs text-muted-foreground tabular-nums">{count}</span>}
-    </button>
-  )
-}
-
-function MoreFilters({ filters, data, onChange }: { filters: OtherFilters; data?: ReturnType<typeof useOtherFiles>['data']; onChange: (patch: Partial<OtherFilters>) => void }) {
-  const n = filters.kind.length + filters.state.length + filters.uploader.length + (filters.size ? 1 : 0)
-  const toggle = <T extends string>(list: T[], v: T) => (list.includes(v) ? list.filter((x) => x !== v) : [...list, v])
-  const count = (facet: { id: string; count: number }[] | undefined, id: string) => facet?.find((x) => x.id === id)?.count ?? 0
-  const kinds = ASSET_KINDS.filter((k) => count(data?.facets.kind, k) > 0 || filters.kind.includes(k))
-  return (
-    <Popover>
-      <PopoverTrigger asChild>
-        <Button size="sm" variant="outline" className={cn('gap-1.5', n > 0 && 'border-primary/50 bg-primary/5')} data-testid="other-files-filters"><SlidersHorizontal />Filters{n > 0 && <Badge className="h-4 min-w-4 px-1 text-[10px]">{n}</Badge>}</Button>
-      </PopoverTrigger>
-      <PopoverContent align="start" collisionPadding={16} className="max-h-[min(70svh,560px)] w-72 overflow-y-auto p-2" role="menu">
-        <p className="px-2 pt-1 pb-1.5 text-xs font-medium text-muted-foreground">State</p>
-        {STATES.map((s) => <Opt key={s} on={filters.state.includes(s)} onClick={() => onChange({ state: toggle(filters.state, s) })} count={count(data?.facets.state, s)}>{STATE_LABELS[s]}</Opt>)}
-        {kinds.length > 0 && <>
-          <p className="px-2 pt-3 pb-1.5 text-xs font-medium text-muted-foreground">Kind</p>
-          {kinds.map((k) => <Opt key={k} on={filters.kind.includes(k)} onClick={() => onChange({ kind: toggle(filters.kind, k) })} count={count(data?.facets.kind, k)}>{KIND_PLURAL[k]}</Opt>)}
-        </>}
-        <p className="px-2 pt-3 pb-1.5 text-xs font-medium text-muted-foreground">Size</p>
-        {SIZE_BUCKETS.map((b) => <Opt key={b.value} on={filters.size === b.value} onClick={() => onChange({ size: filters.size === b.value ? '' : b.value })}>{b.label}</Opt>)}
-        {!!data?.facets.uploaders.length && <>
-          <p className="px-2 pt-3 pb-1.5 text-xs font-medium text-muted-foreground">Uploaded by</p>
-          {data.facets.uploaders.slice(0, 40).map((u) => <Opt key={u.id} on={filters.uploader.includes(u.id)} onClick={() => onChange({ uploader: toggle(filters.uploader, u.id) })} count={u.count}>{u.name}</Opt>)}
-        </>}
-      </PopoverContent>
-    </Popover>
-  )
-}
-
-/** "Files of this person" (data subject requests): an email address or a member, matched as the guide defines. */
-function PersonFilter({ value, onChange }: { value: string; onChange: (v: string) => void }) {
-  const [open, setOpen] = useState(false)
+/** "Files of a person" (data subject requests): an email address or a member, matched as the guide defines. */
+function PersonFields({ value, onChange }: { value: string; onChange: (v: string) => void }) {
   const [text, setText] = useState(value)
-  useEffect(() => { if (open) setText(value) }, [open, value])
   const valid = /^\S+@\S+\.\S+$/.test(text.trim()) || /^usr_[A-Za-z0-9]+$/.test(text.trim())
   return (
-    <Popover open={open} onOpenChange={setOpen}>
-      <PopoverTrigger asChild>
-        <Button size="sm" variant="outline" className={cn('gap-1.5', value && 'border-primary/50 bg-primary/5')} data-testid="person-filter"><UserSearch />Person<ChevronDown className="opacity-50" /></Button>
-      </PopoverTrigger>
-      <PopoverContent align="end" collisionPadding={16} className="w-80 space-y-3">
-        <form className="space-y-3" onSubmit={(e) => { e.preventDefault(); if (valid) { onChange(text.trim()); setOpen(false) } }}>
-          <div className="space-y-1.5">
-            <Label htmlFor="person-filter-input">Files of this person</Label>
-            <Input id="person-filter-input" autoFocus type="text" inputMode="email" value={text} onChange={(e) => setText(e.target.value)} placeholder="ana@example.com" />
-            <p className="text-xs text-muted-foreground">Their uploads, and form uploads whose submission has this address in an email field (exact match). For a data subject request.</p>
-          </div>
-          <div className="flex justify-end gap-2">
-            {value && <Button type="button" size="sm" variant="ghost" onClick={() => { onChange(''); setOpen(false) }}>Clear</Button>}
-            <Button type="submit" size="sm" disabled={!valid}>Show files</Button>
-          </div>
-        </form>
-      </PopoverContent>
-    </Popover>
+    <form className="space-y-3" onSubmit={(e) => { e.preventDefault(); if (valid) onChange(text.trim()) }}>
+      <div className="space-y-1.5">
+        <Label htmlFor="person-filter-input">Files of this person</Label>
+        <Input id="person-filter-input" autoFocus type="text" inputMode="email" value={text} onChange={(e) => setText(e.target.value)} placeholder="ana@example.com" />
+        <p className="text-xs text-muted-foreground">Their uploads, and form uploads whose submission has this address in an email field (exact match). For a data subject request.</p>
+      </div>
+      <div className="flex justify-end gap-2">
+        {value && <Button type="button" size="sm" variant="ghost" onClick={() => onChange('')}>Clear</Button>}
+        <Button type="submit" size="sm" disabled={!valid}>Show files</Button>
+      </div>
+    </form>
   )
 }
 
-function BulkBar({ files, count, onClear, onCopy, onDelete }: { files: OtherFile[]; count: number; onClear: () => void; onCopy: () => void; onDelete: () => void }) {
+function BulkActions({ files, onCopy, onDelete }: { files: OtherFile[]; onCopy: () => void; onDelete: () => void }) {
   const p = useProject()
   const [busy, setBusy] = useState(false)
-  const size = files.reduce((n, f) => n + f.size, 0)
   const download = async () => {
     setBusy(true)
     try { await filesApi(p.pid).zip(files.map((f) => f.id)); toast.success(`Downloading ${files.length} ${files.length === 1 ? 'file' : 'files'}`) } catch (e) { toastError(e) } finally { setBusy(false) }
   }
-  const deletable = files.filter((f) => f.can.delete)
   return (
-    <div className="pointer-events-none sticky bottom-4 z-30 flex justify-center px-4" role="region" aria-label="Selection">
-      <div className="pointer-events-auto flex max-w-full flex-wrap items-center gap-1 rounded-xl border bg-popover p-1.5 shadow-lg" data-testid="other-files-bulk">
-        <span className="px-2 text-sm font-medium tabular-nums">{count} selected<span className="hidden font-normal text-muted-foreground sm:inline"> · {formatBytes(size)}</span></span>
-        <Button size="sm" variant="ghost" onClick={download} disabled={busy || !files.length} aria-label="Download as ZIP">{busy ? <Loader2 className="animate-spin" /> : <Download />}<span className="hidden sm:inline">Download</span></Button>
-        <Button size="sm" variant="ghost" onClick={onCopy} disabled={!files.length} aria-label="Copy to library" data-testid="bulk-copy"><Copy /><span className="hidden sm:inline">Copy to library</span></Button>
-        <Button size="sm" variant="ghost" className="text-destructive hover:text-destructive" onClick={onDelete} disabled={!deletable.length} aria-label="Delete" data-testid="bulk-delete"><Trash2 /><span className="hidden sm:inline">Delete</span></Button>
-        <Button size="icon-sm" variant="ghost" onClick={onClear} aria-label="Clear selection"><X /></Button>
-      </div>
-    </div>
+    <>
+      <span className="text-xs text-muted-foreground tabular-nums">{formatBytes(files.reduce((n, f) => n + f.size, 0))}</span>
+      <Button size="sm" variant="ghost" onClick={download} disabled={busy || !files.length}>{busy ? <Loader2 className="animate-spin" /> : <Download />}Download</Button>
+      <Button size="sm" variant="ghost" onClick={onCopy} disabled={!files.length} data-testid="bulk-copy"><Copy />Copy to library</Button>
+      <Button size="sm" variant="ghost" className="text-destructive hover:text-destructive" onClick={onDelete} disabled={!files.some((f) => f.can.delete)} data-testid="bulk-delete"><Trash2 />Delete</Button>
+    </>
   )
 }
 

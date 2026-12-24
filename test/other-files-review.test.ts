@@ -1,9 +1,9 @@
-// TES-587, the independent security review of Other files (D2–D5), each as a regression test:
+// TES-587, the independent security review of Attachments (D2–D5), each as a regression test:
 //  D2  an orphan cleanup never deletes a file an upload is reusing at that moment (blobPut marks a stored file as
 //      written now; the cleanup reads each file's holders and age again just before it deletes it), also for comments;
 //  D3  usedIn, the uploader and the "files of this person" match only follow submissions the caller may read;
 //  D4  a private file a release version, the history, the Trash, an AI run's undo, a waiting approval or proposal, or
-//      the project settings still name is never "unused", never deleted from Other files and never an orphan;
+//      the project settings still name is never "unused", never deleted from Attachments and never an orphan;
 //  D5  copying a private file into the public library is on the AI floor (every autonomy level), a private copy is not.
 // Plus the hardening: at most two ZIP downloads per project at once.
 import { test } from 'node:test'

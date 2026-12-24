@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-22
+updated: 2026-12-24
 ---
 
 # See what changed and restore an older version
@@ -14,7 +14,7 @@ Everybody can look at the history. To restore, you need a role that can write.
 2. Open the **⋯** menu at the top right and choose **History**.
 3. The left side lists the versions by day, with the person and what they did.
 4. Click a version. **What this changed** shows its changes: red is what went away, green is what came.
-5. Click **Against current** to compare the version with the post as it is now.
+5. Click **Against current** to compare the version with the post as it is now. **Only changed fields** hides the rest.
 
 ## Restore a version
 
@@ -22,7 +22,7 @@ Everybody can look at the history. To restore, you need a role that can write.
 2. Click **Restore this version**.
 3. Click **Restore**.
 
-To bring back only one part, for example the title, click **Restore field** next to it.
+To bring back only one part, for example the title, click **Restore field** next to it. For one paragraph or image of the text, click **Against current**, then **Restore block**.
 
 ## What happens next
 

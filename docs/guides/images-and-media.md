@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-23
+updated: 2026-12-24
 ---
 
 # Media library
@@ -35,7 +35,7 @@ export TOKEN=<token>
 - [Media library: image delivery](images-and-media/delivery.md): the media host, the width ladder, Next.js images, sizes before the first visitor, image optimization, running without a CDN and a CDN in front of images.
 - [Media library: files, video and audio](images-and-media/video-and-audio.md): files and PDFs, video and audio fields with their players, and transcripts.
 - [Media library: private files and folders](images-and-media/private-files.md): who opens a private file, private folders, permissions, and what agents may do
-- [Media library: other files and privacy](images-and-media/other-files-and-privacy.md): Other files (comment attachments, form uploads, private files), photo metadata, private datasets and private files.
+- [Media library: attachments and privacy](images-and-media/other-files-and-privacy.md): Attachments (comment attachments, form uploads, private files), photo metadata, private datasets and private files.
 
 ## Media for agents
 
@@ -62,7 +62,7 @@ Every argument is in the [MCP tools reference](../reference/mcp-tools/media.md).
 - **Sizes ahead:** `call_api` `POST /p/<project>/v1/assets/<dataset>/warm`, with `dryRun: true` first ([Warm on demand](images-and-media/delivery.md#warm-on-demand)).
 - **Describe an image:** `run_agent_action` with `altText` or `describeImage` proposes alt text, a title, a description, tags and a focal point ([AI for images](images-and-media/library.md#ai-for-images)). Needs `ai:use`.
 - **Transcripts:** `transcribe_asset` writes the [transcript](images-and-media/video-and-audio.md#transcripts) of an audio or uploaded video file into a document's draft, or returns it. Needs `ai:use`.
-- **Other files:** the `media` toolset ([Other files over the API](images-and-media/other-files-and-privacy.md#other-files-over-the-api)).
+- **Attachments:** the `media` toolset ([Attachments over the API](images-and-media/other-files-and-privacy.md#attachments-over-the-api)).
 
 Two routes have no tool of their own. Agents send them with `call_api`, with `dryRun` first:
 
@@ -93,7 +93,7 @@ The same features are on HTTP: see [Assets](../reference/http-api/assets.md#asse
 - **Size per field**: the upload limits above. Lower it with a field's `options.maxSize` (bytes), or `?maxSize=` on upload.
 - **Client-made previews (PDF, video)**: 4 MB in, re-encoded to WebP of at most 640 px.
 - **Bulk actions**: 500 assets per bulk action.
-- **ZIP downloads**: at most 1000 files and 2 GB from the library, and 500 files and 1 GB from [Other files](images-and-media/other-files-and-privacy.md#actions).
+- **ZIP downloads**: at most 1000 files and 2 GB from the library, and 500 files and 1 GB from [Attachments](images-and-media/other-files-and-privacy.md#actions).
 - **Folders**: 8 levels and 2000 folders per dataset.
 - **Transform size**: `w`/`h` up to 5000 px, `dpr` up to 5. The output is at most 8192 px a side and 25 megapixels.
 - **Signed URLs of private datasets**: valid 30 to 60 minutes ([Private datasets](images-and-media/other-files-and-privacy.md#private-datasets)).

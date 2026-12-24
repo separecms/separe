@@ -1,12 +1,12 @@
 ---
-updated: 2026-12-23
+updated: 2026-12-24
 ---
 
 # Forms and private data
 
 Store what your website's forms send, such as a contact form, a consultation booking or an order form. Define each form in your frontend's code with `defineForm` and deploy it with the schema.
 
-In the Studio: [Read and answer form submissions](../manual/form-submissions.md).
+In the Studio: [Make a form](../manual/make-a-form.md), [Read and answer form submissions](../manual/form-submissions.md).
 
 Separe stores submissions **privately**. They never reach the website, the public API, search or caches. They arrive in **Submissions** in the Studio with a "new" count, statuses, search and CSV export. For who may read private data in general, read [Access control](access-control/private-content.md#private-types-and-datasets).
 
@@ -36,26 +36,6 @@ One website form is one form type, with its own fields and its own validation. T
 - [Files](#files)
 - [Turn it off](#turn-it-off)
 - [Reference](#reference)
-1. [Define a form in your frontend's schema](#define-a-form-in-your-frontends-schema)
-2. [Form settings](#form-settings)
-3. [Let an agent set up your form](#let-an-agent-set-up-your-form)
-4. [Check a form in the browser](#check-a-form-in-the-browser)
-5. [Submit with types](#submit-with-types)
-6. [Examples: Next.js, plain HTML, fetch, SDK](#examples)
-7. [Without a repository](#without-a-repository)
-8. [How it works](#how-it-works)
-9. [Private types](#private-types)
-10. [The form type underneath](#the-form-type-underneath)
-11. [Two ways to submit](#two-ways-to-submit)
-12. [Captcha per provider](#captcha-per-provider)
-13. [Spam, rate limits and origins](#spam-rate-limits-and-origins)
-14. [Files](#files)
-15. [Statuses, sites and submission metadata](forms/submissions.md#statuses-sites-and-submission-metadata)
-16. [Notifications: email and webhooks](forms/submissions.md#notifications-email-and-webhooks)
-17. [Retention and GDPR](forms/submissions.md#retention-and-gdpr)
-18. [Submissions](forms/submissions.md#submissions)
-19. [Turn it off](#turn-it-off)
-20. [Reference](#reference)
 
 ## The Submissions queue
 
@@ -547,13 +527,14 @@ A project without a site repository can have its schema **edited live**. That co
 
 ### In the Studio
 
-1. Open **Submissions › Create a form**. It is on the empty page, or the **+** next to "Submissions".
-2. Start from the four common fields, or **Read the fields from my form's HTML**. For the last one, paste the `<form>` markup or JSX.
-3. Name the form and adjust the fields: label, type, required, the input `name`, min and max, a pattern, consent. A **Linked document** field takes the document types the page can send and, with **Several documents**, a limit ([Link the document the page shows](#link-the-document-the-page-shows)).
-4. Set notifications, websites and retention.
-5. Click **Create form**.
+**Create a form** is on the empty **Submissions** page, and the **+** next to "Submissions" ([Make a form](../manual/make-a-form.md)).
 
-The next screen shows the form's address and the code for your server, Next.js, plain HTML and fetch. It has a button that creates the write-only token, and **Send a test submission**. To change the fields later, use **Edit fields** on the form's settings page (**Submissions** › the form › **Form settings**).
+- It starts from the four common fields, or reads them from pasted `<form>` markup or JSX.
+- Each field has a label, a type, required and the input `name`. Its rules are min and max, and a pattern. A consent checkbox keeps its text with the submission.
+- A **Linked document** field takes the document types the page can send and, with **Several documents**, a limit ([Link the document the page shows](#link-the-document-the-page-shows)).
+- Then come the notifications, the websites and the retention ([Form settings](#form-settings)).
+
+The next screen shows the form's address and the code for your server, Next.js, plain HTML and fetch. It has a button that creates the write-only token, and **Send a test submission**. **Edit fields** on the form's settings page (**Submissions** › the form › **Form settings**) changes the fields later.
 
 ### Over MCP and HTTP
 

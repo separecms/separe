@@ -28,6 +28,7 @@ import { App } from '../server/context.ts'
 import { SepareError } from '../lib/errors.ts'
 import { baseOf } from '../lib/names.ts'
 import { stableStringify } from '../lib/json.ts'
+import { say } from '../../sdk/cli/tty.ts'
 import { setInstanceSwitches } from '../lib/switches.ts'
 import { MODULES, moduleEnabled, setInstanceModules } from '../modules.ts'
 import { emailService } from '../email/service.ts'
@@ -452,5 +453,5 @@ export function printRefresh(r: DemoRefreshResult) {
     lines.push(`  ${u.name} (${u.project?.id}): schema ${u.schema.changes ? n(u.schema.changes, 'change') : 'unchanged'}; ${n(docs.added, 'document')} added, ${docs.changed} reset to the seed, ${docs.removed} removed; ${docs.kept} made by hand and ${n(docs.submissions, 'form submission')} stay${u.dashboard ? `; dashboard ${DASHBOARD_WORDS[u.dashboard]}` : ''}; pins: ${pinWords(u.pins, r.dryRun)}${u.safetySnapshot ? `; snapshot ${u.safetySnapshot}` : ''}`)
   }
   if (r.dryRun) lines.push(`\n  Run it without --dry-run to refresh.`)
-  console.log(lines.join('\n') + '\n')
+  say(lines.join('\n') + '\n')
 }

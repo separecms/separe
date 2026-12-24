@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-23
+updated: 2026-12-24
 ---
 
 # Organizations
@@ -496,7 +496,7 @@ Agents call `get_organization { usage: true }`. The fields are in the [reference
   - adding a member, or inviting a new address;
   - adding someone new to one of its projects, as a member or by invitation, unless the default role is `none`;
   - a transfer that brings in new members.
-- **`storageBytes`** counts every stored file of its projects: the media library (each asset once per project) and the [other files](images-and-media/other-files-and-privacy.md#other-files): comment and discussion attachments (sent and not yet sent), form uploads, files of private documents and plugin sources. `GET …/usage` splits it by source in `storageBySource`. Past it, an upload or a form submission with files that would pass it answers `409 quota_exceeded`.
+- **`storageBytes`** counts every stored file of its projects: the media library (each asset once per project) and the [attachments](images-and-media/other-files-and-privacy.md#attachments): comment and discussion attachments (sent and not yet sent), form uploads, files of private documents and plugin sources. `GET …/usage` splits it by source in `storageBySource`. Past it, an upload or a form submission with files that would pass it answers `409 quota_exceeded`.
 - **`apiRequestsPerMonth`** counts requests in the calendar month (UTC) to project routes (`/v1/projects/:projectId/…`, `/p/:projectId/…`), plugin routes (`/plugins/<name>/…`) and MCP project tool calls. Past it, those requests answer `429 quota_exceeded` until the month ends.
 
 ### Storage reservations

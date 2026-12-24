@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-23
+updated: 2026-12-24
 ---
 
 # Studio: Server admin
@@ -66,7 +66,7 @@ The pages:
 - **Database & storage**: statistics and maintenance of the server's databases, and its stored files ([Database statistics](../../self-hosting/database.md)).
   - **Overview**: the engine and version, the size of each area (content, history, analytics, …) and of each table, the database files and settings, health facts, the data directory and quick links (Back up now, Health, Maintenance). It has no table browser: rows are read with `sqlite3` or `psql` on the server.
   - **Maintenance**: optimize, integrity check, vacuum and rebuild indexes, one action at a time. Each action says in a few words what it locks and about how long it takes; the full text is in its confirmation. Heavy actions ask "Confirm it's you" ([Maintenance](../../self-hosting/database.md#maintenance)).
-  - **Stored files**: where the server keeps its files (local disk or an S3 bucket) and the stored bytes of every project by source: the media library, comment attachments, form uploads and files of private documents. A project opens on its **Media › Other files** ([Other files](../images-and-media/other-files-and-privacy.md#other-files)).
+  - **Stored files**: where the server keeps its files (local disk or an S3 bucket) and the stored bytes of every project by source: the media library, comment attachments, form uploads and files of private documents. A project opens on its **Media › Attachments** ([Attachments](../images-and-media/other-files-and-privacy.md#attachments)).
 - **Updates**: newer Separe releases with their highlights and security fixes.
   - It gives the exact upgrade steps for this installation: npm, git checkout or Docker. A server set up by the install script upgrades by running the script again.
   - **Check now** looks for a new release.

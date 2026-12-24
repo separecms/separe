@@ -87,7 +87,7 @@ test('DELETE of a private file: dryRun deletes nothing; delete_assets names the 
   assert.ok(live().get(id), 'a dry run keeps the private file')
   const tooled = await tool(writer, 'delete_assets', { ids: [id], dryRun: true })
   assert.equal(tooled.data.error.code, 'not_found')
-  assert.match(tooled.data.error.hint, /list_other_files.*Media › Other files/) // TES-856: deleting other files is Studio only
+  assert.match(tooled.data.error.hint, /list_other_files.*Media › Attachments/) // TES-856: deleting other files is Studio only
   assert.equal((await call('DELETE', `${P}/assets/production/${id}`, { token: reader })).status, 403)
   ok(await call('DELETE', `${P}/assets/production/${id}`))
   assert.ok(!live().get(id), 'deleted')

@@ -17,6 +17,7 @@ import { Textarea } from '@/components/ui/textarea'
 import { confirmDialog } from '@/components/app/confirm'
 import { clock } from './summaries'
 import { useForm } from './context'
+import { useProject } from '@/lib/project'
 import { ActionError, copy } from '@/components/app/common'
 
 export interface TranscriptSegment { _key?: string; start: number; end: number; text: string }
@@ -54,6 +55,7 @@ interface Props {
 
 export function TranscriptPanel({ id, path, assetRef, value, onChange, readOnly, player, kind }: Props) {
   const f = useForm()
+  const project = useProject()
   const status = useAgentStatus(f.papi, f.pid)
   const tr = status.data?.transcribe
   const [busy, setBusy] = useState(false)
@@ -91,11 +93,13 @@ export function TranscriptPanel({ id, path, assetRef, value, onChange, readOnly,
   const vttUrl = `${window.location.origin}${f.papi.base}/transcripts/${encodeURIComponent(dataset)}/${encodeURIComponent(String(f.doc?._id ?? '').replace(/^drafts\./, ''))}.vtt?field=${encodeURIComponent(path)}`
   const shown = all ? segments : segments.slice(0, PAGE)
 
+  // The server's hint names settings and API routes: only for the people who can act on it.
+  const mayFix = project.can('admin')
   const canTranscribe = !!tr?.canUse && !readOnly && !privateDs
   const why = readOnly ? null
     : status.isLoading ? null
     : privateDs ? { title: 'Not sent from a private dataset', description: 'This dataset is private, so its files are not sent to the AI provider. A project admin allows it in Settings › AI › Advanced.' }
-    : tr && !tr.canUse ? { title: tr.reason === 'transcription_unavailable' ? 'Transcription is not available' : 'AI is not available to you here', description: [tr.message, tr.hint].filter(Boolean).join('. ') }
+    : tr && !tr.canUse ? { title: tr.reason === 'transcription_unavailable' ? 'Transcription is not available' : 'AI is not available to you here', description: mayFix ? [tr.message, tr.hint].filter(Boolean).join('. ') : 'Ask a project admin to set it up.' }
     : !tr ? { title: 'Transcription is not available', description: 'This server does not report transcription.' } : null
 
   return (

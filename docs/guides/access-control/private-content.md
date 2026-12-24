@@ -1,10 +1,12 @@
 ---
-updated: 2026-12-23
+updated: 2026-12-24
 ---
 
 # Access control: private types, datasets, documents and fields
 
 Keep content away from the public: private document types, private datasets, private documents and private fields, and what each token and the Studio can see of them.
+
+In the Studio: [Choose who can open or edit a document](../../manual/restrict-a-document.md).
 
 The concepts, the built-in roles and organization roles are on [Access control](../access-control.md).
 
@@ -129,7 +131,7 @@ Private means every member who reads the type sees it. To keep a document from o
    npx separe schema deploy
    ```
 
-3. Open a document and choose **Make private…** or **Make public…** in the document menu (**⋯** in the header).
+People then have **Make private…** and **Make public…** in the document menu ([Choose who can open or edit a document](../../manual/restrict-a-document.md#keep-a-document-off-the-website)).
 
 The same over the API, with the visibility action:
 

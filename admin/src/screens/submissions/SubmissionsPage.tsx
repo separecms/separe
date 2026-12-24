@@ -113,6 +113,7 @@ const AGENT_PROMPT = 'Read the contact form on my website and define it with def
 function NoForms({ onCreate }: { onCreate: () => void }) {
   const p = useProject()
   const canCreate = p.can('schema:write')
+  const live = p.schemaOwner === 'live' // else forms are defineForm in the website's code, as in FormsPane
   return (
     <div className="h-full overflow-y-auto">
       <div className="mx-auto w-full max-w-2xl space-y-6 px-4 py-10 sm:py-16">
@@ -123,10 +124,16 @@ function NoForms({ onCreate }: { onCreate: () => void }) {
         </div>
         {canCreate ? (
           <div className="grid gap-3 sm:grid-cols-2">
-            <div className="flex flex-col gap-3 rounded-lg border p-4">
-              <div className="space-y-1"><h3 className="text-sm font-medium">Create a form</h3><p className="text-sm text-muted-foreground">Enter your form's fields and rules, or paste its HTML. You get the address and the code for your website.</p></div>
-              <Button className="mt-auto self-start" onClick={onCreate}><Plus />Create a form</Button>
-            </div>
+            {live ? (
+              <div className="flex flex-col gap-3 rounded-lg border p-4">
+                <div className="space-y-1"><h3 className="text-sm font-medium">Create a form</h3><p className="text-sm text-muted-foreground">Enter your form's fields and rules, or paste its HTML. You get the address and the code for your website.</p></div>
+                <Button className="mt-auto self-start" onClick={onCreate}><Plus />Create a form</Button>
+              </div>
+            ) : (
+              <div className="flex flex-col gap-3 rounded-lg border p-4" data-testid="forms-in-code">
+                <div className="space-y-1"><h3 className="text-sm font-medium">Add a form in the code</h3><p className="text-sm text-muted-foreground">This project's content types are managed in the website's code (<code>separe.config.ts</code>). Add the form there with <code>defineForm</code> and deploy it with <code>separe schema deploy</code>. It then shows here.</p></div>
+              </div>
+            )}
             <div className="flex flex-col gap-3 rounded-lg border p-4">
               <div className="space-y-1"><h3 className="flex items-center gap-1.5 text-sm font-medium"><Bot className="size-4" />Let an agent set it up</h3><p className="text-sm text-muted-foreground">An agent connected to this project can read the form in your website's code and create it with the same fields. Ask it:</p></div>
               <div className="relative rounded-md bg-muted/50 p-2.5 pr-10 text-xs">“{withCode(AGENT_PROMPT)}”<CopyButton text={AGENT_PROMPT} size="icon-sm" variant="ghost" className="absolute top-1 right-1" label="Copy prompt" /></div>

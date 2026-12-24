@@ -3,7 +3,7 @@
 // (then the server refuses to start). Read-only: the database is opened without migrating it, as `separe doctor` does.
 // The migrations themselves run when the server starts (src/store/migrations.ts).
 // Content migrations (defineMigration) are `separe migration run`.
-import { CliError } from '../../sdk/cli/tty.ts'
+import { CliError, plural } from '../../sdk/cli/tty.ts'
 
 /** The migrations report: `json` for --json, `lines` for the terminal, `state` (current, pending, empty, unknown or none: no database yet). */
 export interface MigrationsReport { json: Record<string, unknown>; lines: string[]; state: string }
@@ -22,7 +22,7 @@ export async function migrationsReport(): Promise<MigrationsReport> {
   if (!probe) {
     const files = migrationNames(migrationsDir('sqlite'))
     return { state: 'none', json: { database: null, engine: 'sqlite', state: 'empty', applied: [], pending: files, squashes: [], unknown: [], baseline: null },
-      lines: [`No database yet: the server creates it on the first start, with ${files.length} migration(s) (${files.join(', ')}).`] }
+      lines: [`No database yet: the server creates it on the first start, with ${plural(files.length, 'migration')} (${files.join(', ')}).`] }
   }
   try {
     let rows: { name: string; applied_at: string | null }[]

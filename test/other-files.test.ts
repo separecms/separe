@@ -1,4 +1,4 @@
-// TES-587: Other files (src/files/; docs/guides/images-and-media/other-files-and-privacy.md#other-files). One browser for every file outside
+// TES-587: Attachments (src/files/; docs/guides/images-and-media/other-files-and-privacy.md#attachments). One browser for every file outside
 // the media library through the file source registry: comment attachments, form uploads, files of private documents and
 // plugin sources. Every rule with its denial: files:manage (admins, custom and organization roles that grant it, never
 // editors or website tokens), each source's own access check, signed URLs, ZIP limits and entry names, delete by the

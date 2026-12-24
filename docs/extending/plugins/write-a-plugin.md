@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-22
+updated: 2026-12-24
 ---
 
 # Plugins: write a plugin
@@ -668,7 +668,7 @@ The [reference](../../reference/plugin-api/studio.md#media-library-and-document-
 
 Keep the agent path. When a button does real work (tagging, generating, describing), the same work should be a plugin route and an MCP tool, and the button calls the route. Here, agents tag assets with the core `update_assets` tool.
 
-Files a plugin keeps outside the library (signed contracts, exported reports) show in **Media › Other files** with a server-side `fileSources` entry in `definePlugin` (extension point `fileSources`). People with `files:manage` then list, preview, download, copy and delete them, and agents reach them with the `media.files` tools. See [File sources](../../reference/plugin-api/routes-and-tools.md#file-sources).
+Files a plugin keeps outside the library (signed contracts, exported reports) show in **Media › Attachments** with a server-side `fileSources` entry in `definePlugin` (extension point `fileSources`). People with `files:manage` then list, preview, download, copy and delete them, and agents reach them with the `media.files` tools. See [File sources](../../reference/plugin-api/routes-and-tools.md#file-sources).
 
 ## Calling another plugin
 

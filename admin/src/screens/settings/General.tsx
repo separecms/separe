@@ -65,9 +65,9 @@ export function GeneralSettings() {
             <SelectContent className="max-h-72"><TimeZoneItems also={f.timeZone} /></SelectContent>
           </Select>
         </SettingRow>
-        <SettingRow label="Default dataset" description="Used by the SDK, llms.txt and this dashboard when no dataset is given.">
+        <SettingRow label="Default dataset" htmlFor="default-dataset" description="Used by the SDK, llms.txt and this dashboard when no dataset is given.">
           <Select value={f.defaultDataset} onValueChange={(v) => set('defaultDataset', v)} disabled={ro}>
-            <SelectTrigger className="w-full sm:w-64" aria-label="Default dataset"><SelectValue /></SelectTrigger>
+            <SelectTrigger id="default-dataset" className="w-full sm:w-64"><SelectValue /></SelectTrigger>
             <SelectContent>{p.datasets.map((d) => <SelectItem key={d.id} value={d.name}>{d.name} <span className="text-muted-foreground">· {d.visibility}</span></SelectItem>)}</SelectContent>
           </Select>
         </SettingRow>

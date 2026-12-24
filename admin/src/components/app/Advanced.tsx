@@ -1,9 +1,10 @@
 // TES-944: rare options of a form, folded away under "Advanced". `inUse`: the thing on screen already uses one of them,
 // so the section starts open and nothing that has an effect is hidden; `force` keeps it open while something in it
-// needs a fix. The content stays mounted: a value typed there survives a fold.
-import { useEffect, useState, type ReactNode } from 'react'
+// needs a fix; an address that names something in it (#<id>) opens it. The content stays mounted: a value typed there survives a fold.
+import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { ChevronRight } from 'lucide-react'
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible'
+import { useHashInside } from '@/lib/hash-target'
 import { cn } from '@/lib/utils'
 
 export function Advanced({ inUse = false, force = false, title = 'Advanced', hint, card = false, children, className, testId = 'advanced' }: {
@@ -16,10 +17,13 @@ export function Advanced({ inUse = false, force = false, title = 'Advanced', hin
 }) {
   const [wanted, setWanted] = useState(inUse)
   useEffect(() => { if (inUse) setWanted(true) }, [inUse])
+  const root = useRef<HTMLDivElement>(null)
+  const named = useHashInside(root)
+  useEffect(() => { if (named) setWanted(true) }, [named])
   const open = wanted || force
   return (
     // The browser refuses to submit a form with an invalid control: open, so it can show which one.
-    <Collapsible open={open} onOpenChange={setWanted} onInvalidCapture={() => setWanted(true)} className={cn('rounded-xl border', card && 'bg-card', className)} data-testid={testId} data-open={open || undefined}>
+    <Collapsible ref={root} open={open} onOpenChange={setWanted} onInvalidCapture={() => setWanted(true)} className={cn('rounded-xl border', card && 'bg-card', className)} data-testid={testId} data-open={open || undefined}>
       <CollapsibleTrigger className={cn('flex w-full items-center gap-2 rounded-xl py-3 text-left outline-none hover:bg-accent/40 focus-visible:ring-2 focus-visible:ring-ring/50', card ? 'px-5' : 'px-4')} data-testid={`${testId}-toggle`}>
         <ChevronRight className={cn('size-4 shrink-0 text-muted-foreground transition-transform motion-reduce:transition-none', open && 'rotate-90')} aria-hidden />
         <span className="shrink-0 text-sm font-medium">{title}</span>

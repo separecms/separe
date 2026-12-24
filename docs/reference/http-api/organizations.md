@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-23
+updated: 2026-12-24
 ---
 
 # HTTP API: organizations and dashboards
@@ -256,7 +256,7 @@ A person in a Studio session only: agents and tokens get `403 studio_only`, proj
 
 `GET /v1/organizations/:oid` answers the usage in `usage` and the limits in `organization.quotas`. A missing quota means no limit.
 
-- `storageBytes` counts every stored file: the media library (`assets`) and every [file source](assets.md#other-files): comment attachments (sent and not yet sent), form uploads and files of private documents.
+- `storageBytes` counts every stored file: the media library (`assets`) and every [file source](assets.md#attachments): comment attachments (sent and not yet sent), form uploads and files of private documents.
 - A connection limited to some projects gets the usage of those projects: `usage.scope` is `projects`, `apiRequestsThisMonth` is `null` (requests are counted per organization), and the answer has `limitedTo` (the project ids).
 - Past the `projects` or `members` quota, these answer `409 quota_exceeded` with `details: { quota, limit, usage }`: creating projects, adding or inviting members (to the organization, or someone new to one of its projects), and transfers.
 - An upload that would pass `storageBytes` answers the same.

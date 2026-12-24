@@ -10,6 +10,18 @@ test('submissions: no "Create a form" while the schema is managed in code', asyn
   await expect(page.getByRole('button', { name: 'Create a form' })).toHaveCount(0)
 })
 
+test('submissions: no form yet and a schema managed in code: the way to add one is the code', async ({ page, api }) => {
+  const created = await api.post('/v1/projects', { data: { name: uid('Code forms ') } })
+  expect(created.status(), await created.text()).toBe(201)
+  const PID = (await created.json()).project.id as string
+  try {
+    expect((await api.put(`/v1/projects/${PID}/schema/owner`, { data: { owner: 'code' } })).status()).toBe(200)
+    await page.goto(`/admin/p/${PID}/production/submissions`)
+    await expect(page.getByTestId('forms-in-code')).toContainText('defineForm')
+    await expect(page.getByRole('button', { name: 'Create a form' })).toHaveCount(0)
+  } finally { await api.delete(`/v1/projects/${PID}?confirm=${PID}`) }
+})
+
 test('submissions: create a form from fields, send a test submission, see it arrive', async ({ page, api }) => {
   const title = `E2E form ${uid()}`
   const type = title.toLowerCase().split(/\s+/).map((w, i) => (i ? w[0].toUpperCase() + w.slice(1) : w)).join('')

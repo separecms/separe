@@ -1,10 +1,12 @@
 ---
-updated: 2026-12-22
+updated: 2026-12-24
 ---
 
 # Automations in the Studio
 
 Build, test, turn on and watch automations in the Studio's builder, and decide approval tasks. Every trigger and step has its own form; no code is needed.
+
+In the Studio: [Automate a routine task](../../manual/automations.md), [The Inbox and tasks](../../manual/inbox.md).
 
 The concepts, a first automation, agents and config as code are on [Automations](../automations.md). Every trigger and step type, with all its fields, is in the generated [Automation reference](../../reference/automations.md).
 
@@ -30,18 +32,18 @@ Its **Runs** tab is the project-wide run history. **Secrets** holds the encrypte
 
 ![The "Route big leads" automation, made from the Lead routing example, open on the canvas: a form trigger, an AI classify step, a create step and an if step that branches to Slack or email](../../images/studio-automation-canvas.png)
 
-1. Click **New automation**.
-2. Type a **Name**. The id follows the name; **Change the id** sets another one. The id cannot change later.
-3. Under **What starts it**, pick a card: content (a document changes, starts to match rules, a release, a file), forms, time (a date in a document, a schedule) or other (the content model, a Run button, another app, an AI agent). Click **Create**.
-4. The builder opens on its **Steps** tab: the canvas. Click the trigger: its dialog shows the details, for example the document types and what happens to them, or the form. **Only start when…** takes rules, for example *Status is Published*. A schedule has no event to test, so its dialog leaves it out.
-5. Click **Add step**. The palette groups the steps by what they do: **Tell people**, **Work with content**, **Decide and wait**, **AI**, **Connect other apps** and **Advanced**. Type to search, for example *email* or *wait*.
-6. The new step opens in its dialog. Fill in its form, then click **Done**. [The step dialog](#the-step-dialog) explains the fields.
-7. Branch with **If / else**, **Choose a path by value**, **For each item** or **Run side by side**.
-   - On the canvas, drag from a branch handle (`then`, `else`, a path, `each item`, `branch 1`) to a step, or click the dashed **Add to …** placeholder under an empty branch.
-   - Dragging from a step's bottom handle sets what comes next.
-   - [Parallel branches, waits and approvals](#parallel-branches-waits-and-approvals-in-the-builder) has the details for those steps.
-8. Watch the check in the header: *Valid*, or the number of problems. A step with a problem shows it on its node, in words (*Fill in subject*). Clicking a problem opens the step at that field.
-9. Click **Save** (`⌘S`). Every save is a version. The **Versions** tab says what changed between them, and restores and turns on older ones.
+The steps are in the manual: [Automate a routine task](../../manual/automations.md). What the builder does:
+
+- **The id** follows the name. **Change the id** in the **New automation** dialog sets another one. The id cannot change later.
+- **What starts it** groups the triggers: content (a document changes, starts to match rules, a release, a file), forms, time (a date in a document, a schedule) and other (the content model, a Run button, another app, an AI agent).
+- **The trigger's dialog** holds its details, for example the document types and what happens to them, or the form. **Only start when…** takes rules, for example *Status is Published*. A schedule has no event to test, so its dialog leaves it out.
+- **Add step** opens a palette that groups the steps by what they do: **Tell people**, **Work with content**, **Decide and wait**, **AI**, **Connect other apps** and **Advanced**. It has a search. The new step opens in [its dialog](#the-step-dialog).
+- **Branches** come from **If / else**, **Choose a path by value**, **For each item** and **Run side by side**.
+  - On the canvas, drag from a branch handle (`then`, `else`, a path, `each item`, `branch 1`) to a step, or click the dashed **Add to …** placeholder under an empty branch.
+  - Dragging from a step's bottom handle sets what comes next.
+  - [Parallel branches, waits and approvals](#parallel-branches-waits-and-approvals-in-the-builder) has the details for those steps.
+- **The check in the header** says *Valid*, or the number of problems. A step with a problem shows it on its node, in words (*Fill in subject*). Clicking a problem opens the step at that field.
+- **Save** (`⌘S`) makes a version every time. The **Versions** tab says what changed between them, and restores and turns on older ones.
 
 ### The step dialog
 
@@ -93,9 +95,7 @@ The **Versions** tab lists every version with who saved it, when, and its note (
 
 ### Test it
 
-1. Click **Test**.
-2. Under **Try it with**, choose a **Document** or a **Submission** and pick one, or **Sample data** and edit the event as JSON.
-3. Click **Run the test**.
+**Test** runs what is on the screen, saved or not. **Try it with** takes a **Document**, a **Submission**, or **Sample data**: the event as JSON.
 
 Each step shows its status on the canvas, and in a list with what it received and what it gave back. Changes to content are simulated. Emails, notifications, channel posts, webhooks and API calls are not sent: they show *not sent*, with an example result.
 
@@ -108,6 +108,7 @@ Each step shows its status on the canvas, and in a list with what it received an
 Switch the automation **On** in the header. Unsaved edits are saved first.
 
 - The saved version becomes the one that runs. Later saves wait until you turn them on: a banner offers **Compare** and **Turn on the changes** while they differ.
+- Switching it off lets a running step finish and cancels the runs that wait or have not started.
 - Automations with external or destructive steps may need an admin's approval first. The list and the builder show *Approval pending*.
 - Turning on an automation started by another app (**Another app calls a webhook**) for the first time shows its URL with the secret key once, with a copy button. Afterwards, the trigger's dialog shows the URL with `:key` in its place. **New key** there replaces a lost or leaked key; the old URL stops working.
 - Schedules show their next run under the name.
@@ -168,11 +169,7 @@ The Inbox's **All tasks** lists them in its **Automations** view, next to agent 
 
 Each task shows its automation (a link to the run, with `automations:read`), the document it is about (a link to the editor), when it is due, and who may decide.
 
-To decide:
-
-1. Click **Approve** or **Reject**. The decision dialog opens.
-2. You can still switch the decision. Answer the task's form (required questions must be answered to approve), and add a comment.
-3. Confirm. The run continues with your decision.
+**Approve** and **Reject** open the decision dialog, where the decision can still be switched. It has the task's form, whose required questions must be answered to approve, and a comment. After you confirm, the run continues with your decision.
 
 Deciding a task that someone else decided first says so (`409 task_closed`).
 
@@ -186,11 +183,10 @@ Other places:
 
 The automation's **Settings** view has an **Alerts** section. It writes `settings.alerts` ([Failure alerts](runs-and-security.md#failure-alerts)).
 
-1. Switch it on.
-2. Set **After this many failed runs in a row** (default 1).
-3. Set **Notify**: roles and people, who see the alert in the Studio.
-4. Leave **Send an email too** on, unless you switch it off (`notify.email: false`).
-5. Optionally, set a **Webhook URL**. It is signed with the automation secret `ALERTS_WEBHOOK_SECRET`. While the secret is missing, the section warns and offers **Add the secret**, because the webhook is not sent without it.
+- **After this many failed runs in a row** (default 1).
+- **Notify**: roles and people, who see the alert in the Studio.
+- **Send an email too** is on, unless you switch it off (`notify.email: false`).
+- **Webhook URL** is optional. It is signed with the automation secret `ALERTS_WEBHOOK_SECRET`. While the secret is missing, the section warns and offers **Add the secret**, because the webhook is not sent without it.
 
 While an alert is open:
 

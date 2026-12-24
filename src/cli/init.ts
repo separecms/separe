@@ -191,7 +191,7 @@ export async function testPostgres(url: string, schema?: string): Promise<TestRe
     try { u = new URL(url) } catch { /* validated before */ }
     if (u && looksLikePooler(u)) warnings.push('This looks like a connection pooler; use a direct (or session-mode) connection: LISTEN does not work in transaction mode')
     const tables = Number(q(`SELECT COUNT(*) AS n FROM information_schema.tables WHERE table_schema = '${target.replace(/'/g, "''")}'`)[0]?.n ?? 0)
-    if (tables) warnings.push(`Schema "${target}" already has ${tables} table(s)${existsSepare(q, target) ? ' from an existing Separe installation (it will be reused)' : ''}`)
+    if (tables) warnings.push(`Schema "${target}" already has ${plural(tables, 'table')}${existsSepare(q, target) ? ' from an existing Separe installation (it will be reused)' : ''}`)
     return { id: 'database', ok: true, message: `Postgres ${version}, database ${who.d}, user ${who.u}, schema ${target}${s ? '' : ' (created on first start)'}`, warnings }
   } catch (e) {
     return { id: 'database', ok: false, message: (e as Error).message.replace(url, redactUrl(url)) }
@@ -518,7 +518,7 @@ async function execute(cfg: InitConfig, o: { dryRun: boolean; json: boolean; for
   const dataDir = resolve(cfg.dir, cfg.dataDir)
 
   const plan: RunResult['files'] = []
-  plan.push({ path: envPath, action: existingEnv ? 'replace' : 'create', mode: '600', description: `${groups.reduce((n, g) => n + g.entries.length, 0)} settings, ${result.generated.length} generated secret(s)` })
+  plan.push({ path: envPath, action: existingEnv ? 'replace' : 'create', mode: '600', description: `${groups.reduce((n, g) => n + g.entries.length, 0)} settings, ${plural(result.generated.length, 'generated secret')}` })
   const giDir = cfg.dir
   const missing = ensureGitignore(giDir, undefined, { dryRun: true })
   if (missing.length) plan.push({ path: join(giDir, '.gitignore'), action: existsSync(join(giDir, '.gitignore')) ? 'append' : 'create', description: `+ ${missing.join(' ')}` })
@@ -580,7 +580,7 @@ async function execute(cfg: InitConfig, o: { dryRun: boolean; json: boolean; for
     }
     await progress('Writing .env', async () => {
       const w = writeSecretFile(envPath, envContent, { force: o.force })
-      result.files.unshift({ path: envPath, action: w.backup ? 'replace' : 'create', mode: w.mode, backup: w.backup, description: `${groups.reduce((n, g) => n + g.entries.length, 0)} settings, ${result.generated.length} generated secret(s)` })
+      result.files.unshift({ path: envPath, action: w.backup ? 'replace' : 'create', mode: w.mode, backup: w.backup, description: `${groups.reduce((n, g) => n + g.entries.length, 0)} settings, ${plural(result.generated.length, 'generated secret')}` })
     }, `Wrote ${relative(process.cwd(), envPath) || envPath} with ${plural(result.generated.length, 'generated secret')}`)
   }
 
@@ -622,7 +622,7 @@ async function bootstrapInstance(cfg: InitConfig, gen: Generated, groups: EnvGro
   try {
     if (!adminNow || !cfg.admin) return
     const existing = app.admin.userCount()
-    if (existing > 0) { result.warnings.push(`The database already has ${existing} user(s); no admin was created`); return }
+    if (existing > 0) { result.warnings.push(`The database already has ${plural(existing, 'user')}; no admin was created`); return }
     const user = app.admin.createUser({ email: cfg.admin.email, name: cfg.admin.name ?? '', passwordHash: await hashPassword(cfg.admin.password!), isInstanceAdmin: true })
     result.admin = { email: user.email, created: true, ...(gen.adminPassword ? { generatedPassword: gen.adminPassword } : {}) }
     if (cfg.project) {

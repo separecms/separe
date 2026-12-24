@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-23
+updated: 2026-12-24
 ---
 
 # The Inbox and tasks
@@ -55,4 +55,4 @@ The Inbox shows everything, whatever you choose here.
 
 **I get too many emails.** Choose the daily digest for the kinds that can wait.
 
-For developers and admins: [Inbox](../guides/inbox.md), [Approvals](../guides/approvals.md).
+For developers and admins: [Inbox](../guides/inbox.md), [Approvals](../guides/approvals.md), [Automations in the Studio](../guides/automations/studio.md).

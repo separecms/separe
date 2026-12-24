@@ -356,7 +356,7 @@ test('separe firewall update-lists --file / --reset / --dry-run on the data dire
     assert.match(out.join('\n'), /lists\.tools\[0\]/)
     out.length = 0
     assert.equal(await firewallCli(['update-lists']), 0) // no sources chosen and no lists URL: nothing to do
-    assert.match(out.join('\n'), /nothing to update\. Next: separe firewall update-lists --sources/)
+    assert.match(out.join('\n'), /nothing to update\.\s+Next: separe firewall update-lists --sources/)
     assert.equal(await firewallCli([]), 0)
   } finally { console.log = log; console.error = err; if (prev === undefined) delete process.env.SEPARE_DATA_DIR; else process.env.SEPARE_DATA_DIR = prev }
   // The server notices the stored lists (the minute timer, or the shared sync right away).

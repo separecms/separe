@@ -1,10 +1,11 @@
 // ⌘K palette helpers. TES-341: documents are searched on the server only when the person types (the empty palette
-// lists places, not documents); pages, settings, types and actions are matched here with the same word rules, and the
+// lists places, not documents); pages, settings, types and actions are matched with rank() of lib/nav-rules.ts, and the
 // matches are highlighted. TES-432: documents through the search engine, plus a document id typed as it is.
 import type { TypeDef } from './types'
 import { mediaSelectExpr, titleSelectExpr } from './preview'
 import { isSearchIndexed, type SearchRequest } from './search'
 import { searchExprs, searchTerms } from './doclist'
+import { words } from './nav-rules'
 
 export const PALETTE_MATCHES = 50
 
@@ -47,29 +48,6 @@ export function paletteIdQuery(types: TypeDef[], search: string, lang: string): 
   const id = search.trim().replace(/^drafts\./, '')
   if (!types.length || !/^[A-Za-z0-9_][A-Za-z0-9_.-]{2,127}$/.test(id) || !/[-_.0-9]/.test(id)) return null
   return { query: `*[_type in $types && _id == $id][0...1]${paletteProjection(types)}`, params: { types: types.map((t) => t.name), id, lang } }
-}
-
-/** Lower-cased words of a search (letters and digits). */
-export function words(search: string): string[] {
-  return search.toLowerCase().split(/[^\p{L}\p{N}]+/u).filter(Boolean).slice(0, 8)
-}
-
-/**
- * How well a destination matches the typed words: 0 = no match. Every word must appear in the label or the
- * keywords; a label that starts with the search ranks first, then labels with a word starting with it.
- */
-export function matchScore(search: string, label: string, keywords = ''): number {
-  const ws = words(search)
-  if (!ws.length) return 0
-  const l = label.toLowerCase()
-  const hay = `${l} ${keywords.toLowerCase()}`
-  // A plural finds the singular too ("tokens" → "New API token").
-  if (!ws.every((w) => hay.includes(w) || (w.length > 3 && w.endsWith('s') && hay.includes(w.slice(0, -1))))) return 0
-  if (l.startsWith(search.trim().toLowerCase())) return 4
-  const lw = words(l)
-  if (ws.every((w) => lw.some((x) => x.startsWith(w)))) return 3
-  if (ws.every((w) => l.includes(w))) return 2
-  return 1
 }
 
 /** Splits text into plain and matched parts (odd indexes are matches) for highlighting. */

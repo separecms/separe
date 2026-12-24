@@ -19,6 +19,8 @@ import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip
 import { formatBytes } from '@/lib/format'
 
 export { KIND_LABELS, formatDuration, kindOf }
+/** A kind as a group of files: the Kind filter, the Storage overview. */
+export const KIND_PLURAL: Record<AssetKind, string> = { image: 'Images', vector: 'Vectors', pdf: 'PDFs', document: 'Documents', video: 'Video', audio: 'Audio', archive: 'Archives', other: 'Other' }
 export const isImage = (a: AssetDoc) => a._type === 'separe.imageAsset'
 export const assetKind = (a: Pick<AssetDoc, 'mimeType'> & { kind?: AssetKind }) => a.kind ?? kindOf(a.mimeType)
 export const assetName = (a: AssetDoc) => a.title || a.originalFilename || a._id

@@ -1,12 +1,12 @@
 ---
-updated: 2026-12-23
+updated: 2026-12-24
 ---
 
 # Media library: files, video and audio
 
 Files, PDFs, video and audio in documents and on the website, and transcripts of video and audio.
 
-In the Studio: [Upload and organize files](../../manual/upload-files.md).
+In the Studio: [Add video and audio](../../manual/video-and-audio.md), [Upload and organize files](../../manual/upload-files.md).
 
 The other pages of this guide are listed on [Media library](../images-and-media.md).
 
@@ -62,16 +62,16 @@ For video on a page, use the [video field](#video).
 
 A `video` field holds an uploaded video or, when you allow it, a YouTube, Vimeo, HLS, Mux or video file link. It carries a poster, captions and subtitles, alt text and playback hints. The server stores and serves the file as uploaded. There is no transcoding.
 
-1. Add the field to a type.
+```ts
+defineField({ name: 'intro', type: 'video', options: { external: ['youtube', 'vimeo'] } })
+```
 
-   ```ts
-   defineField({ name: 'intro', type: 'video', options: { external: ['youtube', 'vimeo'] } })
-   ```
+How editors fill it: [Add video and audio](../../manual/video-and-audio.md). What the field does:
 
-2. In the Studio, drop a video on the field, or choose one from the library. With `options.external`, **Paste a link** takes a URL instead.
-3. Pick a poster. Seek the player to a good frame and click **Use current frame**. The browser captures it and uploads it as an image. **Upload image** takes a poster you made.
-4. Add captions with **Add a .vtt file**. A name like `intro.sk.vtt` sets the language. Change the kind (subtitles, captions, descriptions, chapters) and pick the default track.
-5. Write the alternative text. Turn on **Autoplay**, **Loop** or **Muted** for background videos. Autoplay also mutes, because browsers block autoplay with sound.
+- **Links**: with `options.external`, **Paste a link** takes a URL instead of a file.
+- **Poster**: **Use current frame** captures the frame in the browser and uploads it as an image.
+- **Captions**: a file name like `intro.sk.vtt` sets the language. A track has a kind (subtitles, captions, descriptions, chapters), and one is the default.
+- **Playback**: **Autoplay** also mutes, because browsers block autoplay with sound.
 
 ### Render it
 
@@ -136,18 +136,11 @@ The value shape and the options are in the [schema reference](../../reference/sc
 
 An `audio` field holds an uploaded audio file: a podcast episode, a narrated article, an interview. It carries a title, a description, an optional cover image and chapters. The server stores and serves the file as uploaded. There is no transcoding.
 
-1. Add the field to a type.
+```ts
+defineField({ name: 'episode', type: 'audio', options: { maxDuration: 3600 } })
+```
 
-   ```ts
-   defineField({ name: 'episode', type: 'audio', options: { maxDuration: 3600 } })
-   ```
-
-2. In the Studio, drop an audio file on the field, click **Upload**, or **Choose from library**.
-3. Listen in the player. It shows the duration and the format the server read from the file.
-4. Give it a **Title** and a **Description** (show notes). Add a **Cover image** (artwork) if the site shows one.
-5. Add **Chapters**: seek the player, click **Add chapter at current time** and type the title. Type a time like `12:30` to change it.
-
-**Replace** swaps the file and keeps the title, cover and chapters. **More › Remove audio** clears the field.
+How editors fill it: [Add an audio file](../../manual/video-and-audio.md#add-an-audio-file). The field shows the duration and the format the server read from the file. **Replace** swaps the file and keeps the title, cover and chapters.
 
 ### The player
 
@@ -220,13 +213,11 @@ A transcript is the text of what is said in an audio or uploaded video file, in 
 
 ### Transcribe in the Studio
 
-1. Open a document with an audio field, or a video field with an uploaded video.
-2. In **Transcript**, click **Transcribe**. The file goes to the project's AI model. Long recordings take a minute or more.
-3. Correct the lines. Each line has a start, an end and its text. **Play** starts the player at that line, and **Add line at current time** adds one.
-4. Set the **Language** (`en`, `de`) if the model did not.
-5. Save the document. **Transcribe again** replaces the transcript and your edits, after you confirm.
+**Transcribe** in the field's **Transcript** sends the file to the project's AI model ([Get the text of a recording](../../manual/video-and-audio.md#get-the-text-of-a-recording)). It works for an audio field, and for a video field with an uploaded video. Long recordings take a minute or more.
 
-**More** copies the text or the WebVTT link, or removes the transcript.
+- Each line has a start, an end and its text. Set the **Language** (`en`, `de`) if the model did not.
+- **Transcribe again** replaces the transcript and the edits in it, after a confirmation.
+- **More** copies the text or the WebVTT link, or removes the transcript.
 
 The button is off when the project cannot transcribe. The panel says why:
 

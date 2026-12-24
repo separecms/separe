@@ -11,7 +11,7 @@
 // the grouped type list). `options.advanced` fields fold into an "Advanced" group per section.
 import { useEffect, useMemo, useState, type ReactNode } from 'react'
 import { BookOpen, ChevronDown, Inbox, KeyRound, Lightbulb, Lock, MessageSquareText, RotateCcw, Server, Users } from 'lucide-react'
-import { Link } from 'react-router'
+import { Link, useLocation } from 'react-router'
 import { toast } from 'sonner'
 import { ApiError, projectApi, type ProjectApi } from '@/lib/api'
 import type { FieldDef, TypeDef, ValidationIssue } from '@/lib/types'
@@ -150,13 +150,14 @@ export function PluginSettingsForm({ view, onSave, context, aside }: {
     )
   }
 
+  const { hash } = useLocation() // …#setting-<name>: a search opened this field (lib/hash-target.ts)
   const section = (fields: string[]) => {
     const basic = fields.filter((n) => hintOf(byName.get(n), 'advanced') !== true)
     const advanced = fields.filter((n) => hintOf(byName.get(n), 'advanced') === true)
     return (
       <>
         {basic.length > 0 && <div className="divide-y">{basic.map(fieldRow)}</div>}
-        {advanced.length > 0 && <AdvancedGroup first={!basic.length} open={advanced.some((n) => view.overridden.includes(n) || changedKeys.includes(n) || !!view.locked[n] || view.inheritedFrom[n] === 'config')} force={advanced.some((n) => issuesUnder(issues, n).length > 0)} count={advanced.length}>{advanced.map(fieldRow)}</AdvancedGroup>}
+        {advanced.length > 0 && <AdvancedGroup first={!basic.length} open={advanced.some((n) => view.overridden.includes(n) || changedKeys.includes(n) || !!view.locked[n] || view.inheritedFrom[n] === 'config')} force={advanced.some((n) => issuesUnder(issues, n).length > 0)} reveal={advanced.some((n) => hash === `#setting-${n}`)} count={advanced.length}>{advanced.map(fieldRow)}</AdvancedGroup>}
       </>
     )
   }
@@ -312,8 +313,9 @@ function SettingRow({ field: f, plugin, value, fallback, readOnly, project, lock
 }
 
 /** The fields marked `advanced`, folded away until someone needs them (open when one is set, here or on the server, or has a problem). */
-function AdvancedGroup({ open: initiallyOpen, force, count, children, first }: { open: boolean; force: boolean; count: number; children: ReactNode; first?: boolean }) {
-  const [wanted, setOpen] = useState(initiallyOpen)
+function AdvancedGroup({ open: initiallyOpen, force, reveal, count, children, first }: { open: boolean; force: boolean; /** The address names a field in it. */ reveal: boolean; count: number; children: ReactNode; first?: boolean }) {
+  const [wanted, setOpen] = useState(initiallyOpen || reveal)
+  useEffect(() => { if (reveal) setOpen(true) }, [reveal])
   const open = wanted || force
   return (
     <Collapsible open={open} onOpenChange={setOpen} className={cn(!first && 'mt-5 border-t pt-4')} data-testid="settings-advanced">

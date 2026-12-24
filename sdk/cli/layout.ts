@@ -54,6 +54,8 @@ export function wrap(text: string, width: number, first = 0, rest = first): stri
 
 /** Status glyphs that start a line; wrapped text continues under the text after the glyph. */
 const GLYPH_START = /^(\s*)([✓✔!✖–·›→+~-]|\d+\.)\s+(?=\S)/
+/** A status line (`✓ Created …`): one statement; the indented lines under it are its details, lines of their own. */
+const STATUS_START = /^\s*[✓✔!✖–] /
 /** A usage line of a help page: wrapped options continue four columns further in. */
 const USAGE_START = /^(\s*)(?:npx )?separe(?:-server)? [a-z]/
 /** Two columns: text, then a gap of two or more spaces, then the text the gap aligns (help tables, doctor, seed). */
@@ -126,8 +128,8 @@ export function reflow(text: string, width = PIPED_WIDTH): string {
 /**
  * Text written for a wide terminal continues a label row or a two-column row on the next line, at the column of its
  * value (a help table's description, a seed summary value). Those continuation lines are joined to their row first,
- * so the row is wrapped again as one paragraph at any width. A usage line, a command to copy and a line at any other
- * indentation stay lines of their own.
+ * so the row is wrapped again as one paragraph at any width. A usage line, a command to copy, the details under a
+ * status line (`✓ …`) and a line at any other indentation stay lines of their own.
  */
 function joinContinuations(lines: string[], width: number): string[] {
   const out: string[] = []
@@ -143,7 +145,7 @@ function joinContinuations(lines: string[], width: number): string[] {
     hang = -1
     if (!plain.trim() || USAGE_START.test(plain) || isCommandLine(line)) continue
     const h = hangingIndent(line, width).hang
-    if (h > indent) hang = h
+    if (h > indent && !(STATUS_START.test(plain) && h === GLYPH_START.exec(plain)?.[0].length)) hang = h
   }
   return out
 }
@@ -199,23 +201,39 @@ export function report(sections: ReportSection[], opts: { width?: number; headin
   })].join('\n')).join('\n\n')
 }
 
+/** The room a column of text keeps in a table that is too wide. */
+const MIN_TEXT_COLUMN = 10
+
 /**
  * A table: one row per line, column widths from the content, a header row when given, `indent` spaces before each
  * row and two between the columns. A row too wide for `width` is cut with … (never wrapped), so every row stays one
- * line. `style(cell, column, row)` colours a cell after the layout (the header row is -1).
+ * line: the columns of text (names, labels) give up room first, the widest one first, so an id, an address or a date
+ * next to them stays whole; what still does not fit is cut at the edge. `style(cell, column, row)` colours a cell after
+ * the layout (the header row is -1).
  */
 export function table(rows: string[][], opts: { header?: string[]; width?: number; indent?: number; style?: (cell: string, col: number, row: number) => string } = {}): string {
   const width = opts.width ?? PIPED_WIDTH, indent = opts.indent ?? 2
   const all = opts.header ? [opts.header, ...rows] : rows
   const cols = Math.max(0, ...all.map((r) => r.length))
   const widths = Array.from({ length: cols }, (_, i) => Math.max(0, ...all.map((r) => visible(r[i] ?? ''))))
+  // TES-977: a column of text has a cell with a space in it that is not a date.
+  const text = widths.map((_, i) => rows.some((r) => /^(?!\d{4}-\d\d-\d\d).* /.test((r[i] ?? '').replace(ANSI_RE, ''))))
+  const least = widths.map((w, i) => Math.min(w, Math.max(MIN_TEXT_COLUMN, visible(opts.header?.[i] ?? ''))))
+  if (Number.isFinite(width)) {
+    for (let over = indent + widths.reduce((a, w) => a + w, 0) + 2 * (cols - 1) - width; over > 0; over--) {
+      let widest = -1
+      for (let i = 0; i < cols; i++) if (text[i] && widths[i] > least[i] && (widest < 0 || widths[i] >= widths[widest])) widest = i
+      if (widest < 0) break
+      widths[widest]--
+    }
+  }
   const style = opts.style ?? ((cell: string) => cell)
   return all.map((r, n) => {
     const row = opts.header ? n - 1 : n
     let out = ' '.repeat(indent), used = indent
     for (let i = 0; i < r.length; i++) {
       const last = i === r.length - 1 || r.slice(i + 1).every((x) => !x)
-      const cell = r[i].replace(ANSI_RE, '')
+      const cell = cutTo(r[i].replace(ANSI_RE, ''), widths[i])
       const room = width - used
       if (cell.length > room) { out += style(cutTo(cell, room), i, row); break } // cut at the edge, never wrapped
       out += style(cell, i, row)
@@ -234,9 +252,24 @@ export function cutTo(s: string, width: number): string {
   return visible(s) <= width ? s : `${s.replace(ANSI_RE, '').slice(0, Math.max(1, width - 1))}…`
 }
 
+/** An ISO time as a table shows it, to the minute in UTC: "2026-12-01 09:30"; empty without one. */
+export const minute = (iso: unknown): string => (iso ? String(iso).slice(0, 16).replace('T', ' ') : '')
+
 /** "1 project", "2 projects"; `many` for irregular plurals ("1 entry", plural(2, 'entry', 'entries')). */
 export function plural(n: number | undefined, word: string, many = `${word}s`): string {
   return `${(n ?? 0).toLocaleString('en')} ${n === 1 ? word : many}`
+}
+
+/**
+ * Counts written as "2 error(s)" in a message of the server, spelled out: "2 errors", "1 error". Only a word after a
+ * number changes. One of something whose verb follows ("1 row(s) are invalid") is left, or the sentence would not agree.
+ */
+export function spellCounts(text: string): string {
+  return text.replace(/\b(\d[\d,]*)((?: [a-z-]+){0,3}?) (?!http\()([a-z-]+)\(s\)/gi, (all, n: string, between: string, word: string, at: number) => {
+    const one = n === '1'
+    if (one && /^ (?!(?:in|on|of|outside|from|per|to|with)\b|\()/.test(text.slice(at + all.length))) return all
+    return `${n}${between} ${one ? word : /[^aeiou]y$/i.test(word) ? `${word.slice(0, -1)}ies` : `${word}s`}`
+  })
 }
 
 /**

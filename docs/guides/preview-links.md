@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-22
+updated: 2026-12-24
 ---
 
 # Preview links
@@ -56,15 +56,11 @@ curl -X PATCH "$SEPARE/v1/projects/$PROJECT/preview-links/settings" \
 
 ## Share a document
 
-1. Open the document.
-2. Press **Share** in the header. The Share dialog opens.
-3. Open its **Preview link** tab. It opens there when the document is open to the whole project; the **People** tab is for [sharing a document with chosen people](access-control/document-sharing.md).
-4. Fill in **For whom** (optional). Only your team sees it, in the lists of links.
-5. Choose **Valid for**: one of the presets, or a date of your own within the project's maximum.
-6. Press **Create link**.
+**Share** in the editor's header, tab **Preview link**: [Share a preview](../manual/share-a-preview.md). The dialog opens on that tab when the document is open to the whole project; the **People** tab is for [sharing a document with chosen people](access-control/document-sharing.md).
 
-The dialog then shows the link, a **Copy link** button, **Open**, and a QR code for a phone.
-
+- **For whom** is optional. Only your team sees it, in the lists of links.
+- **Valid for** offers presets, or a date within the project's maximum.
+- The new link comes with **Copy link**, **Open** and a QR code for a phone.
 - The link shows the current draft. Without a draft it shows the published version.
 - It keeps showing the latest state: edit the draft and the visitor sees the change on the next load.
 - Changes you have not saved yet are saved before the link is made.
@@ -72,9 +68,7 @@ The dialog then shows the link, a **Copy link** button, **Open**, and a QR code 
 
 ## Share a release
 
-1. Open **Releases**.
-2. Open the **⋯** menu of an active or scheduled release and choose **Share…**.
-3. Fill in the dialog as for a document. A release has the preview link part only.
+**Share…** in the **⋯** menu of an active or scheduled release opens the same dialog, with the preview link part only.
 
 The visitor sees the list of the release's documents, each marked new or changed, and opens each one as it will be once the release is published.
 

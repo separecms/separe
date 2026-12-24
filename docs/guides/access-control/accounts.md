@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-22
+updated: 2026-12-24
 ---
 
 # Accounts and sign-in
@@ -247,7 +247,7 @@ Instance admins open **Server admin › Users**. **Server admin** (the shield) i
   - The tabs are **Overview**, **Profile**, **Access**, **Security**, **Sessions** and **Danger zone**. The open tab is in the address (`?tab=security`).
 - **Danger zone**: disable and delete have a tab of their own, apart from the other actions. **Reset two-factor** is under **Security**. Each one asks first.
 - **Name and email** (on **Overview**): change the name and the email address. Only instance admins change email addresses: people cannot change their own unless they are instance admins. An email change is immediate, because an admin vouches for the new address. The address must be free, the change is recorded in the activity log, and the old address gets a notice.
-- **Set password** (under **Security**): set a new password directly (at least 10 characters), besides sending a reset link. Both ask you to confirm it is you first, and so does an address change and a two-factor reset. The user is signed out everywhere and gets a notice. Not for your own account: use **Account › Password**.
+- **Set password** (under **Security**): set a new password directly (at least 10 characters), besides sending a reset link. Both ask you to confirm it is you first, and so does an address change and a two-factor reset. The user is signed out everywhere and gets a notice. Not for your own account: use **Account › Security**.
 - **Project roles** (under **Access**): change the user's role in each project (built-in, that project's custom roles and its organization's roles), remove them from a project, or **Add to project** with a role. A project keeps at least one owner, and the server's message says what to do. A user who has not set a password yet gets a project invitation instead. Memberships with an organization role carry an **Organization** badge.
 - **Bulk add:** tick several users in the list, then **Add to project with role…** ([Bulk changes in Server admin › Users](members.md#in-server-admin--users)).
 - **Organizations**: the user's organizations with the organization role. Change it, remove them, or **Add to organization**. Removing someone from an organization removes their memberships of its projects too, so the only owner of a project there cannot be removed (`409 sole_owner`).

@@ -18,6 +18,7 @@ import { schemaChecksum, schemaDiff, schemaDump } from '../src/store/schema-dump
 import { SepareError } from '../src/lib/errors.ts'
 import { postgresScratch, sqliteScratch, squashMigrations, type Scratch } from '../scripts/squash-migrations.mjs'
 import { PG_URL, POSTGRES_ONLY } from './engines.ts'
+import { flat } from './cli-helpers.ts'
 
 interface Target {
   engine: MigrationEngine; skip: string | false
@@ -356,7 +357,7 @@ test('separe-server database status: no database, up to date, and a database the
   }
   let r = cli('status')
   assert.equal(r.code, 0, r.err)
-  assert.match(r.out, new RegExp(`No database yet: the server creates it on the first start, with ${realFiles('sqlite').length} migration\\(s\\) \\(${realFiles('sqlite').join(', ').replace(/\./g, '\\.')}`))
+  assert.match(flat(r.out), new RegExp(`No database yet: the server creates it on the first start, with ${realFiles('sqlite').length} migrations? \\(${realFiles('sqlite').join(', ').replace(/\./g, '\\.')}`))
   const db = openDatabase(join(dir, 'separe.db'))
   r = cli('status', '--json')
   assert.equal(r.code, 0, r.err)

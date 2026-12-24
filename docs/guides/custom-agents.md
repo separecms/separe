@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-23
+updated: 2026-12-24
 ---
 
 # Custom AI agents and background runs
@@ -299,7 +299,7 @@ Reading a form's submissions also needs the role `contributor` or `editor`.
 - snapshots and copies to another server;
 - AI configuration and agent runs;
 - sending data out after the run read private content or text from outside, and publishing after text from outside (see [Untrusted content](#untrusted-content));
-- making a private file public: `copy_file_to_library` with `visibility: "library"` of a form upload or a comment attachment ([Other files](images-and-media/other-files-and-privacy.md#copy-to-the-library)). A private copy is not held.
+- making a private file public: `copy_file_to_library` with `visibility: "library"` of a form upload or a comment attachment ([Attachments](images-and-media/other-files-and-privacy.md#copy-to-the-library)). A private copy is not held.
 
 Publishing, unpublishing and restoring a revision are not on the floor: the ask-first list decides them.
 

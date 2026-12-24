@@ -2,8 +2,7 @@
 // (TES-655) and Social embeds (TES-971); Sign-in methods holds Sessions (TES-429). Each part keeps its own form, Save and agent path (get_settings /
 // update_settings, scope instance, sections searchEngines, geocode, embeds and sessions); its heading is an <h2> under the
 // page's <h1>. Each part has its anchor (#<part>), and the ⌘K palette finds it.
-import { useEffect, type ReactNode } from 'react'
-import { useLocation } from 'react-router'
+import type { ReactNode } from 'react'
 import { HeadingLevel } from '@/components/app/layout'
 import { SiteAddressPanel } from './SiteAddressPage'
 import { SearchEnginesPanel } from './SearchEnginesPage'
@@ -12,17 +11,10 @@ import { InstanceSocialEmbedPanel } from '../settings/SocialEmbedSettings'
 import { SignInMethodsPanel } from './SignInMethodsPage'
 import { SessionsPanel } from './SessionsPage'
 
-/** A part of a page, reachable as #<id>: an <h2> block under a rule. Opened by its hash, it scrolls into view once drawn. */
+/** A part of a page, reachable as #<id>: an <h2> block under a rule. The shell scrolls to it (lib/hash-target.ts). */
 export function PagePart({ id, children }: { id: string; children: ReactNode }) {
-  const { hash } = useLocation()
-  useEffect(() => {
-    if (hash !== `#${id}`) return
-    // The parts above load their data first; scroll again while the page settles.
-    const timers = [50, 400, 1200].map((ms) => window.setTimeout(() => document.getElementById(id)?.scrollIntoView({ block: 'start' }), ms))
-    return () => timers.forEach((t) => window.clearTimeout(t))
-  }, [hash, id])
   return (
-    <section id={id} className="scroll-mt-20 space-y-6 border-t pt-8" data-testid={`admin-part-${id}`}>
+    <section id={id} className="space-y-6 border-t pt-8" data-testid={`admin-part-${id}`}>
       <HeadingLevel.Provider value={2}>{children}</HeadingLevel.Provider>
     </section>
   )

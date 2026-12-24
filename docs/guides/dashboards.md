@@ -1,12 +1,12 @@
 ---
-updated: 2026-12-22
+updated: 2026-12-24
 ---
 
 # Dashboards
 
 Separe has three dashboards, each built from widgets.
 
-In the Studio: [Find your way around the Studio](../manual/find-your-way.md).
+In the Studio: [Arrange the dashboard](../manual/dashboard.md), [Find your way around the Studio](../manual/find-your-way.md).
 
 The dashboards are:
 
@@ -50,28 +50,23 @@ A desktop has a grid of 12 columns, and each widget takes its width. A tablet sh
 
 ## Arrange the project dashboard
 
-A project admin chooses **Edit dashboard** in the dashboard's header. Other members see no edit control. Everyone in the project sees the result, each with the widgets their role allows. There are no personal layouts.
+A project admin arranges it with **Edit dashboard** in the dashboard's header ([Arrange the dashboard](../manual/dashboard.md)). Other members see no edit control. Everyone in the project sees the result, each with the widgets their role allows. There are no personal layouts.
 
-In edit mode the dashboard looks as it will after you save: every widget draws live, with a slim edit bar in its title row. A bar at the top stays in view while you scroll: it says when there are unsaved changes and holds **Undo**, **Redo**, **Add widget**, **Templates**, **Cancel** and **Save**. Every control has a tooltip that says what it does.
+In edit mode the dashboard looks as it will after you save: every widget draws live, with a slim edit bar in its title row. A bar at the top stays in view while you scroll: it says when there are unsaved changes and holds **Undo**, **Redo**, **Add widget**, **Templates**, a **⋯** menu, **Cancel** and **Save**. Every control has a tooltip that says what it does.
 
-You can:
+What the controls do:
 
-- **Add a widget**: **Add widget** in the top bar, or the empty **Add widget** tile at the end of a section. The catalogue opens:
-  - search it by name, or filter it by Content, Marketing, Technical or the widgets of plugins;
-  - each widget says what it shows and who sees it, such as "Seen by owners and admins";
-  - a widget that can be placed only once is marked **On the dashboard**;
-  - from the top bar, **Add to** picks the section.
-
-  A widget that needs settings, such as a saved view or a text, opens them at once.
-- **Move a widget**:
-  - drag its handle (the dotted grip left of the title), within a section or into another one; while you drag, every widget shrinks to its title and a dashed outline shows where it lands;
-  - focus the handle, press Space, use the arrow keys, and press Space again;
-  - or use the widget's **⋯** menu: **Move up**, **Move down** and **Move to section**. Past the first or last widget of a section, a widget moves into the section before or after.
-- **Set its width** with the width control in its title row (a small bar and a fraction, such as ½): a quarter, a third, half, two thirds, three quarters or the full row. A Saved view widget of a board, calendar or timeline takes at least two thirds.
-- **Change its title and settings**: the settings button next to the width opens a form made from the settings the widget takes. A title left empty shows the widget's own title.
-- **Remove it**: in its **⋯** menu. A message confirms it with **Undo**.
-- **Name a section**: the **Section title** field above each group of widgets is its heading on the dashboard, such as "Today". Leave it empty for a group without a heading.
-- **Add, move and remove sections**: **Add section** at the bottom; the section's **⋯** menu moves or removes it.
+- **The catalogue** opens from **Add widget** in the top bar, or from the empty **Add widget** tile at the end of a section. It has a search and the groups Content, Marketing, Technical and the widgets of plugins.
+  - Each widget says what it shows and who sees it, such as "Seen by owners and admins".
+  - A widget that can be placed only once is marked **On the dashboard**.
+  - A widget that needs settings, such as a saved view or a text, opens them at once.
+- **Moving a widget** works with its handle (the dotted grip left of the title), within a section or into another one.
+  - With the keyboard: focus the handle, press Space, use the arrow keys, and press Space again.
+  - The widget's **⋯** menu has **Move up**, **Move down** and **Move to section**. Past the first or last widget of a section, a widget moves into the section before or after.
+- **The width** is a quarter, a third, half, two thirds, three quarters or the full row. A Saved view widget of a board, calendar or timeline takes at least two thirds.
+- **The settings** of a widget are a form made from the settings it takes. A title left empty shows the widget's own title.
+- **Removing** a widget asks nothing. A message confirms it with **Undo**.
+- **A section title** is the heading of its group of widgets, such as "Today". It can be empty.
 
 **Undo** and **Redo** (⌘Z and ⇧⌘Z, Ctrl on Windows and Linux) step through every change since you started editing. **Save** (⌘S) stores the dashboard for everyone. **Cancel** asks before it drops your changes, and so does leaving the page. **Reset to default** in the top bar's **⋯** menu brings back the built-in dashboard for everyone.
 
@@ -93,10 +88,7 @@ Limits: 12 sections, 24 widgets in a section, 48 widgets in all; with tabs, 8 ta
 
 A project can have several dashboards, shown as tabs above the widgets: an Overview for everyone and a Site health tab for developers, for example. Each tab has its own sections and widgets.
 
-To add one, choose **Edit dashboard**, then **Add tab**. A dialog asks for its name and who sees it:
-
-- **Everyone in the project**: every member sees the tab.
-- **Only some roles**: tick the roles, the built-in ones and the project's and organization's custom roles.
+**Add tab** in edit mode asks for a name and who sees it: **Everyone in the project**, or **Only some roles**, the built-in ones and the project's and organization's custom roles.
 
 Owners and admins see every tab. Others see the tabs for everyone and the tabs of their role, each with the widgets their role allows. A member with no tab of their own sees the dashboard nobody arranged.
 
@@ -114,12 +106,11 @@ A template is a whole dashboard built for one use case. Separe works out what th
 
 A use case applies from two signals. Nothing is stored: the use cases follow the project as it changes. A project with none of them is general and keeps the built-in dashboard.
 
-To use a template:
+**Templates** in edit mode opens the gallery. An empty dashboard has **Start from a template**.
 
-1. Choose **Edit dashboard**, then **Start from a template**. On an empty dashboard the button is there too.
-2. The gallery shows a card per template: what it is for, a preview of its sections and widgets, and what it leaves out and why (for example "the Analytics module is off"). **Suggested** marks the template of the project's use case. The sections of its other use cases are stacked below it.
-3. Choose **Replace** to make the template the dashboard, or **Add below** to add its sections under the current ones. Add below skips the widgets already placed, and a section of the same title, such as Today, takes the new widgets.
-4. The confirmation says what changes, such as "Adds 6 widgets, removes 3". Confirm, and everyone in the project sees the new dashboard.
+- **A card per template** says what it is for, shows a preview of its sections and widgets, and says what it leaves out and why (for example "the Analytics module is off"). **Suggested** marks the template of the project's use case. The sections of its other use cases are stacked below it.
+- **Replace** makes the template the dashboard. **Add below** adds its sections under the current ones. It skips the widgets already placed, and a section of the same title, such as Today, takes the new widgets.
+- **The confirmation** says what changes, such as "Adds 6 widgets, removes 3". After it, everyone in the project sees the new dashboard at once; there is nothing more to save.
 
 On a dashboard with tabs, a template replaces or extends the open tab only; the other tabs stay as they are.
 

@@ -2,7 +2,7 @@
 // uploaded it, file type, usage, alt text, near-duplicates) with a chip per filter, Display (the sort and grid, list or
 // the Storage overview), the count and Copy link to this view; a selection swaps the row for the bulk bar. The filters
 // stay MediaFilters in the URL (api.ts filtersToParams: the same keys as the asset list's API); this file only maps
-// them to and from the header's dimensions. The upload date's chip is its own (DateFilter: presets and a calendar).
+// them to and from the header's dimensions. The upload date's chip is its own (DateChip: presets and a calendar).
 import { useMemo, type ReactNode } from 'react'
 import { ChartPie, LayoutGrid, List, X } from 'lucide-react'
 import { useProject } from '@/lib/project'
@@ -10,10 +10,10 @@ import { ListHeader, type ListDim, type ListDisplay, type ListSort, type ListVie
 import type { DimFilter } from '@/lib/list-view'
 import { ASSET_KINDS, NO_FILTERS, type AssetKind, type DatePreset, type Facets, type MediaFilters, type Sort } from './api'
 import { DATE_PRESETS } from '@/lib/datefilter'
-import { DateFilter, type MediaView } from './MediaToolbar'
+import { DateChip, type MediaView } from './MediaToolbar'
+import { KIND_PLURAL } from './shared'
 import { DateChoice } from '@/components/app/filter-bar/DateChoice'
 
-const KIND_PLURAL: Record<AssetKind, string> = { image: 'Images', vector: 'Vectors', pdf: 'PDFs', document: 'Documents', video: 'Video', audio: 'Audio', archive: 'Archives', other: 'Other' }
 
 /** The header's dimensions; the ids are the URL's (and the API's) keys. */
 const DIMS: ListDim[] = [
@@ -127,7 +127,7 @@ export function MediaListHeader({ value, facets, total, onChange, view, onView, 
       layout={view && onView ? { value: view, options: LAYOUTS, onChange: (v) => onView(v as MediaView) } : undefined}
       count={total !== undefined ? `${total.toLocaleString()} ${total === 1 ? 'file' : 'files'}` : undefined}
       linkDrop={['asset']}
-      renderChip={(dim) => (dim === 'date' ? <DateFilter value={value} onChange={onChange} chip /> : undefined)}
+      renderChip={(dim) => (dim === 'date' ? <DateChip value={value} onChange={onChange} /> : undefined)}
       chips={value.similarTo ? (
         <span role="listitem" className="inline-flex h-7 items-center gap-1 rounded-md border bg-secondary pr-1 pl-2 text-xs">
           Similar to one image

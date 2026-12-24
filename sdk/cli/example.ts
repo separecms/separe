@@ -39,6 +39,8 @@ export interface ExampleDeps {
   run?: (args: string[], cwd: string, opts: { stdoutToStderr: boolean }) => Promise<number>
   /** With --url and no admin credential, try this machine's data directory (default true). */
   localFallback?: boolean
+  /** Where errors go (default: standard error; with --json they are the answer on standard output). */
+  error?: (line: string) => void
 }
 
 interface ProjectView {
@@ -253,6 +255,7 @@ function previewWarnings(view: ProjectView, url: string): string[] {
 }
 
 export async function exampleCli(argv: string[], print: (line: string) => void = say, deps: ExampleDeps = {}): Promise<number> {
+  const error = deps.error ? { print: deps.error } : {} // default: standard error
   let parsed
   try {
     parsed = parseArgs({ args: argv, allowPositionals: true, strict: true, options: {
@@ -260,7 +263,7 @@ export async function exampleCli(argv: string[], print: (line: string) => void =
       ref: { type: 'string' }, from: { type: 'string' },
       force: { type: 'boolean' }, 'no-install': { type: 'boolean' }, 'dry-run': { type: 'boolean' }, json: { type: 'boolean' }, help: { type: 'boolean', short: 'h' },
     } })
-  } catch (e) { printError(e, { print }); return 1 }
+  } catch (e) { printError(e, error); return 1 }
   const { values: v, positionals } = parsed
   if (v.help) { print(helpText('demo website', { dir: DEFAULT_EXAMPLE_DIR, origin: EXAMPLE_ORIGIN, repository: EXAMPLE_REPOSITORY })); return 0 }
   const json = !!v.json
@@ -370,7 +373,7 @@ export async function exampleCli(argv: string[], print: (line: string) => void =
     return await run(['run', 'dev'], dir, { stdoutToStderr: json })
   } catch (e) {
     if (createdDir) rmSync(createdDir, { recursive: true, force: true }) // a download that failed half way leaves nothing
-    printError(e, { print, json })
+    printError(e, json ? { print, json } : error)
     return 1
   } finally {
     server?.api.close()

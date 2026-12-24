@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-23
+updated: 2026-12-24
 ---
 
 # Publish several things together
@@ -21,6 +21,16 @@ Editors, developers, admins and owners can do this.
 - **From a post:** click the release button at the top, then **Add to release**, and choose yours. No button there? Open the **⋯** menu.
 
 The release now has its own version of the post. Everything you change while the post says **Editing the version in** goes only into the release. **Back to draft** brings you to the normal draft.
+
+To work through the whole release, open its posts from the release's page. Each one opens in its release version. A post that is not in the release yet says so above the text: click **Add** there.
+
+## Say what is in the release
+
+A short summary helps the person who checks the release.
+
+1. Open the release and find **Summary**.
+2. Click **Write summary** and type it. When your project uses AI, **Draft with AI** writes a first version.
+3. Read it, correct it and click **Save summary**.
 
 ## Publish
 

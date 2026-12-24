@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-22
+updated: 2026-12-24
 ---
 
 # CLI: datasets, backups and the database
@@ -10,11 +10,24 @@ How to run the CLI, the options every command takes, the targets and the overvie
 
 **On this page**
 
+- [JSON results](#json-results)
 - [Where they run](#where-they-run)
 - [dataset](#dataset)
 - [backup](#backup)
 - [migration](#migration)
 - [database](#database)
+
+## JSON results
+
+With `--json`, the commands that write a file or remove something print what they did:
+
+- **`dataset export`**: `{ file, bytes }`. On this machine's data also `datasets` (`{ name, documents, drafts }` each) and the numbers `assets` and `missingAssets`. With `--put`, `uploaded: true` instead of `file`.
+- **`backup show --out`**: `{ id, file, bytes }`.
+- **`backup delete`**: `{ deleted: { id, target } }`. `target` is there when the command names one.
+- **`backup targets remove`**: `{ removed: { name } }`.
+- **`backup schedule remove`**: `{ removed: { id } }`.
+
+The other subcommands print the server's answer. Errors: [Output for scripts and agents](../cli.md#output-for-scripts-and-agents).
 
 ## Where they run
 
@@ -157,7 +170,7 @@ npx separe-server backup schedule remove <id> --project $PROJECT
   - It takes no `--datasets`, `--ids` or `--settings`: the new project gets the whole snapshot.
 - `prune` takes `--keep-last`, `--keep-hourly`, `--keep-daily`, `--keep-weekly` and `--keep-monthly`, whole numbers of at least 0.
 
-`delete`, `prune` and `restore` need a [confirmation](../cli.md#confirmations).
+`delete`, `prune` and `restore` need a [confirmation](../cli.md#confirmations). Only `restore` and `send` take `--dry-run`. `show <id>` and `list` say what a `delete` would remove.
 
 **`send`**: sends a snapshot to another Separe server through a `separe` target, and restores it there.
 
@@ -194,7 +207,7 @@ npx separe-server backup server restore <id|file> --yes [--passphrase-file pass.
 ```
 
 - **`create`**: backs up now and waits. It works while the server runs. It prints the size, the original size, the time, the targets, the archive's file name and, on the Server disk target, its path (`path` with `--json`; in Docker `/data/backups/server/<file>`).
-- **`list`**: the archives, newest first, after the Server disk folder. Archives made before an upgrade are marked `(before upgrade)`.
+- **`list`**: the archives, newest first, after the Server disk folder. The table has the id, the file, the size and notes: `before upgrade`, `encrypted`, `no media`, and the result of the last check.
 - **`status`**: the schedule, the last and next run, the targets and warnings.
 - **`verify`**: without an argument it verifies the newest archive. An id reads the archive from its target. A path checks a file without a server or a database. Either way it checks every checksum and opens each database. Exit code `1` when damaged.
 - **`restore`**: with the server stopped. It needs a [confirmation](../cli.md#confirmations); `--dry-run` previews it.
@@ -230,6 +243,7 @@ npx separe-server migration import-acf acf-export.json --out schema.ts
   - `--dry-run` reports the mutations.
   - It freezes each dataset from the snapshot to the last batch, so nobody else writes to it meanwhile. With `--url`, the freeze is held over HTTP ([operation freeze](../http-api/datasets.md#operation-freeze)) and ended when the run finishes, fails or is interrupted (Ctrl+C, `SIGTERM`). The token needs `admin` for the freeze and the snapshot.
   - Exits `1` when a document fails.
+  - `--json`: the run of one dataset is one object. With several datasets it is `{ datasets: [ … ] }`, one object per dataset, also when a later dataset fails.
 - **`rename-field`**: `--type`, `--from`, `--to`, `--datasets`, `--no-schema` (leave the schema alone) and `--dry-run`. `--from` is a field name or a path (`seo.title`, `"steps[].title"`, `"sections[hero].title"`), and `--type` may be a reusable group ([Renaming a field](../../self-hosting/backups-and-migration.md#10-renaming-a-field)). It renames the field in the documents and the schema. Both CLIs run it.
 - **`import-acf <export.json>`**: converts an ACF (WordPress Advanced Custom Fields) field group export to types ([Migrating from WordPress](../../guides/migrating/wordpress.md)). It needs no running server, but the server's engine ([why](../cli.md#the-engine-is-not-in-the-separe-package)):
 

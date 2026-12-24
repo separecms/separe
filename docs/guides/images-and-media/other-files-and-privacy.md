@@ -1,8 +1,8 @@
 ---
-updated: 2026-12-23
+updated: 2026-12-24
 ---
 
-# Media library: other files and privacy
+# Media library: attachments and privacy
 
 The files outside the library (comment attachments, form uploads and other private files), and how Separe keeps media private: photo metadata, private datasets and private files.
 
@@ -18,12 +18,12 @@ export TOKEN=<token>
 
 **On this page**
 
-- [Other files](#other-files): comment attachments, form uploads and other files outside the library
+- [Attachments](#attachments): files that came with a comment, a discussion, a form or a private document
 - [Privacy](#privacy)
 
-## Other files
+## Attachments
 
-Not every stored file is a library asset. **Media › Other files** lists the rest of the dataset, in one place:
+Not every stored file is a library asset. **Media › Attachments** lists the files that came with something else:
 
 - **Comment attachments:** screenshots, PDFs and office documents on [comments](../comments.md#attachments), also uploads that were never sent and files of comments in the Trash.
 - **Form uploads:** files website visitors sent with a [form](../forms.md), also those of submissions in the Trash.
@@ -35,20 +35,22 @@ These files are private. They never show in the library, the pickers, GROQ, expo
 
 ### Who sees them
 
-Other files needs the permission `files:manage`.
+The tab needs the permission `files:manage`.
 
 - Project owners and admins have it, and so does the superadmin.
 - A [custom role](../access-control/members.md#custom-roles), project or organization, can grant it. Tokens can have it too.
-- Editors, developers and everyone else never see the switch, and the routes answer `403`.
+- Editors, developers and everyone else never see the tab, and the routes answer `403`.
 
 Inside a dataset, each source adds its own rule. A file is listed only when you may read where it is used: the comment's document, the submission's form type. A token without the grant for private content sees no form uploads, and neither does a role or token without `content:private-fields` ([Form submissions](../../reference/permissions.md#form-submissions)).
 
-**Used in**, the uploader and the **Person** filter show only what you may read. A form upload that a memo you may read also uses shows the memo, but not the submission, its sender or its email address.
+**Used in**, the uploader and the **Files of a person** filter show only what you may read. A form upload that a memo you may read also uses shows the memo, but not the submission, its sender or its email address.
 
 ### The list
 
 1. Open **Media**.
-2. Switch **Library** to **Other files** at the top. The URL gets `?files=other`.
+2. Open the **Attachments** tab. The URL gets `?files=other`.
+
+The **Media** pane lists where the files came from, with their number: **All attachments**, then each source. Click a source to see only its files. The text above the list says what the source holds.
 
 Each file shows a preview, its name, source, kind, size, uploader, date and state. **Used in** links to the comment, the submission or the document.
 
@@ -64,18 +66,18 @@ Uploaders show by name, as members see them, never by email address; someone who
 
 ### Filters
 
-- **Source** chips with counts, above the list.
+The bar above the list is the same as in the library:
+
 - **Search** the file name.
-- **Uploaded**: today, the last 7 or 30 days, this year, or a range.
-- **Filters**: state, kind, size and uploader.
-- **Person**: the files of one person, for a data subject request (see below).
-- **Sort** by date, size or name.
+- **Filter** by source, kind, state, upload date, uploader and size, with the number of files next to each value. Each filter shows as a chip.
+- **Filter › Files of a person**: the files of one person, for a data subject request (see below).
+- **Display** sorts by date, size or name.
 
 Filters live in the URL (`of.source=forms&of.state=unused`), so a view can be shared.
 
 ### Files of this person
 
-The **Person** filter takes an email address or a user id. It matches:
+The filter **Files of a person** takes an email address or a user id. It matches:
 
 - the files that person **uploaded** (comment attachments, plugin files that name them);
 - **form uploads of their submissions**: a submission whose field of type `email` holds exactly that address.
@@ -148,7 +150,7 @@ Every built-in source counts toward the organization's [storage quota](../organi
 
 `separe-server instance move --to s3` moves every source's files with the library ([Storage](../../self-hosting/storage.md)).
 
-### Other files over the API
+### Attachments over the API
 
 List the form uploads of one person:
 
@@ -177,7 +179,7 @@ A private copy to the library:
 { "id": "comments:production:catt_…", "visibility": "private" }
 ```
 
-Every route and its body is in the [HTTP API](../../reference/http-api/assets.md#other-files). Agents load the `media` toolset: `list_other_files`, `copy_file_to_library` and `clean_up_orphaned_files` ([MCP tools](../../reference/mcp-tools/media.md#mediafiles)). The cleanup's scan and dry run run for agents. Deleting other files and orphaned files is Studio only ([Agent boundaries](../../reference/permissions.md#agent-boundaries)).
+Every route and its body is in the [HTTP API](../../reference/http-api/assets.md#attachments). Agents load the `media` toolset: `list_other_files`, `copy_file_to_library` and `clean_up_orphaned_files` ([MCP tools](../../reference/mcp-tools/media.md#mediafiles)). The cleanup's scan and dry run run for agents. Deleting other files and orphaned files is Studio only ([Agent boundaries](../../reference/permissions.md#agent-boundaries)).
 
 ## Privacy
 

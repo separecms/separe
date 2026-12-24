@@ -24,5 +24,12 @@
   "self-hosting/modules.md#type-locks-type_locks": "self-hosting/modules.md#not-modules",
   "self-hosting/modules.md#magic-link-magic_link": "self-hosting/modules.md#not-modules",
   "self-hosting/modules.md#reachability-probe-reach_probe": "self-hosting/modules.md#not-modules",
-  "self-hosting/modules.md#client-details-client_details": "self-hosting/modules.md#not-modules"
+  "self-hosting/modules.md#client-details-client_details": "self-hosting/modules.md#not-modules",
+  "guides/images-and-media/other-files-and-privacy.md#other-files": "guides/images-and-media/other-files-and-privacy.md#attachments",
+  "guides/images-and-media/other-files-and-privacy.md#other-files-over-the-api": "guides/images-and-media/other-files-and-privacy.md#attachments-over-the-api",
+  "guides/images-and-media.md#other-files": "guides/images-and-media/other-files-and-privacy.md#attachments",
+  "reference/permissions.md#other-files": "reference/permissions.md#attachments",
+  "reference/http-api.md#other-files": "reference/http-api/assets.md#attachments",
+  "reference/http-api/assets.md#other-files": "reference/http-api/assets.md#attachments",
+  "reference/http-api/error-codes/media-and-forms.md#other-files-error-codes": "reference/http-api/error-codes/media-and-forms.md#attachments-error-codes"
 }

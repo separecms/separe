@@ -1,10 +1,10 @@
 ---
-updated: 2026-12-23
+updated: 2026-12-24
 ---
 
 # HTTP API: assets
 
-Uploads, the media library, folders, other files, versions and the asset CDN that serves images and files.
+Uploads, the media library, folders, attachments, versions and the asset CDN that serves images and files.
 Credentials, errors, paging and the other conventions of every route are on the [HTTP API reference](../http-api.md) page.
 
 **On this page**
@@ -263,7 +263,7 @@ Where the table says "+ documents", the route also needs `content:write` or `con
 
     - `outsideScope` counts documents you may not read that use the asset. They block it even with `force`.
     - `notWritable` lists the types of its users you may not write. They block a forced delete.
-  - Private files are not in the library: their ids answer `404 not_found`. Delete one you can read with the single `DELETE`, or through [Other files](#other-files).
+  - Private files are not in the library: their ids answer `404 not_found`. Delete one you can read with the single `DELETE`, or through [Attachments](#attachments).
 
 #### List query parameters
 
@@ -482,9 +482,9 @@ Errors:
 - `409 media_visibility_api_only`: a plain mutation of the asset document would open a file. Use the routes above;
 - `409 private_asset_exists`: an upload of a token without the grant has the bytes of a private file.
 
-### Other files
+### Attachments
 
-Every file outside the media library, from every file source: comment attachments (`comments`), discussion attachments (`discussions`, listed under the project's default dataset), form uploads (`forms`), files of private documents (`private`) and plugin sources (`<plugin>.<name>`). See [Other files](../../guides/images-and-media/other-files-and-privacy.md#other-files).
+Every file outside the media library, from every file source: comment attachments (`comments`), discussion attachments (`discussions`, listed under the project's default dataset), form uploads (`forms`), files of private documents (`private`) and plugin sources (`<plugin>.<name>`). See [Attachments](../../guides/images-and-media/other-files-and-privacy.md#attachments).
 
 - **Permission:** `files:manage` (project owners and admins, the superadmin, custom roles and tokens that grant it). Without it in any dataset of the project, every route answers `403 forbidden` with `details.required: "files:manage"`.
 - **Access per file:** each source lists only the files whose use the caller may read (the comment's document, the submission's private type). A file id the caller may not manage is `404 file_not_found`, in every route.

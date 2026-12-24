@@ -207,7 +207,7 @@ test('TES-495: without the engine, typegen reads the deployed schema, schema pul
     assert.equal(ts.code, 0, ts.err)
     assert.equal(readFileSync(join(site, 'schema.ts'), 'utf8'), '// defineType code\n')
     assert.ok(seen.includes('GET /v1/projects/p1/schema/code'))
-    assert.match(ts.out, /Wrote schema version 7 \(1 types\) to schema\.ts/)
+    assert.match(ts.out, /Wrote schema version 7 \(1 type\) to schema\.ts/)
     // The plugins part of deploy compares the config's plugins by name and version without the server's plugin loader.
     const plugins = await run(['deploy', '--only', 'plugins', '--dry-run', '--json'], { ...target, SEPARE_TOKEN: 'developer-token' })
     assert.equal(plugins.code, 0, plugins.err + plugins.out)

@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-22
+updated: 2026-12-24
 ---
 
 # HTTP API reference
@@ -37,7 +37,7 @@ Fields marked `?` are optional.
 - [Querying and live content](http-api/querying.md): GROQ-lite queries, search, live events, presence, previews and visual editing.
 - [Documents and publishing](http-api/documents.md): reading documents, writes, validation, history, the Trash, releases and the publishing calendar.
 - [Comments, discussions, notes and the Inbox](http-api/collaboration.md): comment threads, project discussions, notes, mentions, a person's Inbox and the approval rules.
-- [Assets](http-api/assets.md): uploads, the media library, folders, other files, versions and the asset CDN.
+- [Assets](http-api/assets.md): uploads, the media library, folders, attachments, versions and the asset CDN.
 - [Forms and submissions](http-api/forms.md): website forms, their settings and Submissions.
 - [Sites, URLs and localization](http-api/sites-and-localization.md): sites and locales, URLs and routing, feeds, translations, the translation workflow, the UI dictionary and redirects.
 - [Automations, tasks and webhooks](http-api/automations-and-webhooks.md): webhooks and their deliveries, automations with their runs and incoming hooks, and the approval tasks.

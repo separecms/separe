@@ -7,8 +7,8 @@
 // `SEPARE_CONFIG=plugins/separe.config.mjs npm start`) and the Next.js example on :3000 (examples/next-site), so the
 // Presentation tool shows the real example website. Override the server with SEPARE_SHOTS_URL. The ✨ AI assist shot needs
 // a server LLM, which the demo does not set up: it comes from a throwaway seeded server with the e2e plugin config
-// (scripts/serve-seeded.ts) and a placeholder connection in Server admin › AI (the menu opens; no model is called), started
-// only when that shot runs; the Schema shots use it too. The Notion-style shots (0.54)
+// (scripts/serve-seeded.ts) and a stand-in model in this process (standInModel; no real model is called), started only when
+// that shot runs; the Schema shots and the manual's assistant shot use it too. The Notion-style shots (0.54)
 // show the demo's Editorial handbook (src/cli/seed/handbook-pages.ts), so they need a demo seeded with this version.
 //
 // Signs in as the demo admin in headless Chromium from e2e/node_modules (never the person's own browser), at
@@ -19,6 +19,7 @@
 import { spawn } from 'node:child_process'
 import { createRequire } from 'node:module'
 import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs'
+import { createServer } from 'node:http'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import sharp from 'sharp'
@@ -29,6 +30,7 @@ const DEMO_URL = process.env.SEPARE_SHOTS_URL ?? 'http://localhost:4400'
 const ADMIN = { email: 'demo@example.com', password: 'demo' } // the seed's demo login (src/cli/seed.ts DEMO_ADMIN)
 const EDITOR = { email: 'mira@example.com', password: 'demo' } // the demo's editor: the user manual shows what an editor sees
 const POST = 'type-for-long-articles' // the seeded post with every article block
+const NEW_EXCERPT = 'Three small CSS rules turn a wall of text into an article people finish.' // what the stand-in model proposes
 const NOTION_PAGE = 'handbook-onboarding' // the handbook page with a cover, properties of each kind and a long text
 const only = process.argv.slice(2)
 const { chromium } = createRequire(join(ROOT, 'e2e/package.json'))('@playwright/test')
@@ -154,6 +156,16 @@ const SHOTS = [
     await page.getByRole('row', { name: /AI agent proposal/ }).last().click()
     await page.getByRole('button', { name: 'Apply to draft' }).first().waitFor()
   }, { manual: {} }],
+  // The assistant with a proposed change, answered by the stand-in model.
+  ['manual/assistant', 'mock', 'light', async (page, t) => {
+    await openPost(page, t)
+    await page.getByRole('button', { name: 'Collapse Blog posts' }).click()
+    await page.locator('[data-testid="assistant-open-topbar"]:visible').first().click()
+    await page.getByTestId('assistant-input').fill('Make the excerpt more inviting')
+    await page.getByTestId('assistant-input').press('Enter')
+    await page.getByTestId('proposal-apply').waitFor()
+    await page.getByTestId('assistant-cite-link').waitFor()
+  }, { manual: {} }],
   // The project's plugin settings pages the guides show: only the page's content, as a tall WebP (docs/images/plugin-settings/).
   ['plugin-settings/seo-project-content', 'demo', 'light', pluginSettings('seo'), { webp: true }],
   ['plugin-settings/seo-project-analysis', 'demo', 'light', pluginSettings('seo/analysis'), { webp: true }],
@@ -251,6 +263,30 @@ async function demoTarget() {
   return t
 }
 
+/** A stand-in for the model: an OpenAI-compatible endpoint that proposes a new excerpt for POST, then says so. */
+async function standInModel() {
+  const reply = (messages) => {
+    const step = messages.slice(messages.map((m) => m.role).lastIndexOf('user')).filter((m) => m.role === 'tool').length
+    const chunk = (delta, finish) => ({ model: 'studio-shots', choices: [{ index: 0, delta, finish_reason: finish }] })
+    const tool = (name, args) => chunk({ tool_calls: [{ index: 0, id: `call_${name}`, type: 'function', function: { name, arguments: JSON.stringify(args) } }] }, 'tool_calls')
+    if (step === 0) return tool('get_documents', { ids: [POST] })
+    if (step === 1) return tool('propose_edit', { documentId: POST, set: { excerpt: NEW_EXCERPT }, summary: 'A more inviting excerpt' })
+    return chunk({ content: `Here is a more inviting excerpt for [Readable type for long articles](doc:production/${POST}). It says what the reader gets. Apply it to the draft when you like it.` }, 'stop')
+  }
+  const model = createServer((req, res) => {
+    let raw = ''
+    req.on('data', (c) => { raw += c })
+    req.on('end', () => {
+      const usage = { choices: [], usage: { prompt_tokens: 1200, completion_tokens: 40 } }
+      res.setHeader('content-type', 'text/event-stream')
+      res.end([reply(raw ? JSON.parse(raw).messages ?? [] : []), usage].map((d) => `data: ${JSON.stringify(d)}\n\n`).join('') + 'data: [DONE]\n\n')
+    })
+  })
+  await new Promise((r) => model.listen(0, '127.0.0.1', r))
+  cleanups.push(() => { model.closeAllConnections(); model.close() })
+  return `http://127.0.0.1:${model.address().port}/v1`
+}
+
 async function mockTarget() {
   const tmp = mkdtempSync(join(tmpdir(), 'separe-studio-shots-'))
   const out = join(tmp, 'server.json')
@@ -265,7 +301,7 @@ async function mockTarget() {
     await new Promise((r) => setTimeout(r, 200))
   }
   const t = await target(JSON.parse(readFileSync(out, 'utf8')).url)
-  await t.call('PATCH', '/v1/instance/ai', { providers: [{ id: 'main', kind: 'openai-compatible', baseUrl: 'http://127.0.0.1:9/v1' }], models: [{ provider: 'main', model: 'studio-shots' }], secrets: { main: { apiKey: 'sk-studio-shots-0123456789' } } })
+  await t.call('PATCH', '/v1/instance/ai', { providers: [{ id: 'main', kind: 'openai-compatible', baseUrl: await standInModel() }], models: [{ provider: 'main', model: 'studio-shots' }], secrets: { main: { apiKey: 'sk-studio-shots-0123456789' } } })
   await t.call('PATCH', `/v1/projects/${t.pid}/ai`, { enabled: true })
   return t
 }

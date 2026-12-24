@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-23
+updated: 2026-12-24
 ---
 
 # HTTP API: operations
@@ -25,7 +25,7 @@ Credentials, errors, paging and the other conventions of every route are on the 
 | PATCH | `/v1/instance/modules` | S | instance admin | `{ modules: { "<module>": true \| false \| null } }`: a partial change; `null` puts a module back to its default. → the `GET` view. |
 | GET | `/v1/instance/doctor` | S, I | instance admin, `ops` instance token | The checks of `separe doctor`, run by the server on itself ([Doctor checks](../../self-hosting/install-and-configure.md#doctor-checks)). |
 | GET | `/v1/instance/storage` | S | instance admin | The storage backends ([Storage](../../self-hosting/storage.md)). |
-| GET | `/v1/instance/storage/usage` | S | instance admin | Stored bytes per project and source ([Other files](assets.md#other-files)). |
+| GET | `/v1/instance/storage/usage` | S | instance admin | Stored bytes per project and source ([Attachments](assets.md#attachments)). |
 | GET | `/v1/projects/:projectId/cache` | S, T | `admin` | The project's cache settings and counters. |
 | POST | `/v1/projects/:projectId/cache/invalidate` | S, T | `admin` | `{ dataset?, purgeCdn? }`. |
 

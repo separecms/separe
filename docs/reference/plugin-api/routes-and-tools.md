@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-23
+updated: 2026-12-24
 ---
 
 # Plugin API: routes, MCP tools and automation steps
@@ -304,7 +304,7 @@ The built-in [SEO plugin](../../guides/seo/sitemaps.md#sitemap) uses it for SEO 
 
 ## File sources
 
-`fileSources` adds the files a plugin keeps to [Other files](../../guides/images-and-media/other-files-and-privacy.md#other-files) (Media › Other files, `GET /v1/projects/:pid/files`, the MCP toolset `media`), next to comment attachments and form uploads. They get the same filters, previews, ZIP downloads, copy to the library and activity log.
+`fileSources` adds the files a plugin keeps to [Attachments](../../guides/images-and-media/other-files-and-privacy.md#attachments) (Media › Attachments, `GET /v1/projects/:pid/files`, the MCP toolset `media`), next to comment attachments and form uploads. They get the same filters, previews, ZIP downloads, copy to the library and activity log.
 
 ```js
 fileSources: [{
@@ -321,7 +321,7 @@ fileSources: [{
 }],
 ```
 
-- **The shape:** `name`, `label`, `list(ctx)` and `read(ctx, id)`; `description`, `deleteRule` and `delete(ctx, ids)` are optional. Without `delete`, files cannot be deleted from Other files.
+- **The shape:** `name`, `label`, `list(ctx)` and `read(ctx, id)`; `description`, `deleteRule` and `delete(ctx, ids)` are optional. Without `delete`, files cannot be deleted from Attachments.
 - **Access:** every function runs with the caller's [context](context.md#the-plugin-context) for one dataset (`ctx.dataset`). The server has already checked `files:manage` there. Return only the files the caller may see (`ctx.can`).
 - **A file:** `{ id, name, mimeType, size, createdAt, state?, uploadedBy?, usedIn?, subjects? }`.
   - `id`: unique in the source and dataset, up to 200 characters.

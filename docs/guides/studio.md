@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-23
+updated: 2026-12-24
 ---
 
 # Studio
@@ -125,7 +125,7 @@ The top bar has two halves on every page, so it does not change when you open a 
 - **Search or jump to…** (`⌘K`): opens the [command palette](#command-palette). Before you type, it lists places to go, your recent documents, Create, common actions and Help. Typing searches every document on the server, every tool and settings page, and the docs. From 1440 px it is a search box; below, an icon whose tooltip names the shortcut. It is the same at every level.
 - **Ask** (with the AI module on): opens the assistant.
 - **Inbox** (the bell, inside a project): opens the [Inbox](inbox.md). Its number is **Needs you**: the tasks you may decide, the comment threads that wait for your answer, and the direct asks you have not opened ([The count](inbox.md#the-count)). When nothing needs you and you have unread updates, it shows a dot.
-- **Account menu**: your avatar and name, or your email when no name is set. It opens **My profile** (your name, email and what others see), Account settings, **Server admin** (instance admins), **Help**, What's new, **Appearance** (the theme and the look: [Classic or Calm](#appearance-classic-or-calm)) and Log out.
+- **Account menu**: your avatar and name, or your email when no name is set. It opens **Profile** (your name, email and what others see), **Account**, **Server admin** (instance admins), **Help**, What's new, **Appearance** (the theme and the look: [Classic or Calm](#appearance-classic-or-calm)) and Log out.
   - **Help** opens [Help](#help). Inside a project it opens the page about the tool you are on. The command palette and the shortcuts sheet (`?`) open it too.
   - **Server admin** (instance admins only) opens [Server admin](studio/server-admin.md#server-admin), the administration of the whole server rather than of one organization.
 
@@ -219,13 +219,7 @@ Agents pin and unpin over MCP and HTTP with the saved view kind `pin` ([Saved vi
 
 The Studio has two looks. They work the same way and differ only in style: **Classic** (the default) has borders, icons and count pills; **Calm** is quieter.
 
-To switch:
-
-1. Open the **Account menu** (your avatar).
-2. Choose **Appearance**.
-3. Pick **Classic** or **Calm**.
-
-**Appearance** also has the theme (**Light**, **Dark**, **System**) and **High contrast**, a setting of the Calm look. The choice is per person and kept in this browser, like the theme. The command palette has **Switch to the Calm look** and **Switch to the Classic look** too.
+The switch is in the account menu under **Appearance**, with the theme (**Light**, **Dark**, **System**) and **High contrast**, a setting of the Calm look. The choice is per person and kept in this browser, like the theme. The command palette has **Switch to the Calm look** and **Switch to the Classic look** too.
 
 What Calm changes, in style only:
 
@@ -321,7 +315,7 @@ Agents reach the same actions over [MCP](../reference/mcp-tools.md): `publish`, 
 The Studio has one palette. Outside a project (an organization's pages, Server admin, Help, Account) `⌘K` or the search button in the top bar opens the same palette, without the things that need a project: documents, types, the project's tools and settings. Before you type, it lists:
 
 - **Organization**: Projects, All organizations (when you have several) and Organization settings.
-- **Go to**: Account settings, Connections and Help.
+- **Go to**: Account, Connections and Help.
 - **Server admin**: Server admin itself and every Server admin page, for instance admins.
 - **Projects**: open any of your projects.
 - The theme switch.
@@ -501,15 +495,7 @@ Developers and admins also get **Connect your agent**. It opens the Connect an a
 
 **Get started** or a place to start closes the welcome. **Esc** skips it.
 
-The tour is in Help. **Help › Welcome and tour › Take the tour** shows five stops on the real screen, one sentence each:
-
-1. The project switcher.
-2. **Content**.
-3. **Ask**, the assistant.
-4. **Inbox**: what needs your decision, your notifications and your work in flight. When the sidebar is not on screen, the tour shows Search, which opens the Inbox.
-5. **Help**: the Account menu, where Help is.
-
-Use **Next** and **Back** or the arrow keys. **Esc** or **Skip tour** ends it. A stop whose control is not on screen is left out: the Ask button with the AI module off, or the sidebar on a narrow window.
+The tour (**Help › Welcome and tour › Take the tour**) has five stops on the real screen: the project switcher, **Content**, **Ask**, **Inbox** and **Help**. A stop whose control is not on screen is left out: the Ask button with the AI module off. When the sidebar is not on screen, the Inbox stop shows Search, which opens the Inbox.
 
 To see the welcome again:
 
@@ -560,28 +546,22 @@ It has three views:
 
 From 1024 px the **Media** pane sits next to the app navigation, like the Content pane: the library's folders, with **New folder** and the collapse button in its header ([Browse folders](images-and-media/library.md#browse-folders)). The library is to its right.
 
-**Library** and **Other files** switch at the top, for people with `files:manage` (project owners and admins, and custom roles that grant it). **Other files** lists the comment attachments, form uploads and files of private documents of the dataset, with filters, previews, a ZIP download, **Copy to library**, **Delete** and the **Orphaned files** report ([Other files](images-and-media/other-files-and-privacy.md#other-files)).
+**Library** and **Attachments** are tabs at the top, for people with `files:manage` (project owners and admins, and custom roles that grant it). **Attachments** lists the comment attachments, form uploads and files of private documents of the dataset, with filters, previews, a ZIP download, **Copy to library**, **Delete** and the **Orphaned files** report ([Attachments](images-and-media/other-files-and-privacy.md#attachments)).
 
 ### Work with files
 
-- **Upload**: drag files onto the page, click **Upload**, or use **Import → From a URL…**. PDFs and videos get a preview image made in the browser.
-- **Filter**: by kind (chips with counts), **Uploaded** (today, 7 days, 30 days, this year, or a range in the calendar), usage, tags, uploader, file type and **Missing alt text**. You can also search and sort. Filters are kept in the URL.
-- **Select**: use a file's checkbox, Ctrl/⌘-click, Space, Shift-click or Shift+arrows. The selection bar can:
-  - tag the files;
-  - download them as a ZIP;
-  - export them as an archive ([Export and import documents](studio/lists-and-views.md#export-and-import-documents));
-  - delete them. Files in use are listed first.
+How to upload, tag, move and replace files: [Upload and organize files](../manual/upload-files.md). The rules behind it are in [The library and uploads](images-and-media/library.md).
+
+- **Preview images**: PDFs and videos get one, made in the browser during the upload.
+- **Filters**: kind (chips with counts), **Uploaded** (today, 7 days, 30 days, this year, or a range), usage, tags, uploader, file type and **Missing alt text**. They are kept in the URL.
+- **Selection**: a file's checkbox, Ctrl/⌘-click, Space, Shift-click or Shift+arrows. The archive export of the selection: [Export and import documents](studio/lists-and-views.md#export-and-import-documents).
 - **Pickers**: image and file fields use the same filters. A picker opens a file's quick look with a **Use this file** button.
 
 ### A file's page
 
-Click a file to open its page, `/media/<assetId>`. **Back to the library** (or Esc) returns with the filters and scroll position kept. ← and → move between the files of that list.
+A file has a page of its own, `/media/<assetId>`: a preview and its tabs on the left, the details that people edit on the right. **Media library** (or Esc) returns with the filters and scroll position kept. ← and → move between the files of that list. Every tab and field: [The file page](images-and-media/library.md#the-file-page).
 
-- **Left:** a zoomable preview by kind, then the tabs **File** (facts and EXIF), **Usage** (the documents, **Replace file**, **Delete**), **URLs and sizes** (a transform builder and snippets), **Versions**, **History**, **Similar** and plugin tabs.
-- **Right:** **Details**, in sections: alt text per language, title, description and tags, credit and licence, the default focal point and crop, and **Optimization** for images. One **Save changes** (⌘S) writes them.
-- **AI:** the **AI** menu (**Fill missing metadata** and each action) and the ✨ next to the fields propose values for review; accepted values go into the form until you save.
-
-Image fields and pickers open the same view as a **quick look** dialog, with **Open the full page** (and **Use this file** in pickers). Details: [The file page](images-and-media/library.md#the-file-page).
+Image fields and pickers open the same view as a **quick look** dialog, with **Open the full page** (and **Use this file** in pickers).
 
 The library and the open file update live when files change elsewhere. Unsaved edits are kept, with a note.
 

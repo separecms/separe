@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-23
+updated: 2026-12-24
 ---
 
 # Create and edit content
@@ -29,18 +29,32 @@ Everybody except viewers can do this.
 
 Click **Preview** in the bottom bar. Choose one of your websites to open it in a new tab with your draft.
 
-## Copy, delete and get back
+## Copy or delete
 
 Open the **⋯** menu at the top right.
 
 - **Duplicate** makes a copy as a new draft.
-- **Delete** moves the post to the Trash. Click **Undo** in the message right after, or open **More**, **Trash** later and click **Restore**. It comes back as a draft. The Trash usually keeps things for 90 days. Contributors delete only a draft they created and nobody ever published. For anything else, ask an editor.
+- **Delete** moves the post to the Trash. Contributors delete only a draft they created and nobody ever published. For anything else, ask an editor.
+
+## Get something back from the Trash
+
+Right after you delete, click **Undo** in the message. Later:
+
+1. Open **More**, then **Trash**.
+2. Find the post and click its title to read it. Search and **Filter** help in a long list.
+3. Click **Restore**. A post that was on the website is there again at once. A draft comes back as a draft.
+
+**Restore as draft** brings it back without publishing it. You always get a draft when you may not publish.
+
+The Trash usually keeps things for 90 days.
 
 ## Common questions
 
 **The Publish button is grey.** Point at it to read why. Often a field is missing: a red number at the top counts the problems. Click it, then click a problem to jump to the field.
 
 **A colleague is in the same post.** That is fine. You see their picture at the top, and both of you can type.
+
+**The Trash cannot restore my post.** Another post has the same web address now. Click **Restore as draft**, change the **Slug** and publish.
 
 **I started a post by mistake.** Delete it, or leave it. A draft never shows on the website.
 

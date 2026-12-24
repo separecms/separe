@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-23
+updated: 2026-12-24
 ---
 
 # Studio: the editor
@@ -222,12 +222,7 @@ A type with a [featured image](../content-modeling/fields.md#featured-image) sho
   - It appears when an LLM provider is configured.
   - Results show as a diff to accept or reject.
   - The field menu is headed with the field's title ("AI assist · Excerpt").
-- **AI assistant**: the ✦ **Ask <name>** button in the header opens the assistant panel on the right. So does **Ask <name>** in the ⌘K palette. See [AI assistant](../ai-assistant.md).
-  - The open document is a removable context chip.
-  - It answers with your access and shows each tool step.
-  - It proposes changes as diffs. **Apply to draft** applies one and the form reloads. **Discard** drops it. It never publishes.
-  - The panel's list holds your conversations, with their tokens and cost.
-  - It shows only when the project has the assistant on and your role may use AI.
+- **AI assistant**: the ✦ **Ask <name>** button in the header and the ⌘K palette open the assistant panel on the right, with the open document as context. It proposes changes as diffs and never publishes. It shows only when the project has the assistant on and your role may use AI. See [AI assistant](../ai-assistant.md).
 - **Header menus**: on a desktop the header keeps one line, with two menus ([Document panels](lists-and-views.md#document-panels)).
   - The ✨ **AI assist** menu holds the document's AI actions and its [saved AI actions](../ai-instructions.md#saved-ai-actions). Under **AI panels** it holds the AI panels that plugins add (**AI readiness**).
   - The document menu (**⋯**) holds the other panels, the plugin panels such as **SEO insights** among them. A panel can show its own count there, a quiet number like **Validation**'s ([Document panels](../../reference/plugin-api/studio.md#document-panels)).
@@ -269,9 +264,9 @@ How it behaves:
 
 Open it:
 
-- **A document**: **Inspect** in the document menu (next to **Publish**), then **How to get**.
+- **A document**: **Inspect** in the document menu (**⋯** in the header), then **How to get**.
 - **A document list**: **⋯ → How to get this list…** in the list's toolbar. A Content structure list includes its own filter.
-- **A database view** of a [Notion-style type](lists-and-views.md#notion-style-types): **How to get** in the view's toolbar. It shows the view as it is now, with unsaved filter and sort changes.
+- **A database view** of a [Notion-style type](lists-and-views.md#notion-style-types): **⋯ → How to get this view…** in the view's toolbar. It shows the view as it is now, with unsaved filter and sort changes.
 - **A taxonomy**: **⋯ → How to get these terms…** in the taxonomy's header.
 
 Lists open in a side sheet, full width on a phone. Close it with `Esc`.
@@ -383,7 +378,7 @@ The footer shows the status (*Draft*, *Changed*, *Published*), when the document
 
 **Document info**, the ⓘ button next to the save state, lists when the document was created, last edited and first published. These come from the history, while it is kept. For types with [publishing dates](../drafts-and-publishing.md#publishing-dates), it also lists the published and updated dates.
 
-**Publishing dates.** For a type with a published date (`options.dates.published`), the footer shows that date next to **Publish**. While the date is empty it reads **Publish immediately**, and the publish fills it in. Otherwise it shows the date. Click it to pick a date and time.
+**Publishing dates.** For a type with a published date (`options.dates.published`), the footer shows that date next to **Publish**. While the date is empty it reads **Immediately**, and the publish fills it in. Otherwise it shows the date. Click it to pick a date and time.
 
 - A **past** date back-dates the post. Publish publishes now, with that date.
 - A **future** date turns the button into **Schedule**. It creates a schedule that publishes the draft at that time. A chip in the footer shows the schedule and cancels it. The button then reads **Scheduled** and is disabled. Pick another time and it reads **Reschedule**, which replaces the pending schedule.
@@ -417,8 +412,8 @@ The header's document menu holds the rest, after the panels ([Document panels](l
 
 What each one does:
 
-- **Unpublish**: takes the document offline. The content stays as a draft. It is blocked while published documents reference the document.
-- **Discard changes**: deletes the draft and reverts to the published version.
+- **Unpublish** is blocked while published documents reference the document. The content stays as a draft.
+- **Discard changes** deletes the draft and reverts to the published version.
 - **Schedule…**: publishes the draft (as it is then), or unpublishes the document, at a date and time in a time zone. See [Scheduling one document](../releases.md#scheduling-one-document). A published document of a type with a corrections log can take an optional note for readers with a scheduled publish ([A note with a schedule or a bulk publish](../drafts-and-publishing.md#a-note-with-a-schedule-or-a-bulk-publish)).
   - A chip in the footer shows the pending schedule and cancels it.
   - It is hidden for types with `options.schedule: false`.
@@ -448,7 +443,7 @@ When the preview does not load, the frame shows the website's own answer, such a
 
 ## History
 
-**History** in the header's document menu opens a full-width view of the editor. The desk folds its lists to strips while it is open.
+**History** in the header's document menu opens a full-width view of the editor. The desk folds its lists to strips while it is open. Step by step: [See what changed and restore an older version](../../manual/history.md).
 
 The timeline on the left lists the revisions of the draft and published versions by day, newest first. Each row shows:
 
@@ -478,10 +473,9 @@ The version before can be gone after a [revision cleanup](#revision-cleanup). Th
 ### Restore a revision
 
 - **Restore this version** writes the whole version into the draft.
-- **Restore field** writes one field of this version into the draft. It shows on a changed field whose current value is another one.
-- **Restore block**, in rich text under **Against current**, brings back one block.
-
-**Restore this version** and **Restore field** say what will change and ask first. A restore never publishes.
+- **Restore field** writes one field of it. It shows on a changed field whose current value is another one.
+- **Restore block** brings back one block of a rich text. It shows under **Against current**, and does not ask first. The other two say what will change and ask.
+- A restore never publishes.
 
 The **⋯** menu has **Copy JSON** and **Copy revision id** for developers. Click **Back to the document**, or press <kbd>Esc</kbd>, to return to the form.
 

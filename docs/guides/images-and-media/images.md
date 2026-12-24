@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-23
+updated: 2026-12-24
 ---
 
 # Media library: images
@@ -79,7 +79,7 @@ In a Portable Text field, an image, gallery, video, audio or file block starts w
 
 The block is added with the chosen file, at the line you were on. Close the chooser and nothing is added: no empty block is left behind. An empty media block (from Markdown or an agent) shows a **Choose** button that opens the same chooser.
 
-Files uploaded into a private document are private files ([Private document files](other-files-and-privacy.md#other-files)), whether they come through the chooser, a dropped or pasted file, a field's own uploader or **Upload new** in the library picker.
+Files uploaded into a private document are private files ([Private document files](other-files-and-privacy.md#attachments)), whether they come through the chooser, a dropped or pasted file, a field's own uploader or **Upload new** in the library picker.
 
 A file block shows its name, kind and size with a download link. An audio block shows a player. On a website, `toHTML` renders a file block as a download link when the query projects its asset ([Notion's basic blocks](../frontend-integration.md#notions-basic-blocks)).
 
@@ -584,12 +584,10 @@ Image points are numbered markers on a picture, each linked to a document or a U
 
    `"points": true` allows any document type and URLs. The other settings (`links: false` for documents only, `weak`) are in the [schema reference](../../reference/schema/media-and-rich-text.md#image-points). In the type builder, it is **Points on the image** in the image field's settings.
 
-2. In the Studio, the image field gets a **Points** button. It opens the picture with its points:
-   - **Mouse:** click the picture to add a point, drag a marker to move it.
+2. In the Studio, the image field gets a **Points** button ([Mark things in a picture](../../manual/edit-an-image.md#mark-things-in-a-picture)). In its dialog:
+   - A point's target is a **Document** (the reference picker, limited to the `to` types) or a **URL**.
    - **Keyboard:** **Add point** puts one in the middle. Tab moves between the markers, the arrow keys move the focused one (Shift: in steps of 10%), Delete removes it.
-   - **The selected point** has its **Label** and its target: **Document** (the reference picker, limited to the `to` types) or **URL**. **Remove** deletes it.
    - Each marker is a button named after its number, label and position, for example "Point 2: Linen hat, 70% from the left, 30% from the top".
-   - The thumbnail of the field shows the markers, and the summary under it counts the points.
 
 3. Publish. A point's document is a reference like any other: it is in the target's backlinks, and the target cannot be deleted while a published document points at it.
 

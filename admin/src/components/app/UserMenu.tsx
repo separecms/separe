@@ -3,7 +3,7 @@
 // TES-779: Appearance (theme, Classic or Calm, high contrast). TES-822: the bar keeps only search, Ask, the bell and
 // this menu, so the theme, Help and Server admin are here.
 import { useLocation, useNavigate } from 'react-router'
-import { Building2, ChevronDown, CircleHelp, Contrast, FolderOpen, LogOut, Monitor, Moon, Palette, Settings, ShieldCheck, Sparkles, Sun, UserRound } from 'lucide-react'
+import { Building2, ChevronDown, CircleHelp, Contrast, FolderOpen, LogOut, Monitor, Moon, Palette, ShieldCheck, Sparkles, Sun, UserCog, UserRound } from 'lucide-react'
 import { useAuth } from '@/lib/auth'
 import { seeAsRoleLabel } from '@/lib/seeAs'
 import type { Me } from '@/lib/types'
@@ -124,9 +124,9 @@ export function UserMenu({ compact = false }: { compact?: boolean }) {
         </DropdownMenuLabel>
         <DropdownMenuSeparator />
         <DropdownMenuGroup>
-          {/* 2026-12-11: the profile (name, email, what others see) one click away; the rest of the account behind Account settings. */}
-          <DropdownMenuItem onSelect={() => navigate('/account/profile')} data-testid="account-profile"><UserRound />My profile</DropdownMenuItem>
-          <DropdownMenuItem onSelect={() => navigate('/account')}><Settings />Account settings</DropdownMenuItem>
+          {/* 2026-12-11: the profile (name, email, what others see) one click away; the rest behind Account. "Settings" is a project's or an organization's, never a person's (TES-885). */}
+          <DropdownMenuItem onSelect={() => navigate('/account/profile')} data-testid="account-profile"><UserRound />Profile</DropdownMenuItem>
+          <DropdownMenuItem onSelect={() => navigate('/account')} data-testid="account-open"><UserCog />Account</DropdownMenuItem>
           {user.isInstanceAdmin && <DropdownMenuItem onSelect={() => navigate(SERVER_ADMIN_PATH)} data-testid="account-server-admin"><ShieldCheck />{SERVER_ADMIN_LABEL}{update && <span className="ml-auto text-[11px] text-muted-foreground">Update available</span>}</DropdownMenuItem>}
           <DropdownMenuItem onSelect={() => navigate(help.href)}><CircleHelp />Help</DropdownMenuItem>
           <DropdownMenuItem onSelect={() => navigate('/help/project/changelog')}><Sparkles />What&rsquo;s new<WhatsNewVersion /></DropdownMenuItem>

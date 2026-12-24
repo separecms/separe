@@ -153,7 +153,7 @@ export function useAdminNav(enabled = true) {
 /** One place to go, for the ⌘K palette and the sidebar's search; `keywords` are the place's own (without the hub's name). */
 export const adminDestinations = (nodes: ServerNode[]) => destinations(SERVER_ADMIN, nodes).map((d) => ({
   key: d.key, page: !!d.page, label: d.label, trail: d.trail, icon: d.node.icon, hint: d.hint, to: `/instance/${d.path.join('/')}${d.hash ? `#${d.hash}` : ''}`,
-  keywords: d.page ? `${d.node.id} ${d.node.label} ${d.page.id} ${d.page.keywords ?? ''}` : `${d.node.id} ${d.node.keywords ?? ''}`,
+  keywords: d.page ? `${d.node.id} ${d.page.id} ${d.page.keywords ?? ''}` : d.keywords,
 }))
 
 /** The segments of the current Server admin address (/instance/<section>/<sub>/…). */

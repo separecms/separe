@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-23
+updated: 2026-12-24
 ---
 
 # Separe documentation
@@ -55,12 +55,14 @@ For the people who write, check and publish. Short pages, one task each, no code
 |---|---|
 | [Upload and organize files](manual/upload-files.md) | Put images, videos and documents into the media library, so the whole team can use them. |
 | [Edit an image, alt text and focus point](manual/edit-an-image.md) | Crop or turn an image, describe it for people who cannot see it, and choose the part that must always stay visible. |
+| [Add video and audio](manual/video-and-audio.md) | Put a video or a recording into a post, with a good first picture, subtitles and the spoken text. |
 
 ### Working together
 
 | Page | What it covers |
 |---|---|
 | [Comments and mentions](manual/comments.md) | Talk about a text right next to it. Visitors of your website never see comments. |
+| [Choose who can open or edit a document](manual/restrict-a-document.md) | Keep a post or a page for a few people, stop others from changing it, or keep it off the website. |
 | [The Inbox and tasks](manual/inbox.md) | One place for everything that waits for you: comments, reviews, and work that AI or colleagues prepared. |
 
 ### Languages and SEO
@@ -74,6 +76,7 @@ For the people who write, check and publish. Short pages, one task each, no code
 
 | Page | What it covers |
 |---|---|
+| [Make a form](manual/make-a-form.md) | Collect messages, sign-ups or orders from your website, without writing the form in code first. |
 | [Read and answer form submissions](manual/form-submissions.md) | Read what visitors sent through the forms on your website, and keep track of who answers. |
 
 ### AI
@@ -88,6 +91,9 @@ For the people who write, check and publish. Short pages, one task each, no code
 | Page | What it covers |
 |---|---|
 | [Invite people and change roles](manual/invite-people.md) | Give a colleague access to the project, change what they can do, or take the access away. |
+| [Make your own role](manual/custom-roles.md) | Make a role that fits a person's work, for example a translator, or a colleague who edits only one website. |
+| [Arrange the dashboard](manual/dashboard.md) | Choose what your team sees first when they open the project. |
+| [Automate a routine task](manual/automations.md) | Let the Studio do small jobs by itself, for example tell the team when a big order arrives. |
 | [Set up notifications](manual/notifications.md) | Tell your team by email or in a team chat when something happens in the project, for example when a post is published. |
 
 ## Getting started
@@ -122,7 +128,7 @@ For the people who write, check and publish. Short pages, one task each, no code
 | [Media library: image delivery](guides/images-and-media/delivery.md) | The media host, the width ladder, Next.js images, warming sizes, image optimization and CDNs. |
 | [Media library: files, video and audio](guides/images-and-media/video-and-audio.md) | Files and PDFs, video and audio fields, transcripts. |
 | [Media library: private files and folders](guides/images-and-media/private-files.md) | Close a file or a folder: who opens it, permissions, agents, and what leaves it out. |
-| [Media library: other files and privacy](guides/images-and-media/other-files-and-privacy.md) | Attachments, form uploads and private files; photo metadata and private datasets. |
+| [Media library: attachments and privacy](guides/images-and-media/other-files-and-privacy.md) | Attachments, form uploads and private files; photo metadata and private datasets. |
 | [Project settings as code](guides/settings-as-code.md) | One reviewable file with a project's settings, plugin options, roles and webhooks (never a secret): `separe pull settings` and `separe deploy`, and applying one project's setup to another. |
 | [Datasets](guides/datasets.md) | Creating datasets, public and private, the default dataset, and the dataset detail page: statistics, API endpoints, access and operations. |
 
@@ -373,7 +379,7 @@ For the people who write, check and publish. Short pages, one task each, no code
 | [Querying and live content](reference/http-api/querying.md) | GROQ-lite queries, search, live events, presence, previews and visual editing. |
 | [Documents and publishing](reference/http-api/documents.md) | Reading documents, writes, validation, history, the Trash, releases, the publishing calendar and preview links. |
 | [Comments, discussions and notes](reference/http-api/collaboration.md) | Comment threads, project discussions, notes and mentions. |
-| [Assets](reference/http-api/assets.md) | Uploads, the media library, folders, other files, versions and the asset CDN. |
+| [Assets](reference/http-api/assets.md) | Uploads, the media library, folders, attachments, versions and the asset CDN. |
 | [Forms and submissions](reference/http-api/forms.md) | Website forms, their settings and Submissions. |
 | [Sites, URLs and localization](reference/http-api/sites-and-localization.md) | Sites and locales, URLs and routing, feeds, translations, the translation workflow, the UI dictionary and redirects. |
 | [Automations, tasks and webhooks](reference/http-api/automations-and-webhooks.md) | Webhooks and their deliveries, automations with their runs and incoming hooks, and the approval tasks. |
@@ -388,7 +394,7 @@ For the people who write, check and publish. Short pages, one task each, no code
 | [Error codes: agents, AI and MCP](reference/http-api/error-codes/ai-and-mcp.md) | Agents, AI actions, MCP and OAuth. |
 | [Error codes: taxonomies, calendar, feeds, templates, preview links](reference/http-api/error-codes/content-features.md) | Taxonomies, the calendar, corrections, feeds, templates and preview links. |
 | [Error codes: comments, discussions and notes](reference/http-api/error-codes/collaboration.md) | Comments, discussions and notes. |
-| [Error codes: media, files and forms](reference/http-api/error-codes/media-and-forms.md) | Forms, transcripts, media and other files. |
+| [Error codes: media, files and forms](reference/http-api/error-codes/media-and-forms.md) | Forms, transcripts, media and attachments. |
 | [Error codes: operations](reference/http-api/error-codes/operations.md) | Backups, data operations, activity, the database, the site address and email. |
 | [Error codes: plugins, structure and clients](reference/http-api/error-codes/plugins-and-clients.md) | Plugins, the desk structure and clients. |
 

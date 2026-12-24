@@ -259,9 +259,10 @@ function pruneLanguages(d: I18nSettings): I18nSettings {
 }
 
 function Section({ title, description, children }: { title: string; description?: ReactNode; children: ReactNode }) {
+  const id = `sec-${title.toLowerCase().replace(/\W+/g, '-')}` // an anchor too: settings search opens "Permalinks" here (lib/nav.ts)
   return (
-    <section className="space-y-4" aria-labelledby={`sec-${title}`}>
-      <div className="space-y-1"><h2 id={`sec-${title}`} className="text-base font-semibold">{title}</h2>{description && <p className="text-sm text-muted-foreground">{description}</p>}</div>
+    <section className="space-y-4" aria-labelledby={id}>
+      <div className="space-y-1"><h2 id={id} className="text-base font-semibold">{title}</h2>{description && <p className="text-sm text-muted-foreground">{description}</p>}</div>
       {children}
     </section>
   )

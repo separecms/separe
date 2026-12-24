@@ -10,7 +10,7 @@ import { loadConfig } from './config.ts'
 import type { start } from './main.ts'
 import { cliHelp, unknownCommand, CLI_COMMANDS } from '../sdk/cli/commands.ts'
 import { str } from '../sdk/cli/args.ts'
-import { banner, styleHelp, quietCliWarnings, printError, CliError, takeGlobalFlags, notice, say, success, printReport, withProgress, errWidth, cutTo, plural } from '../sdk/cli/tty.ts'
+import { banner, styleHelp, quietCliWarnings, printError, CliError, takeGlobalFlags, notice, outWidth, reflow, say, success, tint, printReport, withProgress, errWidth, cutTo, plural } from '../sdk/cli/tty.ts'
 import { VERSION } from './version.ts'
 import { helpText } from './cli/help.ts'
 import { printAsInvoked } from './cli/invoked.ts'
@@ -167,7 +167,7 @@ switch (cmd) {
     // never on --help, in both CLIs.
     const b = first === '--help' || first === '-h' ? null : banner(VERSION)
     // TES-818: the start screen (a terminal only): whether this directory has a setup, and the one next step.
-    console.log(b ? `\n${b}\n\n${startBlock()}\n\n${styleHelp(cliHelp().replace(/^Separe CMS\n\n/, ''))}` : styleHelp(cliHelp()))
+    console.log(b ? `\n${b}\n\n${tint(reflow(startBlock(), outWidth()))}\n\n${styleHelp(cliHelp().replace(/^Separe CMS\n\n/, ''))}` : styleHelp(cliHelp()))
     break
   }
   default: { // a typo or a name from another tool: say so and suggest, never the whole list with exit code 0
@@ -191,8 +191,8 @@ async function done(code: number): Promise<never> {
 
 /** TES-818: the start screen's first block: a setup here (./.env) means serve, none means init or the demo. */
 function startBlock(): string {
-  if (loadedEnv) return `  This directory has a setup (${loadedEnv.file}).\n  Next: separe serve   (the Studio at ${loadConfig().publicUrl}/admin/)`
-  return '  No setup in this directory yet.\n  Next: separe init    (or try it first: separe demo, then separe serve)'
+  if (loadedEnv) return `  This directory has a setup (${loadedEnv.file}).\n  Next:     separe serve\n  Studio:   ${loadConfig().publicUrl}/admin/`
+  return '  No setup in this directory yet.\n  Next:     separe init\n  Try it:   separe demo, then separe serve'
 }
 
 /** WS-O: configuration errors at start (a weak setup token, a bad database URL) print the message and the fix, not a stack. */

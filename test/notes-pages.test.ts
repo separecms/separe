@@ -3,7 +3,7 @@
 // Covered: the note type carries the three fields (and the Studio's editor type), create/update/clear with validation
 // and stable property keys, history and notices as for title and body, the icon in lists, notebooks and the bell, the
 // denials (a viewer, another person's personal note, someone else's file), and the cover's privacy: a personal note's
-// cover is its author's alone on every path (private-url, asset detail, GROQ, Media › Other files), a shared note's
+// cover is its author's alone on every path (private-url, asset detail, GROQ, Media › Attachments), a shared note's
 // cover is read by the project's people, and erasing a deleted account removes it.
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
@@ -171,7 +171,7 @@ test('denials: a viewer, another person\'s personal note, someone else\'s file',
   assert.equal(m2.isError, true, 'Edith\'s personal note does not exist for Otto\'s agent')
 })
 
-test('the cover of a personal note is its author\'s alone; shared, the project reads it; Other files follows', async () => {
+test('the cover of a personal note is its author\'s alone; shared, the project reads it; Attachments follows', async () => {
   const cover = await upload(editor, 'secret-cover.png')
   const id = (await h.call('POST', N, { ...as(editor), body: { title: 'Diary', cover } })).json.note.id as string
   const q = '*[_type == "separe.imageAsset" && private == true]{_id, originalFilename}'
@@ -183,7 +183,7 @@ test('the cover of a personal note is its author\'s alone; shared, the project r
   const { otherFiles } = await import('../src/files/service.ts')
   const access = (m: Member | null) => h.app.identity.userAccess(h.pid, m ? m.user : h.app.admin.userByEmail('owner@sec.test')!)!
   const named = async (m: Member | null) => ((await otherFiles(h.app).list(project(), access(m), { dataset: 'production', pageSize: 200 })) as { files: { name: string }[] }).files.some((f) => f.name === 'secret-cover.png')
-  assert.equal(await named(null), false, 'not in an admin\'s Other files')
+  assert.equal(await named(null), false, 'not in an admin\'s Attachments')
   assert.equal(await named(padmin), false, 'nor a project admin\'s')
   const mine = await h.call('GET', `${P}/assets/private-url/production/${cover}`, as(editor))
   assert.equal(mine.status, 200, mine.text)
@@ -194,7 +194,7 @@ test('the cover of a personal note is its author\'s alone; shared, the project r
   // Shared: the project's people read the cover.
   assert.equal((await h.call('PATCH', `${N}/${id}`, { ...as(editor), body: { visibility: 'shared' } })).status, 200)
   for (const who of [as(other), as(viewer)]) assert.equal((await h.call('GET', `${P}/assets/private-url/production/${cover}`, who)).status, 200)
-  assert.equal(await named(null), true, 'in Other files for who reads the note')
+  assert.equal(await named(null), true, 'in Attachments for who reads the note')
   // Personal again, then deleted: in the Trash it stays the author's.
   await h.call('PATCH', `${N}/${id}`, { ...as(editor), body: { visibility: 'personal' } })
   assert.equal((await h.call('DELETE', `${N}/${id}`, as(editor))).status, 200)
@@ -289,7 +289,7 @@ test('review 2: a replaced cover or removed picture of a personal note stays its
   for (const who of [as(other), as(padmin), owner()]) assert.equal((await purl(c3, who)).status, 404)
   const { otherFiles } = await import('../src/files/service.ts')
   const files = ((await otherFiles(h.app).list(project(), h.app.identity.userAccess(h.pid, padmin.user)!, { dataset: 'production', pageSize: 200 })) as { files: { name: string }[] }).files
-  assert.ok(!files.some((f) => f.name === 'old-cover-r2.png'), 'not in an admin\'s Other files')
+  assert.ok(!files.some((f) => f.name === 'old-cover-r2.png'), 'not in an admin\'s Attachments')
   const img = await upload(editor, 'body-r2.png')
   const id2 = (await h.call('POST', N, { ...as(editor), body: { title: 'Mine r2b', body: [{ _type: 'image', _key: 'i', asset: { _type: 'reference', _ref: img } }] } })).json.note.id as string
   await h.call('PATCH', `${N}/${id2}`, { ...as(editor), body: { body: 'gone' } })

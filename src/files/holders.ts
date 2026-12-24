@@ -1,7 +1,7 @@
 // TES-587 (security review D2, D4): every place outside the live document store that can still name a stored file.
 // A private asset that no live document uses may still be needed: a release version waiting to publish, the history of
 // a document (a revision restore brings the reference back), the Trash, an AI run's undo, a change waiting for approval
-// or an AI proposal, the project settings and member profiles. Other files and the orphans scan both ask here, so a
+// or an AI proposal, the project settings and member profiles. Attachments and the orphans scan both ask here, so a
 // file one of them holds is never "unused" and never an orphan.
 //
 // Holders by kind:

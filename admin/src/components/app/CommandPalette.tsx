@@ -9,6 +9,10 @@ import type { Automation } from '@/lib/automations'
 import { create } from './store'
 
 export const paletteStore = create(false)
+/** What the palette opens with (empty again when it closes). */
+export const paletteQuery = create('')
+/** Open ⌘K with words typed elsewhere (the searches of Settings and Server admin). */
+export function openPalette(query: string) { paletteQuery.set(query); paletteStore.set(true) }
 /** TES-786: the keyboard shortcuts sheet (`?`). */
 export const shortcutsSheetStore = create(false)
 /** TES-491: the manual automation the palette is running (its run dialog is open). */

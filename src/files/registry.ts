@@ -1,4 +1,4 @@
-// TES-587: the file source registry. "Other files" (Media › Other files, /v1/projects/:pid/files, the MCP toolset
+// TES-587: the file source registry. "Attachments" (Media › Attachments, /v1/projects/:pid/files, the MCP toolset
 // "media") is one browser for every file that is not a media library asset. Each kind of file registers a source here:
 // comment attachments and form uploads (src/files/sources/), later discussions (TES-585) and notes (TES-586), and
 // plugins (`fileSources` of definePlugin, src/files/plugins.ts). The registry and the service (src/files/service.ts) do

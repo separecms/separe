@@ -6,11 +6,12 @@
 // sidebar (a sheet below 1024 px), a breadcrumb, drag files onto a folder or use "Move to…", uploads go to the folder.
 // TES-701: the tree is a full-height pane next to the app navigation, built like the Content desk's root pane (the shared
 // SidePane and PaneHeader): "Media", New folder and Collapse on top, the tree below, the library to the right. The pane
-// stays in Other files and the Storage overview (no folder is highlighted there); a folder picked there opens the library.
+// stays in the Storage overview (no folder is highlighted there; a folder picked there opens the library). On the
+// Attachments tab it lists where the files came from instead (SourceList), so the tabs and the list never move.
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type DragEvent, type KeyboardEvent, type MouseEvent } from 'react'
 import { useNavigate } from 'react-router'
 import { useSearchParams } from '@/lib/search-params'
-import { ChevronDown, Download, FileArchive, FolderInput, FolderOpen, FolderPlus, FolderTree as FolderTreeIcon, Image as ImageIcon, Link2, Loader2, Lock, LockOpen, Tag, Trash2, Upload, UploadCloud } from 'lucide-react'
+import { ChevronDown, Download, FileArchive, FolderInput, FolderOpen, FolderPlus, FolderTree as FolderTreeIcon, Image as ImageIcon, Link2, Loader2, Lock, LockOpen, Paperclip, Tag, Trash2, Upload, UploadCloud } from 'lucide-react'
 import { toast } from 'sonner'
 import { useProject } from '@/lib/project'
 import { useMediaQuery, useStoredState } from '@/lib/hooks'
@@ -48,8 +49,9 @@ import { openItemsExport, openItemsImport } from '@/components/items/store' // T
 import { AssetTile, AssetVisual, KIND_LABELS, animationFacts, animationLabel, assetFacts, assetName, checker, formatDuration, isAnimatedAsset, useUploader } from '@/components/media/shared'
 import { PluginMediaActions } from '@/components/plugins/MediaSlots' // 0.30
 import { toastError } from '@/lib/toast'
-import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
+import { PageTabs } from '@/components/app/PageTabs'
 import { OtherFilesView } from '@/components/media/other-files/OtherFiles' // TES-587
+import { SourceList } from '@/components/media/other-files/SourceList'
 import { formatBytes } from '@/lib/format'
 import { useAssistantLocation } from '@/lib/assistant-location' // TES-776
 
@@ -58,7 +60,7 @@ const GRID = 'grid grid-cols-2 gap-3 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-
 export function MediaPage() {
   const p = useProject()
   const [params, setParams] = useSearchParams()
-  // TES-587: Library / Other files (?files=other), for people with files:manage only.
+  // TES-587: Library / Attachments (?files=other), for people with files:manage only.
   const canOther = p.can('files:manage')
   const other = canOther && params.get('files') === 'other'
   const setOther = (on: boolean) => setParams((cur) => {
@@ -114,7 +116,7 @@ export function MediaPage() {
 
   // ---------------------------------------------------------------- TES-546: folders
   const folder = filters.folder
-  // TES-701: from Other files or the Storage overview (the pane is always there), a folder opens the library.
+  // TES-701: from the Storage overview (the pane is always there), a folder opens the library.
   const setFolder = (f: string) => setParams((cur) => {
     const base = new URLSearchParams(cur)
     for (const k of [...base.keys()]) if (k.startsWith('of.') || k === 'file' || k === 'files' || (k === 'view' && base.get(k) === 'storage')) base.delete(k)
@@ -140,7 +142,7 @@ export function MediaPage() {
   const anchor = useRef<number | null>(null)
   useEffect(() => { setSelected((s) => (s.size ? new Set([...s].filter((id) => assets.some((a) => a._id === id))) : s)) }, [assets])
   // TES-776: the assistant knows the library's view (filters and the open file are in the URL) and the selected files.
-  useAssistantLocation({ screen: 'media', label: other ? 'Media › Other files' : 'Media', selection: selected, params: { view: mode, shown: other ? undefined : assets.length } })
+  useAssistantLocation({ screen: 'media', label: other ? 'Media › Attachments' : 'Media', selection: selected, params: { view: mode, shown: other ? undefined : assets.length } })
   const toggle = (i: number, e: { shiftKey: boolean }) => {
     setSelected((cur) => {
       const next = new Set(cur)
@@ -257,23 +259,24 @@ export function MediaPage() {
     // shared Page (it scrolls; `relative` anchors the bulk bar). The drop overlay is fixed, the dialogs are portals.
     <div className="flex h-full min-w-0 overflow-hidden" data-testid="media-page" onDragEnter={onDragEnter} onDragOver={(e) => { if (canWrite && hasFiles(e)) e.preventDefault() }} onDragLeave={onDragLeave} onDrop={onDrop}>
     {wide && (
-      <SidePane storageKey="separe.media.pane.collapsed" title="Media" icon={ImageIcon} label="Media folders" testId="media-pane">
+      <SidePane storageKey="separe.media.pane.collapsed" title="Media" icon={ImageIcon} label={other ? 'Attachments by source' : 'Media folders'} testId="media-pane">
         <div className="flex h-full min-w-0 flex-col">
           <PaneHeader title="Media">
-            {canWrite && (
+            {canWrite && !other && (
               <Tooltip><TooltipTrigger asChild>
                 <Button variant="ghost" size="icon-sm" aria-label="New folder" onClick={() => folderActions.create(paneFolder && paneFolder !== ROOT_FOLDER ? paneFolder : null)} data-testid="folder-new"><FolderPlus /></Button>
               </TooltipTrigger><TooltipContent>{paneFolder && paneFolder !== ROOT_FOLDER ? 'New folder here' : 'New folder'}</TooltipContent></Tooltip>
             )}
           </PaneHeader>
           <div className="min-h-0 flex-1 overflow-y-auto p-1.5">
-            <FolderTree heading={false} value={paneFolder} onSelect={setFolder} canWrite={canWrite} actions={folderActions} retry={!list.error} />
+            {other ? <SourceList /> : <FolderTree heading={false} value={paneFolder} onSelect={setFolder} canWrite={canWrite} actions={folderActions} retry={!list.error} />}
           </div>
         </div>
       </SidePane>
     )}
     <Page outerClassName="relative min-w-0 flex-1" className="space-y-5" ref={scroller}>
-      <PageHeader title="Media" description={other ? <>Files outside the media library: comment attachments, form uploads and files of private documents. Only you and other people who manage files see them here.</> : <>Images, vectors, PDFs, documents, video and audio shared by every document in this dataset.</>}
+      {/* TES-885: one short description for both tabs (it fits on one line next to the buttons) and room for the buttons only the library has, so the tabs and the list header stay where they are. */}
+      <PageHeader title="Media" className="sm:min-h-13" description="Every file of this dataset."
         actions={other ? undefined : <>
           <PluginMediaActions placement="toolbar" />{/* 0.30: plugin buttons next to Import and Upload */}
           {canWrite && <>
@@ -300,10 +303,8 @@ export function MediaPage() {
         </>} />
 
       {canOther && (
-        <ToggleGroup type="single" variant="outline" size="sm" value={other ? 'other' : 'library'} onValueChange={(v) => v && setOther(v === 'other')} aria-label="Which files" className="w-full sm:w-auto" data-testid="media-files-switch">
-          <ToggleGroupItem value="library" className="flex-1 px-3 sm:flex-none" data-testid="media-switch-library">Library</ToggleGroupItem>
-          <ToggleGroupItem value="other" className="flex-1 px-3 sm:flex-none" data-testid="media-switch-other">Other files</ToggleGroupItem>
-        </ToggleGroup>
+        <PageTabs label="Which files" value={other ? 'other' : 'library'} onChange={(v) => setOther(v === 'other')} testId="media-files-switch" testIdPrefix="media-switch-"
+          tabs={[{ id: 'library', label: 'Library', icon: ImageIcon }, { id: 'other', label: 'Attachments', icon: Paperclip, hint: 'Files that came with a comment, a discussion, a form or a private document' }]} />
       )}
       {other ? <OtherFilesView /> : mode === 'storage' ? <>
         <div className="flex flex-wrap items-center justify-between gap-2">

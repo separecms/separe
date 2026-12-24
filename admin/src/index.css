@@ -428,6 +428,11 @@ html[data-see-as] .min-h-svh { min-height: var(--app-h); }
   0%, 35% { background-color: color-mix(in oklab, var(--primary) 16%, transparent); box-shadow: 0 0 0 6px color-mix(in oklab, var(--primary) 16%, transparent); }
   100% { background-color: transparent; box-shadow: 0 0 0 6px transparent; }
 }
+/* TES-885: a setting opened by its address (lib/hash-target.ts) is marked for a moment. */
+[data-found] { animation: pt-block-flash 1.8s ease-out both; }
+@media (prefers-reduced-motion: reduce) {
+  [data-found] { animation: none; outline: 2px solid color-mix(in oklab, var(--primary) 40%, transparent); outline-offset: 4px; }
+}
 /* 2026-12-10: a count badge pulses once when its number changes (components/assistant/AssistantDock.tsx, keyed by the
    count); never with reduced motion. */
 @keyframes count-badge-pulse {

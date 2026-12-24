@@ -15,7 +15,7 @@ import { checkForUpdates, resetUpdateCache, viewOf, parsePackument, DEFAULT_UPDA
 import { detectInstall, hostCommandLine, upgradeSteps } from '../src/updates/install.ts'
 import { updatesView } from '../src/server/routes/updates.ts'
 import { planUpgrade, npmInstallCommand, renderPlan, upgradeCli } from '../src/cli/upgrade.ts'
-import { inProcess, withEnv } from './cli-helpers.ts'
+import { flat, inProcess, withEnv } from './cli-helpers.ts'
 import { loadConfig } from '../src/config.ts'
 import { App } from '../src/server/context.ts'
 import { createHttpApp } from '../src/server/http.ts'
@@ -598,14 +598,14 @@ echo "$@" >> "${join(base, 'npm.log')}"
     assert.equal(p.db.state, 'pending')
     assert.deepEqual(p.db.stamps, [{ version: '0.90.0', run: [], schema: 'matches' }])
     assert.deepEqual(p.db.pending, ['001_after.sql'])
-    assert.match(p.text, /Migrations: The next start stamps the database to the squashed baseline of 0\.90\.0, then runs 1 migration: 001_after\.sql\./)
+    assert.match(flat(p.text), /Migrations: The next start stamps the database to the squashed baseline of 0\.90\.0, then runs 1 migration: 001_after\.sql\./)
     // A database with the baseline alone: it runs 001_sample.sql from the squash record first.
     const baselineOnly = join(base, 'mig-baseline')
     mkdirSync(baselineOnly, { recursive: true })
     copyFileSync(join(before, '000_baseline.sql'), join(baselineOnly, '000_baseline.sql'))
     p = await plan('data-squash-b', baselineOnly)
     assert.deepEqual(p.db.stamps, [{ version: '0.90.0', run: ['001_sample.sql'], schema: 'matches' }])
-    assert.match(p.text, /stamps the database to the squashed baseline of 0\.90\.0 \(it runs 001_sample\.sql from the squash record first\)/)
+    assert.match(flat(p.text), /stamps the database to the squashed baseline of 0\.90\.0 \(it runs 001_sample\.sql from the squash record first\)/)
     // A database with a migration the record does not list: the new version refuses it, and the plan says so.
     const other = join(base, 'mig-other')
     cpSync(baselineOnly, other, { recursive: true })
@@ -613,8 +613,8 @@ echo "$@" >> "${join(base, 'npm.log')}"
     p = await plan('data-squash-c', other)
     assert.equal(p.db.state, 'unknown')
     assert.deepEqual(p.db.unknown, ['001_other.sql'])
-    assert.match(p.text, /will refuse to start on it \(database_schema_unknown\)/)
-    assert.match(p.text, /Do not upgrade this database/)
+    assert.match(flat(p.text), /will refuse to start on it \(database_schema_unknown\)/)
+    assert.match(flat(p.text), /Do not upgrade this database/)
   })
 
   test('Docker and git installs are not modified: the steps are printed', async () => {

@@ -1,7 +1,7 @@
 // 0.17: `separe users create`: a user in the database (SEPARE_DATA_DIR or
 // SEPARE_DATABASE_URL). Useful when the setup token is lost or to script an install.
 import { parseArgs } from '../../sdk/cli/args.ts'
-import { CliError, printError, say, success } from '../../sdk/cli/tty.ts'
+import { CliError, minute, printError, say, success } from '../../sdk/cli/tty.ts'
 import { str } from '../../sdk/cli/args.ts'
 import { helpText } from './help.ts'
 
@@ -68,7 +68,7 @@ async function resetLink(address: string | undefined, json: boolean): Promise<nu
     if (u.status === 'disabled') throw new CliError(`${email} is disabled`, { code: 'account_disabled', hint: 'An instance admin enables it in Server admin › Users first' })
     const r = await app.identity.adminResetLink(u, { kind: 'system', id: 'cli', label: 'separe users reset-link' }, false)
     if (json) console.log(JSON.stringify({ email: u.email, url: r.url, expiresAt: r.expiresAt }, null, 2))
-    else say(`${success(`Made a one-time link for ${u.email} (until ${r.expiresAt})`)}\n  Open it, choose a password, then sign in:\n  ${r.url}`)
+    else say(`${success(`Made a one-time link for ${u.email} (until ${minute(r.expiresAt)} UTC)`)}\n  Open it, choose a password, then sign in:\n  ${r.url}`)
     return 0
   } catch (e) { printError(e, { json }); return 1 } finally {
     if (app) { ;(app.admin.db as unknown as { flush?: () => void }).flush?.(); app.admin.db.close() }

@@ -4,17 +4,16 @@
 // 2026-11-23 (org-settings-shell): the sidebar, its heading, the crumb and the list are the shared ones in
 // components/app/SidebarLayout.tsx (an organization's sidebar uses the same); this file maps the registry onto them.
 // TES-881: Server admin is a level of its own (InstanceShell scope="server"); every page has the breadcrumb (TES-880).
-import { useState } from 'react'
-import { Link, useNavigate } from 'react-router'
 import { ShieldCheck } from 'lucide-react'
-import { matchesWords } from '@/lib/nav-rules' // TES-779
 import { useUpdateBadge } from '@/lib/updates' // TES-355
 import { orgHomePath, useCurrentOrg } from '@/lib/organizations'
 import { SERVER_ADMIN_HINT, SERVER_ADMIN_LABEL } from '@/components/app/ServerNav'
 import { CollapsibleSidebar, SidebarHeading, SidebarNav, type SidebarGroup } from '@/components/app/SidebarLayout'
 import { grouped, matches, nodePath } from '@/lib/nav-tree'
 import { adminDestinations, useAdminNav, useAdminSegments } from './nav'
-import { SearchField } from '@/components/app/SearchField'
+import { HubSearch } from '@/components/app/HubSearch' // TES-779
+import { instanceSettingsPath, useInstancePluginSettings } from '@/lib/plugin-settings'
+import { pluginPlaces } from '@/lib/settings-index'
 
 const COLLAPSED_KEY = 'adminNav.collapsed'
 
@@ -68,36 +67,10 @@ export function AdminSidebar() {
   )
 }
 
-/**
- * TES-779: a search over every Server admin page and sub-page (label, hint and keywords) above the
- * grouped list; while there is a query its matches replace the list. Enter opens the first, Escape clears.
- */
+/** TES-779: a search over every Server admin page, sub-page and plugin setting, above the grouped list. */
 function AdminNavSearch() {
   const { nodes } = useAdminNav()
-  const navigate = useNavigate()
-  const [q, setQ] = useState('')
-  const hits = q.trim() ? adminDestinations(nodes).filter((d) => matchesWords(`${d.label} ${d.hint ?? ''} ${d.trail.replace(/^Server admin( › )?/, '')} ${d.keywords}`, q)) : []
-  return (
-    <>
-      <div role="search" className="mx-2.5 mt-2 mb-1">
-        <SearchField type="search" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Find a page" aria-label="Find a Server admin page" inputClassName="h-8 text-sm" data-testid="admin-nav-search"
-          onKeyDown={(e) => {
-            if (e.key === 'Enter' && hits[0]) { navigate(hits[0].to); setQ('') }
-            if (e.key === 'Escape' && q) { e.preventDefault(); setQ('') }
-          }} />
-      </div>
-      {!q.trim() ? <AdminNavList /> : hits.length ? (
-        <ul aria-label="Matching pages" className="flex flex-col gap-0.5 px-2.5 py-1" data-testid="admin-nav-search-results">
-          {hits.map((d) => (
-            <li key={d.key}>
-              <Link to={d.to} onClick={() => setQ('')} title={d.hint} className="flex h-8 items-center gap-2.5 rounded-md px-2.5 text-sm text-muted-foreground outline-none hover:bg-accent/60 hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/50">
-                <d.icon className="size-4 shrink-0" />
-                <span className="min-w-0 truncate">{d.trail !== 'Server admin' && <span className="text-muted-foreground/80">{d.trail.replace(/^Server admin › /, '')} › </span>}<span className="text-foreground">{d.label}</span></span>
-              </Link>
-            </li>
-          ))}
-        </ul>
-      ) : <p className="px-5 py-2 text-sm text-muted-foreground">No page matches “{q.trim()}”.</p>}
-    </>
-  )
+  const plugins = useInstancePluginSettings().data?.plugins
+  const places = [...adminDestinations(nodes), ...pluginPlaces(plugins, `${SERVER_ADMIN_LABEL} › Modules & plugins`, instanceSettingsPath)]
+  return <HubSearch places={places} hub={SERVER_ADMIN_LABEL} placeholder="Find a page" label="Find a Server admin page" noun="page" testId="admin-nav-search" className="mx-2.5 mt-2 mb-1"><AdminNavList /></HubSearch>
 }

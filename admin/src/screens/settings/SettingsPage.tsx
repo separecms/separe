@@ -4,8 +4,6 @@
 // is delivery only (the log is Insights › Email log).
 import { Suspense, useState } from 'react'
 import { createPortal } from 'react-dom'
-import { modKey } from '@/components/app/common'
-import { searchSettings, type SettingsHit } from '@/lib/nav-rules' // TES-779
 import { Link, Navigate, useNavigate, useParams } from 'react-router'
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { useProject } from '@/lib/project'
@@ -19,7 +17,9 @@ import { SectionNotFound } from '@/components/app/StateScreen' // TES-809
 import type { ModuleName } from '@/lib/types'
 import { PageTabsSlot, pageColumn } from '@/components/app/layout'
 import { Select, SelectContent, SelectGroup, SelectItem, SelectLabel, SelectTrigger, SelectValue } from '@/components/ui/select'
-import { SearchField } from '@/components/app/SearchField'
+import { HubSearch } from '@/components/app/HubSearch' // TES-779
+import { useOutsidePlaces, useSettingsPlaces } from '@/lib/settings-index'
+import { useHashTarget } from '@/lib/hash-target'
 import * as pluginSettings from '@/lib/plugin-settings' // 2026-11-17 (a hook, not a screen: no lazy import)
 
 // Each section is its own chunk, loaded when it is opened (Settings used to download all of them with the first one).
@@ -117,7 +117,10 @@ export function SettingsPage() {
   // in Modules & plugins. TES-517 (A3): they have no entries in this navigation; Modules & plugins is the current section.
   const pluginList = pluginSettings.useProjectPluginSettings(p.pid)
   const sections = visibleSettings(p)
-  const [settingsQuery, setSettingsQuery] = useState('')
+  // TES-885: a search over the pages, the settings inside them and the plugins' settings, as ⌘K has them, and what people
+  // look for here that is somewhere else. A match inside a page opens it at the setting (#<id>).
+  const places = useSettingsPlaces(), outside = useOutsidePlaces()
+  useHashTarget()
   // TES-880: the section's tabs go under the <h1> of the tab's page (PageTabsSlot); until that header is there (a
   // page still loading, a page without one) they sit at the top of the column.
   const [tabsSlot, setTabsSlot] = useState<HTMLElement | null>(null)
@@ -133,7 +136,7 @@ export function SettingsPage() {
   const current = at?.kind === 'page' ? at.node : undefined
   const tab = at?.kind === 'page' ? at.page : undefined
   const currentId = pluginPage ? 'plugins' : current?.id
-  // TES-779, TES-822: the sections grouped by task, with a search over sections, their hints and tabs.
+  // TES-822: the sections grouped by task.
   const groups = grouped(SETTINGS, sections)
   const navClass = (on: boolean) => cn('inline-flex h-8 shrink-0 items-center gap-2 rounded-md px-3 text-sm font-medium transition-colors focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none',
     on ? 'bg-accent text-accent-foreground' : 'text-muted-foreground hover:bg-accent/60 hover:text-foreground')
@@ -162,13 +165,14 @@ export function SettingsPage() {
   return (
     <div className="flex h-full flex-col md:flex-row">
       <nav aria-label="Settings sections" className="hidden w-56 shrink-0 flex-col overflow-y-auto border-r p-3 md:flex" data-settings-nav="">
-        <SettingsSearch sections={sections} query={settingsQuery} setQuery={setSettingsQuery} navClass={navClass} />
-        {!settingsQuery.trim() && groups.map((g) => (
-          <div key={g.label} className="mb-3 flex flex-col gap-0.5 last:mb-0">
-            <h2 className="px-3 pt-1 pb-1 text-xs font-medium text-muted-foreground">{g.label}</h2>
-            {g.items.map(link)}
-          </div>
-        ))}
+        <HubSearch places={places} outside={outside} hub={SETTINGS.label} placeholder="Find a setting" label="Find a setting" noun="setting" testId="settings-search" className="mb-3">
+          {groups.map((g) => (
+            <div key={g.label} className="mb-3 flex flex-col gap-0.5 last:mb-0">
+              <h2 className="px-3 pt-1 pb-1 text-xs font-medium text-muted-foreground">{g.label}</h2>
+              {g.items.map(link)}
+            </div>
+          ))}
+        </HubSearch>
       </nav>
       {/* Phones: one picker with every section by group. */}
       <div className="shrink-0 border-b px-4 py-2.5 md:hidden">
@@ -195,37 +199,6 @@ export function SettingsPage() {
           {tabs && (tabsSlot ?? tabsTop) && createPortal(tabs, (tabsSlot ?? tabsTop)!)}
         </div>
       </div>
-    </div>
-  )
-}
-
-/**
- * TES-779: find a settings page by its words: the sections' labels and hints and their tabs ("webhooks"
- * finds API › Webhooks). The matches replace the groups while there is a query; Enter opens the first, Escape clears.
- */
-function SettingsSearch({ sections, query, setQuery, navClass }: { sections: NavNode<any>[]; query: string; setQuery: (q: string) => void; navClass: (on: boolean) => string }) {
-  const p = useProject()
-  const navigate = useNavigate()
-  const hits = searchSettings(sections, query)
-  const to = (h: SettingsHit) => p.to('settings', h.id, h.tab && h.tab.id !== sections.find((s) => s.id === h.id)?.pages?.[0]?.id ? h.tab.id : undefined)
-  return (
-    <div className="mb-3 flex flex-col gap-0.5" role="search">
-      <SearchField type="search" value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Find a setting" aria-label="Find a setting" inputClassName="h-8 text-sm" data-testid="settings-search"
-          onKeyDown={(e) => {
-            if (e.key === 'Enter' && hits[0]) { navigate(to(hits[0])); setQuery('') }
-            if (e.key === 'Escape' && query) { e.preventDefault(); setQuery('') }
-          }} className="mb-1" />
-      {query.trim() && (hits.length
-        ? <ul aria-label="Matching settings" className="flex flex-col gap-0.5" data-testid="settings-search-results">
-            {hits.map((h) => (
-              <li key={`${h.id}/${h.tab?.id ?? ''}`}>
-                <Link to={to(h)} onClick={() => setQuery('')} className={cn(navClass(false), 'w-full')}>
-                  {h.tab ? <span className="min-w-0 truncate"><span className="text-muted-foreground">{h.label} › </span>{h.tab.label}</span> : <span className="min-w-0 truncate">{h.label}</span>}
-                </Link>
-              </li>
-            ))}
-          </ul>
-        : <p className="px-3 py-2 text-sm text-muted-foreground">No setting matches “{query.trim()}”. Try {modKey}K for content and tools.</p>)}
     </div>
   )
 }

@@ -1,10 +1,10 @@
 ---
-updated: 2026-12-23
+updated: 2026-12-24
 ---
 
 # Error codes: media, files and forms
 
-The error codes of forms and private files, transcripts, the media library and other files.
+The error codes of forms and private files, transcripts, the media library and attachments.
 
 Every code, with the page it is on, is listed on [Error codes](../error-codes.md). Credentials, errors, paging and the other conventions of every route are on the [HTTP API reference](../../http-api.md) page.
 
@@ -13,7 +13,7 @@ Every code, with the page it is on, is listed on [Error codes](../error-codes.md
 - [Forms and private files](#forms-and-private-files)
 - [Transcripts](#transcripts)
 - [Media error codes](#media-error-codes)
-- [Other files error codes](#other-files-error-codes)
+- [Attachments error codes](#attachments-error-codes)
 
 ## Forms and private files
 
@@ -139,9 +139,9 @@ GET /p/<project>/v1/transcripts/<dataset>/<documentId>.vtt?field=<path>
 - **`overloaded`**: retry after the delay. Cached sizes are served without waiting. `details.queued` is `true` when the transform is still being made, so a retry finds it. Public image URLs (`/images/…`) never answer with it: they serve the stored file, or the cached optimized rendition, with `Cache-Control: no-store` and `X-Image-Fallback` ([Under load](../../../guides/images-and-media/images.md#under-load)). Neither do private files (signed form uploads, comment attachments, files of the files area): they answer `200` with the stored file and `X-Image-Fallback: original`, never cached. The Studio's image editor still answers with it. For busy sites, put a CDN in front of `/images/`.
 - **`media_url_invalid`**: Set it to scheme and host only, e.g. `https://cdn.example.com`. `separe api POST media/rewrite-urls` reports it as `400`.
 
-## Other files error codes
+## Attachments error codes
 
-[Other files](../assets.md#other-files) lists the routes.
+[Attachments](../assets.md#attachments) lists the routes.
 
 - **`403 forbidden`** with `details.required: "files:manage"`: the caller has the permission in no dataset of the project (or, for the orphans report, not in every dataset).
 - **`404 file_not_found`**: no such file, or not one the caller may manage. The message never repeats the id.

@@ -37,7 +37,7 @@ export type Permission = 'content:read' | 'content:write' | 'content:publish' | 
   | 'dictionary:register'
   // 0.34 (TES-365): read the project's activity log (who did what, where and how). Admins have it; roles can grant it.
   | 'activity:read'
-  // TES-587: manage the files outside the media library (Media › Other files: comment attachments, form uploads, plugin
+  // TES-587: manage the files outside the media library (Media › Attachments: comment attachments, form uploads, plugin
   // sources): list, download, delete, copy to the library, the orphans report. Admins have it; custom roles can grant it.
   | 'files:manage'
   // 0.37 (TES-372): use the server's LLM in this project (AI actions, the assistant, AI translation, plugins' ctx.llm).

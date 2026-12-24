@@ -486,15 +486,15 @@ test.describe('admin area', () => {
     const menu = page.getByRole('menu')
     // The role is under the name: a superadmin outside a project is the server's admin.
     await expect(menu.getByTestId('account-roles')).toHaveText('Server admin')
-    await expect(menu.getByRole('menuitem', { name: 'My profile' })).toBeVisible()
-    await expect(menu.getByRole('menuitem', { name: 'Account settings' })).toBeVisible()
+    await expect(menu.getByRole('menuitem', { name: 'Profile', exact: true })).toBeVisible()
+    await expect(menu.getByRole('menuitem', { name: 'Account', exact: true })).toBeVisible()
     await expect(menu.getByRole('menuitem', { name: 'Server admin' })).toBeVisible()
     await expect(menu.getByRole('menuitem', { name: 'Help', exact: true })).toBeVisible()
     await expect(menu.getByRole('menuitem', { name: /What.s new/ })).toBeVisible()
     await expect(menu.getByRole('menuitem', { name: 'Log out' })).toBeVisible()
     for (const gone of ['All projects', 'Users', 'Instance firewall', 'Instance analytics'])
       await expect(menu.getByRole('menuitem', { name: gone, exact: true }), gone).toHaveCount(0)
-    // 2026-12-11: My profile is one click away.
+    // 2026-12-11: Profile is one click away.
     await menu.getByTestId('account-profile').click()
     await expect(page).toHaveURL(/\/admin\/account\/profile$/)
   })

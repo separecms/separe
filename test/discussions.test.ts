@@ -327,7 +327,7 @@ test('attachments: upload, send with a reply, signed URL, private to the project
   assert.equal(signed.status, 200, signed.text)
   assert.equal((await h.call('GET', url.pathname, { anonymous: true })).status, 401)
   assert.equal((await h.call('GET', url.pathname, as(noDisc))).status, 403)
-  // 0.121: Other files lists it with a signed URL that opens without a credential (it answered 404).
+  // 0.121: Attachments lists it with a signed URL that opens without a credential (it answered 404).
   const other$ = (await h.call('GET', `${V}/files?source=discussions`)).json.files.find((f: { id: string }) => f.id.endsWith(`:${aid}`))
   const fu = new URL(other$.url)
   assert.equal((await h.call('GET', `${fu.pathname}${fu.search}`, { anonymous: true })).status, 200)
@@ -485,7 +485,7 @@ test('AI agents: posting follows their autonomy; moderation is on the fixed floo
   assert.doesNotThrow(() => runInAiCall({ ...scope, floorApproved: true }, () => discussions(h.app).update(ctx, d1, { pinned: false })))
 })
 
-test('Other files: discussion attachments are a file source (listed once, linked to the discussion), count in storage and are never orphans', async () => {
+test('Attachments: discussion attachments are a file source (listed once, linked to the discussion), count in storage and are never orphans', async () => {
   const F = `${V}/files`
   const list = await h.call('GET', `${F}?source=discussions`)
   assert.equal(list.status, 200, list.text)
@@ -580,7 +580,7 @@ test('review 3: a locked discussion changes only by project admins (title, categ
   assert.equal((await h.call('PATCH', `${D}/${id}`, { body: { answerId: rep.json.post.id, title: 'Admins may' } })).status, 200, 'an admin still may')
 })
 
-test('review 4: Other files applies the discussions read rule (a token without a person needs discussions:write)', async () => {
+test('review 4: Attachments applies the discussions read rule (a token without a person needs discussions:write)', async () => {
   const tok = await h.token(['files:manage', 'discussions:read'])
   assert.equal((await h.call('GET', D, { token: tok })).json.error?.code, 'discussions_forbidden')
   const files = await h.call('GET', `${V}/files?source=discussions`, { token: tok })

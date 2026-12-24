@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-23
+updated: 2026-12-24
 ---
 
 # Schedule a post
@@ -29,7 +29,26 @@ Click **Cancel schedule** in the bottom bar. The post stays a draft. To move it 
 2. Choose **Month**, **Week** or **List**.
 3. Drag a post to another day to move it.
 
-**Plan a draft** puts an unfinished post on a day. This is only a plan for your team: it does not publish anything.
+Click an entry to see what it is. **Move to…** there also changes the day and the time.
+
+## Plan a post that does not exist yet
+
+1. In the **Calendar**, point at a day and click **+**. Or click **Plan a draft** at the top.
+2. Choose the type and write a title.
+3. Click **Create draft**, or **Create and open** to start writing.
+
+This is only a plan for your team: it does not publish anything. When the text is ready, schedule it.
+
+**Show empty days** marks the days that have nothing yet.
+
+## See the plan in your own calendar
+
+1. In the **Calendar**, click **Subscribe**.
+2. Give it a name and click **Create feed address**.
+3. Copy the address. You see it only once.
+4. In Google Calendar, Apple Calendar or Outlook, add a calendar from a web address and paste it.
+
+Do not send the address to others. Whoever has it sees the calendar as you do. To close it, click **Subscribe** again, then the bin next to it, and **Revoke**.
 
 ## Common questions
 

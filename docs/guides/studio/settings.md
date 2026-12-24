@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-23
+updated: 2026-12-24
 ---
 
 # Studio: Settings and your account
@@ -18,7 +18,7 @@ The tour of the other screens, and the list of these pages, is on [Studio](../st
 
 ## Account
 
-**Account** (`/admin/account/<section>`) is your personal dashboard. Open it from the account menu (**Account settings**, or **My profile** for the Profile section) or with `⌘K`. It uses the settings layout: the sections are listed on the left from 768 px up, and in an **Account /** picker on phones. `/admin/account` opens the Overview. On a server with one organization there is no Overview: `/admin/account` opens **Profile** ([One organization](../studio.md#one-organization)).
+**Account** (`/admin/account/<section>`) is your personal dashboard. Open it from the account menu (**Account**, or **Profile** for that section) or with `⌘K`. It uses the settings layout: the sections are listed on the left from 768 px up, and in an **Account /** picker on phones. `/admin/account` opens the Overview. On a server with one organization there is no Overview: `/admin/account` opens **Profile** ([One organization](../studio.md#one-organization)).
 
 - **Overview** (servers with several organizations): you as others see you, status tiles and your places.
   - The card on top shows your picture, name, pronouns, job title, email, when you joined and your last sign-in. With the profiles module on it adds your bio, your links and who sees your profile, or asks you to complete it. **Edit profile** opens Profile.
@@ -80,9 +80,14 @@ Related pages are tabs of one section (`/settings/<section>/<tab>`). On a comput
 
 A search field sits above the groups:
 
-- It matches a section by its name and description, and a tab by its name. *Webhook* finds **API** and **API › Webhooks**.
-- While there is a query, the matches replace the groups.
-- **Enter** opens the first match. **Escape** clears the field.
+- It finds sections, tabs and the settings inside them, by name, description and the words people use: *2fa* finds **Two-factor**, *sitemap* the permalinks and the SEO plugin's sitemap page.
+- It finds the settings of plugins that are on, too. For admins, a module or plugin that is off leads to its switch.
+- A match inside a page opens the page at that setting and marks it for a moment. The address has the setting (`/settings/media#m-alt`), so you can share it.
+- An arrow marks up to three matches outside Settings: a tool of the project (**Schema**, **SEO**), a document such as **Site settings**, or a page of your account.
+- **Search all** continues in `⌘K` with the same words.
+- **Enter** opens the first match, the arrow keys move through them, and **Escape** clears the field.
+
+The search lists only what you may open. `⌘K` finds the same settings, and **Find a page** in Server admin works the same way.
 
 Each person sees the sections they can use. An admin sees them all. Without the admin role, a section or tab is listed only with the permission its work needs:
 
@@ -100,7 +105,7 @@ The sections:
   - **Transfer project** (administrators of the project's organization and the instance admin): **Transfer…** moves the project to another organization, with a preview first ([Transferring a project](../organizations.md#transferring-a-project)).
   - **Archive project** (admins): makes the project read-only and hides it from the project list. A banner on every page of an archived project offers **Unarchive**. See [Archiving a project](../access-control.md#archiving-a-project).
   - **Delete project** (project owners and admins, the organization's administrators and the instance admin): turns off its website and API at once and removes it for everyone. Type the project ID to confirm. It can be restored for 90 days ([Deleted projects](../projects.md#deleted-projects)).
-- **Websites**: the one place to connect a website.
+- **Websites**: the one place to connect a website. What visitors see (the website's name, logo and SEO defaults) is content: the page links to the document that holds it, **Site settings** in the templates and the demo.
   - **Connect a website** asks for the address and framework. It allows the address (CORS), sets the draft preview URL, makes a preview secret when the project has none, creates a read token, and shows the values for the site's env file. When the project has a website at another address, it asks whether this is the website's new address or another website.
   - **Draft preview**: the preview URL and the preview secret, with **Test preview URL** ([Visual editing](../visual-editing.md#set-up-a-site)).
   - **Add website** publishes the same content to several websites. It asks for the names and addresses, shows what changes, and gives the existing documents to your first website ([Add a second website](../multisite.md#add-a-second-website)). **Your websites** then lists them. Open one to change its name, address, preview URL and languages. The arrows change the order, and the first website is the one links use when a document is on several.
@@ -128,7 +133,7 @@ The sections:
 - **Feeds**: with the feeds module. In two tabs: Website feeds (RSS, Atom and JSON, and where feeds are served under Advanced) and Custom feeds (XML, JSON and CSV) ([Feeds](../feeds.md)).
 - **AI**: whether the project has AI, who may use it, its models, budget, knowledge sources, instructions, agents and AI activity. It has four tabs: **Settings**, **Instructions**, **Agents** and **Activity** ([Server AI › Settings › AI in a project](../ai/projects.md#settings--ai-in-a-project)).
 - **Members**: up to six tabs.
-  - **Members** has the members, with invitations to a pasted list and bulk role changes ([Inviting people](../access-control/members.md#inviting-people), [Bulk changes](../access-control/members.md#in-a-project)).
+  - **Members** has the members. Above the list, admins see whether two-factor is required and who sees the members' emails, each with a link to where it changes; **Member emails** is under the list. The tab also has invitations to a pasted list and bulk role changes ([Inviting people](../access-control/members.md#inviting-people), [Bulk changes](../access-control/members.md#in-a-project)).
   - **Invitations** (admins): the invitations and their status, with **Resend** and **Revoke**.
   - **Roles** has the custom roles with their permissions, scopes and limits on changes, and lists the organization's roles ([Custom roles](../access-control/members.md#custom-roles)). Every role select lists **Built-in**, **Project roles** and **Organization roles**.
   - **Two-factor** (admins): the project's two-factor policy, next to **Roles** as in an organization's settings ([Two-factor authentication required by policy](../access-control/accounts.md#two-factor-authentication-required-by-policy)). The **Members** tab filters who has it on or off.
@@ -144,7 +149,7 @@ The sections:
     - **Acts as an AI agent**, with the agents module, for *Agent or robot* (and under **Advanced** for *Website or script*): the token works as one of your custom agents ([Tokens that act as an agent](../custom-agents.md#tokens-that-act-as-an-agent)).
     - The secret is shown once.
     - The list shows each token's role, prefix, last use and who created it: a person or an agent, or *creator unknown* when not recorded. A linked token shows *acts as \<agent\>*.
-  - **Connections** (`settings/api/connections`): **Connect an agent** opens the one Connect dialog of the Studio. It shows how to connect with your account, per client: the terminal command, Claude Code, the JSON config and the URL for claude.ai. Nothing to copy but a command; no secret.
+  - **Connections** (`settings/api/connections`) is for agents that work from outside, such as Claude Code; Separe's own agents are under **AI › Agents**, and each page links to the other. **Connect an agent** opens the one Connect dialog of the Studio. It shows how to connect with your account, per client: the terminal command, Claude Code, the JSON config and the URL for claude.ai. Nothing to copy but a command; no secret.
     - The same dialog opens from the Getting started checklist, Submissions, and Organization settings › API. Account › Connections and the New project page show the same steps inline.
     - A robot gets a token instead: **New agent token** opens the Tokens tab's dialog with **Agent or robot** chosen.
     - The tab lists connected OAuth apps, and per-token limits and agent policies. **Edit** on a token also links it to a custom agent or removes the link.

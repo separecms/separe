@@ -1,4 +1,4 @@
-// TES-587: one file of Other files in a side sheet (?file=<id>): a preview (image, PDF, video, audio, text), its facts,
+// TES-587: one file of Attachments in a side sheet (?file=<id>): a preview (image, PDF, video, audio, text), its facts,
 // where it is used (links to the comment, submission or document), and the actions. The preview loads through the
 // file's signed URL; text is fetched and shown as text (never as HTML), only the first 256 KB.
 import { useEffect, useState } from 'react'

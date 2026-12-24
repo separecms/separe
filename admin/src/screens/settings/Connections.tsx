@@ -26,8 +26,9 @@ export function ConnectionsSettings() {
   ]
   return (
     <div className="space-y-6">
-      <SettingsHeader title="Connections" description="Connect Claude Code, Cursor or any MCP client: it reads the schema, writes drafts, validates and uploads assets. People review and publish." />
-      <ConnectAgentCard
+      <SettingsHeader title="Connections" description={<>Connect Claude Code, Cursor or any MCP client: it reads the schema, writes drafts, validates and uploads assets. People review and publish.
+        {p.moduleOn('ai') && <> Separe's own agents, which work inside the project, are in <Link to={p.to('settings', 'ai', 'agents')} className="underline underline-offset-4" data-testid="connections-ai-agents">AI › Agents</Link>.</>}</>} />
+      <ConnectAgentCard id="connect-agent"
         description={<>People connect with their own account (no secret to copy). CI, builds and shared bots get an agent token from the Tokens tab (draft-only: {AGENT_PERMISSIONS.map((x, i) => <span key={x}>{i ? ', ' : ''}<code className="font-mono text-xs">{x}</code></span>)}).</>}
         actions={p.can('admin') && <Button variant="outline" asChild><Link to={`${p.to('settings', 'api', 'tokens')}?${NEW_PROJECT_AGENT_TOKEN}`}>New agent token</Link></Button>} />
       <div className="divide-y">

@@ -106,7 +106,7 @@ import { registerBrand } from './routes/brand.ts' // TES-830
 import { registerCalendar } from './routes/calendar.ts' // TES-501
 import { registerPreviewLinks } from './routes/preview-links.ts' // TES-561
 import { registerSharing } from './routes/sharing.ts' // TES-556
-import { registerFiles } from './routes/files.ts' // TES-587: Other files
+import { registerFiles } from './routes/files.ts' // TES-587: Attachments
 import { registerMentions } from './routes/mentions.ts' // TES-482 (N3)
 import { registerSearch } from './routes/search.ts' // TES-432
 import { registerPassages } from './routes/passages.ts' // TES-763
@@ -960,7 +960,7 @@ export function createHttpApp(app: App) {
   registerCalendar(core, app, h) // TES-501: the publishing calendar
   registerPreviewLinks(core, app, h) // TES-561: preview links hosted by this server and their public page /preview/<token>
   registerSharing(core, app, h) // TES-556: restricted documents, who has access to a document
-  registerFiles(core, app, h) // TES-587: Other files (files:manage), the orphans report, storage by source
+  registerFiles(core, app, h) // TES-587: Attachments (files:manage), the orphans report, storage by source
   registerMentions(core, app, h) // TES-482 (N3): who may be mentioned in page text
   registerSearch(core, app, h) // TES-432: full-text search and the search index
   registerPassages(core, app, h) // TES-763: passages of documents and the text of files

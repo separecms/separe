@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-22
+updated: 2026-12-24
 ---
 
 # Trash
@@ -24,14 +24,7 @@ Drafts, publishing and history are on [Drafts and publishing](../drafts-and-publ
 
 ## Restore a deleted document
 
-In the Studio:
-
-1. Open **Trash** in the sidebar.
-2. Find the document. Search by title or id, or use **Filter** for the type, who deleted it and when. **Display** sorts by when it was deleted, the title or the type, groups the rows by type or by who deleted them, and picks the columns. The list header is the same as on every list ([Lists and views](../studio/lists-and-views.md#the-list-header)), with **Copy link to this view**.
-3. Select it. It opens on [its own page](#the-item-page) with its last version, read-only.
-4. Choose **Restore**.
-
-You can also choose **Restore** in the list row without opening the item.
+Step by step in the Studio: [Get something back from the Trash](../../manual/create-and-edit.md#get-something-back-from-the-trash).
 
 Restore brings the document back as it was:
 
@@ -39,7 +32,7 @@ Restore brings the document back as it was:
 - A document that was never published comes back as a draft.
 - If you may not publish, it comes back as a draft.
 
-Choose **Restore as draft** to bring back only a draft. Select several items (`X` selects the focused row) to restore them together: the bulk bar takes the place of the list header, with **Restore** and, for admins, **Delete permanently**.
+**Restore as draft** brings back only a draft. Several items can be restored together: `X` selects the focused row, and the bulk bar has **Restore** and, for admins, **Delete permanently**.
 
 When a document that had both versions comes back as a draft only (you chose **Restore as draft**, or you may not publish):
 
@@ -47,7 +40,9 @@ When a document that had both versions comes back as a draft only (you chose **R
 - It stays in the document's [history](../drafts-and-publishing.md#history-and-restore). The Studio says so, and the API answers a `published_version_not_restored` warning with the revision.
 - To make it live again, open **History**, choose that revision, **Restore this version** and publish. This replaces the draft. The draft's changes stay in History.
 
-Deleting a document in the editor shows **Moved to Trash** with **Undo**. Undo restores it at once.
+Deleting a document in the editor shows **Moved to Trash** with **Undo**, which restores it at once.
+
+The Trash has the same [list header](../studio/lists-and-views.md#the-list-header) as every list. It filters by type, by who deleted the item and when, and sorts by when it was deleted, the title or the type.
 
 ### Over the API
 
@@ -143,9 +138,7 @@ The body shows the deleted document the way the editor lays it out, read-only:
 
 A published restore is checked like a publish. If another document took its slug or URL in the meantime, the restore fails with `409 restore_conflict`. The message names the field.
 
-1. Restore it as a draft: **Restore as draft** in the Studio, or `"as": "draft"`.
-2. Change the slug in the editor.
-3. Publish.
+Restore it as a draft instead (`"as": "draft"` over the API), change the slug and publish. In the Studio: [Get something back from the Trash](../../manual/create-and-edit.md#get-something-back-from-the-trash).
 
 ## Restore a page with its child pages
 
@@ -165,7 +158,7 @@ A published restore moves every version of the child pages. A restore as a draft
 
 Project admins can delete an item for good. It cannot be undone.
 
-In the Studio, choose **Delete permanently** on the item's page or in its row menu, and confirm. Select several items to delete them together.
+In the Studio, **Delete permanently** is on the item's page, in its row menu and in the bulk bar. It asks first.
 
 Over the API, in a Studio session:
 

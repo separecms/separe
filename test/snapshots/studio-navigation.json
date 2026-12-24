@@ -112,7 +112,7 @@
    "icon": "Workflow",
    "section": "work",
    "hint": "Run steps when content changes",
-   "help": "guides/automations.md"
+   "help": "manual/automations.md"
   },
   {
    "id": "analytics",
@@ -1157,10 +1157,14 @@
     "firewall/one": "→ ai"
    },
    "search": {
-    "webhook": "api",
-    "API tokens": "api",
+    "webhook": "",
+    "API tokens": "",
     "retention": "",
-    "agents": "ai ai/agents",
+    "agent": "ai/agents api/connections#connect-agent ai api/connections#api-public-description",
+    "schema": "api/connections api/connections#api-public-description",
+    "seo": "plugin-settings/seo plugin-settings/seo/crawlers plugin-settings/seo/brand",
+    "sitemap": "plugin-settings/seo/crawlers plugin-settings/seo/crawlers#setting-sitemapLimit",
+    "2fa": "",
     "nothing like this": ""
    }
   },
@@ -1288,10 +1292,14 @@
     "firewall/one": "→ ai"
    },
    "search": {
-    "webhook": "api",
-    "API tokens": "api",
+    "webhook": "",
+    "API tokens": "",
     "retention": "",
-    "agents": "ai ai/agents",
+    "agent": "ai/agents api/connections#connect-agent ai api/connections#api-public-description",
+    "schema": "api/connections api/connections#api-public-description",
+    "seo": "plugin-settings/seo plugin-settings/seo/crawlers plugin-settings/seo/brand",
+    "sitemap": "plugin-settings/seo/crawlers plugin-settings/seo/crawlers#setting-sitemapLimit",
+    "2fa": "",
     "nothing like this": ""
    }
   },
@@ -1415,10 +1423,14 @@
     "firewall/one": "→ languages"
    },
    "search": {
-    "webhook": "api",
-    "API tokens": "api",
+    "webhook": "",
+    "API tokens": "",
     "retention": "",
-    "agents": "ai ai/agents",
+    "agent": "ai/agents api/connections#connect-agent ai api/connections#api-public-description",
+    "schema": "api/connections api/connections#api-public-description",
+    "seo": "plugin-settings/seo plugin-settings/seo/crawlers plugin-settings/seo/brand",
+    "sitemap": "plugin-settings/seo/crawlers plugin-settings/seo/crawlers#setting-sitemapLimit",
+    "2fa": "",
     "nothing like this": ""
    }
   },
@@ -1532,10 +1544,14 @@
     "firewall/one": "firewall"
    },
    "search": {
-    "webhook": "api",
-    "API tokens": "api",
+    "webhook": "",
+    "API tokens": "",
     "retention": "",
-    "agents": "ai ai/agents",
+    "agent": "ai/agents api/connections#connect-agent ai api/connections#api-public-description",
+    "schema": "api/connections api/connections#api-public-description",
+    "seo": "plugin-settings/seo plugin-settings/seo/crawlers plugin-settings/seo/brand",
+    "sitemap": "plugin-settings/seo/crawlers plugin-settings/seo/crawlers#setting-sitemapLimit languages languages/languages#sec-permalinks",
+    "2fa": "",
     "nothing like this": ""
    }
   },
@@ -1624,10 +1640,14 @@
     "firewall/one": "firewall"
    },
    "search": {
-    "webhook": "api api/webhooks notifications",
-    "API tokens": "api api/tokens",
+    "webhook": "api/webhooks api notifications notifications/channels",
+    "API tokens": "api/tokens api",
     "retention": "retention",
-    "agents": "ai ai/agents",
+    "agent": "ai/agents api/connections#connect-agent ai api/connections#api-public-description client-details",
+    "schema": "api api/connections api/connections#api-public-description",
+    "seo": "plugin-settings/seo plugin-settings/seo/crawlers plugin-settings/seo/brand",
+    "sitemap": "plugin-settings/seo/crawlers plugin-settings/seo/crawlers#setting-sitemapLimit languages languages/languages#sec-permalinks",
+    "2fa": "members/two-factor",
     "nothing like this": ""
    }
   },
@@ -1762,10 +1782,14 @@
     "firewall/one": "module firewall is off"
    },
    "search": {
-    "webhook": "api",
-    "API tokens": "api",
+    "webhook": "",
+    "API tokens": "",
     "retention": "",
-    "agents": "",
+    "agent": "api/connections#connect-agent api/connections#api-public-description",
+    "schema": "api/connections api/connections#api-public-description",
+    "seo": "plugin-settings/seo plugin-settings/seo/crawlers plugin-settings/seo/brand",
+    "sitemap": "plugin-settings/seo/crawlers plugin-settings/seo/crawlers#setting-sitemapLimit",
+    "2fa": "",
     "nothing like this": ""
    }
   },
@@ -1896,10 +1920,14 @@
     "firewall/one": "module firewall is off"
    },
    "search": {
-    "webhook": "api",
-    "API tokens": "api",
+    "webhook": "",
+    "API tokens": "",
     "retention": "",
-    "agents": "ai ai/agents",
+    "agent": "ai/agents api/connections#connect-agent ai api/connections#api-public-description",
+    "schema": "api/connections api/connections#api-public-description",
+    "seo": "plugin-settings/seo plugin-settings/seo/crawlers plugin-settings/seo/brand",
+    "sitemap": "plugin-settings/seo/crawlers plugin-settings/seo/crawlers#setting-sitemapLimit",
+    "2fa": "",
     "nothing like this": ""
    }
   },
@@ -2012,10 +2040,14 @@
     "firewall/one": "module firewall is off"
    },
    "search": {
-    "webhook": "api api/webhooks",
-    "API tokens": "api api/tokens",
+    "webhook": "api/webhooks api",
+    "API tokens": "api/tokens api",
     "retention": "retention",
-    "agents": "",
+    "agent": "api/connections#connect-agent api/connections#api-public-description client-details",
+    "schema": "api api/connections api/connections#api-public-description",
+    "seo": "plugin-settings/seo plugin-settings/seo/crawlers plugin-settings/seo/brand",
+    "sitemap": "plugin-settings/seo/crawlers plugin-settings/seo/crawlers#setting-sitemapLimit languages languages/languages#sec-permalinks",
+    "2fa": "members/two-factor",
     "nothing like this": ""
    }
   },
@@ -2116,10 +2148,14 @@
     "firewall/one": "module firewall is off"
    },
    "search": {
-    "webhook": "api api/webhooks notifications",
-    "API tokens": "api api/tokens",
+    "webhook": "api/webhooks api notifications notifications/channels",
+    "API tokens": "api/tokens api",
     "retention": "retention",
-    "agents": "ai ai/agents",
+    "agent": "ai/agents api/connections#connect-agent ai api/connections#api-public-description client-details",
+    "schema": "api api/connections api/connections#api-public-description",
+    "seo": "plugin-settings/seo plugin-settings/seo/crawlers plugin-settings/seo/brand",
+    "sitemap": "plugin-settings/seo/crawlers plugin-settings/seo/crawlers#setting-sitemapLimit languages languages/languages#sec-permalinks",
+    "2fa": "members/two-factor",
     "nothing like this": ""
    }
   },
@@ -2222,10 +2258,14 @@
     "firewall/one": "firewall"
    },
    "search": {
-    "webhook": "api api/webhooks",
-    "API tokens": "api api/tokens",
+    "webhook": "api/webhooks api",
+    "API tokens": "api/tokens api",
     "retention": "",
-    "agents": "ai ai/agents",
+    "agent": "ai/agents api/connections#connect-agent ai api/connections#api-public-description",
+    "schema": "api api/connections api/connections#api-public-description",
+    "seo": "plugin-settings/seo plugin-settings/seo/crawlers plugin-settings/seo/brand",
+    "sitemap": "plugin-settings/seo/crawlers plugin-settings/seo/crawlers#setting-sitemapLimit languages languages/languages#sec-permalinks",
+    "2fa": "",
     "nothing like this": ""
    }
   },
@@ -2349,10 +2389,14 @@
     "firewall/one": "→ languages"
    },
    "search": {
-    "webhook": "api",
-    "API tokens": "api",
+    "webhook": "",
+    "API tokens": "",
     "retention": "",
-    "agents": "ai ai/agents",
+    "agent": "ai/agents api/connections#connect-agent ai api/connections#api-public-description",
+    "schema": "api/connections api/connections#api-public-description",
+    "seo": "plugin-settings/seo plugin-settings/seo/crawlers plugin-settings/seo/brand",
+    "sitemap": "plugin-settings/seo/crawlers plugin-settings/seo/crawlers#setting-sitemapLimit",
+    "2fa": "",
     "nothing like this": ""
    }
   }
