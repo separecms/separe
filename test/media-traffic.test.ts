@@ -112,12 +112,12 @@ test('retention, a purge and the project sizes include the media tables', async 
   const c = analytics(app), store = c.store(), now = Date.now()
   const old = dayOf(now) - 800 * DAY
   store.write({ ...newBatch(), media: { days: [{ ...noCounts(), project: pid, bucket: old, dataset: 'production', file: 'a'.repeat(40), missing: false, by: 'website', n: 1 }], origins: [], seen: [{ project: pid, dataset: 'production', file: 'a'.repeat(40), last: old }] } })
-  store.setMeta('media_trimmed', '0')
+  store.setMark('media_trimmed', '0')
   await c.compact()
   const n = (t: string, p: string) => (store.db.prepare(`SELECT count(*) AS n FROM ${t} WHERE project = ? AND ${t === 'file_seen' ? 'last' : 'bucket'} <= ?`).get(p, old) as { n: number }).n
   assert.equal(n('file_day', pid), 0)
   assert.equal(n('file_seen', pid), 0)
-  assert.equal(store.getMeta('media_trimmed'), String(dayOf(now)))
+  assert.equal(store.mark('media_trimmed'), String(dayOf(now)))
   store.purge('capped')
   for (const t of ['file_day', 'file_origin_day', 'file_seen']) assert.equal((store.db.prepare(`SELECT count(*) AS n FROM ${t} WHERE project = 'capped'`).get() as { n: number }).n, 0, t)
 })

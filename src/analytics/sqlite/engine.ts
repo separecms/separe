@@ -10,7 +10,7 @@
 import { existsSync } from 'node:fs'
 import { join } from 'node:path'
 import { performance } from 'node:perf_hooks'
-import type { AnalyticsEngine, ContentDay, DayNames, EngineOptions, HourNames, Known, KnownRequest, RetentionPolicy } from '../engine.ts'
+import { HEALTHY, type AnalyticsEngine, type ContentDay, type DayNames, type EngineHealth, type EngineOptions, type HourNames, type Known, type KnownRequest, type RetentionPolicy } from '../engine.ts'
 import type { Batch } from '../batch.ts'
 import { Approx } from '../filters.ts'
 import { mediaNames } from '../media-store.ts'
@@ -39,6 +39,8 @@ function settled<T>() { let resolve!: (v: T) => void; const promise = new Promis
 export class SqliteEngine implements AnalyticsEngine {
   readonly name = 'sqlite'
   readonly file: string
+  get location(): string { return this.file }
+  health(): EngineHealth { return HEALTHY }
   readonly reader: Reader
   #o: EngineOptions
   #store: AnalyticsStore | null = null
@@ -78,8 +80,8 @@ export class SqliteEngine implements AnalyticsEngine {
   addAlertEvent(e: Omit<AlertEventRow, 'id'>): number { return this.store().addAlertEvent(e) }
   setAlertNotified(id: number, notified: string): void { this.store().setAlertNotified(id, notified) }
   setContentDay(project: string, day: string, rows: ContentDay[], now: number): void { this.store().setContentDay(project, day, rows, now); this.reader.changed() }
-  mark(key: string): string | null { return this.exists() ? this.store().getMeta(key) : null }
-  setMark(key: string, value: string): void { this.store().setMeta(key, value) }
+  mark(key: string): string | null { return this.exists() ? this.store().mark(key) : null }
+  setMark(key: string, value: string): void { this.store().setMark(key, value) }
 
   // ---------------------------------------------------------------------------------------------- reading
   async read<K extends ReadName>(name: K, input: ReadInput<K>, approx: Approx = new Approx()): Promise<ReadOutput<K>> {
@@ -110,7 +112,7 @@ export class SqliteEngine implements AnalyticsEngine {
   erase(project: string): Promise<boolean> {
     const running = this.#erases.get(project)
     if (running) return running.done
-    this.store().setMeta(ERASE + project, String(Date.now()))
+    this.store().setMark(ERASE + project, String(Date.now()))
     return this.#startErase(project)
   }
   erasing(project: string): boolean { return this.#erases.has(project) }
@@ -148,7 +150,7 @@ export class SqliteEngine implements AnalyticsEngine {
         try { done = work.next().done ?? false } catch (e) { this.#warn(erase ? 'erase' : 'compaction', e) }
         const ms = performance.now() - at
         if (erase) this.reader.changed()
-        if (done && erase) { this.#erases.delete(project!); erase.finish(!this.#store?.getMeta(ERASE + project)) } else if (done) this.#endUpkeep()
+        if (done && erase) { this.#erases.delete(project!); erase.finish(!this.#store?.mark(ERASE + project)) } else if (done) this.#endUpkeep()
         if (steps - away >= CHECKPOINT_STEPS) { away = steps; await this.#checkpoint() }
         await new Promise((r) => setTimeout(r, erase ? 1 : Math.min(MAX_PAUSE_MS, Math.max(1, ms))))
       }

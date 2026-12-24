@@ -15,13 +15,14 @@ import { securityHarness, type Res } from './security-helpers.ts'
 import { analytics } from '../src/analytics/index.ts'
 import { Collector } from '../src/analytics/collector.ts'
 import { generateDemoHistory } from '../src/analytics/demo.ts'
-import { Approx, parseDims, parseRange, type Dims } from '../src/analytics/filters.ts'
+import { Approx, parseRange } from '../src/analytics/filters.ts'
 import { SqliteEngine } from '../src/analytics/sqlite/engine.ts'
 import { Reader } from '../src/analytics/sqlite/reader.ts'
 import { runRead } from '../src/analytics/run-read.ts'
 import { SEP, addTo, emptyRollup, newBatch, type RawRow } from '../src/analytics/batch.ts'
 import type { AnalyticsEngine, EngineOptions, RetentionPolicy } from '../src/analytics/engine.ts'
 import type { ReadInput, ReadName } from '../src/analytics/reads.ts'
+import { readFilter as filter, readInputs } from './analytics-reads.ts'
 
 const h = await securityHarness()
 const c = analytics(h.app)
@@ -29,7 +30,7 @@ after(async () => { await c.close(); h.cleanup() })
 const DAY = 86400_000
 const ok = (r: Res) => { assert.ok(r.status < 300, r.text); return r.json }
 const folder = () => { const dir = mkdtempSync(join(tmpdir(), 'separe-analytics-load-')); after(() => rmSync(dir, { recursive: true, force: true })); return dir }
-const options = (dataDir: string, o: Partial<EngineOptions> = {}): EngineOptions => ({ dataDir, minuteDays: 30, minuteStatsHours: 48, paused: () => false, ...o })
+const options = (dataDir: string, o: Partial<EngineOptions> = {}): EngineOptions => ({ dataDir, minuteDays: 30, minuteStatsHours: 48, paused: () => false, instance: () => 'test', ...o })
 const policy = (o: Partial<RetentionPolicy> = {}): RetentionPolicy => ({ now: Date.now(), requestDays: () => 7, minuteDays: 30, minuteStatsHours: 48, hourDays: 400, log: { maxBytes: 5e9, chosen: false }, ...o })
 const raw = (project: string, ts: number, o: Partial<RawRow> = {}): RawRow => ({ ts, project, dataset: 'production', method: 'GET', route: '/x', grp: 'query', status: 200, ms: 3, bytes: 10, cache: null, principal: 'anonymous',
   actor: null, actorLabel: null, tool: null, fwAction: null, fwRule: null, ip: '192.0.2.0', ua: 'ua', fp: null, params: null, error: null, rid: 'r', ...o })
@@ -44,39 +45,17 @@ function record(e: SqliteEngine, project: string, n: number, days = 0) {
   e.write(b)
 }
 const requests = (e: SqliteEngine, project: string) => (e.store().db.prepare('SELECT count(*) n FROM requests WHERE project = ?').get(project) as { n: number }).n
-const filter = (project: string | null, dims?: Dims, scope: string[] | null = null) => ({ project, scope, dims })
 
 // ------------------------------------------------------------------------------------------------ the same answers
 test('every read: the worker gives what the same read gives in process, with the same notes', async () => {
   const other = h.app.admin.createProject({ name: 'Other', ownerId: h.app.admin.listUsers()[0].id, datasets: [{ name: 'production', visibility: 'public' }] }).id
-  const now = Date.now(), files = [0, 1, 2].map((i) => ({ assetId: String(i).repeat(40), dataset: 'production', name: `f${i}.jpg`, image: true, size: 90_000 }))
-  for (const p of [h.pid, other]) generateDemoHistory(c.store(), { projectId: p, now, days: 3, historyDays: 40, tokens: { read: { id: 'tok_r', label: 'Website' } }, content: [{ dataset: 'production', documents: 9, assets: 2, assetBytes: 100 }], files: files as never })
+  const now = Date.now(), files = [0, 1, 2].map((i) => ({ hash: String(i).repeat(40), dataset: 'production', kind: 'image' as const, used: true, size: 90_000 }))
+  for (const p of [h.pid, other]) await generateDemoHistory(c.store(), { projectId: p, now, days: 3, historyDays: 40, tokens: { read: { id: 'tok_r', label: 'Website' } }, content: [{ dataset: 'production', documents: 9, assets: 2, assetBytes: 100 }], files })
   await c.compact()
   const store = c.store(), engine = c.engine as SqliteEngine
   store.addAlertEvent({ ts: now, project: h.pid, rule: 'r', label: 'R', metric: 'p95', kind: 'fired', value: 1, threshold: 1, window: 5, notified: null })
   store.setAlertState({ project: h.pid, rule: 'r', state: 'firing', since: now, value: 1, checked: now, notified: null })
-  const dims = (q: Record<string, string>) => parseDims(q, { instance: false, scope: null })
-  const ranges = ['1h', '24h', '7d', '30d'].map((range) => parseRange({ range, compare: 'previous', tz: range === '7d' ? 'Europe/Bratislava' : 'UTC' }, now))
-  const filters = [filter(h.pid), filter(null), filter(h.pid, dims({ source: 'website' })), filter(h.pid, dims({ ip: '192.0.2.0/24', status: '4xx' }), ['production'])]
-  const s = { enabled: true, slowQueryMs: 200 }
-  const q = { since: now - DAY, until: now }, page = { offset: 0, pageSize: 20, sort: 'time', order: 'desc' as const }
-  const r = { from: now - 20 * DAY, to: now }
-  const some = await store.requests(filter(h.pid), { limit: 50 })
-  const fp = some.find((x) => x.fingerprint)!.fingerprint!
-  const all = <T,>(f: (f: (typeof filters)[number], r: (typeof ranges)[number]) => T) => filters.flatMap((x) => ranges.map((y) => f(x, y)))
-  const paging = { page: 1, pageSize: 10, offset: 0, sort: 'requests', order: 'desc' as const }
-  const inputs: { [K in ReadName]: ReadInput<K>[] } = {
-    overview: all((f, r) => ({ f, r, s })), series: all((f, r) => ({ f, r })), totals: all((f, r) => ({ f, r })), routes: all((f, r) => ({ f, r })), agents: all((f, r) => ({ f, r })),
-    queries: all((f, r) => ({ f, r, searchIn: 'text', failing: false, sort: 'count', order: 'desc', page: { offset: 0, pageSize: 5 } })),
-    query: ranges.slice(1).map((r) => ({ f: filter(h.pid), r, fingerprint: fp, s })),
-    facets: all((f, r) => ({ f, r, dim: 'route', limit: 10 })),
-    explore: all((f, r) => ({ f, r, metrics: ['requests', 'p95', 'errorRate'], groupBy: ['origin', 'source'], paging, seriesLimit: 5 })),
-    usage: [{ f: filter(h.pid), months: 3, tz: 'UTC', now }, { f: filter(null), months: 2, tz: 'Europe/Bratislava', now }],
-    requests: filters.map((f) => ({ f, q, page })), requestRows: filters.map((f) => ({ f, q, before: some[10].id, limit: 30 })), request: [{ f: filter(h.pid), q, id: some[5].id }, { f: filter(other), q, id: some[5].id }],
-    media: [{ f: filter(h.pid), r, before: { from: r.from - 20 * DAY, to: r.from } }], mediaFiles: [{ project: h.pid, dataset: 'production', r }], mediaFile: [{ project: h.pid, dataset: 'production', hashes: [files[0].assetId], r }],
-    storage: [{ project: h.pid }], log: [{ project: h.pid }, { project: null }], hasContentDay: [{ project: h.pid, day: '2000-01-01' }],
-    alertStates: [{ project: h.pid }], alertEvents: [{ project: null }], alertWindow: [{ f: filter(h.pid), r: { from: now - 300_000, to: now } }],
-  }
+  const inputs = await readInputs({ project: h.pid, other, now, files: files.map((x) => x.hash), requests: (f, limit) => store.requests(f, { limit }) })
   let compared = 0, notes = 0
   for (const name of Object.keys(inputs) as ReadName[]) for (const input of inputs[name] as ReadInput<typeof name>[]) {
     const here = new Approx(), there = new Approx()
@@ -88,7 +67,7 @@ test('every read: the worker gives what the same read gives in process, with the
     compared++; notes += here.list.length
   }
   assert.ok(compared > 120 && notes > 0, `${compared} reads, ${notes} notes`)
-  const missing = await engine.read('query', { f: filter(h.pid), r: ranges[1], fingerprint: '0'.repeat(16), s }).catch((e) => e)
+  const missing = await engine.read('query', { ...inputs.query[0], fingerprint: '0'.repeat(16) }).catch((e) => e)
   assert.deepEqual([missing.status, typeof missing.code, typeof missing.hint], [404, 'string', 'string'], 'an error of a read is the same error')
 })
 
@@ -293,7 +272,7 @@ function late(o: EngineOptions, calls: string[]): AnalyticsEngine {
   const e = new SqliteEngine(o)
   const wait = <A extends unknown[], T>(name: string, f: (...a: A) => T | Promise<T>) => async (...a: A): Promise<T> => { calls.push(name); await sleep(5); const v = await f(...a); calls.push(`/${name}`); return v }
   return {
-    name: 'late', active: () => e.active(), erasing: (p) => e.erasing(p), exists: wait('exists', () => e.exists()), known: wait('known', (n) => e.known(n)), write: wait('write', (b) => e.write(b)),
+    name: 'postgres', location: 'late', health: () => e.health(), active: () => e.active(), erasing: (p) => e.erasing(p), exists: wait('exists', () => e.exists()), known: wait('known', (n) => e.known(n)), write: wait('write', (b) => e.write(b)),
     setAlertState: wait('setAlertState', (r) => e.setAlertState(r)), keepAlertStates: wait('keepAlertStates', (p, k) => e.keepAlertStates(p, k)), addAlertEvent: wait('addAlertEvent', (x) => e.addAlertEvent(x)),
     setAlertNotified: wait('setAlertNotified', (i, n) => e.setAlertNotified(i, n)), setContentDay: wait('setContentDay', (p, d, r, n) => e.setContentDay(p, d, r, n)), mark: wait('mark', (k) => e.mark(k)), setMark: wait('setMark', (k, v) => e.setMark(k, v)),
     read: (name, input, approx) => e.read(name, input, approx), retain: wait('retain', (p) => e.retain(p)), erase: wait('erase', (p) => e.erase(p)), close: wait('close', () => e.close()),

@@ -11,7 +11,8 @@ import { securityHarness, type Res } from './security-helpers.ts'
 import { analytics } from '../src/analytics/index.ts'
 import { AnalyticsStore } from '../src/analytics/sqlite/store.ts'
 import { SEP, emptyRollup, newBatch, type RawRow } from '../src/analytics/batch.ts'
-import { LIMIT_GRACE_MS, levelFor, logBytes, logSizes } from '../src/analytics/sqlite/request-log.ts'
+import { levelFor } from '../src/analytics/log-limit.ts'
+import { LIMIT_GRACE_MS, logBytes, logSizes } from '../src/analytics/sqlite/request-log.ts'
 import { drain } from '../src/analytics/sqlite/steps.ts'
 
 const DAY = 86400_000

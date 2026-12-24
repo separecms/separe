@@ -18,6 +18,7 @@ import { SEP, emptyRollup, newBatch, type Batch, type CubeAgg, type Rollup } fro
 import { then, type AnalyticsEngine, type Awaitable, type EngineOptions, type HourNames, type Known, type KnownRequest } from './engine.ts' // TES-994
 import type { LogState, ReadInput, ReadName, ReadOutput } from './reads.ts'
 import type { Approx } from './filters.ts'
+import { instanceId } from './target.ts'
 import { SqliteEngine } from './sqlite/engine.ts'
 import type { AnalyticsStore } from './sqlite/store.ts'
 import { BUCKETS, bucketOf, type Hist } from './hist.ts'
@@ -148,7 +149,7 @@ export class Collector {
   constructor(app: App, opts = instanceAnalytics(), engine: (o: EngineOptions) => AnalyticsEngine = (o) => new SqliteEngine(o)) {
     this.app = app
     this.opts = opts
-    this.engine = engine({ dataDir: app.config.dataDir, minuteDays: opts.minuteDays, minuteStatsHours: opts.minuteStatsHours, paused: () => this.#paused() })
+    this.engine = engine({ dataDir: app.config.dataDir, minuteDays: opts.minuteDays, minuteStatsHours: opts.minuteStatsHours, paused: () => this.#paused(), instance: () => instanceId(app.admin.settings) })
     this.alerts = new Alerts(this)
     this.#mediaResolver = new MediaResolver(app)
   }
@@ -466,7 +467,7 @@ export class Collector {
         // Its own guard: a dataset that cannot be read costs its media numbers, not the whole batch.
         if (media.length) try { batch.media = this.#mediaResolver.resolve(media, (pid) => this.#records(pid)) } catch { this.dropped += media.length }
         return then(this.engine.write(batch), () => {
-          if (this.live.size && batch.raw.length) this.live.publish(batch.raw) // TES-363: rows carry their ids now
+          if (this.live.size && batch.raw.length) this.live.publish(batch.raw.filter((r) => r.id !== undefined)) // TES-363: rows carry their ids now; without one they wait for the database
           this.alerts.maybeEvaluate(now)
           this.#checkLogSize(now)
         })
@@ -708,17 +709,18 @@ export class Collector {
 
   /** Flush what is buffered and close the database (server shutdown). */
   close(): Awaitable<void> {
+    let last: Awaitable<void> = undefined
     // TES-460: during heavy maintenance of analytics.db the last buffer is not written (it would wait for the lock).
     if (this.#paused()) { if (this.#cellCount || this.#raw.length) console.error(`[separe] analytics: ${this.#cellCount + this.#raw.length} buffered entries were not written at shutdown (analytics.db was locked by maintenance)`) }
-    else { this.#closing = true; this.flush() }
+    else { this.#closing = true; last = this.flush() }
     this.closed = true
     this.live.close() // TES-363: ends every live stream (nothing keeps the process alive)
     this.stopJobs()
-    return this.#flushing ? this.#flushing.then(() => this.engine.close()) : this.engine.close()
+    return then(last, () => this.engine.close())
   }
 
   /** In-memory state, for the settings page and tests. */
-  status() { return { cells: this.#cellCount, rawBuffered: this.#raw.length, dropped: this.dropped, engine: this.engine.name, flushMs: this.opts.flushMs, maxLogRate: this.opts.maxLogRate } }
+  status() { return { cells: this.#cellCount, rawBuffered: this.#raw.length, dropped: this.dropped, engine: this.engine.name, health: this.engine.health(), flushMs: this.opts.flushMs, maxLogRate: this.opts.maxLogRate } }
 }
 
 /** TES-362: a capped dimension value: kept while the hour has fewer than DIM_CAP distinct values, else "(other)". */

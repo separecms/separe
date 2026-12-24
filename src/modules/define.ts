@@ -56,7 +56,7 @@ export interface ModuleDefinition {
   /** Its timers and workers, when the server starts (not in the CLI). A periodic job names the module: app.jobs.every(…, { module }). */
   jobs?(app: App): unknown
   /** What a stopping server writes out. The jobs of app.jobs stop by themselves. */
-  stop?(app: App): void
+  stop?(app: App): void | Promise<void>
 }
 
 export const defineModule = (m: ModuleDefinition): ModuleDefinition => m

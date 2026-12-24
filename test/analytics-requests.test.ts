@@ -266,7 +266,7 @@ test('debug capture and replay are gone: the routes do not exist and the detail 
 test('demo history: request rows carry request ids, paths, query strings, timing and error details', async () => {
   const s = new AnalyticsStore(':memory:')
   const now = Date.UTC(2026, 10, 7, 12)
-  generateDemoHistory(s, { projectId: 'demo', now, days: 3, tokens: {} })
+  await generateDemoHistory(s, { projectId: 'demo', now, days: 3, tokens: {} })
   const rows = await s.requests({ project: 'demo', scope: null }, { limit: 5000, since: now - 3 * 86400_000 })
   assert.ok(rows.length > 100)
   assert.ok(rows.every((r) => r.requestId && r.path && !r.path.includes(':pid')))

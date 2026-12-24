@@ -57,8 +57,8 @@ export class AnalyticsStore extends ReportStore {
   }
 
   // ---------------------------------------------------------------------------------------------- notes
-  getMeta(k: string): string | null { return (this.#stmt('SELECT v FROM meta WHERE k = ?').get(k) as { v: string } | undefined)?.v ?? null }
-  setMeta(k: string, v: string) { this.#stmt('INSERT INTO meta (k, v) VALUES (?, ?) ON CONFLICT DO UPDATE SET v = excluded.v').run(k, v) }
+  mark(k: string): string | null { return (this.#stmt('SELECT v FROM meta WHERE k = ?').get(k) as { v: string } | undefined)?.v ?? null }
+  setMark(k: string, v: string) { this.#stmt('INSERT INTO meta (k, v) VALUES (?, ?) ON CONFLICT DO UPDATE SET v = excluded.v').run(k, v) }
   dropMeta(k: string) { this.#stmt('DELETE FROM meta WHERE k = ?').run(k) }
   /** The meta keys that start with `prefix`. */
   metaKeys(prefix: string): string[] { return (this.#stmt('SELECT k FROM meta WHERE substr(k, 1, ?) = ?').all(prefix.length, prefix) as { k: string }[]).map((x) => x.k) }
@@ -66,14 +66,14 @@ export class AnalyticsStore extends ReportStore {
   /** A per-instance secret (keyed IP hashes). */
   secret(): string {
     this.#stmt('INSERT OR IGNORE INTO meta (k, v) VALUES (?, ?)').run('secret', randomBytes(24).toString('base64url'))
-    return this.getMeta('secret')!
+    return this.mark('secret')!
   }
 
   // ---------------------------------------------------------------------------------------------- writes
   /** Store one flush in one transaction. IMMEDIATE: the watermark is the one the commit is made against (TES-508). */
   write(b: Batch) { const rows = rowsOf(b); this.#tx(() => { this.#insertRequests(b.raw); this.#add(rows) }) }
-  /** Add rows to the rollups (the copy from another database). */
-  addRows(rows: RowSet) { this.#tx(() => this.#add(rows)) }
+  /** Add rows to the rollups in the transaction of the caller (../copy.ts). */
+  addRows(rows: RowSet) { this.#add(rows) }
 
   #insertRequests(raw: RawRow[]) {
     if (!raw.length) return

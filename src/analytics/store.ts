@@ -198,7 +198,7 @@ export class ReportStore {
       ${this.q.list('dataset')} datasets, ${this.q.list('project')} project_ids FROM query_${table} WHERE ${w.sql} AND fp = ?`).get(...w.args, fp) as any
     if (!x?.n) return null
     const ids = String(x.project_ids ?? '').split(',').sort()
-    const meta = await this.q.prepare(`SELECT project, text, sample, params, first_seen, last_seen FROM queries WHERE fp = ? AND project IN (${ids.map(() => '?').join(',')}) ORDER BY last_seen DESC LIMIT 1`).get(fp, ...ids) as any
+    const meta = await this.q.prepare(`SELECT project, text, sample, params, first_seen, last_seen FROM queries WHERE fp = ? AND project IN (${ids.map(() => '?').join(',')}) ORDER BY last_seen DESC, project LIMIT 1`).get(fp, ...ids) as any
     const [p50, p95, p99] = quantiles(decode(x.hist), [0.5, 0.95, 0.99], x.ms_max)
     return {
       fingerprint: fp, project: (meta?.project ?? ids[0]) as string, projects: ids, text: (meta?.text ?? '') as string, sample: (meta?.sample ?? '') as string, params: meta?.params ? safeJson(meta.params) : null,
@@ -238,7 +238,7 @@ export class ReportStore {
   async queryErrors(f: Filter, r: Range, fp: string) {
     const w = this.#where(f, hourRange(r), { dataset: true })
     const rows = await this.q.prepare(`SELECT code, sum(n) n, max(last) last FROM query_error_hour WHERE ${w.sql} AND fp = ? GROUP BY code ORDER BY n DESC, code LIMIT 20`).all(...w.args, fp) as any[]
-    const latest = this.q.prepare(`SELECT status, message, hint FROM query_error_hour WHERE ${w.sql} AND fp = ? AND code = ? ORDER BY last DESC LIMIT 1`)
+    const latest = this.q.prepare(`SELECT status, message, hint FROM query_error_hour WHERE ${w.sql} AND fp = ? AND code = ? ORDER BY last DESC, bucket DESC, dataset, project LIMIT 1`)
     const out = []
     for (const x of rows) {
       const l = await latest.get(...w.args, fp, x.code) as any
@@ -254,7 +254,7 @@ export class ReportStore {
     if (f.project !== null) { w.push('project = ?'); a.push(f.project) }
     if (f.scope) { w.push(inList('dataset', f.scope)); a.push(...f.scope) }
     if (f.dataset) { w.push('dataset = ?'); a.push(f.dataset) }
-    return await this.q.prepare(`SELECT status, bytes, cache FROM requests WHERE ${w.join(' AND ')} ORDER BY ts DESC LIMIT ?`).all(...a, limit) as { status: number; bytes: number | null; cache: string | null }[]
+    return await this.q.prepare(`SELECT status, bytes, cache FROM requests WHERE ${w.join(' AND ')} ORDER BY ts DESC, id DESC LIMIT ?`).all(...a, limit) as { status: number; bytes: number | null; cache: string | null }[]
   }
 
   async queryActors(project: string | null, fp: string) {
@@ -377,7 +377,7 @@ export class ReportStore {
    */
   async mcp(f: Filter, r: Range, step: number) {
     const w = await this.#from('mcp_hour', f, r, this.#filters(f, {}))
-    const all = await this.q.prepare(`SELECT tool, credential, max(cred_kind) cred_kind, max(label) label, outcome, sum(n) n, sum(ms_sum) ms_sum FROM ${w.sql} GROUP BY tool, credential, outcome`).all(...w.args) as any[]
+    const all = await this.q.prepare(`SELECT tool, credential, max(cred_kind) cred_kind, max(label) label, outcome, sum(n) n, sum(ms_sum) ms_sum FROM ${w.sql} GROUP BY tool, credential, outcome ORDER BY n DESC, tool, credential, outcome`).all(...w.args) as any[]
     const s = await this.#from('mcp_hour', f, r, this.#filters(f, {}), seriesTiers(step, 0))
     const series = await this.q.prepare(`SELECT (bucket / ${step}) * ${step} t, outcome, sum(n) n FROM ${s.sql} GROUP BY t, outcome ORDER BY t`).all(...s.args) as any[]
     return { all, series }
@@ -533,7 +533,7 @@ export class ReportStore {
   async hasContentDay(project: string, day: string): Promise<boolean> { return !!await this.q.prepare('SELECT 1 FROM content_daily WHERE project = ? AND day = ? LIMIT 1').get(project, day) }
   /** Content snapshots of one project (or of every project) from `fromDay` on, oldest first. */
   async contentDays(project: string | null, fromDay: string) {
-    return await this.q.prepare(`SELECT project, day, dataset, documents, assets, asset_bytes FROM content_daily WHERE day >= ?${project !== null ? ' AND project = ?' : ''} ORDER BY day`)
+    return await this.q.prepare(`SELECT project, day, dataset, documents, assets, asset_bytes FROM content_daily WHERE day >= ?${project !== null ? ' AND project = ?' : ''} ORDER BY day, project, dataset`)
       .all(fromDay, ...(project !== null ? [project] : [])) as { project: string; day: string; dataset: string; documents: number; assets: number; asset_bytes: number }[]
   }
 

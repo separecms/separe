@@ -202,7 +202,7 @@ test('sortQueries: every column, both directions, nulls last', () => {
 test('demo history: every query parses except the one meant to fail, and errors belong to failing queries', async () => {
   const s = new AnalyticsStore(':memory:')
   const now = Date.UTC(2026, 10, 7, 12)
-  generateDemoHistory(s, { projectId: 'demo', now, days: 3, tokens: { read: { id: 'tok_r', label: 'Website' }, agent: { id: 'tok_a', label: 'Agent' } } })
+  await generateDemoHistory(s, { projectId: 'demo', now, days: 3, tokens: { read: { id: 'tok_r', label: 'Website' }, agent: { id: 'tok_a', label: 'Agent' } } })
   const f = { project: 'demo', scope: null }
   const r = { from: now - 3 * 86400_000, to: now }
   const qs = await s.queries(f, r)

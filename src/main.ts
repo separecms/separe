@@ -41,6 +41,9 @@ import { inboxLive } from './inbox/live.ts' // TES-843: the live Inbox streams e
 import { startUpdaterResults } from './updates/updater.ts' // TES-775
 import { backfillImageHashes } from './media/similar.ts' // TES-548
 
+/** How long a stop waits for what is still to be written (below the 10 seconds Docker gives a container). */
+const STOP_MS = 7000
+
 /**
  * 0.31.1: Node's default limit for request headers is 16 KB, and a larger request gets HTTP 431 before Separe sees it.
  * On localhost every port shares the browser's cookies, so other local apps (Supabase auth cookies are about 3 KB each)
@@ -108,14 +111,20 @@ export async function start(overrides: Partial<Config> = {}) {
   const node = server as unknown as { keepAliveTimeout: number; headersTimeout: number }
   node.keepAliveTimeout = 65_000
   node.headersTimeout = 66_000
-  const stop = () => {
-    closeSubscriptions(app); live(app).close(); inboxLive(app).close(); app.jobs.stopAll(); app.activity.hub.close(); server.close(); stopModules(app); void app.plugins.dispose()
+  const stop = async (): Promise<void> => {
+    closeSubscriptions(app); live(app).close(); inboxLive(app).close(); app.jobs.stopAll(); app.activity.hub.close(); server.close()
+    const modules = stopModules(app)
+    void app.plugins.dispose()
     ;(app.admin.db as unknown as { flush?: () => void }).flush?.() // WS-X: Postgres write-behind (audit log, activity) lands before exit
     flushOnStop(app) // TES-460: SQLite writes that waited for a locked file (heavy maintenance) land too, if the file is free
+    // TES-995: the last analytics go to a database behind a connection, which may not answer.
+    let timer: NodeJS.Timeout | undefined
+    await Promise.race([modules, new Promise<void>((r) => { timer = setTimeout(r, STOP_MS) })]).catch((e) => console.error('[separe] stop:', (e as Error).message))
+    clearTimeout(timer)
   }
   // TES-441: a Studio restore exits with RESTORE_EXIT_CODE (75) so the supervisor starts Separe again (Docker restart
   // policy, systemd Restart=on-failure); the next start applies the restore before it opens any store.
-  app.restartHandler = (code) => { stop(); process.exit(code) }
+  app.restartHandler = (code) => { void stop().finally(() => process.exit(code)) }
   return { app, http, server, stop }
 }
 
@@ -146,6 +155,6 @@ export function firstRunSetupToken(config: Config): string {
 
 if (import.meta.main) {
   const { stop } = await start()
-  process.on('SIGINT', () => { stop(); process.exit(0) })
-  process.on('SIGTERM', () => { stop(); process.exit(0) })
+  process.on('SIGINT', () => { void stop().finally(() => process.exit(0)) })
+  process.on('SIGTERM', () => { void stop().finally(() => process.exit(0)) })
 }

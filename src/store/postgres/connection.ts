@@ -7,6 +7,9 @@ import { readFileSync } from 'node:fs'
 import { env, type Environment } from '../../config.ts'
 import { SepareError } from '../../lib/errors.ts'
 
+/** The oldest Postgres Separe works with (server_version_num). */
+export const PG_MIN_VERSION_NUM = 140000
+
 const PEM = /-----BEGIN CERTIFICATE-----[\s\S]+?-----END CERTIFICATE-----/g
 
 /**
@@ -53,4 +56,12 @@ export function driverOptions(url: string, ca?: string, read: (path: string) => 
   if (mode === 'verify-ca') ssl.checkServerIdentity = () => undefined
   for (const k of TLS_PARAMS) u.searchParams.delete(k)
   return { connectionString: u.toString(), ssl }
+}
+
+/** The `pg` driver (an optional dependency without bundled types); `pg_driver_missing` when it is not installed. */
+export async function loadDriver(variable = 'SEPARE_DATABASE_URL'): Promise<any> {
+  const mod = 'pg'
+  try { const pg = await import(mod); return pg.default ?? pg } catch {
+    throw new SepareError(500, 'pg_driver_missing', `${variable} points at Postgres, but the "pg" driver is not installed`, { hint: 'Install it next to Separe: npm i pg (the Docker image includes it)' })
+  }
 }

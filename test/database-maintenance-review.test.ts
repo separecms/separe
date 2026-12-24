@@ -92,7 +92,7 @@ test('a pending restore refuses maintenance (the CLI too); a running server back
   try {
     const r = await run({ action: 'quick-check', database: 'analytics', confirm: true })
     assert.deepEqual([r.status, r.json.error.code, r.json.error.details.reason], [409, 'maintenance_busy', 'restore_pending'])
-    assert.throws(() => startMaintenance(h.app, { action: 'quick-check', database: 'analytics' }, { actor: { kind: 'system', id: 'cli', label: 'cli' }, via: 'cli' }), /restore/)
+    await assert.rejects(startMaintenance(h.app, { action: 'quick-check', database: 'analytics' }, { actor: { kind: 'system', id: 'cli', label: 'cli' }, via: 'cli' }), /restore/)
   } finally { rmSync(pending, { force: true }) }
   const runs = new RunStore(h.app.admin.db)
   const b = runs.start({ kind: 'server', source: 'manual', details: { heartbeatAt: new Date().toISOString() } })
@@ -105,13 +105,13 @@ test('a pending restore refuses maintenance (the CLI too); a running server back
 
 // ------------------------------------------------------------------------------------------------ finding 5: the temporary folder
 
-test('the free-space check measures the folder SQLite writes its temporary copy to (SQLITE_TMPDIR, TMPDIR, /var/tmp, …)', { skip: process.platform === 'win32' ? 'Unix rule' : false }, () => {
+test('the free-space check measures the folder SQLite writes its temporary copy to (SQLITE_TMPDIR, TMPDIR, /var/tmp, …)', { skip: process.platform === 'win32' ? 'Unix rule' : false }, async () => {
   const a = mkdtempSync(join(tmpdir(), 'separe-sqlite-tmp-'))
   const saved = { s: process.env.SQLITE_TMPDIR, t: process.env.TMPDIR }
   try {
     process.env.SQLITE_TMPDIR = a
     assert.equal(sqliteTempDir(), a)
-    assert.equal(targetFacts(h.app, 'analytics').tempDisk?.path, a)
+    assert.equal((await targetFacts(h.app, 'analytics')).tempDisk?.path, a)
     delete process.env.SQLITE_TMPDIR
     process.env.TMPDIR = a
     assert.equal(sqliteTempDir(), a)

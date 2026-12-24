@@ -9,6 +9,7 @@
 // the one at which all of them together fit, so a loud project never pushes out the log of a quiet one.
 import type { DatabaseSync } from 'node:sqlite'
 import { stmt } from '../../store/sqlite/db.ts'
+import { TRIM_TO, levelFor } from '../log-limit.ts'
 import type { LogSize } from '../run-read.ts'
 import type { Steps, Work } from './steps.ts'
 
@@ -24,8 +25,6 @@ const COUNTED = 'request_log_counted'
 const LIMIT_FROM = 'request_log_limit_from'
 /** How long an upgraded server keeps a log above the default limit, so an admin can choose another one first. */
 export const LIMIT_GRACE_MS = 24 * 3600_000
-/** The limit removes a little more than it must, so it does not run for every new row. */
-const TRIM_TO = 0.98
 
 const meta = (db: DatabaseSync, k: string) => (stmt(db, 'SELECT v FROM meta WHERE k = ?').get(k) as { v: string } | undefined)?.v ?? null
 const setMeta = (db: DatabaseSync, k: string, v: string) => { stmt(db, 'INSERT INTO meta (k, v) VALUES (?, ?) ON CONFLICT DO UPDATE SET v = excluded.v').run(k, v) }
@@ -132,16 +131,4 @@ export class RequestLog {
       })
     }
   }
-}
-
-/** The level L at which the sum of min(size, L) is `total`: what is above it goes. */
-export function levelFor(sizes: number[], total: number): number {
-  const sorted = [...sizes].sort((a, b) => a - b)
-  let left = total
-  for (const [i, s] of sorted.entries()) {
-    const share = left / (sorted.length - i)
-    if (s >= share) return Math.floor(share)
-    left -= s
-  }
-  return Infinity
 }

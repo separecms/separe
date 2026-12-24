@@ -598,7 +598,7 @@ test('rollup keys: the filterable rollups are written per hour and per minute wi
 test('demo history: the grouped rollups, caller labels and content snapshots cover the whole history like live recording', async () => {
   const s = new AnalyticsStore(':memory:')
   const now = Date.UTC(2026, 10, 13, 12)
-  const n = generateDemoHistory(s, { projectId: 'demo', now, days: 2, historyDays: 75, tokens: { read: { id: 'tok_r', label: 'Website build' } },
+  const n = await generateDemoHistory(s, { projectId: 'demo', now, days: 2, historyDays: 75, tokens: { read: { id: 'tok_r', label: 'Website build' } },
     content: [{ dataset: 'production', documents: 120, assets: 40, assetBytes: 9_000_000 }] })
   const f = { project: 'demo', scope: null }
   const all = { from: now - 78 * 86400_000, to: now }

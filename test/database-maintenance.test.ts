@@ -238,7 +238,7 @@ test('a run whose process went away shows as interrupted, and its expired lock i
   const view = (await h.call('GET', M)).json
   assert.equal(view.running, null)
   assert.equal(view.recent[0].status, 'interrupted')
-  const r = startMaintenance(h.app, { action: 'quick-check', database: 'analytics' }, { actor: { kind: 'system', id: 'test', label: 'test' }, via: 'system' })
+  const r = await startMaintenance(h.app, { action: 'quick-check', database: 'analytics' }, { actor: { kind: 'system', id: 'test', label: 'test' }, via: 'system' })
   assert.equal((await waitForRun(h.app, r.id, 30_000))?.status, 'ok')
   const after = (await h.call('GET', M)).json.recent
   assert.equal(after[0].id, r.id)

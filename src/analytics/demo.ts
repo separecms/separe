@@ -16,7 +16,7 @@
 import { fingerprint } from './fingerprint.ts'
 import { add as addHist } from './hist.ts'
 import { demoMediaTraffic, type DemoMediaFile } from './demo-media.ts' // TES-983
-import { AnalyticsStore } from './sqlite/store.ts'
+import type { AnalyticsEngine } from './engine.ts'
 import { SEP, addTo, emptyRollup, newBatch, type Batch } from './batch.ts'
 import { addCallerHour, addQueryError, groupOf } from './collector.ts'
 import { analytics } from './index.ts'
@@ -92,15 +92,19 @@ export const demoHistoryMark = (projectId: string) => `demo:${projectId}`
 /** The demo history of a project, in the analytics of this server. Nothing records in this process afterwards. */
 export async function writeDemoAnalytics(app: App, o: DemoOptions): Promise<number> {
   const c = analytics(app)
-  const n = generateDemoHistory(c.store(), o)
+  let n = 0, problem: string | undefined
+  try { n = await generateDemoHistory(c.engine, o) } catch (e) { problem = (e as Error).message }
+  problem ??= c.engine.health().problem?.message
   await c.close()
+  // The content of the demo is whole without it.
+  if (problem) { console.error(`[separe] The demo has no analytics history: ${problem}`); return 0 }
   return n
 }
 
-/** Write the demo history into `store`. Returns the number of synthetic requests. */
-export function generateDemoHistory(store: AnalyticsStore, o: DemoOptions): number {
+/** Write the demo history of a project, once. Returns the number of synthetic requests. */
+export async function generateDemoHistory(store: Pick<AnalyticsEngine, 'mark' | 'setMark' | 'write' | 'setContentDay'>, o: DemoOptions): Promise<number> {
   // Once per project: seeding the same data dir again must not double the history.
-  if (store.getMeta(demoHistoryMark(o.projectId))) return 0
+  if (await store.mark(demoHistoryMark(o.projectId))) return 0
   const now = o.now ?? Date.now()
   const days = o.days ?? 14
   const ds = o.dataset ?? 'production'
@@ -231,7 +235,7 @@ export function generateDemoHistory(store: AnalyticsStore, o: DemoOptions): numb
       const v = poisson(histRnd, mean)
       if (v) b.firewall.set(k, (b.firewall.get(k) ?? 0) + v)
     }
-    if (b.dimHour!.size > 40000 || b.hour.size > 20000) { store.write(b); clear(b) }
+    if (b.dimHour!.size > 40000 || b.hour.size > 20000) { await store.write(b); clear(b) }
   }
   // Walk minutes: a request rate with a daily curve (peak mid-afternoon UTC) and weekends at 60%.
   for (let t = start; t < now; t += 60000) {
@@ -246,22 +250,22 @@ export function generateDemoHistory(store: AnalyticsStore, o: DemoOptions): numb
       const k2 = o.projectId + SEP + t / 1000 + SEP + 'website' + SEP + 'rate_limit' + SEP + 'protect-forms'
       if (rnd() < 0.15) b.firewall.set(k2, (b.firewall.get(k2) ?? 0) + 1 + Math.floor(rnd() * 4))
     }
-    if (b.raw.length > 5000 || b.minute.size > 20000 || b.routeMinute.size > 20000 || b.dimMinute!.size > 40000 || b.dimHour!.size > 40000) { store.write(b); clear(b) }
+    if (b.raw.length > 5000 || b.minute.size > 20000 || b.routeMinute.size > 20000 || b.dimMinute!.size > 40000 || b.dimHour!.size > 40000) { await store.write(b); clear(b) }
   }
-  store.write(b)
-  if (o.files?.length) store.write({ ...newBatch(), media: demoMediaTraffic({ projectId: o.projectId, files: o.files, now, days: 100, rnd: prng(0x3ed1a) }) })
-  if (o.content?.length) demoContent(store, o.projectId, o.content, histStart, now)
-  store.setMeta(demoHistoryMark(o.projectId), new Date(now).toISOString())
+  await store.write(b)
+  if (o.files?.length) await store.write({ ...newBatch(), media: demoMediaTraffic({ projectId: o.projectId, files: o.files, now, days: 100, rnd: prng(0x3ed1a) }) })
+  if (o.content?.length) await demoContent(store, o.projectId, o.content, histStart, now)
+  await store.setMark(demoHistoryMark(o.projectId), new Date(now).toISOString())
   return total
 }
 
 /** 0.32: a daily content snapshot per dataset from `from` to today, growing to today's counts (usage by month). */
-function demoContent(store: AnalyticsStore, pid: string, content: NonNullable<DemoOptions['content']>, from: number, now: number) {
+async function demoContent(store: Pick<AnalyticsEngine, 'setContentDay'>, pid: string, content: NonNullable<DemoOptions['content']>, from: number, now: number) {
   const days = Math.max(1, Math.round((now - from) / 86400_000))
   for (let i = days; i >= 0; i--) {
     const t = now - i * 86400_000
     const share = 0.55 + 0.45 * (1 - i / days) ** 1.3
-    store.setContentDay(pid, new Date(t).toISOString().slice(0, 10), content.map((x) => ({
+    await store.setContentDay(pid, new Date(t).toISOString().slice(0, 10), content.map((x) => ({
       dataset: x.dataset, documents: Math.round(x.documents * share), assets: Math.round(x.assets * share), assetBytes: Math.round(x.assetBytes * share),
     })), t)
   }

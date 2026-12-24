@@ -47,6 +47,15 @@ export const TABLES: Record<string, TableDef> = {
   file_origin_day: { bucket: true, keys: ['dataset', 'file', 'missing', 'origin'], values: adds(...MEDIA_SUMS) },
   ...Object.fromEntries(FAMILIES.flatMap((f) => (['hour', 'day', 'month'] as const).map((t) => [`${f}_${t}`, family(f)]))),
 }
+/** What a column holds (every table but `requests`). */
+export type ColumnType = 'text' | 'int' | 'real' | 'hist'
+const TEXTS = new Set(['text', 'sample', 'params', 'kind', 'label', 'cred_kind', 'grp', 'message', 'hint', 'state'])
+export function columnType(table: string, column: string): ColumnType {
+  if (column === 'hist') return 'hist'
+  if (column === 'ms_sum' || column === 'ms_max' || (table === 'alert_state' && column === 'value')) return 'real'
+  if (TABLES[table].values[column]) return TEXTS.has(column) ? 'text' : 'int'
+  return column === 'bucket' || column === 'missing' || column === 'status' ? 'int' : 'text'
+}
 /** Every table that holds rows of a project (the storage view, the erase, retention of deleted projects). */
 export const PROJECT_TABLES = ['requests', 'alert_events', ...Object.keys(TABLES)]
 
@@ -62,9 +71,10 @@ export type Row = Value[]
 
 /**
  * The statement that adds rows to a table; `source` is what follows the column list (VALUES or a SELECT), `hist` the SQL
- * that adds two histograms and `unique` the columns of the table's unique key. SQLite and Postgres read it the same.
+ * that adds two histograms. `hashed`: a column with a hash of the key columns after project and bucket, which is the unique
+ * key then (comes last in the source). SQLite and Postgres read it the same.
  */
-export function upsertSql(table: string, source: string, hist: (stored: string, added: string) => string, unique = keysOf(table)): string {
+export function upsertSql(table: string, source: string, hist: (stored: string, added: string) => string, hashed?: string): string {
   const set = Object.entries(TABLES[table].values).flatMap(([c, merge]) => {
     const old = `${table}.${c}`, add = `excluded.${c}`
     switch (merge) {
@@ -79,7 +89,7 @@ export function upsertSql(table: string, source: string, hist: (stored: string, 
   })
   // A file is asked for again and again on the same day: nothing to write then.
   const only = table === 'file_seen' ? ' WHERE excluded.last > file_seen.last' : ''
-  return `INSERT INTO ${table} (${columnsOf(table).join(', ')}) ${source} ON CONFLICT (${unique.join(', ')}) DO UPDATE SET ${set.join(', ')}${only}`
+  return `INSERT INTO ${table} (${[...columnsOf(table), ...(hashed ? [hashed] : [])].join(', ')}) ${source} ON CONFLICT (${(hashed ? ['project', 'bucket', hashed] : keysOf(table)).join(', ')}) DO UPDATE SET ${set.join(', ')}${only}`
 }
 
 /** Add `b` to `a`, as upsertSql() does in the database. */
@@ -187,5 +197,9 @@ export const REQUEST_COLUMNS: Record<string, (r: RawRow) => Value | undefined> =
   rid: (r) => r.rid, path: (r) => r.path, qs: (r) => r.qs, referer: (r) => r.referer, req_bytes: (r) => r.reqBytes, err_message: (r) => r.errMessage, err_hint: (r) => r.errHint, err_details: (r) => r.errDetails, err_stack: (r) => r.errStack,
   error_id: (r) => r.errorId, timing: (r) => r.timing, tag: (r) => r.tag, client: (r) => r.client, origin: (r) => r.origin, source: (r) => r.source, types: (r) => r.types || null,
 }
-const requestValues = Object.values(REQUEST_COLUMNS)
-export const requestValuesOf = (r: RawRow): Row => requestValues.map((f) => { const v = f(r) ?? null; return typeof v === 'string' ? storable(v) : v })
+/** Columns with an index: their texts are as long as an index entry may be at most. */
+const INDEXED = new Set(['project', 'rid', 'fp', 'tag', 'origin', 'client', 'source'])
+/** A request can claim any Content-Length; above 2^53 the database could not give the number back. */
+const MOST = 2 ** 50
+const requestValues = Object.entries(REQUEST_COLUMNS)
+export const requestValuesOf = (r: RawRow): Row => requestValues.map(([c, f]) => { const v = f(r) ?? null; return typeof v === 'string' ? (INDEXED.has(c) ? keyValue(v) : storable(v)) : typeof v === 'number' ? Math.min(v, MOST) : v })
