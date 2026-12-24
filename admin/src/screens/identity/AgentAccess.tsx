@@ -7,7 +7,7 @@ import { useEffect, useState } from 'react'
 import { Link } from 'react-router'
 import { useSearchParams } from '@/lib/search-params'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { Bot, Building2, KeyRound, Link2, Pencil, Plus, ShieldCheck, Trash2, Unplug } from 'lucide-react'
+import { Bot, Building2, KeyRound, Link2, Lock, Pencil, Plus, ShieldCheck, Trash2, Unplug } from 'lucide-react'
 import { toast } from 'sonner'
 import { agentAccessApi, type PersonalTokenCreated, accessKeys, describePolicy, type AgentAccess, type AgentPolicy, type CredentialOrg, type PersonalToken, type UserGrant } from '@/lib/agent'
 import { ago, fullDate } from '@/lib/time'
@@ -31,6 +31,8 @@ import { TimeAgo } from '@/components/app/TimeAgo'
 import { ToneBadge, type Tone } from '@/components/app/ToneBadge'
 import { TokenCreatedView, TokenDialog, useRevokeToken, type StepUpRun } from '@/components/access/TokenParts'
 import { ClientLine } from '@/components/client-details/ClientSummary' // TES-700
+import { NO_LIMIT, WriteScopeEditor, limitOf, limitProblem, type WriteLimit } from '@/components/access/WriteScopeEditor' // TES-583
+import { plainLimit } from '@/lib/identity'
 import { AgentCredentialsNotice, useAgentCredentialsBlocked } from '@/components/identity/TwoFactorPolicy' // TES-846
 
 /** Permissions that change what is live or how the project is run: shown in amber (the ones the choosers mark with a word). */
@@ -103,11 +105,15 @@ function OrgLines({ token }: { token: PersonalToken }) {
   )
 }
 
+/** TES-583: what a credential may change, when it has a limit of its own. */
+const limitText = (x: { writeScope?: UserGrant['writeScope'] }) => { const t = plainLimit(x.writeScope); return t && `Changes only ${t.replace(/^only /, '')}` }
+
 function AccessLists({ data, onEdit, onCreate }: { data: AgentAccess; onEdit: (t: PersonalToken) => void; onCreate: () => void }) {
   const qc = useQueryClient()
   const blocked = !!useAgentCredentialsBlocked() // TES-846
   const pats = data.tokens.filter((t) => t.kind === 'pat')
   const byPersonal = new Map(data.tokens.filter((t) => t.kind === 'oauth').map((t) => [t.id, t]))
+  const [limiting, setLimiting] = useState<UserGrant | null>(null) // TES-583
   const refresh = () => qc.invalidateQueries({ queryKey: accessKeys.all })
   const revoke = useRevokeToken<PersonalToken>({ revoke: (t) => agentAccessApi.revoke(t.id), effect: 'Agents using this token stop working immediately, in every organization.', keys: [accessKeys.all] })
   const disconnect = async (id: string, name: string) => {
@@ -142,6 +148,7 @@ function AccessLists({ data, onEdit, onCreate }: { data: AgentAccess; onEdit: (t
                     </div>
                     <div className="flex shrink-0 gap-2">
                       {backing && <Button size="sm" variant="outline" onClick={() => onEdit(backing)} title="What this app asks you about first"><Pencil />Approvals</Button>}
+                      <Button size="sm" variant="outline" onClick={() => setLimiting(g)} title="Which documents, fields and languages this app may change" data-testid="connected-app-limit-edit"><Lock />Limit</Button>
                       <Button size="sm" variant="outline" onClick={() => disconnect(g.id, g.client.name)}><Unplug />Disconnect</Button>
                     </div>
                   </div>
@@ -152,6 +159,7 @@ function AccessLists({ data, onEdit, onCreate }: { data: AgentAccess; onEdit: (t
                     <dd className="min-w-0">
                       <PermissionBadges perms={g.permissions} testId="connected-app-permissions" />
                       <p className="mt-1.5 text-xs text-muted-foreground">Never more than your own role in each project.</p>
+                      {limitText(g) && <p className="mt-1.5 text-sm [overflow-wrap:anywhere]" data-testid="connected-app-limit">{limitText(g)}</p>}
                     </dd>
                     <dt className="text-muted-foreground">Asks you first</dt>
                     <dd className="min-w-0 text-sm" data-testid="connected-app-approvals">{asks && backing
@@ -180,6 +188,7 @@ function AccessLists({ data, onEdit, onCreate }: { data: AgentAccess; onEdit: (t
                     {t.expiresAt && <Badge variant="outline" className="h-5 text-[10px] font-normal" title={fullDate(t.expiresAt)}>expires {ago(t.expiresAt)}</Badge>}</div>
                   <OrgLines token={t} />
                   {t.permissions ? <PermissionBadges perms={t.permissions} testId="personal-token-permissions" /> : <div className="text-xs text-muted-foreground">Same permissions as you</div>}
+                  {limitText(t) && <div className="text-xs [overflow-wrap:anywhere]" data-testid="personal-token-limit">{limitText(t)}</div>}
                   {datasetSummary(t, data) && <div className="text-xs text-muted-foreground">{datasetSummary(t, data)}</div>}
                   <div className="text-xs text-muted-foreground">{t.policySummary} · <TimeAgo date={t.lastUsedAt} prefix="used " fallback="never used" /></div>
                   <ClientLine client={t.lastUsedClient} className="flex" />
@@ -193,11 +202,30 @@ function AccessLists({ data, onEdit, onCreate }: { data: AgentAccess; onEdit: (t
           </ul>
         )}
       </Section>
+      {limiting && <AppLimitDialog grant={limiting} onClose={() => setLimiting(null)} />}
       {/* TES-597: account recovery ends every connection here. */}
       <p className="text-xs text-muted-foreground" data-testid="agent-access-recovery">
         Changing your password, a password reset and <Link to="/account/sessions" className="underline underline-offset-2 hover:text-foreground">Sign out everywhere</Link> revoke every connected app and agent token here. You get an email for each new one.
       </p>
     </div>
+  )
+}
+
+/** TES-583: a limit of its own on a connected app, also on one connected to a single project. */
+function AppLimitDialog({ grant, onClose }: { grant: UserGrant; onClose: () => void }) {
+  const qc = useQueryClient()
+  const [limit, setLimit] = useState<WriteLimit>(limitOf(grant.writeScope))
+  const submit = async (confirm: StepUpRun) => {
+    const r = await confirm({ action: 'agent-access', title: 'Remove the limit of this app?', confirmLabel: 'Remove the limit', description: 'Without the limit it can administer again, as you, so confirm that it is you.' },
+      async (proof) => { await agentAccessApi.limitApp(grant.id, limit.scope, proof); return true })
+    if (!r) return
+    toast.success(limit.scope ? 'Limit saved' : 'No limit on changes'); qc.invalidateQueries({ queryKey: accessKeys.all })
+    return true
+  }
+  return (
+    <TokenDialog title={`Limit “${grant.client.name}”`} description="It applies to what the app does from now on. The app stays connected." action="Save" stickyFooter valid={!limit.problem} submit={submit} onClose={onClose}>
+      <WriteScopeEditor organization subject="app" value={limit} onChange={setLimit} permissions={[]} idPrefix="app-limit" />
+    </TokenDialog>
   )
 }
 
@@ -220,10 +248,13 @@ function PersonalTokenDialog({ data, state, onClose }: { data: AgentAccess; stat
   const groups = useQuery({ queryKey: accessKeys.groups, queryFn: agentAccessApi.groups, staleTime: 5 * 60_000 }) // TES-791: the policy in words
   const cur = state.mode === 'edit' ? state.token : null
   const oauth = cur?.kind === 'oauth'
+  const chosen = cur && (cur.granted !== undefined ? cur.granted : cur.permissions) // TES-583: what a limit takes away stays chosen
   const [label, setLabel] = useState(cur?.label ?? 'Claude Code')
   const [reach, setReach] = useState<Reach>(() => reachOf(cur))
-  const [samePerms, setSamePerms] = useState(cur ? !cur.permissions : state.mode === 'create' && !!state.samePerms)
-  const [perms, setPerms] = useState<string[]>(cur?.permissions ?? DRAFTS)
+  const [samePerms, setSamePerms] = useState(cur ? !chosen : state.mode === 'create' && !!state.samePerms)
+  const [perms, setPerms] = useState<string[]>(chosen ?? DRAFTS)
+  const [limit, setLimit] = useState<WriteLimit>(cur ? limitOf(cur.writeScope) : NO_LIMIT) // TES-583
+  const writes = samePerms || perms.some((x) => x === 'content:write' || x === 'content:publish')
   const [expiry, setExpiry] = useState('90')
   const [policy, setPolicy] = useState<AgentPolicy | null>(cur?.policy ?? null)
   // WS-S (TES-217 R-01), C15: private content is read only with types.read null (everything the user reads). The
@@ -245,9 +276,9 @@ function PersonalTokenDialog({ data, state, onClose }: { data: AgentAccess; stat
     const map = Object.fromEntries(scoped.filter((p) => (dsByProject[p.id] ?? []).length < (p.datasets ?? []).length).map((p) => [p.id, dsByProject[p.id]]))
     return Object.keys(map).length ? map : null
   }
-  const valid = !!label.trim() && reachValid(reach) && (samePerms || !!perms.length) && dsValid
+  const valid = !!label.trim() && reachValid(reach) && (samePerms || !!perms.length) && dsValid && !(!oauth && writes && limitProblem(limit, samePerms ? [] : perms))
   const submit = async (confirm: StepUpRun): Promise<PersonalTokenCreated | null | undefined> => {
-    const body = { label: label.trim(), organizations: reachInput(reach), permissions: samePerms ? null : [...new Set(['content:read', ...perms])], datasets: datasetBody(), ...(!cur || readPrivate !== wasPrivate ? { types: readPrivate ? { read: null } : { read: ['*'] } } : {}), policy: policy ?? undefined }
+    const body = { label: label.trim(), organizations: reachInput(reach), permissions: samePerms ? null : [...new Set(['content:read', ...perms])], datasets: datasetBody(), writeScope: writes ? limit.scope : null, ...(!cur || readPrivate !== wasPrivate ? { types: readPrivate ? { read: null } : { read: ['*'] } } : {}), policy: policy ?? undefined }
     const ask = { action: 'agent-access' as const, title: cur ? 'Save this instance-wide agent access?' : 'Create this instance-wide agent token?', confirmLabel: cur ? 'Save' : 'Create token',
       description: 'It acts as you, an instance admin, on every project of this server. Every instance admin gets an email notice of a new one.' }
     const r = cur
@@ -319,6 +350,7 @@ function PersonalTokenDialog({ data, state, onClose }: { data: AgentAccess; stat
             )}
             </div>
           </fieldset>
+          {writes && <WriteScopeEditor organization subject="personal" value={limit} onChange={setLimit} permissions={samePerms ? [] : perms} idPrefix="pat-limit" />}
           <div className="flex items-center justify-between gap-4 rounded-lg border p-3">
             <Label htmlFor="pat-private" className="flex-col items-start gap-0.5">
               <span>Read private data</span>

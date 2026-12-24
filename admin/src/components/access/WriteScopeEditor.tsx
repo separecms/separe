@@ -1,24 +1,25 @@
-// TES-583: the editor of a write limit `{ filter, fields }` for custom roles and project tokens: which documents, and
-// which fields, may be changed. The usual conditions are picked in plain words and written as a filter; anything else
-// is a filter by hand. The server says what the limit means and how many documents it matches (POST …/roles/check).
+// TES-583: the one form of a write limit `{ filter, fields, locales }`, for roles, tokens, connected apps and AI agents:
+// which languages, which fields and which documents may be changed. The usual limits are ready to tick (they add up); a
+// condition on a field, a website or a filter by hand is under More. The server says what the limit means and how many
+// documents it matches (POST …/roles/check).
 import { useId, useMemo, useState, type ReactNode } from 'react'
 import { useQuery, keepPreviousData } from '@tanstack/react-query'
-import { Check, ChevronsUpDown, Lock, Plus, X } from 'lucide-react'
+import { Check, ChevronRight, ChevronsUpDown, Lock, Plus, X } from 'lucide-react'
 import { useOptionalProject, type ProjectCtxValue } from '@/lib/project'
 import { documentTypes, fieldTitle } from '@/lib/schema'
 import { ApiError } from '@/lib/api'
 import { permissionLabel } from '@/lib/identity'
 import { useDebounced } from '@/lib/hooks'
 import { cn } from '@/lib/utils'
-import type { FieldDef, TypeDef, TypeScope, WriteScope, WriteScopeCheck } from '@/lib/types'
+import type { FieldDef, Locale, TypeDef, TypeScope, WriteScope, WriteScopeCheck } from '@/lib/types'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Checkbox } from '@/components/ui/checkbox'
+import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible'
 import { Command, CommandEmpty, CommandGroup, CommandInput, CommandItem, CommandList } from '@/components/ui/command'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
-import { RadioGroup, RadioGroupItem } from '@/components/ui/radio-group'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { Skeleton } from '@/components/ui/skeleton'
 import { Textarea } from '@/components/ui/textarea'
@@ -33,12 +34,9 @@ const EXCLUDED = ['admin', 'schema:write', 'automations:write', 'content:create'
 export interface WriteLimit { scope: WriteScope | null; problem: string | null }
 export const NO_LIMIT: WriteLimit = { scope: null, problem: null }
 export const limitOf = (s: WriteScope | null | undefined): WriteLimit => (s?.unreadable
-  ? { scope: null, problem: 'The saved limit cannot be read. Choose the documents and fields again, or no limit.' } : { scope: s ?? null, problem: null })
-/** A limit in words without a project (an organization role): the filter and the field names as they are written. */
-export const plainLimit = (s: WriteScope | null | undefined): string | undefined => (!s ? undefined : s.unreadable ? 'nothing: the limit cannot be read'
-  : [s.filter && `documents where ${s.filter}`, s.fields && `only the field${s.fields.length === 1 ? '' : 's'} ${s.fields.join(', ')}`].filter(Boolean).join(', '))
+  ? { scope: null, problem: 'The saved limit cannot be read. Set it again, or untick everything for no limit.' } : { scope: s ?? null, problem: null })
 export const limitConflicts = (permissions: string[]): string[] => EXCLUDED.filter((p) => permissions.includes(p))
-/** Why a role or a token with this limit cannot be saved; null when it can. */
+/** Why a role, a token or an agent with this limit cannot be saved; null when it can. */
 export const limitProblem = (l: WriteLimit, permissions: string[]): string | null =>
   l.problem ?? (l.scope && limitConflicts(permissions).length ? `A limit cannot go together with ${conflictNames(permissions)}` : null)
 const conflictNames = (permissions: string[]) => limitConflicts(permissions).map((p) => `“${permissionLabel(p)}”`).join(' and ')
@@ -97,22 +95,31 @@ function fromFilter(filter: string, choices: FieldChoice[] | null): Condition {
 const EXAMPLES: { label: string; filter: string }[] = [
   { label: 'One of two offices', filter: 'office._ref in ["office-north", "office-south"]' },
   { label: 'One type only', filter: '_type == "article" && section == "news"' },
-  { label: 'Own documents', filter: 'owner.id == identity()' },
 ]
 
 // ---------------------------------------------------------------- the editor
+/** Who the limit is for: how the form names them, and what "own documents" means for them (null: nobody is behind it). */
+const HOLDERS = {
+  role: { name: 'people with this role', they: 'They', reads: 'they still read everything the role can read', own: 'Each person changes only the documents that name them in this field.' },
+  token: { name: 'the token', they: 'It', reads: 'it still reads everything its role can read', own: null },
+  agent: { name: 'the agent', they: 'It', reads: 'it still reads everything its role can read', own: null },
+  personal: { name: 'the agent', they: 'It', reads: 'it still reads what you let it read', own: 'It changes only the documents that name you in this field.' },
+  app: { name: 'the app', they: 'It', reads: 'it still reads what its person let it read', own: 'It changes only the documents that name the person who connected it.' },
+} as const
+type Holder = keyof typeof HOLDERS
+
 interface Props {
   value: WriteLimit
   onChange: (v: WriteLimit) => void
-  /** What the role or token may do: some permissions cannot go with a limit. */
+  /** What the holder may do: some permissions cannot go with a limit. */
   permissions: string[]
   /** Its document types: the count leaves out types it cannot write. */
   types?: TypeScope
-  /** `role`: people; `token`: a program. */
-  subject: 'role' | 'token'
-  /** An organization role has no one schema: fields are named by hand and nothing is counted. */
+  subject: Holder
+  /** It reaches several projects (an organization role, a personal credential): no one schema, so names are typed and nothing is counted. */
   organization?: boolean
   idPrefix: string
+  disabled?: boolean
 }
 
 export function WriteScopeEditor(props: Props) {
@@ -120,79 +127,130 @@ export function WriteScopeEditor(props: Props) {
   return <LimitFields {...props} project={props.organization ? null : p} />
 }
 
-function LimitFields({ value, onChange, permissions, types, subject, idPrefix, project }: Props & { project: ProjectCtxValue | null }) {
+/** Which documents: every one, the person's own, or the ones a condition matches. */
+type Docs = 'all' | 'own' | 'match'
+
+function LimitFields({ value, onChange, permissions, types, subject, idPrefix, project, disabled }: Props & { project: ProjectCtxValue | null }) {
+  const who = HOLDERS[subject]
   const defs = useMemo(() => (project ? documentTypes(project.schema).filter((t) => !t.name.startsWith('separe.') && (!types?.write || types.write.includes(t.name)) && (!types?.read || types.read.includes(t.name) || types.read.includes('*'))) : null), [project, types])
   const choices = useMemo(() => (defs ? { value: fieldChoices(defs, (f) => shapeOf(f) !== null), person: fieldChoices(defs, (f) => f.type === 'user'), all: fieldChoices(defs, () => true) } : null), [defs])
-  const [c, setC] = useState<Condition>(() => (value.scope?.filter ? fromFilter(value.scope.filter, choices ? [...choices.value, ...choices.person] : null) : EMPTY))
-  const [someDocs, setSomeDocs] = useState(!!value.scope?.filter)
+  const [c, setC] = useState<Condition>(() => {
+    const at = value.scope?.filter ? fromFilter(value.scope.filter, choices ? [...choices.value, ...choices.person] : null) : EMPTY
+    return at.kind === 'person' && !who.own ? { ...EMPTY, kind: 'filter', filter: value.scope!.filter! } : at // nobody is behind it: shown as it is written
+  })
+  const [docs, setDocs] = useState<Docs>(() => (!value.scope?.filter ? 'all' : c.kind === 'person' ? 'own' : 'match'))
   const [fields, setFields] = useState<string[] | null>(value.scope?.fields ?? null)
+  const [locales, setLocales] = useState<string[] | null>(value.scope?.locales ?? null)
+  const [more, setMore] = useState(docs === 'match')
 
-  const emit = (docs: boolean, cond: Condition, list: string[] | null) => {
+  const emit = (d: Docs, cond: Condition, list: string[] | null, langs: string[] | null) => {
     const pool = cond.kind === 'person' ? choices?.person : choices?.value
-    const filter = docs ? toFilter(cond, pool?.find((x) => x.name === cond.field)) : null
-    onChange({ scope: filter === null && list === null ? null : { filter, fields: list },
-      problem: docs && !filter ? 'Finish the condition for the documents, or choose “Every document”' : list && !list.length ? 'Pick at least one field, or choose “Every field”' : null })
+    const filter = d === 'all' ? null : toFilter(cond, pool?.find((x) => x.name === cond.field))
+    onChange({ scope: filter === null && list === null && langs === null ? null : { filter, fields: list, locales: langs },
+      problem: langs && !langs.length ? 'Pick at least one language, or untick “Only these languages”'
+        : list && !list.length ? 'Pick at least one field, or untick “Only these fields”'
+          : d === 'own' && !filter ? 'Pick the field that names the person, or untick “Only own documents”'
+            : d === 'match' && !filter ? 'Finish the condition for the documents, or untick it' : null })
   }
-  const condition = (patch: Partial<Condition>) => { const next = { ...c, ...patch }; setC(next); emit(someDocs, next, fields) }
+  const condition = (patch: Partial<Condition>) => { const next = { ...c, ...patch }; setC(next); emit(docs, next, fields, locales) }
+  const pickDocs = (d: Docs) => {
+    const next: Condition = d === 'own' ? { ...EMPTY, kind: 'person', field: choices?.person.length === 1 ? choices.person[0].name : '' } : EMPTY
+    setDocs(d); setC(next); emit(d, next, fields, locales)
+  }
   const pickKind = (kind: Kind) => condition({ kind, field: '', value: '', filter: kind === 'filter' ? toFilter(c, choices?.value.find((x) => x.name === c.field)) ?? '' : '' })
-  const pickFields = (list: string[] | null) => { setFields(list); emit(someDocs, c, list) }
+  const pickFields = (list: string[] | null) => { setFields(list); emit(docs, c, list, locales) }
+  const pickLocales = (list: string[] | null) => { setLocales(list); emit(docs, c, fields, list) }
 
-  const conflict = value.scope || someDocs || fields ? conflictNames(permissions) : ''
-  const holder = subject === 'role' ? 'people with this role' : 'the token'
+  const conflict = value.scope || docs !== 'all' || fields || locales ? conflictNames(permissions) : ''
   const sites = project?.sites ?? []
   const kinds: { kind: Kind; label: string }[] = [
-    { kind: 'value', label: 'A field has a value' }, { kind: 'person', label: 'The person is named in a field' },
+    { kind: 'value', label: 'A field has a value' },
     ...(sites.length ? [{ kind: 'site' as const, label: 'They belong to one website' }] : []), { kind: 'filter', label: 'Custom filter' },
   ]
+  // One language is no choice; a limit that is already there stays in sight.
+  const languages = project ? project.locales : null
+  const offerLanguages = !languages || languages.length > 1 || !!locales
   return (
-    <fieldset className="min-w-0 space-y-4" data-testid="write-limit">
+    <fieldset className="min-w-0 space-y-3" data-testid="write-limit" disabled={disabled}>
       <legend className="text-sm font-medium">Limit on changes</legend>
-      <p className="-mt-3 text-xs text-muted-foreground">Narrows which documents and fields {holder} can change. It hides nothing: {subject === 'role' ? 'they still read everything the role can read' : 'it still reads everything a token with this role can read'}.</p>
+      <p className="-mt-2 text-xs text-muted-foreground">Tick what {who.name} may change; with nothing ticked there is no limit. It hides nothing: {who.reads}.{(subject === 'personal' || subject === 'app') && ' It can only narrow what the person may do, and with a limit it does no admin work and changes no schema or automations.'}</p>
       {conflict && <Notice size="sm" tone="bad" data-testid="write-limit-conflict">A limit cannot go together with {conflict}: whoever has {limitConflicts(permissions).length > 1 ? 'these permissions' : 'this permission'} could get around it. Untick {limitConflicts(permissions).length > 1 ? 'them' : 'it'}, or remove the limit.</Notice>}
 
-      <div className="space-y-3">
-        <RadioGroup value={someDocs ? 'some' : 'all'} aria-label="Documents it can change" className="flex flex-wrap gap-x-4 gap-y-2"
-          onValueChange={(m) => { setSomeDocs(m === 'some'); emit(m === 'some', c, fields) }}>
-          <label className="flex items-center gap-2 text-sm"><RadioGroupItem value="all" id={`${idPrefix}-docs-all`} />Every document</label>
-          <label className="flex items-center gap-2 text-sm"><RadioGroupItem value="some" id={`${idPrefix}-docs-some`} />Only some documents</label>
-        </RadioGroup>
-        {someDocs && (
-          <div className="space-y-3 rounded-lg border p-3">
-            <div className="grid gap-3 sm:grid-cols-2">
-              <Labelled label="Which documents" className="sm:col-span-2">{(id) => (
-                <Select value={c.kind} onValueChange={(v) => pickKind(v as Kind)}>
-                  <SelectTrigger id={id} className="w-full" data-testid="write-limit-kind"><SelectValue /></SelectTrigger>
-                  <SelectContent>{kinds.map((k) => <SelectItem key={k.kind} value={k.kind}>{k.label}</SelectItem>)}</SelectContent>
-                </Select>)}
-              </Labelled>
-              {(c.kind === 'value' || c.kind === 'person') && <FieldSelect choices={c.kind === 'person' ? choices?.person : choices?.value} value={c.field} onChange={(field) => condition({ field, value: '' })} person={c.kind === 'person'} />}
-              {c.kind === 'value' && <ValueInput choice={choices?.value.find((x) => x.name === c.field)} disabled={!c.field} value={c.value} onChange={(v) => condition({ value: v })} />}
-              {c.kind === 'site' && <Labelled label="Website" className="sm:col-span-2">{(id) => (
-                <Select value={c.value} onValueChange={(v) => condition({ value: v })}>
-                  <SelectTrigger id={id} className="w-full"><SelectValue placeholder="Pick a website" /></SelectTrigger>
-                  <SelectContent>{sites.map((s) => <SelectItem key={s.id} value={s.id}>{s.name || s.id}</SelectItem>)}</SelectContent>
-                </Select>)}
-              </Labelled>}
-            </div>
-            {c.kind === 'person' && <p className="text-xs text-muted-foreground">{subject === 'role' ? 'Each person changes only the documents that name them there.' : 'The person is whoever the token belongs to. A token of the project belongs to nobody, so it matches nothing.'}</p>}
-            {c.kind === 'filter' && <FilterInput value={c.filter} onChange={(filter) => condition({ filter })} />}
-          </div>
+      <div className="divide-y overflow-hidden rounded-lg border">
+        {offerLanguages && (
+          <Start id={`${idPrefix}-languages`} title="Only these languages" hint="For a translator. Everything outside these languages stays read-only." on={!!locales} onToggle={(on) => pickLocales(on ? [] : null)}>
+            {languages ? <LanguageList languages={languages} value={locales ?? []} onChange={pickLocales} /> : <Names value={locales ?? []} onChange={pickLocales} kind="language" />}
+          </Start>
         )}
+        <Start id={`${idPrefix}-fields`} title="Only these fields" hint="For example the SEO fields or the summary." on={!!fields} onToggle={(on) => pickFields(on ? [] : null)}>
+          {choices ? <FieldList choices={choices.all} value={fields ?? []} onChange={pickFields} /> : <Names value={fields ?? []} onChange={pickFields} kind="field" />}
+          <p className="text-xs text-muted-foreground">No new documents, no unpublishing and no deleting. A draft is published only when it changes nothing else.</p>
+        </Start>
+        {who.own && (
+          <Start id={`${idPrefix}-own`} title="Only own documents" hint="A Person field of the document says whose it is." on={docs === 'own'} onToggle={(on) => pickDocs(on ? 'own' : 'all')}>
+            <FieldSelect choices={choices?.person} value={c.kind === 'person' ? c.field : ''} onChange={(field) => condition({ field })} person />
+            <p className="text-xs text-muted-foreground">{who.own}</p>
+          </Start>
+        )}
+        <Collapsible open={more} onOpenChange={setMore}>
+          <CollapsibleTrigger className="group flex w-full items-center gap-2 px-3 py-2.5 text-left text-sm text-muted-foreground outline-none hover:text-foreground focus-visible:ring-[3px] focus-visible:ring-ring/50 focus-visible:ring-inset" data-testid="write-limit-more">
+            <ChevronRight className="size-4 transition-transform group-data-[state=open]:rotate-90" aria-hidden />More
+          </CollapsibleTrigger>
+          <CollapsibleContent className="border-t">
+            <Start id={`${idPrefix}-match`} title="Only documents that match" hint="One website, one office, one section, or a filter you write." on={docs === 'match'} onToggle={(on) => pickDocs(on ? 'match' : 'all')}>
+              <div className="grid gap-3 sm:grid-cols-2">
+                <Labelled label="Which documents" className="sm:col-span-2">{(id) => (
+                  <Select value={c.kind} onValueChange={(v) => pickKind(v as Kind)}>
+                    <SelectTrigger id={id} className="w-full" data-testid="write-limit-kind"><SelectValue /></SelectTrigger>
+                    <SelectContent>{kinds.map((k) => <SelectItem key={k.kind} value={k.kind}>{k.label}</SelectItem>)}</SelectContent>
+                  </Select>)}
+                </Labelled>
+                {c.kind === 'value' && <FieldSelect choices={choices?.value} value={c.field} onChange={(field) => condition({ field, value: '' })} person={false} />}
+                {c.kind === 'value' && <ValueInput choice={choices?.value.find((x) => x.name === c.field)} disabled={!c.field} value={c.value} onChange={(v) => condition({ value: v })} />}
+                {c.kind === 'site' && <Labelled label="Website" className="sm:col-span-2">{(id) => (
+                  <Select value={c.value} onValueChange={(v) => condition({ value: v })}>
+                    <SelectTrigger id={id} className="w-full"><SelectValue placeholder="Pick a website" /></SelectTrigger>
+                    <SelectContent>{sites.map((s) => <SelectItem key={s.id} value={s.id}>{s.name || s.id}</SelectItem>)}</SelectContent>
+                  </Select>)}
+                </Labelled>}
+              </div>
+              {c.kind === 'filter' && <FilterInput value={c.filter} onChange={(filter) => condition({ filter })} person={!!who.own} />}
+            </Start>
+          </CollapsibleContent>
+        </Collapsible>
       </div>
 
-      <div className="space-y-3">
-        <RadioGroup value={fields ? 'some' : 'all'} aria-label="Fields it can change" className="flex flex-wrap gap-x-4 gap-y-2" onValueChange={(m) => pickFields(m === 'some' ? fields ?? [] : null)}>
-          <label className="flex items-center gap-2 text-sm"><RadioGroupItem value="all" id={`${idPrefix}-fields-all`} />Every field</label>
-          <label className="flex items-center gap-2 text-sm"><RadioGroupItem value="some" id={`${idPrefix}-fields-some`} />Only some fields</label>
-        </RadioGroup>
-        {fields && <>
-          {choices ? <FieldList choices={choices.all} value={fields} onChange={pickFields} /> : <FieldNames value={fields} onChange={pickFields} />}
-          <p className="text-xs text-muted-foreground">With a list of fields, {holder} cannot create, unpublish or delete documents. They publish a draft only when it changes nothing else.</p>
-        </>}
-      </div>
-
-      {project && value.scope && !value.problem && <Meaning project={project} scope={value.scope} types={types} subject={subject} />}
+      {project && value.scope && !value.problem && <Meaning project={project} scope={value.scope} types={types} they={who.they} own={!!who.own} />}
     </fieldset>
+  )
+}
+
+/** One ready limit: a tick, and what it needs under it once it is on. */
+function Start({ id, title, hint, on, onToggle, children }: { id: string; title: string; hint: string; on: boolean; onToggle: (on: boolean) => void; children: ReactNode }) {
+  return (
+    <div data-on={on || undefined}>
+      <label htmlFor={id} className="flex cursor-pointer items-start gap-2.5 px-3 py-2.5 hover:bg-accent/40">
+        <Checkbox id={id} className="mt-0.5" checked={on} onCheckedChange={(v) => onToggle(v === true)} aria-describedby={`${id}-hint`} />
+        <span className="min-w-0"><span className="block text-sm">{title}</span><span id={`${id}-hint`} className="block text-xs text-muted-foreground">{hint}</span></span>
+      </label>
+      {on && <div className="space-y-3 pr-3 pb-3 pl-9.5">{children}</div>}
+    </div>
+  )
+}
+
+/** The languages of the project; one it does not have any more stays listed, so that it can be unticked. */
+function LanguageList({ languages, value, onChange }: { languages: Locale[]; value: string[]; onChange: (v: string[]) => void }) {
+  const known = new Set(languages.map((l) => l.id))
+  const rows = [...languages, ...value.filter((v) => !known.has(v)).map((id) => ({ id, title: `${id} (not in the project)` }))]
+  return (
+    <div className="grid grid-cols-2 gap-x-4 gap-y-2 sm:grid-cols-3" role="group" aria-label="Languages it can change" data-testid="write-limit-languages">
+      {rows.map((l) => (
+        <label key={l.id} className="flex min-w-0 items-center gap-2 text-sm">
+          <Checkbox checked={value.includes(l.id)} onCheckedChange={(v) => onChange(v === true ? [...value, l.id] : value.filter((x) => x !== l.id))} data-locale={l.id} />
+          <span className="truncate">{l.title || l.id}</span>
+        </label>
+      ))}
+    </div>
   )
 }
 
@@ -252,7 +310,7 @@ function ValueInput({ choice, disabled, value, onChange }: { choice: FieldChoice
   )
 }
 
-function FilterInput({ value, onChange }: { value: string; onChange: (v: string) => void }) {
+function FilterInput({ value, onChange, person }: { value: string; onChange: (v: string) => void; person: boolean }) {
   const id = useId()
   return (
     <div className="space-y-2">
@@ -261,7 +319,7 @@ function FilterInput({ value, onChange }: { value: string; onChange: (v: string)
       <div className="flex flex-wrap items-center gap-1.5 text-xs text-muted-foreground"><span>Start from:</span>
         {EXAMPLES.map((e) => <Button key={e.label} type="button" size="sm" variant="outline" className="h-6 px-2 text-xs" onClick={() => onChange(e.filter)}>{e.label}</Button>)}
       </div>
-      <p className="text-xs text-muted-foreground">A GROQ condition on the document's own fields. It cannot follow references to other documents.</p>
+      <p className="text-xs text-muted-foreground">A GROQ condition on the document's own fields. It cannot follow references to other documents.{person && <> <code className="font-mono">identity()</code> is the person.</>}</p>
     </div>
   )
 }
@@ -293,22 +351,27 @@ function FieldList({ choices, value, onChange }: { choices: FieldChoice[]; value
   )
 }
 
-/** Field names typed by hand (an organization role: its projects have their own schemas). */
-function FieldNames({ value, onChange }: { value: string[]; onChange: (v: string[]) => void }) {
+/** Names typed by hand, where several projects with schemas and languages of their own are behind the limit. */
+const NAMES = {
+  field: { label: 'Add a field by name', list: 'Fields it can change', example: 'summary', ok: /^[A-Za-z]\w{0,63}$/, rule: 'Letters, digits and _; it starts with a letter' },
+  language: { label: 'Add a language by its id', list: 'Languages it can change', example: 'de', ok: /^[A-Za-z][A-Za-z0-9_-]{0,34}$/, rule: 'A language id such as de or pt_BR' },
+}
+function Names({ value, onChange, kind }: { value: string[]; onChange: (v: string[]) => void; kind: keyof typeof NAMES }) {
+  const n = NAMES[kind]
   const [text, setText] = useState('')
   const name = text.trim()
-  const bad = !!name && (!/^[A-Za-z]\w{0,63}$/.test(name) || value.includes(name))
+  const bad = !!name && (!n.ok.test(name) || value.includes(name))
   const add = () => { if (name && !bad) { onChange([...value, name]); setText('') } }
   return (
     <div className="space-y-2">
-      <Labelled label="Add a field by name">{(id) => (
+      <Labelled label={n.label}>{(id) => (
         <div className="flex gap-2">
-          <Input id={id} value={text} onChange={(e) => setText(e.target.value)} placeholder="summary" className="h-8 font-mono text-sm" aria-invalid={bad || undefined} onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); add() } }} />
+          <Input id={id} value={text} onChange={(e) => setText(e.target.value)} placeholder={n.example} className="h-8 font-mono text-sm" aria-invalid={bad || undefined} onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); add() } }} />
           <Button type="button" size="sm" variant="outline" onClick={add} disabled={!name || bad}><Plus />Add</Button>
         </div>)}
       </Labelled>
-      {bad && <p className="text-xs text-destructive">{value.includes(name) ? 'Already in the list' : 'Letters, digits and _; it starts with a letter'}</p>}
-      {value.length > 0 && <ul className="flex flex-wrap gap-1.5" aria-label="Fields it can change">{value.map((f) => (
+      {bad && <p className="text-xs text-destructive">{value.includes(name) ? 'Already in the list' : n.rule}</p>}
+      {value.length > 0 && <ul className="flex flex-wrap gap-1.5" aria-label={n.list}>{value.map((f) => (
         <li key={f}><Badge variant="secondary" className="gap-1 font-mono font-normal">{f}<button type="button" onClick={() => onChange(value.filter((x) => x !== f))} aria-label={`Remove ${f}`} className="rounded-sm hover:text-destructive focus-visible:ring-2 focus-visible:ring-ring"><X className="size-3" /></button></Badge></li>
       ))}</ul>}
     </div>
@@ -316,8 +379,8 @@ function FieldNames({ value, onChange }: { value: string[]; onChange: (v: string
 }
 
 // ---------------------------------------------------------------- what the limit means, from the server
-function Meaning({ project: p, scope, types, subject }: { project: ProjectCtxValue; scope: WriteScope; types?: TypeScope; subject: 'role' | 'token' }) {
-  const body = useDebounced(JSON.stringify({ writeScope: { filter: scope.filter, fields: scope.fields }, dataset: p.ds, ...(types ? { types } : {}) }), 350)
+function Meaning({ project: p, scope, types, they, own }: { project: ProjectCtxValue; scope: WriteScope; types?: TypeScope; they: string; own: boolean }) {
+  const body = useDebounced(JSON.stringify({ writeScope: { filter: scope.filter, fields: scope.fields, locales: scope.locales ?? null }, person: own, dataset: p.ds, ...(types ? { types } : {}) }), 350)
   const q = useQuery({
     queryKey: ['write-limit', p.pid, body], queryFn: () => p.papi.send<WriteScopeCheck>('/roles/check', { body: JSON.parse(body) }),
     placeholderData: keepPreviousData, retry: false, staleTime: 15_000,
@@ -326,7 +389,7 @@ function Meaning({ project: p, scope, types, subject }: { project: ProjectCtxVal
   if (q.error) {
     const e = q.error
     return e instanceof ApiError && e.status < 500 && e.status !== 429
-      ? <Notice size="sm" tone="bad" title="This filter does not work" data-testid="write-limit-error">{e.message}{e.hint && <span className="mt-0.5 block text-muted-foreground">{e.hint}</span>}</Notice>
+      ? <Notice size="sm" tone="bad" title="This limit does not work" data-testid="write-limit-error">{e.message}{e.hint && <span className="mt-0.5 block text-muted-foreground">{e.hint}</span>}</Notice>
       : <ErrorState size="compact" title="Could not count the documents" error={e} onRetry={() => q.refetch()} />
   }
   if (!q.data) return <div className="space-y-2 rounded-lg border bg-muted/30 p-3" aria-busy="true"><Skeleton className="h-4 w-3/4" /><Skeleton className="h-4 w-1/2" /></div>
@@ -335,7 +398,7 @@ function Meaning({ project: p, scope, types, subject }: { project: ProjectCtxVal
   const startOf = Object.keys(create ?? {}).map((t) => p.schema.types.find((x) => x.name === t)?.title ?? t)
   return (
     <div className="space-y-2 rounded-lg border bg-muted/30 p-3 text-sm" data-testid="write-limit-meaning" aria-busy={q.isFetching} aria-live="polite">
-      <p className="flex items-start gap-2 [overflow-wrap:anywhere]"><Lock className="mt-0.5 size-3.5 shrink-0 text-muted-foreground" aria-hidden /><span>{subject === 'role' ? 'They' : 'It'} can change {limit}.</span></p>
+      <p className="flex items-start gap-2 [overflow-wrap:anywhere]"><Lock className="mt-0.5 size-3.5 shrink-0 text-muted-foreground" aria-hidden /><span>{they} can change {limit}.</span></p>
       {scope.filter !== null && <>
         <p data-testid="write-limit-count"><span className="font-medium tabular-nums">{m.total.toLocaleString()} of {m.of.toLocaleString()}</span> documents in {m.dataset} match{some.length > 0 && <span className="text-muted-foreground">: {some.slice(0, 6).map((t) => `${t.title} ${t.matches.toLocaleString()}`).join(', ')}{some.length > 6 && ` and ${some.length - 6} more types`}</span>}.</p>
         {m.total > 0 && <p className="text-xs text-muted-foreground">For example {m.examples.slice(0, 3).map((e) => `“${e.title}”`).join(', ')}.</p>}

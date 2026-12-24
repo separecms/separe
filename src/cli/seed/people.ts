@@ -110,6 +110,11 @@ export const DEMO_LIMITED = [
     permissions: ['content:read', 'content:write', 'content:publish'] as Permission[], types: { read: null, write: ['post'] },
     writeScope: { filter: null, fields: ['excerpt', 'seo'], locales: null },
   } },
+  { key: 'hannah', email: 'hannah@example.com', name: 'Hannah Vogel', does: 'German translator: changes the German texts and publishes German documents; English stays read-only', role: {
+    name: 'German translator', description: 'Translates into German. The English texts, and what every language shares, stay read-only.',
+    permissions: ['content:read', 'content:write', 'content:publish'] as Permission[], types: { read: null, write: ['post', 'page', 'guide', 'author', 'topic', 'category'] },
+    writeScope: { filter: null, fields: null, locales: ['de'] },
+  } },
 ] as const
 export const limitedOf = (email: string) => DEMO_LIMITED.find((p) => p.email === email)
 /** The role of a limited person in a project, made when it is not there. */

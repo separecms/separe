@@ -41,8 +41,10 @@ export interface ProjectCtxValue {
   canWriteField: (name: string) => boolean
   /** TES-583: a limit on fields leaves actions on a whole document (unpublish, Trash) to others. */
   fieldsOnly: boolean
-  /** The role or token has a limit on changes. An agent's call runs as the agent, so this person decides none. */
+  /** The role has a limit on changes. An agent's call runs as the agent, so this person decides only those of an agent with the same limits. */
   limited: boolean
+  /** TES-583: may this person change texts in the language? False when their limit lists other languages. */
+  canWriteLocale: (id: string) => boolean
   /** TES-583: what a new document of the type starts with, so that it is inside the person's write limit. */
   startValues: (type: string) => Record<string, unknown>
   /** TES-684: the type's lock (null: no lock or override). */

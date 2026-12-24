@@ -131,7 +131,7 @@ function PickedForm({ pid, picked, onBack, onDone }: { pid: string; picked: Pick
                     <dt className="text-xs text-muted-foreground">On its own</dt><dd>{AUTONOMY_LABEL[agent.autonomy]} <span className="block text-xs text-muted-foreground">{AUTONOMY_HINT[agent.autonomy]}</span></dd>
                     {agent.abilities && <dd className="sm:col-span-2"><AbilityList abilities={agent.abilities} /></dd>}
                     <dt className="text-xs text-muted-foreground">Tools</dt><dd className="font-mono text-xs">{agent.tools.toolsets.join(', ')}{agent.tools.deny?.length ? <span className="block font-sans text-muted-foreground">Never: {agent.tools.deny.join(', ')}</span> : null}</dd>
-                    <dt className="text-xs text-muted-foreground">Writes</dt><dd className="text-xs">{agent.role === 'viewer' ? 'Nothing: it only reads' : agent.scope?.types?.write?.length ? <span className="font-mono">{agent.scope.types.write.join(', ')}</span> : 'Every type its role allows'}</dd>
+                    <dt className="text-xs text-muted-foreground">Writes</dt><dd className="text-xs">{agent.role === 'viewer' ? 'Nothing: it only reads' : agent.scope?.types?.write?.length ? <span className="font-mono">{agent.scope.types.write.join(', ')}</span> : 'Every type its role allows'}{agent.writeLimit && <span className="block">Only {agent.writeLimit.replace(/^only /, '')}</span>}</dd>
                     <dt className="text-xs text-muted-foreground">Instructions</dt><dd className="text-xs whitespace-pre-wrap text-muted-foreground" data-testid="agent-gallery-instructions">{agent.instructions}</dd>
                   </dl>
                 )}

@@ -136,6 +136,21 @@ test('diff of the project\'s own file is empty; a dry run changes nothing; push 
   assert.ok(!JSON.stringify(act.json).includes(SECRETS[0]))
 })
 
+test('TES-583: a role\'s write limit travels in the file, languages too; a key left out is no difference', async () => {
+  const pull = async () => { const r = await h.call('GET', `/v1/projects/${h.pid}/settings-file`); assert.equal(r.status, 200, r.text); return r.json.file ?? r.json }
+  const f = await pull(), role = f.roles.find((r: any) => r.name === 'Translator')
+  assert.equal(role.writeScope ?? null, null)
+  role.writeScope = { locales: ['de'] }
+  const r = await push(f)
+  assert.equal(r.status, 200, r.text)
+  assert.deepEqual((await pull()).roles.find((x: any) => x.name === 'Translator').writeScope, { filter: null, fields: null, locales: ['de'] })
+  assert.deepEqual((await push(f, '?dryRun=true')).json.changes, [], 'the same limit, written without its empty keys')
+  role.writeScope = { languages: ['de'] }
+  assert.equal((await push(f, '?dryRun=true')).status, 422)
+  role.writeScope = null
+  assert.equal((await push(f)).status, 200)
+})
+
 test('the whole file is checked first: unknown keys, secrets, unknown plugins and datasets; nothing is written', async () => {
   const file = (await pull()).json
   file.extra = 1

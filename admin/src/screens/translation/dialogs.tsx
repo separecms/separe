@@ -34,7 +34,7 @@ export function useLanguageName() {
 
 function LocalePicker({ value, onChange, exclude, single }: { value: string[]; onChange: (v: string[]) => void; exclude?: string; single?: boolean }) {
   const p = useProject()
-  const locales = p.locales.filter((l) => l.id !== exclude)
+  const locales = p.locales.filter((l) => l.id !== exclude && p.canWriteLocale(l.id)) // TES-583
   if (single) return (
     <Select value={value[0] ?? ''} onValueChange={(v) => onChange([v])}>
       <SelectTrigger className="w-full" aria-label="Target language"><SelectValue placeholder="Choose a language" /></SelectTrigger>
@@ -97,7 +97,7 @@ export function NewJobDialog({ open, onOpenChange, overview, onStarted }: { open
   useEffect(() => {
     if (!open) return
     setType((t) => t || types[0]?.name || '')
-    setTargets((t) => (t.length ? t : p.locales.filter((l) => l.id !== p.defaultLocale).map((l) => l.id)))
+    setTargets((t) => (t.length ? t : p.locales.filter((l) => l.id !== p.defaultLocale && p.canWriteLocale(l.id)).map((l) => l.id)))
     setProvider((x) => x || overview?.settings.defaultProvider || 'agent')
     setPlan(null)
   }, [open])
@@ -142,7 +142,7 @@ export function NewJobDialog({ open, onOpenChange, overview, onStarted }: { open
               {plan.items === 0 ? <p className="flex items-center gap-2"><CheckCircle2 className="size-4 text-emerald-600" />Nothing to translate: every document already has these translations.</p> : (
                 <p><strong>{plan.items}</strong> document translation(s), about <strong>{plan.estimate.characters.toLocaleString()}</strong> characters to translate{plan.estimate.sampled < plan.items ? ' (estimated from a sample)' : ''}.</p>
               )}
-              {plan.skipped.length > 0 && <p className="mt-1 text-xs text-muted-foreground">{plan.skipped.length} document(s) skipped.</p>}
+              {plan.skipped.length > 0 && <p className="mt-1 text-xs text-muted-foreground">{plan.skipped.length} document translation(s) skipped{plan.skipped.some((s) => s.reason === 'out_of_scope') && ', some because your role limits what you can change'}.</p>}
             </div>
           )}
         </div>

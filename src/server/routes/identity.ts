@@ -36,7 +36,7 @@ import { requirementFor, twoFactorChanged, twoFactorDue } from '../../auth/two-f
 import { forgetDevices, revokeMagicLinks } from '../../auth/magic-link.ts' // TES-537
 import { requireStepUp } from '../../auth/step-up.ts' // TES-537
 import { isSuperadmin, parseTypeScope, UNRESTRICTED, type TypeScope } from '../../auth/permissions.ts'
-import { assertWriteScopeAvailable, parseWriteScope, type WriteScope } from '../../auth/write-scope.ts' // TES-583
+import { assertNoIdentity, assertWriteScopeAvailable, parseWriteScope, type WriteScope } from '../../auth/write-scope.ts' // TES-583
 import { checkWriteScope, writeLimitOf, writeScopeWarnings } from '../../content/write-scope.ts'
 import { memberForNonAdmin, seesEmailOf, seesMemberAccounts, seesMemberEmails } from '../../identity/member-view.ts'
 import { agentAccessHeld, createdTokensNotice, recoverAccess, recoveryAnswer, recoveryDetails, recoverySentence, type Recovery } from '../../auth/credential-recovery.ts' // TES-597
@@ -795,6 +795,7 @@ export function registerIdentity(http: Http, app: App, h: Helpers) {
     const project = app.project(a.projectId)
     const ds = app.dataset(project, typeof b.dataset === 'string' && b.dataset ? b.dataset : project.settings.defaultDataset)
     const scope = parseWriteScope(b.writeScope)
+    if (b.person === false) assertNoIdentity(scope, 'a project token or an AI agent')
     if (Array.isArray(b.permissions)) assertWriteScopeAvailable(scope, b.permissions)
     c.header('Cache-Control', 'private, no-store')
     return c.json(checkWriteScope(app.content, { project, ds, access: a }, scope, parseTypeScope(b.types, UNRESTRICTED).write))

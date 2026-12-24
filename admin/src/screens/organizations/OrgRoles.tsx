@@ -25,7 +25,8 @@ import { SettingsHeader } from '@/screens/settings/shared'
 import { toastError } from '@/lib/toast'
 import { useOrg } from './context'
 
-import { WriteScopeEditor, plainLimit, limitOf, limitProblem, type WriteLimit } from '@/components/access/WriteScopeEditor' // TES-583
+import { WriteScopeEditor, limitOf, limitProblem, type WriteLimit } from '@/components/access/WriteScopeEditor' // TES-583
+import { plainLimit } from '@/lib/identity'
 
 interface Draft { name: string; description: string; permissions: string[]; types: TypeScope; limit: WriteLimit }
 const fromRole = (r?: OrgRoleDef): Draft => r

@@ -136,7 +136,7 @@ test('TES-566: the event registration form names its event (a reference field th
   await assert.rejects(() => send(handbook), (e: any) => e.status === 422 && e.details[0].code === 'reference_missing', 'a private handbook page answers like a missing one')
 })
 
-test('TES-583: Felix changes what is only on the Journal, Greta the excerpt and the SEO fields', () => {
+test('TES-583: Felix changes what is only on the Journal, Greta the excerpt and the SEO fields, Hannah the German texts; the SEO reviewer has a limit too', async () => {
   const role = (name: string) => app.identity.store.roles(pid).find((r) => r.name === name)!
   assert.deepEqual(role('Journal editor').writeScope, { filter: '_sites[0] == "blog" && count(_sites) == 1', fields: null, locales: null })
   assert.deepEqual(role('Search editor').writeScope, { filter: null, fields: ['excerpt', 'seo'], locales: null })
@@ -145,6 +145,15 @@ test('TES-583: Felix changes what is only on the Journal, Greta the excerpt and 
   assert.deepEqual([infoAs('felix@example.com', 'how-we-review-posts').canEdit, infoAs('felix@example.com', 'hello-world').canEdit], [true, false])
   const greta = infoAs('greta@example.com', 'hello-world')
   assert.ok(greta.canEdit && greta.readOnlyFields.includes('title') && !greta.readOnlyFields.includes('excerpt') && !greta.readOnlyFields.includes('seo'))
+  // One document per language: the German post is hers, its English source is not. One document for every language: only the German texts.
+  assert.deepEqual(role('German translator').writeScope, { filter: null, fields: null, locales: ['de'] })
+  const german = q('*[_type == "post" && _lang == "de"][0]{_id, _translationOf}') as { _id: string; _translationOf: string }
+  assert.deepEqual([infoAs('hannah@example.com', german._id).canEdit, infoAs('hannah@example.com', german._translationOf).canEdit], [true, false])
+  const author = infoAs('hannah@example.com', q('*[_type == "author"][0]._id') as string)
+  assert.ok(author.canEdit && !author.readOnlyFields.includes('bio') && author.readOnlyFields.includes('name'))
+  assert.deepEqual(author.locales, ['de'])
+  const { listAgents } = await import('../src/ai/agents.ts'), { DEMO_AGENT } = await import('../src/cli/seed.ts')
+  assert.deepEqual(listAgents(app, pid).find((a) => a.slug === DEMO_AGENT.slug)!.scope.writeScope, { filter: null, fields: ['excerpt', 'seo'], locales: null })
 })
 
 test('people: two to four per built-in role and the Translator, two invitations, a disabled account', () => {
@@ -158,7 +167,7 @@ test('people: two to four per built-in role and the Translator, two invitations,
   const count: Record<string, number> = {}
   for (const m of members) count[roleOf(m)] = (count[roleOf(m)] ?? 0) + 1
   // TES-861: Freya of Acme is the fourth contributor (a person in both organizations).
-  assert.deepEqual(count, { owner: 2, admin: 2, developer: 2, editor: 3, contributor: 4, viewer: 2, translator: 2, 'Client editor': 1, 'Journal editor': 1, 'Search editor': 1 })
+  assert.deepEqual(count, { owner: 2, admin: 2, developer: 2, editor: 3, contributor: 4, viewer: 2, translator: 2, 'Client editor': 1, 'Journal editor': 1, 'Search editor': 1, 'German translator': 1 })
   const pending = app.identity.store.invitations(pid, 'pending')
   assert.deepEqual(pending.map((i) => [i.email, i.roleId === translator.id ? 'translator' : i.role]).sort(), DEMO_INVITES.map((i) => [i.email, i.role]).sort())
   for (const i of DEMO_INVITES) assert.equal(app.admin.userByEmail(i.email), undefined, `${i.email} has not joined yet`)
