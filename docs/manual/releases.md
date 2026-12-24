@@ -34,7 +34,7 @@ A short summary helps the person who checks the release.
 
 ## Publish
 
-1. Open the release and check the list. It says **Ready to publish** when nothing is missing.
+1. Open the release. **Check** says **Ready to publish** when nothing is missing. Click a document in the list to see what changes in it.
 2. Click **Publish now** and then **Publish release**. Or click **Schedule** to do it at the set time.
 
 Either everything goes live or nothing does. If one page has a problem, the website stays as it was, and you see which page it is.
@@ -52,7 +52,7 @@ Open the release under the tab **Published**. In its **⋯** menu:
 
 **It says "Not published as planned".** The person who scheduled the release may not publish it any more. Click **Publish now**, or **Plan again** for another time.
 
-**A client wants to see it first.** Open the **⋯** menu of the release and choose **Share…**. See [Share a preview](share-a-preview.md).
+**A client wants to see it first.** Open the release and click **Share** at the top. See [Share a preview](share-a-preview.md).
 
 **I do not need the release any more.** Choose **Archive** in its **⋯** menu. Nothing goes live.
 

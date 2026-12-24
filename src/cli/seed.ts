@@ -1059,7 +1059,6 @@ async function seedDemo(app: App, opts: { quiet?: boolean; previewSecret?: strin
   // cards are on for the demo (the schema sets the template, the project's Brand gives the logo: src/cli/seed/brand.ts).
   if (app.plugins.plugins.has('seo')) {
     app.plugins.switchProject(project.id, { 'seo.images': true })
-    app.plugins.configure(project.id, 'seo', { options: { sites: DEMO_SEO_SITES, ...DEMO_NEWS_OPTIONS, ...DEMO_CARD_OPTIONS } })
   }
   app.admin.updateProject(project.id, { settings: { feeds: DEMO_FEEDS } }) // 0.99 (TES-557)
   const img = (r: { document: { _id: string } }, alt?: string) => ({ _type: 'image', asset: { _type: 'reference', _ref: r.document._id }, ...(alt ? { alt } : {}) })
@@ -1074,6 +1073,11 @@ async function seedDemo(app: App, opts: { quiet?: boolean; previewSecret?: strin
     const doc = key.startsWith('face-') ? faceDoc[key.slice(5)] : picture[key as PictureKey]
     if (!doc) throw new Error(`seed: no picture "${key}"`)
     return { ...img(doc), ...extra }
+  }
+  // The picture for pages without one, on each website: the cards of Careers or Terms of use show it.
+  if (app.plugins.plugins.has('seo')) {
+    const fallback = { main: pic('workshop'), blog: pic('notebook') }
+    app.plugins.configure(project.id, 'seo', { options: { fallbackImage: fallback.main, sites: DEMO_SEO_SITES.map((x) => (x.site === 'blog' ? { ...x, fallbackImage: fallback.blog } : x)), ...DEMO_NEWS_OPTIONS, ...DEMO_CARD_OPTIONS } })
   }
   /** The demo's sample video: the CC0 clip from MDN (played from there), or TES-550 the uploaded Pexels clip that replaces it. */
   const clip = (extra: Record<string, unknown> = {}) => {

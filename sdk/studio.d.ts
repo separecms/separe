@@ -737,6 +737,8 @@ export function authorsOf(doc: Record<string, unknown> | null | undefined, type:
 export function authorshipField(type: { fields?: unknown[]; options?: Record<string, unknown> } | undefined, fallback?: string): { field: { name: string; title?: string; type: string }; kind: 'byline' | 'reference' | 'references' } | null
 /** An image of the project's media library: its thumbnail and name with Change and Remove, or "Choose an image". `value` is the asset id; private images can be refused with `publicOnly` (a picture for anonymous visitors). */
 export function ImagePicker(props: { id?: string; value: string; onChange(id: string | undefined): void; described?: string; disabled?: boolean; publicOnly?: boolean; empty?: ReactNode; label?: string }): ReactNode
+/** Pictures in a large dialog, one at a time: arrow keys and buttons move between them, Escape closes. `name` is the dialog's title, `downloadUrl` adds **Download**. Render it while a picture is open. */
+export function ImageLightbox(props: { images: { name: string; url?: string; node?: ReactNode; downloadUrl?: string }[]; index: number; onIndex(index: number): void; onClose(): void; actions?(index: number): ReactNode; testId?: string }): ReactNode
 /** The Save and Reset row of a form saved by hand, sticky at the bottom of the page: it says when there are unsaved changes, asks before they are lost (`guard`) and saves on ⌘S. `status` replaces "Unsaved changes". */
 export function SaveBar(props: {
   dirty: boolean; saving?: boolean; onSave?(): void; onReset?(): void; label?: string; resetLabel?: string; status?: ReactNode; disabled?: boolean

@@ -7,6 +7,7 @@ import { storage } from './hooks'
 import { create } from '@/components/app/store'
 import { TONE_DOT, type Tone } from '@/lib/tone'
 import { allZones, browserZone, fullDate, validZone, wallClock, zoneName, zonedToUtc as toUtc } from '@/lib/time'
+import type { ReleaseCheck } from './release-groups.ts'
 
 export type ReleaseType = 'asap' | 'scheduled' | 'undecided'
 export type ReleaseState = 'active' | 'scheduled' | 'published' | 'archived'
@@ -29,10 +30,23 @@ export interface ReleaseDoc {
   id: string; type: string; action: 'upsert' | 'unpublish'; rev: string; status: 'new' | 'changed' | 'unpublish'
   published: boolean; hasDraft: boolean; outdated: boolean; title: string; updatedAt: string
 }
+/** What a release does to its documents, with the first titles. */
+export interface ReleaseContents { new: number; changed: number; unpublish: number; titles: string[] }
+/** A row of the Releases list (`?overview=true`). */
+export type ReleaseRow = Release & { contents?: ReleaseContents; check?: ReleaseCheck | null }
+export interface ReleasePerson { id: string; kind: 'user' | 'token' | 'system'; name: string }
+type ReleaseRef = { id: string; title: string; state: ReleaseState }
+export type ReleaseDetails = Release & {
+  documents: ReleaseDoc[]
+  people: { createdBy: ReleasePerson; scheduledBy: ReleasePerson | null; publishedBy: ReleasePerson | null }
+  revertOf: ReleaseRef | null; revertedBy: ReleaseRef | null
+}
 export interface FieldChange { path: string; op: 'added' | 'removed' | 'changed'; before?: unknown; after?: unknown }
 export interface Version {
   release: Release; id: string; type: string; action: 'upsert' | 'unpublish'; rev: string; baseRev: string | null
   document: Doc | null; published: Doc | null; draft: Doc | null; diff: FieldChange[]
+  /** What `diff` compares with: the published document, or what was live before a release that went live. */
+  base: Doc | null
   validation: { valid: boolean; errors: ValidationIssue[]; warnings: ValidationIssue[] }
 }
 export interface ReleaseReport { valid: boolean; documents: { id: string; type: string; action: string; valid: boolean; errors: ValidationIssue[]; warnings: ValidationIssue[] }[]; error?: { code: string; message: string } }
@@ -73,9 +87,9 @@ export function releasesApi(pid: string, ds: string) {
   return {
     list: () => api<{ releases: Release[] }>(base).then((r) => r.releases),
     /** TES-364: one page of releases in these states, with the total and the counts per state of the dataset. */
-    page: (q: { state: string; page: number; pageSize: number; sort?: string; order: 'asc' | 'desc' }) =>
-      api<{ releases: Release[]; total: number; counts: Partial<Record<ReleaseState, number>> }>(base, { query: q }),
-    get: (id: string) => api<Release & { documents: ReleaseDoc[] }>(one(id)),
+    page: (q: { state: string; page: number; pageSize: number; sort?: string; order: 'asc' | 'desc'; overview?: boolean }) =>
+      api<{ releases: ReleaseRow[]; total: number; counts: Partial<Record<ReleaseState, number>> }>(base, { query: q }),
+    get: (id: string) => api<ReleaseDetails>(one(id)),
     create: (body: { title: string; description?: string; releaseType?: ReleaseType; publishAt?: string | null; timezone?: string | null }) => act<Release>({ actionType: 'sanity.action.release.create', metadata: meta(body) }),
     update: (id: string, body: Partial<Pick<Release, 'title' | 'description' | 'releaseType' | 'publishAt' | 'timezone'>> & { summary?: SummaryInput }) => release('sanity.action.release.edit', id, { patch: { set: { metadata: meta(body) } } }),
     /** TES-770: a summary drafted with the project's AI model (nothing stored; save it with update({ summary })). */

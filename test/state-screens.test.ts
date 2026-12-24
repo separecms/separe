@@ -217,7 +217,6 @@ const ACTION_KEPT: Record<string, [number, string]> = {
   'screens/instance/UpdatesPage.tsx': [1, 'a status: the running version is deprecated'],
   'screens/instance/UpdaterPanel.tsx': [1, 'a status: the updater does not answer (with the steps to start it)'],
   'screens/organizations/OrgMembers.tsx': [1, 'a rule: the last admin cannot leave'],
-  'screens/releases/ReleasesPage.tsx': [1, 'the documents that block a publish (validation)'],
   'screens/schema/FieldTree.tsx': [1, 'the Deprecated badge'],
   'screens/schema/SchemaPage.tsx': [1, 'structure problems found in the schema (validation)'],
   'screens/schema/builder/FieldRows.tsx': [1, 'a field row badge'],
@@ -232,6 +231,7 @@ const ACTION_KEPT: Record<string, [number, string]> = {
   'screens/structure/StructureSettings.tsx': [1, 'structure problems found in the JSON (validation)'],
   'screens/taxonomy/ImportDialog.tsx': [2, 'the rows of an import that do not fit (validation)'],
   'screens/translation/PublishTranslationsDialog.tsx': [1, 'the translations that cannot be published yet (validation)'],
+  'screens/releases/ReleaseDocuments.tsx': [1, 'the validation errors that keep a document of a release from being published'],
 }
 
 test('failed actions use the one ActionError, not hand-made red boxes', () => {

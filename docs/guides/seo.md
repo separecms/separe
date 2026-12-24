@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-23
+updated: 2026-12-24
 ---
 
 # SEO
@@ -452,6 +452,8 @@ The share image is the `og:image` and `twitter:image` of a page. Pick it in this
 4. **A main image by name**: the first of `mainImage`, `image`, `cover`, `heroImage` and `featuredImage` that holds an image.
 5. **The type's share image**: `seoSite.types[].image` in the site settings.
 6. **The site's share image**: `seoSite.image`.
+
+An image that is not a card goes out as a JPEG of 1200 × 630, cut by its crop and focal point ([A picture of its own](share-images.md#a-picture-of-its-own)). The JSON-LD names the uploaded image.
 
 A generated card comes with `width`, `height`, `type` (`image/jpeg`) and `alt` in `openGraph.images`, so `separe/next/seo` renders `og:image:width`, `og:image:height`, `og:image:type` and `og:image:alt`. `explain` labels its source `Share images › <template> template`. Structured data (JSON-LD) keeps pointing at the real images.
 

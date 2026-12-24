@@ -122,7 +122,7 @@ export function PluginSettingsForm({ view, onSave, context, aside }: {
   const ctx = context ?? { pid: '', ds: 'production', papi: projectApi(''), to: () => '#' }
   const formCtx = (fields: FieldDef[], ro: boolean): FormContextValue => {
     const typeDef: TypeDef = { name: 'pluginSettings', type: 'document', title: view.page.title, fields } as TypeDef
-    return { ...ctx, schema: { types: [typeDef] }, typeDef, locale: 'en', locales: [{ id: 'en', title: 'English' }], defaultLocale: 'en', issueMap: issues, focus: null, readOnly: ro, doc: values as Record<string, any> }
+    return { ...ctx, schema: { types: [typeDef] }, typeDef, locale: 'en', locales: [{ id: 'en', title: 'English' }], defaultLocale: 'en', issueMap: issues, focus: null, readOnly: ro, doc: values as Record<string, any>, settings: true }
   }
   const docsHref = (anchor?: string) => anchor ? guideLink(view.plugin, view.scope, context ? (...s: string[]) => context.to(...s) : undefined, anchor) : null
 

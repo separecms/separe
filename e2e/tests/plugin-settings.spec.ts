@@ -175,3 +175,14 @@ test('Project: SEO explains itself, and its limits explain why they matter and w
   await page.getByTestId('settings-discard').click()
   await noHorizontalScroll(page)
 })
+
+test('a list of a settings page names its entries by their title and has no copy and paste', async ({ page }) => {
+  await page.goto(studio('/settings/plugin-settings/menus'))
+  const list = page.locator('[data-setting="locations"]')
+  await expect(list.getByRole('button', { name: 'Actions for Header' })).toBeVisible()
+  await expect(list.getByRole('button', { name: 'Actions for Footer' })).toBeVisible()
+  await expect(list.getByRole('button', { name: 'Paste' })).toHaveCount(0)
+  await list.getByRole('button', { name: 'Actions for Header' }).click()
+  await expect(page.getByRole('menuitem', { name: 'Duplicate' })).toBeVisible()
+  await expect(page.getByRole('menuitem', { name: /Copy|Paste/ })).toHaveCount(0)
+})

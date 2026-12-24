@@ -28,7 +28,7 @@ You can leave them empty. The page then uses its title and its first sentences.
 This is the picture people see when somebody shares the link.
 
 1. Click the tab **Share image**. The large picture is what people see when somebody shares the page. Below it is the page on Facebook and LinkedIn, on X and in chat apps. The Studio usually draws the picture from the title and the main image; the right side shows the original photo and where each text comes from.
-2. To use your own picture, click **Own picture**, then **Choose an image**. The best size is 1200 × 630.
+2. To use your own picture, click **Own picture**, then **Choose an image**. People see it cut to 1200 × 630 around its focal point.
 3. To go back, click **Use the drawn card**.
 
 **Social title** and **Social description** are on the tab **SEO**, under **Social sharing**.

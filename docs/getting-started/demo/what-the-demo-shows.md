@@ -142,10 +142,11 @@ What `separe demo` creates, the logins and how to reset the demo are on [The dem
 
   The Demo organization's home is arranged by its administrators ([Arrange the organization dashboard](../../guides/dashboards.md#arrange-the-organization-dashboard)): a **Home** tab for everyone and a **Developers** tab with a go-live checklist. **Home** opens with an Intro in the brand tone that says what each of the nine projects shows, with **Open the Demo site** and **All projects**; then **Projects**, **Needs your attention**, **Usage**, the house rules (a Text widget) and **Recent activity**. The organization saved the demo project's Overview as the template **Editorial desk**, without its Intro: **Start from a template** on any of its projects offers it with the **Saved** badge ([Templates of the organization](../../guides/dashboards.md#templates-of-the-organization)).
 - **Drafts:** *Connect an AI agent* has an unpublished change to its excerpt ([Drafts and publishing](../../guides/drafts-and-publishing.md)).
-- **Releases:** **Releases** has three:
+- **Releases:** **Releases** has three open ones and one that went live:
   - *Winter edition*: a new post, a new hero on the Journal's front page and a changed excerpt, scheduled two weeks after the demo was created, at 09:00 Bratislava time. Its **Summary** says what it adds and changes; with AI set up, **Draft again with AI** drafts a new one ([Release summary](../../guides/releases.md#release-summary));
   - *Services rewrite*: open, without a date, with new copy for *Web design*. Open it and choose **Add documents** to put more pages into it ([In the Studio](../../guides/releases.md#in-the-studio)).
   - *Year in review*: the Journal's look back at the year, planned for three weeks after the demo was created but not scheduled yet (it shows on the **Calendar** too).
+  - *Clearer excerpts*: published, under the tab **Published**. It shows what the release changed, and its **⋯** menu can revert it.
 - **Preview links:** four [preview links](../../guides/preview-links.md), in **Settings › Preview links** (choose **All links** to see the ended ones):
   - the draft post *Edit in two passes*, shared by Mira with a freelance copy editor for a week;
   - the release *Services rewrite*, shared with a client for two weeks;
@@ -383,6 +384,7 @@ Try it: open **Submissions › Quote requests**, pick **In progress**, then sear
   - *Journal footer* is the footer of *Separe Journal*. **Menus** in Content shows every site's locations and the menu each one shows.
 - **Share images:** generated cards for posts, pages and topics, with the logo of the site's Brand ([Share images](../../guides/share-images.md)). Private types, such as the handbook and the forms, never get a **Share image** tab.
   - **A template of blocks:** *Person* draws the cards of authors with their role, a field of the type. Open **SEO › Share images › Templates › Person** to change it.
+  - **Pages without a picture**, such as *Terms of use*: each website has a picture for them. Open **SEO › Share images** to change it.
   - **Pages without a document:** the lists of blog posts (`/blog`) and the page `/contact` have a card. The Next.js example names them in the metadata of these two pages.
   - **A picture of its own:** the post *Scouting the summit venue: a photo story* uses a photo instead of a drawn card.
   - **A look of its own:** the cards of *Separe Journal* have an orange accent.

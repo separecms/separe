@@ -669,6 +669,7 @@ documentViews: [{
 - `PrivateBadge` (the lock with the word "Private") and `PrivateIcon` (the lock alone; `inline` inside links and buttons), the Studio's mark for private types. Both take `kind: 'type' | 'dataset'`.
 - `SaveBar`: the Save and Reset row of a page saved by hand, with ⌘S and the question before leaving.
 - `ImagePicker`: an image of the media library with its thumbnail, **Change** and **Remove**. `value` is the asset id; `publicOnly` refuses private images.
+- `ImageLightbox`: pictures in a large dialog, one at a time (`images`, `index`, `onIndex`, `onClose`). Arrow keys move between them, and `downloadUrl` adds **Download**.
 - `Code` highlights inline code ([Code blocks](#code-blocks)).
 - `AssetScopeChoice` (`drafts`, `published`, `value`, `onChange`), the choice of which documents a new version of a file updates: everywhere now, or in drafts. Count `drafts` and `published` from a dry run.
 

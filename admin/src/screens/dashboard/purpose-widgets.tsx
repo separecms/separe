@@ -13,6 +13,7 @@ import { Badge } from '@/components/ui/badge'
 import { WidgetCard, widgetRowLinkClass } from '@/components/dashboard/WidgetCard'
 import { StatGrid, StatTile } from '@/components/dashboard/stats'
 import { TimeAgo } from '@/components/app/TimeAgo'
+import { UPCOMING_KIND, type UpcomingData } from './upcoming'
 import { tasksTo } from '@/lib/inbox' // TES-879: All tasks is a tab of the Inbox
 
 function useProjectWidget<T>(widget: string) {
@@ -45,9 +46,6 @@ export function ContentStatsWidget() {
   )
 }
 
-interface UpcomingData { entries: { id: string; kind: string; status: string; at: string; date: string; allDay: boolean; title: string; type: string | null; typeTitle: string | null; documentId: string | null }[]; total: number }
-const KIND: Record<string, string> = { publish: 'Publishes', unpublish: 'Unpublishes', release: 'Release', planned: 'Planned' }
-
 /** Scheduled publishes, releases and planned dates of the next 7 days. */
 export function UpcomingWidget() {
   const p = useProject()
@@ -63,7 +61,7 @@ export function UpcomingWidget() {
           <li key={e.id}>
             <Link to={e.documentId && e.type ? docPath(p.to, e.type, e.documentId) : p.to('calendar')} className={widgetRowLinkClass}>
               <span className="w-20 shrink-0 text-xs text-muted-foreground tabular-nums" title={fullDate(e.at)}>{day(e.at)}</span>
-              <span className="min-w-0 flex-1"><span className="block truncate text-sm font-medium">{e.title}</span><span className="block truncate text-xs text-muted-foreground">{[KIND[e.kind] ?? e.kind, e.typeTitle].filter(Boolean).join(' · ')}</span></span>
+              <span className="min-w-0 flex-1"><span className="block truncate text-sm font-medium">{e.title}</span><span className="block truncate text-xs text-muted-foreground">{[UPCOMING_KIND[e.kind] ?? e.kind, e.typeTitle].filter(Boolean).join(' · ')}</span></span>
               {e.status === 'failed' && <Badge variant="destructive" className="font-normal">failed</Badge>}
               {e.status === 'waiting' && <Badge variant="outline" className="font-normal">waiting</Badge>}
             </Link>

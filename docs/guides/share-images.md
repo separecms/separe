@@ -163,8 +163,10 @@ An image chosen for a page of your app (`seoSite.pages[].image`) wins over the c
 An editor can give one page its own picture:
 
 1. Open the document and its tab **Share image**.
-2. Choose **Own picture**, then **Choose an image**. Pick one or upload it. 1200 × 630 pixels fits every network.
+2. Choose **Own picture**, then **Choose an image**. Pick one or upload it.
 3. Click **Publish**.
+
+Networks get the picture as a JPEG of 1200 × 630 pixels, cut around the **focal point** of the image ([Images](images-and-media/images.md)). A smaller image keeps its pixels and gets the same shape. An SVG goes out as it is, and so does every image of a project that serves [named presets only](images-and-media/images.md#presets-only).
 
 The preview shows the picture right away. **Use the drawn card** takes it back. It is the same field as **Social image** on the **SEO** tab (`seo.ogImage`).
 
@@ -324,7 +326,7 @@ Who sees what: everybody who may read content sees the page. Admins change it.
 
 In the editor, the **Share image** tab of a document shows:
 
-- **Picture**: the whole share image with your unpublished changes, and whether networks have it already. **Open full size**, **Download** and **Copy address** are under it. A note says what the card leaves out, such as emoji.
+- **Picture**: the whole share image with your unpublished changes, and whether networks have it already. **Open full size** shows it in a large window, with the original photo one arrow key away. **Download** and **Copy address** are next to it. A note says what the card leaves out, such as emoji.
 - **Made from**: the drawn card or [a picture of its own](#a-picture-of-its-own). For a card: its template, the original photo, and each text with the field it comes from.
 - **When somebody shares the link**: the page on Facebook and LinkedIn, on X, and in chat apps, which cut a small square out of the middle. The **SEO analysis** tab shows the same picture.
 - **A network shows an old picture?** (published pages): links to the tools of Facebook and LinkedIn that read the page again, and [**Redraw**](#redraw).

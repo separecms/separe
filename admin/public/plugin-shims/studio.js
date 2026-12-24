@@ -23,7 +23,7 @@ export const {
   useStructureTypes, TypeTreeList,
   useSettingsPath,
   SettingsChoices, SettingsFontPicker,
-  ImagePicker, SaveBar, useUnsavedChangesGuard,
+  ImagePicker, ImageLightbox, SaveBar, useUnsavedChangesGuard,
   AssetScopeChoice,
   authorsOf, authorshipField,
   StatTile, StatGrid, ChangeBadge, Sparkline, BarList,

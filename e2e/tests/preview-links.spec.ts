@@ -140,10 +140,9 @@ test('preview links: share a release, the settings, and Who can share set to Nob
     const release = (await p.act([{ actionType: 'sanity.action.release.create', metadata: { title: releaseTitle } }])).releases[0]
     await p.act([{ actionType: 'sanity.action.document.edit', publishedId: id, versionId: `versions.${release.id}.${id}`, patch: { set: { excerpt: 'The new copy, for review.' } } }])
 
-    // Share the release from its menu.
+    // Share the release from its page.
     await page.goto(p.studio(`/releases/${release.id}`))
-    await page.getByRole('button', { name: 'More release actions' }).click()
-    await page.getByTestId('menu-share').click()
+    await page.getByTestId('release-share').click()
     await expect(page.getByTestId('share-tab-people')).toHaveCount(0) // a release has the Preview link part alone
     const path = await createLink(page, 'Client review')
     await page.keyboard.press('Escape')
@@ -175,7 +174,7 @@ test('preview links: share a release, the settings, and Who can share set to Nob
     expect((await guest.page.request.get(path)).status()).toBe(200)
 
     // TES-888: Who can share set to Nobody in the settings form: no link is made, the release's link is as if it never
-    // existed, the menu's Share says why; the list is still there to revoke links. Editors again: the link opens.
+    // existed, the release has no Share; the list is still there to revoke links. Editors again: the link opens.
     await page.goto(p.studio('/settings/preview-links/settings'))
     await form.getByTestId('pl-share').click()
     await page.getByRole('option', { name: /^Nobody/ }).click()
@@ -191,7 +190,7 @@ test('preview links: share a release, the settings, and Who can share set to Nob
     await page.goto(p.studio(`/releases/${release.id}`))
     await page.getByRole('button', { name: 'More release actions' }).click()
     await expect(page.getByRole('menuitem', { name: 'Edit details' })).toBeVisible()
-    await expect(page.getByTestId('menu-share')).toHaveCount(0)
+    await expect(page.getByTestId('release-share')).toHaveCount(0)
     await page.keyboard.press('Escape')
 
     expect((await api.patch(`${p.links}/settings`, { data: { share: null } })).status()).toBe(200)

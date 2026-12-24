@@ -10,6 +10,7 @@ import { REASONS, appliesOption, appliesRows, withTypes } from '../studio/lib/ap
 import { HOME_TEMPLATE, applyTemplate, checkSite, pageOf, siteImageRefs, sourceLabel } from '../studio/lib/site.js'
 import { NEWS_LIMIT, NEWS_WINDOW_MS, applySitemap, exclusionReason, extractMemo, newsEntries, newsSitemapUrlsFor, publishedOf, robotsFor, sitemapUrlOf, sitemapUrlsFor } from '../studio/lib/sitemap.js'
 import { coreRows, currentDoc, answerJsonLd, keyphrases, loadAssets, loadDocs, noPicture, originOf, pageCard, shareCard, sitesOf, typeCards } from './data.js'
+import { sharePictures } from './picture.js'
 import { langsFor, loadSiteDefaults, settingsDocId, settingsTypeOf } from './site.js'
 
 const isObj = (v) => !!v && typeof v === 'object' && !Array.isArray(v)
@@ -420,7 +421,7 @@ export function metaFor(ctx, { id, path, home, lang, site, url, perspective = 'p
   const authors = kind === 'document' && !isHome && doc ? pageAuthors(ctx, doc, { locale, site: siteId, perspective }) : []
   const meta = resolvePage({
     kind, isHome, doc, type, typeTitle: typeTitleOf(ctx, type), route: route?.route, ...appPaths(route), site: sd.site, settings, locale, tag: route?.tag,
-    url: pageUrl, canonical: url ?? route?.canonical ?? null, alternates: languagesOf(route), origin, assets, featuredImage, section, ...textOpts(ctx, doc, settings),
+    url: pageUrl, canonical: url ?? route?.canonical ?? null, alternates: languagesOf(route), origin, assets, sharePicture: sharePictures(ctx), featuredImage, section, ...textOpts(ctx, doc, settings),
     authors: authors.map(({ name, url: u }) => ({ name, ...(u ? { url: u } : {}) })), dates: datesOf(ctx, doc?._type ?? type),
   })
   const { sources, ...rest } = meta
@@ -554,7 +555,8 @@ export function siteMeta(ctx, { site, lang, perspective = 'published' } = {}) {
   const tag = root?.tag ?? locale
   const x = sd.site
   const vars = { siteName: x.siteName, sep: x.separator, tagline: x.tagline }
-  const image = imageOf(x.image, assets, locale)
+  const whole = imageOf(x.image, assets, locale)
+  const image = whole && sharePictures(ctx)(x.image, whole, assets[x.image.asset._ref ?? x.image.asset._id])
   const alternates = languagesOf(root)
   const others = Object.keys(alternates).filter((k) => k !== 'x-default' && k !== tag)
   return {

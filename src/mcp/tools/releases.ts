@@ -24,7 +24,7 @@ registerToolProvider((tc): Tool[] => {
       { state: strs('Only these states', { enum: STATES }) }, [],
       (a, ctx) => svc.list(ctx, { states: a.state })),
     t('get_release', 'Get release', 'content.read', 'content:read', 'read',
-      'One release with its documents (action upsert/unpublish, whether the document is new, outdated versions). With documentId: that version\'s content, the published and draft documents, a field diff against published and validation.',
+      'One release with its documents (action, status, outdated versions). With documentId: that version\'s content, published and draft documents, a field diff against published (published release: against what was live before) and validation.',
       { id: str('Release id'), documentId: str('A document in the release (returns its version, diff and validation)') }, ['id'],
       (a, ctx) => (a.documentId ? svc.version(ctx, a.id, a.documentId) : svc.get(ctx, a.id))),
     t('create_release', 'Create release', 'content.write', 'content:write', 'write',

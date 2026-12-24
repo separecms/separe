@@ -44,6 +44,7 @@ import { documentTitle } from '../schema/title.ts'
 import { stampOf } from '../ai/provenance.ts' // TES-560
 import type { ActivityAction } from '../activity/actions.ts'
 import { tasksView } from '../inbox/paths.ts' // TES-879
+import { authorLabels } from '../identity/author-label.ts'
 
 export type { Release, ReleaseVersion, DocumentSchedule, ReleaseState, ReleaseType, ReleaseSummary }
 
@@ -329,6 +330,38 @@ class ReleaseService {
     return list.map((r) => this.view(r, scoped ? this.#visible(ctx, this.store.versions(ctx.ds.id, r.id)).length : counts.get(r.id) ?? 0))
   }
 
+  /** What a version does to its document. A published release answers for the moment it went live: a document it created is `new`. */
+  #status(r: Release, v: ReleaseVersion, pub: Doc | undefined): 'new' | 'changed' | 'unpublish' {
+    if (r.publishedAt) return v.action === 'unpublish' ? 'unpublish' : v.previousRev ? 'changed' : 'new'
+    return !pub ? 'new' : v.action === 'unpublish' ? 'unpublish' : 'changed'
+  }
+
+  /**
+   * What a list of releases shows about each one beyond its own row (one page of them): how many documents it adds,
+   * changes and takes offline with the first titles, and for an open release whether it would publish. Only what the
+   * caller may read is counted and named, as in get().
+   */
+  overview(ctx: Ctx, rows: { id: string }[]) {
+    this.#need(ctx, 'content:read')
+    const raw = this.app.store.load(ctx.ds)
+    const schema = this.app.schemas.get(ctx.project.id)
+    const locale = ctx.project.settings.i18n.defaultLanguage
+    return rows.map(({ id }) => {
+      const r = this.#release(ctx, id)
+      const contents = { new: 0, changed: 0, unpublish: 0, titles: [] as string[] }
+      for (const v of this.#visible(ctx, this.store.versions(ctx.ds.id, id))) {
+        const pub = this.#readableDoc(ctx, raw.get(v.documentId))
+        contents[this.#status(r, v, pub)]++
+        if (contents.titles.length < 3) contents.titles.push(documentTitle(schema.get(v.type), v.document ?? pub ?? this.#readableDoc(ctx, raw.get(`drafts.${v.documentId}`)), locale, { max: 200 }) || 'Untitled')
+      }
+      if (!OPEN.includes(r.state)) return { id, contents, check: null }
+      const report = this.validate(ctx, id)
+      const bad = report.documents.filter((d) => !d.valid)
+      const reviews = bad.filter((d) => d.errors.every((e) => (e as { code?: string }).code === 'review_required')).length
+      return { id, contents, check: { valid: report.valid, invalid: bad.length - reviews, reviews, ...('error' in report && report.error ? { error: { code: report.error.code, message: report.error.message } } : {}) } }
+    })
+  }
+
   /** One release with its documents: action, type, title, whether the published document changed since the version was made. */
   get(ctx: Ctx, id: string) {
     this.#need(ctx, 'content:read')
@@ -337,14 +370,21 @@ class ReleaseService {
     const versions = this.#visible(ctx, this.store.versions(ctx.ds.id, id))
     const schema = this.app.schemas.get(ctx.project.id)
     const locale = ctx.project.settings.i18n.defaultLanguage
+    const label = authorLabels(this.app, ctx.project.id)
+    const other = (x: Release | null | undefined) => (x ? { id: x.id, title: x.title, state: x.state } : null)
     return {
       ...this.view(r, versions.length),
+      /** Who made it, planned its time and published it, by name. */
+      people: { createdBy: label(r.createdBy), scheduledBy: r.scheduledBy ? label(r.scheduledBy) : null, publishedBy: r.publishedBy ? label(r.publishedBy) : null },
+      /** The release this one reverts, and the newest one that reverts this one. */
+      revertOf: other(r.reverts ? this.store.release(ctx.ds.id, r.reverts) : null),
+      revertedBy: other(r.publishedAt ? this.store.list(ctx.ds.id).filter((x) => x.reverts === r.id && x.state !== 'archived').sort((a, b) => b.createdAt.localeCompare(a.createdAt))[0] : null),
       documents: versions.map((v) => {
         const pub = this.#readableDoc(ctx, raw.get(v.documentId))
         const draft = this.#readableDoc(ctx, raw.get(`drafts.${v.documentId}`))
         return {
           id: v.documentId, type: v.type, action: v.action, rev: v.rev, baseRev: v.baseRev, previousRev: v.previousRev, publishedRev: v.publishedRev,
-          status: !pub ? 'new' : v.action === 'unpublish' ? 'unpublish' : 'changed',
+          status: this.#status(r, v, pub),
           published: !!pub, hasDraft: !!draft,
           /** The published document changed after this version was made (publishing overwrites it). */
           outdated: !!pub && !r.publishedAt && v.baseRev !== null && pub._rev !== v.baseRev,
@@ -355,7 +395,10 @@ class ReleaseService {
     }
   }
 
-  /** One version with the published and draft documents, a field diff against published and draft-level validation. */
+  /**
+   * One version with the published and draft documents, a field diff and draft-level validation. The diff is against
+   * `base`: the published document, or for a release that went live what was published before it (null: nothing was).
+   */
   version(ctx: Ctx, id: string, documentId: string) {
     this.#need(ctx, 'content:read')
     const r = this.#release(ctx, id)
@@ -364,11 +407,14 @@ class ReleaseService {
     const raw = this.app.store.load(ctx.ds)
     const pub = this.#readableDoc(ctx, raw.get(documentId)) ?? null
     const doc = v.action === 'unpublish' ? null : this.#readOverlay(ctx, v)
-    const validation = doc ? this.app.content.validateDocs(ctx, [doc], { forPublish: true })[0] : { valid: true, errors: [], warnings: [] }
+    // A release that went live checks nothing any more: its content is what it published.
+    const validation = doc && !r.publishedAt ? this.app.content.validateDocs(ctx, [doc], { forPublish: true })[0] : { valid: true, errors: [], warnings: [] }
+    const before = r.publishedAt && v.previousRev ? this.app.store.revision(ctx.ds, documentId, v.previousRev) ?? undefined : undefined
+    const base = r.publishedAt ? this.#readableDoc(ctx, before) ?? null : pub
     return {
       release: this.view(r), id: documentId, type: v.type, action: v.action, rev: v.rev, baseRev: v.baseRev,
       document: doc, published: pub, draft: this.#readableDoc(ctx, raw.get(`drafts.${documentId}`)) ?? null,
-      diff: diffDocuments(pub, doc), validation: { valid: validation.valid, errors: validation.errors, warnings: validation.warnings },
+      base, diff: diffDocuments(base, doc), validation: { valid: validation.valid, errors: validation.errors, warnings: validation.warnings },
     }
   }
 

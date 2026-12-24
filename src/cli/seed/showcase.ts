@@ -98,8 +98,15 @@ export async function seedShowcase(app: App, { ctx, owner, agentToken, assets, i
 
   // ---------------------------------------------------------------- releases and a scheduled publish
   const rel = releases(app)
+  // A release that went live: clearer excerpts on two posts, so Published has one to look at (and to revert).
+  const POSTS: [string, string][] = [['hello-world', 'A first post.'], ['type-for-long-articles', 'CSS for long texts.']]
+  const excerpts = POSTS.map(([id]) => [id, (app.store.load(ctx.ds).get(id) as unknown as { excerpt?: string }).excerpt] as const)
+  app.content.actions(as(people.editor), POSTS.flatMap(([id, excerpt]) => [{ actionType: 'edit' as const, id, patch: { set: { excerpt } } }, { actionType: 'publish' as const, id }]))
+  const polish = rel.create(as(people.editor), { title: 'Clearer excerpts', description: 'Excerpts that say what a post is about, for the lists and the search results.' })
+  for (const [id, excerpt] of excerpts) rel.putVersion(as(people.editor), polish.id, id, { patch: { set: { excerpt } } })
+  rel.publish(as(people.editor), polish.id)
   // A release scheduled two weeks out: a new post, a new hero on the Journal's front page and a changed excerpt.
-  const winter = rel.create(ctx, { title: 'Winter edition', description: 'The Journal\'s winter look and its first winter post, live together on Monday morning.', publishAt: at(14, 8), timezone: 'Europe/Bratislava' })
+  const winter = rel.create(ctx, { title: 'Winter edition', description: 'The Journal\'s winter look and its first winter post, live together in the morning.', publishAt: at(14, 8), timezone: 'Europe/Bratislava' })
   rel.putVersion(ctx, winter.id, 'winter-content-plan', { type: 'post', document: { _lang: 'en', title: 'Plan your winter content in one afternoon', slug: { _type: 'slug', current: 'winter-content-plan' },
     publishedAt: at(14, 8), author: { _type: 'reference', _ref: 'ada-lovelace' }, categories: [{ _type: 'reference', _ref: 'guides', _key: 'c0' }], _sites: ['blog'],
     excerpt: 'A simple calendar, three kinds of posts and a release that ships them together.', body: '## One afternoon\n\nList the dates that matter, pick three kinds of posts and put them in a release.' } })
@@ -134,7 +141,7 @@ export async function seedShowcase(app: App, { ctx, owner, agentToken, assets, i
     app.content.actions(as(who), [{ actionType: 'create', type: 'post', id, attributes: {
       _lang: 'en', title, plannedFor: day(days), author: 'ada-lovelace', categories: ['guides'], _sites: ['blog'], excerpt } }])
   }
-  const review = rel.create(as(people.editor), { title: 'Year in review', description: 'The look back at the year, for the week before the holidays.', publishAt: at(23, 9), timezone: 'Europe/Bratislava' })
+  const review = rel.create(as(people.editor), { title: 'Year in review', description: 'The look back at the year, for the first weeks of the new one.', publishAt: at(23, 9), timezone: 'Europe/Bratislava' })
   rel.putVersion(as(people.editor), review.id, 'year-in-review', { type: 'post', document: { _lang: 'en', title: 'The Journal\'s year in review', slug: { _type: 'slug', current: 'year-in-review' },
     publishedAt: at(23, 9), author: { _type: 'reference', _ref: 'ada-lovelace' }, categories: [{ _type: 'reference', _ref: 'guides', _key: 'c0' }], _sites: ['blog'],
     excerpt: 'What we published, what readers came back to, and what we would do differently.', body: '## The short version\n\nFewer, longer guides did better than many short ones.' } })

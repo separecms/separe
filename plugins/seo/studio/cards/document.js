@@ -3,7 +3,7 @@
 // network shows it, and what to do when a network keeps an old picture.
 import { createElement as h, Fragment, useState } from 'react'
 import {
-  Button, Card, CardContent, CardHeader, CardTitle, ErrorState, ImagePicker, Link, Select, SelectContent, SelectItem, SelectTrigger, SelectValue, SettingsChoices, Skeleton,
+  Button, Card, CardContent, CardHeader, CardTitle, ErrorState, ImageLightbox, ImagePicker, Link, Select, SelectContent, SelectItem, SelectTrigger, SelectValue, SettingsChoices, Skeleton,
   icons, toast, useDocument, usePluginApi, usePluginOptions, useProject, useQuery,
 } from '@separecms/studio'
 import { cardApplies } from '../lib/applies.js'
@@ -16,22 +16,27 @@ const DEBUGGERS = [['Facebook', 'Sharing Debugger', 'https://developers.facebook
 const VALUES = [['title', 'Title'], ['subtitle', 'Description'], ['eyebrow', 'Small line'], ['alt', 'Text for screen readers']]
 const refOf = (v) => (isObj(v) && isObj(v.asset) ? v.asset._ref ?? '' : '')
 
+/** A photo of the media library as it was uploaded, by its id. */
+function originalOf(ref, pid, ds) {
+  const m = /^image-([A-Za-z0-9]+)-(\d+)x(\d+)-([a-z0-9]+)$/.exec(ref ?? '')
+  return m ? { url: `/images/${pid}/${ds}/${m[1]}-${m[2]}x${m[3]}.${m[4]}`, width: m[2], height: m[3] } : null
+}
+
 /** The photo on the drawn card as it was uploaded: the card shows only a part of it. */
-function Photo({ plan }) {
+function Photo({ plan, onOpen }) {
   const { pid, ds } = useProject()
   const [failed, setFailed] = useState('')
-  const m = /^image-([A-Za-z0-9]+)-(\d+)x(\d+)-([a-z0-9]+)$/.exec(plan.photo ?? '')
-  if (!m) return null
-  const [, file, width, height, type] = m
-  const url = `/images/${pid}/${ds}/${file}-${width}x${height}.${type}`
+  const photo = originalOf(plan.photo, pid, ds)
+  if (!photo) return null
+  const { url, width, height } = photo
   const from = plan.image === 'fallbackImage' ? 'The picture for pages without one' : plan.mapping?.image ? fromInWords(plan.mapping.image.expr) : 'This document'
   return h('div', { className: 'flex items-center gap-3 py-3', 'data-testid': 'og-photo' },
-    h('a', { href: url, target: '_blank', rel: 'noopener noreferrer', 'aria-label': 'Open the original photo', className: 'og-photo rounded-md outline-none focus-visible:ring-2 focus-visible:ring-ring/60' },
+    h('button', { type: 'button', onClick: onOpen, tabIndex: -1, 'aria-hidden': true, className: 'og-photo cursor-zoom-in rounded-md' },
       failed === url ? h(icons.Image, { className: 'size-5 text-muted-foreground', 'aria-hidden': true }) : h('img', { src: `${url}?w=320`, alt: '', loading: 'lazy', onError: () => setFailed(url) })),
     h('div', { className: 'min-w-0 flex-1 space-y-0.5' },
       h('p', { className: 'text-sm font-medium' }, 'Original photo'),
       h('p', { className: 'text-xs text-muted-foreground', title: plan.mapping?.image?.expr }, from, h('br'), h('span', { className: 'tabular-nums' }, `${width} × ${height}`))),
-    h(Button, { asChild: true, size: 'sm', variant: 'ghost' }, h('a', { href: url, target: '_blank', rel: 'noopener noreferrer', 'aria-label': 'Open the original photo in a new tab' }, h(icons.ExternalLink, { 'aria-hidden': true }), 'Open')))
+    h(Button, { type: 'button', size: 'sm', variant: 'ghost', 'aria-label': 'Open the original photo', onClick: onOpen }, h(icons.Maximize2, { 'aria-hidden': true }), 'Open'))
 }
 
 /** The words on the card and the fields they come from. */
@@ -43,7 +48,7 @@ function Texts({ plan }) {
 }
 
 /** The drawn card or one's own picture. An own picture stays until the person takes it out, whichever side they look at. */
-function SourceCard({ document, setField: setFieldOf, isLive, picture, typeDef, typeRow, templateTitle, plan }) {
+function SourceCard({ document, setField: setFieldOf, isLive, picture, typeDef, typeRow, templateTitle, plan, onOriginal }) {
   const { can, to } = useProject()
   const seo = usePluginOptions(NAME).seoField || 'seo'
   const own = refOf(document?.[seo]?.ogImage)
@@ -67,12 +72,12 @@ function SourceCard({ document, setField: setFieldOf, isLive, picture, typeDef, 
       h('div', { className: 'flex items-start justify-between gap-3' },
         h('p', { className: 'min-w-0 text-sm' }, h('span', { className: 'block font-medium' }, templateTitle), h('span', { className: 'block text-xs text-muted-foreground' }, `Template, ${typeRow.template?.source === 'type' ? 'set in the schema' : typeRow.template?.source === 'settings' ? `set for ${typeRow.title}` : 'the default'}`)),
         can('admin') ? h(Button, { asChild: true, size: 'sm', variant: 'outline' }, h(Link, { to: to('plugins', NAME, 'share-images') }, h(icons.Palette, { 'aria-hidden': true }), 'Change the look')) : null),
-      plan ? h('div', { className: 'divide-y border-t' }, h(Photo, { plan }), h(Texts, { plan })) : null)
+      plan ? h('div', { className: 'divide-y border-t' }, h(Photo, { plan, onOpen: onOriginal }), h(Texts, { plan })) : null)
   }
   const mine = () => (!hasPlace ? h('p', { className: 'text-sm text-muted-foreground' }, `This type has no field for a picture of its own. A developer adds the field “${seo}” (type seo) to the schema.`)
     : h(Fragment, null,
       h(ImagePicker, { id: 'og-own-picture', label: 'share picture', publicOnly: true, value: own, disabled: !setField, empty: 'No picture chosen', onChange: (id) => (id ? change(id) : remove()) }),
-      h('p', { className: 'text-xs text-muted-foreground' }, setFieldOf && locked ? `You cannot change the field “${place.title ?? seo}” of this document, and the picture is part of it.` : own ? `1200 × 630 pixels fits every network.${isLive ? '' : ' Publish to use it.'}` : 'Choose or upload one. 1200 × 630 pixels fits every network.')))
+      h('p', { className: 'text-xs text-muted-foreground' }, setFieldOf && locked ? `You cannot change the field “${place.title ?? seo}” of this document, and the picture is part of it.` : own ? `Networks get 1200 × 630 pixels of it, cut around the focal point.${isLive ? '' : ' Publish to use it.'}` : 'Choose or upload one. Networks get 1200 × 630 pixels of it, cut around the focal point.')))
   return h(Card, { role: 'region', 'aria-labelledby': 'og-picture-title', 'data-testid': 'og-picture' },
     h(CardHeader, null, h(CardTitle, { id: 'og-picture-title', className: 'text-sm' }, 'Made from')),
     h(CardContent, { className: 'flex flex-col gap-4' },
@@ -81,8 +86,7 @@ function SourceCard({ document, setField: setFieldOf, isLive, picture, typeDef, 
 }
 
 /** The picture as it is, whole, with what can be done with it. `live`: the published page's picture (null before it is published). */
-function WholePicture({ picture, shown, live, state, title }) {
-  const name = `${(title || 'share-image').toLowerCase().normalize('NFKD').replace(/[^\p{L}\p{N}]+/gu, '-').replace(/^-+|-+$/g, '').slice(0, 60) || 'share-image'}${shown?.from === 'card' ? '-card' : ''}`
+function WholePicture({ picture, shown, live, state, name, onOpen }) {
   const own = shown && shown.from !== 'card' && shown.width && shown.height
   const facts = shown ? [shown.width && shown.height ? `${shown.width} × ${shown.height}` : '', String(shown.type ?? '').replace('image/', '').replace('jpeg', 'jpg').toUpperCase()].filter(Boolean).join(' ') : ''
   const copy = () => navigator.clipboard?.writeText(live.url).then(() => toast.success('Address copied'), () => toast.error('The address could not be copied'))
@@ -92,10 +96,10 @@ function WholePicture({ picture, shown, live, state, title }) {
       state ? h('p', { className: 'text-xs text-muted-foreground', 'data-testid': 'og-picture-state', role: 'status' }, state) : null),
     h(CardContent, { className: 'flex flex-col gap-4' },
       shown?.preview
-        ? h(CardImage, { src: shown.preview, alt: shown.alt ?? '', size: own ? { width: shown.width, height: shown.height } : undefined, testId: 'og-whole-image', className: 'og-whole' })
+        ? h('div', { className: 'cursor-zoom-in', onClick: onOpen }, h(CardImage, { src: shown.preview, alt: shown.alt ?? '', size: own ? { width: shown.width, height: shown.height } : undefined, testId: 'og-whole-image', className: 'og-whole' }))
         : h('div', { className: 'flex aspect-[1200/630] w-full flex-col items-center justify-center gap-2 rounded-lg border border-dashed bg-muted/40 p-6 text-center text-sm text-muted-foreground' }, h(icons.ImageOff, { className: 'size-5', 'aria-hidden': true }), picture.noPicture ? 'Networks get no picture for this page.' : 'This page has no picture yet.'),
       shown?.preview ? h('div', { className: 'flex flex-wrap items-center gap-2' },
-        h(Button, { asChild: true, size: 'sm', variant: 'outline' }, h('a', { href: shown.preview, target: '_blank', rel: 'noopener noreferrer' }, h(icons.Maximize2, { 'aria-hidden': true }), 'Open full size')),
+        h(Button, { type: 'button', size: 'sm', variant: 'outline', onClick: onOpen }, h(icons.Maximize2, { 'aria-hidden': true }), 'Open full size'),
         h(Button, { asChild: true, size: 'sm', variant: 'outline' }, h('a', { href: shown.preview, download: name }, h(icons.Download, { 'aria-hidden': true }), 'Download')),
         live?.url ? h(Button, { type: 'button', size: 'sm', variant: 'outline', onClick: copy }, h(icons.Link, { 'aria-hidden': true }), 'Copy address') : null,
         facts ? h('span', { className: 'ml-auto text-xs tabular-nums text-muted-foreground', 'data-testid': 'og-picture-size' }, facts) : null) : null))
@@ -108,6 +112,8 @@ export function ShareImageView({ id, document, typeDef, locale, setField }) {
   const all = Array.isArray(project.settings?.sites) ? project.settings.sites.filter(isObj) : []
   const sites = Array.isArray(document?._sites) && document._sites.length ? all.filter((s) => document._sites.includes(s.id)) : all
   const [site, setSite] = useState('')
+  const [open, setOpen] = useState(null) // the picture in the large dialog
+  const seoField = usePluginOptions(NAME).seoField || 'seo'
   const [redraw, busy] = useRedraw()
   const readOnly = useDocument()?.readOnly
   const rev = useStoredRev(document)
@@ -129,6 +135,12 @@ export function ShareImageView({ id, document, typeDef, locale, setField }) {
   const templateTitle = ov.data?.templates.find((t) => t.name === info.data?.plan?.template.name)?.title ?? info.data?.plan?.template.name ?? ''
   const drawn = p.image?.from === 'card' || p.x?.from === 'card'
   const redraws = drawn && !!live.data && can('content:publish') && !readOnly
+  const shown = p.noPicture ? null : p.image
+  const name = `${(p.title || 'share-image').toLowerCase().normalize('NFKD').replace(/[^\p{L}\p{N}]+/gu, '-').replace(/^-+|-+$/g, '').slice(0, 60) || 'share-image'}${shown?.from === 'card' ? '-card' : ''}`
+  // The share image and, when it is made from a photo, the whole photo.
+  const original = originalOf(shown?.from === 'own' ? refOf(document?.[seoField]?.ogImage) : info.data?.plan?.photo, pid, ds)
+  const pictures = [shown?.preview ? { name: 'Share image', url: shown.preview, downloadUrl: shown.preview } : null,
+    original ? { name: 'Original photo', url: `${original.url}?w=2400&fit=max&auto=format`, downloadUrl: `${original.url}?dl` } : null].filter(Boolean)
   const older = live.data ? h('section', { className: 'og-old rounded-xl border p-4', 'aria-labelledby': 'og-old-title', 'data-testid': 'og-old' },
       h('div', { className: 'min-w-0 flex-1 space-y-0.5' }, h('h3', { id: 'og-old-title', className: 'text-sm font-semibold' }, 'A network shows an old picture?'),
         h('p', { className: 'text-sm text-muted-foreground' }, `Networks keep their own copy. Ask them to read the page again.${redraws ? ' If that does not help, redraw the picture and ask once more.' : ''}`)),
@@ -142,11 +154,12 @@ export function ShareImageView({ id, document, typeDef, locale, setField }) {
     h(PictureNotes, { picture }),
     h('div', { className: 'og-top' },
       h('div', { className: 'min-w-0 space-y-4' },
-        h(WholePicture, { picture: p, shown: p.noPicture ? null : p.image, live: live.data?.image, state, title: p.title }),
+        h(WholePicture, { picture: p, shown, live: live.data?.image, state, name, onOpen: () => setOpen(0) }),
         drawn ? h(CardNotes, { notes: info.data?.notes ?? [] }) : null,
         info.error ? h(ErrorState, { error: info.error, onRetry: () => info.refetch() }) : null,
         older),
-      h(SourceCard, { document, setField: readOnly ? undefined : setField, isLive: !!live.data && same(live.data.image, p.image), picture: p, typeDef, typeRow, templateTitle, plan: info.data?.plan })),
+      h(SourceCard, { document, setField: readOnly ? undefined : setField, isLive: !!live.data && same(live.data.image, p.image), picture: p, typeDef, typeRow, templateTitle, plan: info.data?.plan, onOriginal: () => setOpen(pictures.length - 1) })),
+    open !== null && pictures.length ? h(ImageLightbox, { images: pictures, index: Math.min(open, pictures.length - 1), onIndex: setOpen, onClose: () => setOpen(null), testId: 'og-full-size' }) : null,
     h('section', { className: 'space-y-3', 'aria-labelledby': 'og-networks-title', 'data-testid': 'og-networks' },
       h('div', { className: 'space-y-0.5' }, h('h3', { id: 'og-networks-title', className: 'text-sm font-semibold' }, 'When somebody shares the link'),
         h('p', { className: 'text-sm text-muted-foreground' }, 'Chat apps cut a square out of the middle, so keep what matters there.')),

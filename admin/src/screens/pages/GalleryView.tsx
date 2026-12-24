@@ -87,7 +87,7 @@ export function GalleryView({ items, columns, cardSize, cover, loading, selected
 }
 
 /** A card's cover: the image cropped to the card (signed when the dataset is private). */
-function Cover({ media, width }: { media: { ref?: string; url?: string }; width: number }) {
+export function Cover({ media, width }: { media: { ref?: string; url?: string }; width: number }) {
   const p = useProject()
   const signed = useRefUrl(p.pid, p.ds, media.url ? undefined : media.ref)
   const url = media.url || signed
