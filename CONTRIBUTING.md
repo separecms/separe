@@ -543,7 +543,7 @@ src/firewall/migrations/001_baseline.sql
 
 - **Adding a step:** the next number in that folder, with no gaps (the number is the file's schema version). Never edit a released step; `scripts/check-migrations.mjs` compares them with the release tags too.
 - **At start** `src/store/side-migrations.ts` applies the steps a file lacks. Each runs in its own transaction, and the version is kept in the file's `meta` table as `schema_version`. A failing step is rolled back (`migration_failed`). A file of a newer Separe is refused (`database_schema_unknown`).
-- **The two engines of the analytics** number their steps apart, because their tables differ (partitions, types). A change of a table goes into both folders and into the one table list, `src/analytics/tables.ts`; `test/analytics-contract.test.ts` compares the answers of both engines on the same data.
+- **The two engines of the analytics** have the same steps by name, each in its own SQL (partitions, types). A step that changes nothing on one engine is a file with a comment that says so. A change of a table also goes into the one table list, `src/analytics/tables.ts`; `test/analytics-contract.test.ts` compares the answers of both engines on the same data.
 - **In Postgres** the server applies the steps when it first reaches the database, under an advisory lock, and does not wait for it at start (`src/analytics/postgres/schema.ts`).
 - **Tests:** `test/side-migrations.test.ts` upgrades a file of 0.102.0 with its rows and compares it with a fresh one. A new step that changes rows adds a case there.
 

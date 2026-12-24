@@ -904,6 +904,8 @@ Restart Separe. The command prints the SQL statement that removes the old schema
   pg_dump --schema separe_analytics "$SEPARE_ANALYTICS_DATABASE_URL" > analytics.sql
   ```
 
+  With `main`, the schema is in the database of `SEPARE_DATABASE_URL`.
+
 - **One schema for each Separe server.** Separe refuses the schema of another instance. Two instances in one database need two schemas: set `SEPARE_ANALYTICS_DATABASE_SCHEMA`.
 - **Certificates:** `SEPARE_DATABASE_CA` is used for this connection too.
 
