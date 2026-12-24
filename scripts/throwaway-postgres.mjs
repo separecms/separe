@@ -18,8 +18,12 @@ const IMAGE = process.env.SEPARE_TEST_PG_IMAGE || 'postgres:17'
 
 const docker = (args, opts = {}) => spawnSync('docker', args, { encoding: 'utf8', ...opts })
 
-/** Start the container for the process `owner` and wait until the database answers. Returns { name, url }. Throws with a hint when Docker is missing. */
-export function startPostgres({ label = 'test', owner = process.pid } = {}) {
+/**
+ * Start the container for the process `owner` and wait until the database answers. Returns { name, url }. Throws with a
+ * hint when Docker is missing. `memory`: the data folder is in memory, at most 1 GB with the WAL, for a user that drops
+ * its databases as it goes (the unit tests; the e2e servers keep theirs).
+ */
+export function startPostgres({ label = 'test', owner = process.pid, memory = false } = {}) {
   if (docker(['version', '--format', '{{.Server.Version}}']).status !== 0) {
     throw new Error('Docker is not running. Start Docker, or point SEPARE_TEST_PG_URL at a scratch Postgres database (docs/self-hosting/storage.md#testing)')
   }
@@ -32,13 +36,14 @@ export function startPostgres({ label = 'test', owner = process.pid } = {}) {
     '-e', `POSTGRES_INITDB_ARGS=${process.env.SEPARE_TEST_PG_INITDB_ARGS ?? '--lc-collate=C'}`,
     '-p', '127.0.0.1::5432', '--shm-size=256m',
     // Docker's machine does not follow the low priority of the gates, so the database has a ceiling of its own. It needs
-    // about 1 GB; without a ceiling the file cache of every schema the tests leave behind grew to 4 GB.
+    // about 1 GB; without a ceiling the file cache of what the tests write grew to 4 GB.
     '--cpus', '2', '--memory', '2g',
     // The data folder is a labelled volume, so a run that was killed before it stopped the container leaves nothing
     // that sweepStale() cannot find (an unlabelled anonymous volume outlives such a run unnoticed).
-    '--mount', `type=volume,dst=/var/lib/postgresql/data,volume-label=${LABEL}`, IMAGE,
+    ...(memory ? ['--tmpfs', '/var/lib/postgresql/data:size=1g'] : ['--mount', `type=volume,dst=/var/lib/postgresql/data,volume-label=${LABEL}`]), IMAGE,
     // Speed over durability, and room for a connection per open test database (each App holds one).
-    '-c', 'fsync=off', '-c', 'synchronous_commit=off', '-c', 'full_page_writes=off', '-c', 'max_connections=500'])
+    '-c', 'fsync=off', '-c', 'synchronous_commit=off', '-c', 'full_page_writes=off', '-c', 'max_connections=500',
+    ...(memory ? ['-c', 'max_wal_size=256MB'] : [])])
   if (run.status !== 0) throw new Error(`docker run ${IMAGE} failed: ${run.stderr.trim()}`)
   try {
     const port = docker(['port', name, '5432/tcp']).stdout.trim().split('\n')[0]?.split(':').pop()
