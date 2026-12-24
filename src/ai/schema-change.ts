@@ -21,7 +21,7 @@ import { diffSchemas } from '../schema/diff.ts'
 import { typeModule } from '../schema/code.ts'
 import { kindOfType, TYPE_NAME_RE } from '../schema/builder.ts'
 import { contextOf, dropFieldFromType, isRequired, kindInfo, paletteFor, titleFromName, withRule, PROPOSAL_KINDS, type BuilderContext, type Json } from '../schema/type-editor.ts'
-import { builtField, FIELD_HINT, newTaxonomy, newType, termRows, type BuildKind, type FirstTerms } from './schema-build.ts' // TES-945
+import { builtField, FIELD_HINT, newGroup, newTaxonomy, newType, termRows, type BuildKind, type FirstTerms } from './schema-build.ts' // TES-945
 import { schemaWords } from './schema-words.ts'
 import { writeFirstTerms, type WrittenTerms } from './schema-terms.ts'
 import { parseFieldPath, renameField, renameSchemaField, resolveList, type RenameStep } from '../dataops/migrate.ts'
@@ -31,7 +31,7 @@ import { freezeBy } from '../content/freeze.ts'
 export const SCHEMA_REQUEST_TTL_MS = 7 * 86_400_000
 /** Operations in one proposal. */
 export const MAX_SCHEMA_OPS = 30
-export const SCHEMA_OPS = ['add_type', 'add_taxonomy', 'update_type', 'add_field', 'update_field', 'remove_field', 'rename_field'] as const
+export const SCHEMA_OPS = ['add_type', 'add_group', 'add_taxonomy', 'update_type', 'add_field', 'update_field', 'remove_field', 'rename_field'] as const
 export type SchemaOpName = (typeof SCHEMA_OPS)[number]
 /** The deploy command a schema managed in code needs after the code changed. */
 export const DEPLOY_COMMAND = 'npx separe schema deploy'
@@ -61,6 +61,11 @@ export interface SchemaOp {
   fields?: Json[]
   /** add_taxonomy: terms nest under each other. */
   hierarchical?: boolean
+  /** TES-1000, add_type: never given to the website; how it is translated (add_group: "field"); publishing dates; one image that stands for the document. */
+  private?: boolean
+  translation?: 'none' | 'field' | 'document'
+  dates?: boolean
+  featuredImage?: boolean
   /** add_taxonomy (hierarchical), add_type (tree, notion): how deep they nest, 1 to 20. */
   maxDepth?: number
   /** add_taxonomy: its first terms: titles, or { title, slug?, code?, description?, children? }. */
@@ -115,6 +120,10 @@ export interface SchemaCardType {
   fields?: string[]
   /** TES-945: a taxonomy, and the first terms the change writes: how many, and their titles (nested ones with their depth). */
   taxonomy?: { hierarchical: boolean }
+  /** TES-1000: a reusable group of fields, not a type with documents of its own. */
+  group?: true
+  /** TES-1000, a new type: what its options mean for the website and for translation, in plain sentences. */
+  settings?: string[]
   terms?: { count: number; sample: { title: string; depth: number }[] }
 }
 /** The proposal card (the view the Studio renders; part of the stored proposal view). */
@@ -228,9 +237,9 @@ function listAt(types: Json[], type: string, steps: RenameStep[], i: number, op:
   }
 }
 
-const CREATES = new Set<string>(['add_type', 'add_taxonomy'])
+const CREATES = new Set<string>(['add_type', 'add_group', 'add_taxonomy'])
 /** A type an operation makes: whole, or (without a context) only its name and kind. */
-const created = (o: SchemaOp, ctx: BuilderContext | null) => (o.op === 'add_taxonomy' ? newTaxonomy(str(o.type), o, ctx) : newType(str(o.type), o, ctx))
+const created = (o: SchemaOp, ctx: BuilderContext | null) => (o.op === 'add_taxonomy' ? newTaxonomy(str(o.type), o, ctx) : o.op === 'add_group' ? newGroup(str(o.type), o, ctx) : newType(str(o.type), o, ctx))
 
 /**
  * Apply the operations to a copy of the stored types. Throws 422 schema_change_invalid with the operation's number.
@@ -256,7 +265,7 @@ export function applyOps(own: Json[], ops: SchemaOp[]): { types: Json[]; renames
       if (t) throw fail(i, op, `the type "${typeName}" exists already`, op === 'add_taxonomy' && t.taxonomy ? 'It is a taxonomy: add terms with upsert_terms' : 'Add fields to it with add_field instead')
       if (!TYPE_NAME_RE.test(typeName)) throw fail(i, op, `"${typeName}" is not a type name`, 'Type names are camelCase: a lowercase letter, then letters and digits, e.g. "caseStudy"')
       const r = created(o, ctx())
-      if ('problem' in r) throw fail(i, op, r.problem, op === 'add_type' && !(Array.isArray(o.fields) && o.fields.length) ? 'Give the type its fields, e.g. a "title" (text, required)' : FIELD_HINT)
+      if ('problem' in r) throw fail(i, op, r.problem, op !== 'add_taxonomy' && !(Array.isArray(o.fields) && o.fields.length) ? 'Give the type its fields, e.g. a "title" (text, required)' : FIELD_HINT)
       if (op === 'add_taxonomy') {
         const first = termRows(o.terms, o.hierarchical === true)
         if ('problem' in first) throw fail(i, op, first.problem, 'terms: ["Title"] or [{ "title": "Europe", "children": ["France"] }]')
@@ -266,7 +275,7 @@ export function applyOps(own: Json[], ops: SchemaOp[]): { types: Json[]; renames
       added.add(typeName)
       return
     }
-    if (!t) throw fail(i, op, `the type "${typeName}" does not exist`, `Types: ${types.map((x) => x.name).join(', ') || 'none'}; add_type or add_taxonomy creates one`)
+    if (!t) throw fail(i, op, `the type "${typeName}" does not exist`, `Types: ${types.map((x) => x.name).join(', ') || 'none'}; add_type, add_group or add_taxonomy creates one`)
     if (op === 'update_type') {
       if (o.title !== undefined) { if (!str(o.title)) throw fail(i, op, 'title must not be empty'); t.title = str(o.title).slice(0, 120) }
       if (o.description !== undefined) { const d = str(o.description); if (d) t.description = d.slice(0, 500); else delete t.description }
@@ -432,6 +441,7 @@ export async function buildSchemaProposal(app: App, access: Access, input: { ops
       impact: null, removedWithData: [],
       ...(owner === 'code' ? { code: typeModule(nextBy.get(name) as never) } : {}),
       ...(ownBy.has(name) ? {} : { kind: (kindOfType(nextBy.get(name)!) ?? 'standard') as BuildKind, fields: ((nextBy.get(name)!.fields ?? []) as Json[]).map((f) => String(f.title || titleFromName(String(f.name)))) }),
+      ...(ownBy.has(name) ? {} : optionsCard(nextBy.get(name)!)),
       ...taxonomyCard(nextBy.get(name)!, terms.find((x) => x.taxonomy === name)),
     }
   })
@@ -472,6 +482,16 @@ function taxonomyCard(t: Json, first: FirstTerms | undefined): Pick<SchemaCardTy
   const depth = (r: (typeof rows)[number]): number => (r.parent && by.has(r.parent) ? 1 + depth(by.get(r.parent)!) : 0)
   return { taxonomy: { hierarchical: t.taxonomy.hierarchical === true },
     ...(rows.length ? { terms: { count: rows.length, sample: rows.slice(0, 30).map((r) => ({ title: typeof r.title === 'string' ? r.title : Object.values(r.title)[0], depth: depth(r) })) } } : {}) }
+}
+
+/** TES-1000: what the options of a new type mean: who gets it, and how it is translated. */
+function optionsCard(t: Json): Pick<SchemaCardType, 'group' | 'settings'> {
+  const localized = (list: unknown): boolean => Array.isArray(list) && list.some((f) => isObj(f) && (f.localized === true || localized(f.fields)))
+  const settings = [
+    t.visibility === 'private' ? 'It is private: the website never gets its documents.' : '',
+    t.i18n === 'document' ? 'Each language has a document of its own.' : localized(t.fields) ? 'Its texts have a value per language.' : '',
+  ].filter(Boolean)
+  return { ...(t.type === 'object' ? { group: true as const } : {}), ...(settings.length ? { settings } : {}) }
 }
 
 const typeOfPath = (path: string) => path.split('.')[0].split('[')[0]

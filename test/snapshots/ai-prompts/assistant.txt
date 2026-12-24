@@ -848,7 +848,7 @@ Document types:
  },
  {
   "name": "propose_create",
-  "description": "Propose a new draft document. The person reviews it and creates the draft or discards it. attributes follow the type's fields (Portable Text accepts Markdown; references accept a plain id). To correct a proposal that still waits, pass replaces with all fields again.",
+  "description": "Propose a new draft document. The person reviews it and creates the draft or discards it. attributes follow the type's fields (Portable Text accepts Markdown; references accept a plain id, also the documentId of a document you proposed before). To correct a proposal that still waits, pass replaces with all fields again.",
   "parameters": {
    "type": "object",
    "properties": {
@@ -1016,7 +1016,7 @@ Document types:
  },
  {
   "name": "propose_schema_change",
-  "description": "Propose a change to the content model: new types and taxonomies, their fields, and changes to stored ones. Everything one task needs goes into one proposal: a field may point at a type the same proposal makes, in any order. The server builds it on the schema as stored and shows the person a card: what changes in plain words, the documents it affects and the server's check. Nothing changes until a person with schema:write applies it (on a schema managed in code they copy the code and deploy), unless the status says it is applied already. Read a stored type with get_schema first. changes: add_type { type, title, description?, kind?, maxDepth?, fields: [field] } (kind: standard, a collection; singleton, one document; tree, pages that nest; notion, pages with an icon, a cover and a document body) · add_taxonomy { type, title, description?, hierarchical?, maxDepth?, fields?, terms? } (a term has a title, slug, code, description, parent and order already; each of terms: { title, slug?, children?: terms below it }; connect it with an add_field of kind taxonomy) · update_type { type, title?, description? } · add_field { type, path?: parent (\"\" for the type, \"seo\" for a group, \"steps[]\" for list items), field } · update_field { type, path, title?, description?, required?, options?: the full new list of choices, validation?: { min, max, length, regex, unique, integer } (null removes one), kind?: a new kind (changes stored values), targets?: reference types } · remove_field { type, path } · rename_field { type, path, to } (values move to the new name; never remove + add). field: { title, name (camelCase), kind (text, longText, richText, number, slug, email, url, color, boolean, select, multiSelect, tags, date, datetime, time, image, gallery, file, video, audio, embed, reference, references, byline, user, link, object, list, message, country, geopoint, range, code, table, json, phone, taxonomy, group), description, required, options (select, multiSelect), to (reference, references: type names; taxonomy, group: one name), fields (object, list) }.",
+  "description": "Propose a change to the content model: new types and taxonomies, their fields, and changes to stored ones. Everything one task needs goes into one proposal: a field may point at a type the same proposal makes, in any order. The server builds it on the schema as stored and shows the person a card: what changes in plain words, the documents it affects and the server's check. Nothing changes until a person with schema:write applies it (on a schema managed in code they copy the code and deploy), unless the status says it is applied already. Read a stored type with get_schema first. changes: add_type { type, title, description?, kind?, maxDepth?, private?, translation?, dates?, featuredImage?, fields: [field] } (kind: standard, a collection; singleton, one document; tree, pages that nest; notion, pages with an icon, a cover and a document body. private: true, never given to the website. translation: field, a value per language in its texts; document, a document per language. dates: true, publishing dates. featuredImage: true, one image that stands for the document) · add_group { type, title, description?, translation?, fields } (a reusable group of fields: a part several types share, or a section of a page builder) · add_taxonomy { type, title, description?, hierarchical?, maxDepth?, fields?, terms? } (a term has a title, slug, code, description, parent and order already; each of terms: { title, slug?, children?: terms below it }; connect it with an add_field of kind taxonomy) · update_type { type, title?, description? } · add_field { type, path?: parent (\"\" for the type, \"seo\" for a group, \"steps[]\" for list items), field } · update_field { type, path, title?, description?, required?, options?: the full new list of choices, validation?: { min, max, length, regex, unique, integer } (null removes one), kind?: a new kind (changes stored values), targets?: reference types } · remove_field { type, path } · rename_field { type, path, to } (values move to the new name; never remove + add). field: { title, name (camelCase), kind (text, longText, richText, number, slug, email, url, color, boolean, select, multiSelect, tags, date, datetime, time, image, gallery, file, video, audio, embed, reference, references, byline, user, link, object, list, message, country, geopoint, range, code, table, json, phone, taxonomy, group, sections), description, required, options (select, multiSelect), to (reference, references: type names; taxonomy, group: one name; sections, a page builder: the names of its groups), fields (object, list) }.",
   "parameters": {
    "type": "object",
    "properties": {
@@ -1040,6 +1040,7 @@ Document types:
         "type": "string",
         "enum": [
          "add_type",
+         "add_group",
          "add_taxonomy",
          "update_type",
          "add_field",
@@ -1065,7 +1066,7 @@ Document types:
         "items": {
          "type": "object"
         },
-        "description": "add_type, add_taxonomy: its fields"
+        "description": "add_type, add_group, add_taxonomy: its fields"
        },
        "hierarchical": {
         "type": "boolean",
@@ -1077,6 +1078,23 @@ Document types:
         "maximum": 20,
         "description": "How deep terms or pages nest"
        },
+       "private": {
+        "type": "boolean"
+       },
+       "translation": {
+        "type": "string",
+        "enum": [
+         "none",
+         "field",
+         "document"
+        ]
+       },
+       "dates": {
+        "type": "boolean"
+       },
+       "featuredImage": {
+        "type": "boolean"
+       },
        "terms": {
         "type": "array",
         "items": {
@@ -1086,7 +1104,7 @@ Document types:
        },
        "title": {
         "type": "string",
-        "description": "add_type, add_taxonomy, update_type, update_field: the title"
+        "description": "add_type, add_group, add_taxonomy, update_type, update_field: the title"
        },
        "description": {
         "type": "string",
@@ -1188,6 +1206,27 @@ Document types:
    },
    "required": [
     "query"
+   ],
+   "additionalProperties": false
+  }
+ },
+ {
+  "name": "read_docs",
+  "description": "One page of the Separe documentation as Markdown, by its path relative to docs/ (\"guides/content-modeling.md\"; \"README.md\" is the index). anchor returns only that section (from search_docs). A page over 40,000 characters comes back cut before a heading (truncated: true, with every heading and its anchor): read the rest section by section. updated: when the page last changed. Links inside a page are relative to it. path also takes the links of MCP resources: separe://docs/<path>, separe://skill/<name>, separe://skill/<name>/references/<topic>.md (Agent Skills).",
+  "parameters": {
+   "type": "object",
+   "properties": {
+    "path": {
+     "type": "string",
+     "description": "Page path relative to docs/, e.g. \"getting-started/ai-coding-agents.md\", or a separe:// link"
+    },
+    "anchor": {
+     "type": "string",
+     "description": "A heading anchor from search_docs: return only that section"
+    }
+   },
+   "required": [
+    "path"
    ],
    "additionalProperties": false
   }

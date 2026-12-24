@@ -98,11 +98,11 @@ function planInstructions(app: App, projectId: string, file: unknown, base: stri
 /** TES-551: the built-in agents' name and switch (PUT …/ai/agents/<slug>). */
 function planAgents(app: App, projectId: string, file: unknown, base: string, principal: Principal | undefined, mods: Mods, out: PlanOut) {
   if (file === undefined || file === null) return
-  if (!isObj(file)) { out.problems.push({ path: 'ai.agents', code: 'invalid', message: 'ai.agents must be { "assistant": { name?, enabled? }, "actions": { … }, "digest": { … } }' }); return }
+  if (!isObj(file)) { out.problems.push({ path: 'ai.agents', code: 'invalid', message: 'ai.agents must be { "assistant": { name?, enabled? }, "actions": { … }, "digest": { … }, "craft": { … } }' }); return }
   const known = [...BUILTIN_AGENTS, ...Object.keys(MODULE_AGENTS)]
   for (const [slug, v] of Object.entries(file)) {
     const at = `ai.agents.${slug}`
-    if (!known.includes(slug)) { out.problems.push({ path: at, code: 'unknown_key', message: `${slug} is not a built-in agent`, hint: `Agents in the file: ${known.join(', ')} (digest with the notifications module)` }); continue }
+    if (!known.includes(slug)) { out.problems.push({ path: at, code: 'unknown_key', message: `${slug} is not a built-in agent`, hint: `Agents in the file: ${known.join(', ')} (digest with the notifications module, craft with the craft module)` }); continue }
     // TES-819: a module's agent (digest) needs its module on in the project after the push.
     const module = (MODULE_AGENTS as Record<string, ModuleName>)[slug]
     if (module && !mods.after(module)) { out.problems.push({ path: at, ...moduleOff(module, at, mods) }); continue }

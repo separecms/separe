@@ -13,6 +13,7 @@ import { agents } from '../../agent/index.ts'
 import { organizationsOf } from '../../organizations/access.ts'
 import { searchDocs, resolveDocPath, headingsOf, docsIndex, readDocPage } from '../../server/routes/docs.ts'
 import { VERSION } from '../../version.ts'
+import { renderSkillFile, skillDir } from '../../skills/index.ts'
 import type { App } from '../../server/context.ts'
 import type { McpCredential } from '../credential.ts'
 
@@ -131,14 +132,22 @@ registerGlobalToolProvider(({ app, credential: cred }): GlobalTool[] => [
   },
   {
     name: 'read_docs', toolset: 'content', title: 'Read a Separe docs page', group: 'context', annotations: { title: 'Read a Separe docs page', ...ANN.read },
-    description: 'One page of the Separe documentation as Markdown, by its path relative to docs/ ("guides/content-modeling.md", "reference/cli.md"; "README.md" is the index). ' +
-      'anchor returns only that section (from search_docs). A page longer than 40,000 characters comes back cut before a heading (truncated: true, with every heading and its anchor): read the rest section by section. updated is the date the page last changed (YYYY-MM-DD). Links inside a page are relative to it; separe://docs/<path> is the same page as an MCP resource.',
+    description: 'One page of the Separe documentation as Markdown, by its path relative to docs/ ("guides/content-modeling.md"; "README.md" is the index). ' +
+      'anchor returns only that section (from search_docs). A page over 40,000 characters comes back cut before a heading (truncated: true, with every heading and its anchor): read the rest section by section. updated: when the page last changed. Links inside a page are relative to it. ' +
+      'path also takes the links of MCP resources: separe://docs/<path>, separe://skill/<name>, separe://skill/<name>/references/<topic>.md (Agent Skills).',
     inputSchema: toolHelpers.obj({
-      path: { type: 'string', description: 'Page path relative to docs/, e.g. "getting-started/ai-coding-agents.md"' },
+      path: { type: 'string', description: 'Page path relative to docs/, e.g. "getting-started/ai-coding-agents.md", or a separe:// link' },
       anchor: { type: 'string', description: 'A heading anchor from search_docs: return only that section' },
     }, ['path']),
     run: (a) => {
-      const raw = typeof a.path === 'string' ? a.path.replace(/^\/+/, '').replace(/^docs\//, '').split('#') : ['']
+      // TES-1000: a skill's file, for the assistant's Craft screen and for clients that cannot read MCP resources.
+      const skill = typeof a.path === 'string' ? /^separe:\/\/skill\/([a-z0-9-]+)(?:\/([^#]+))?(?:#.*)?$/.exec(a.path.trim()) : null
+      if (skill) {
+        const file = skill[2] ?? 'SKILL.md'
+        const markdown = renderSkillFile(skill[1], file, skillDir(skill[1], app.plugins.skillSources()), { served: true })
+        return { uri: `separe://skill/${skill[1]}${skill[2] ? `/${file}` : ''}`, title: headingsOf(markdown).find((h) => h.depth === 1)?.text ?? skill[1], version: VERSION, markdown }
+      }
+      const raw = typeof a.path === 'string' ? a.path.trim().replace(/^separe:\/\/docs\//, '').replace(/^\/+/, '').replace(/^docs\//, '').split('#') : ['']
       const anchor = typeof a.anchor === 'string' && a.anchor ? a.anchor.replace(/^#/, '') : raw[1]
       const r = resolveDocPath(raw[0] || 'README.md')
       if (!r || !existsSync(r.file)) {

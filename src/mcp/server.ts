@@ -185,6 +185,11 @@ export function personTools(app: App, project: Project, access: Access, groups?:
 export function personGlobalTools(app: App, cred: McpCredential): GlobalTool[] {
   return globalTools(app, cred).filter((t) => !NEVER_FOR_AGENTS.has(t.name) && !MCP_ONLY.has(t.name))
 }
+/**
+ * TES-1000: read_docs for the assistant inside a project. It belongs to no project, so personTools leaves it out;
+ * search_knowledge points to it for a docs section, and Craft reads the topic files of its skill with it.
+ */
+export const docsTool = (app: App, access: Access): Tool | undefined => globalTools(app, fromAccess(app, access)).find((t) => t.name === 'read_docs') as Tool | undefined
 /** TES-711, TES-713: the call_api groups of the assistant: those of the write tools a conversation offers. */
 export const assistantGroups = (offered: Tool[]) => apiGroups(offered)
 /**

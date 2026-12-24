@@ -24,7 +24,7 @@ function madeWords(t: SchemaCardType): string[] {
     return [`Makes the taxonomy ${q(t.title)}${t.taxonomy.hierarchical ? '; its terms nest' : ''}.${terms}`]
   }
   const fields = t.fields ?? []
-  return [`Makes the ${KIND_WORDS[t.kind ?? 'standard']} ${q(t.title)} with ${fields.length} ${fields.length === 1 ? 'field' : 'fields'}: ${listed(fields, 8)}.`]
+  return [[`Makes the ${t.group ? 'group of fields' : KIND_WORDS[t.kind ?? 'standard']} ${q(t.title)} with ${fields.length} ${fields.length === 1 ? 'field' : 'fields'}: ${listed(fields, 8)}.`, ...(t.settings ?? [])].join(' ')]
 }
 
 const ADDS = new Set(['field_added'])
