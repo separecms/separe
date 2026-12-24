@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-20
+updated: 2026-12-24
 ---
 
 # Error codes: taxonomies, the calendar, corrections, feeds, GraphQL, templates, preview links, document access and passages

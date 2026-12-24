@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-19
+updated: 2026-12-24
 ---
 
 # Querying cookbook
