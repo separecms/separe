@@ -153,6 +153,7 @@ const SUMMARIES = {
   'token.write_scope_changed': (d, l) => `${d.writeScope ? 'Changed' : 'Removed'} the write limit of the API token ${quote(named(d, l, 'label'))}`,
   'token.types_changed': (d, l) => `Changed the document types of the API token ${quote(named(d, l, 'label'))}${fields(d.types)}`,
   ...family('oauth', {
+    grant_updated: (d, l) => `${d.writeScope ? 'Changed' : 'Removed'} the write limit of ${quote(named(d, l, 'client')) || 'a connected app'}`,
     grant_revoked: (d, l) => `Revoked the OAuth access of ${quote(named(d, l, 'client')) || 'an app'}`,
     grant_replaced: (d, l) => `Replaced the earlier OAuth access of ${quote(named(d, l, 'client')) || 'an app'} with its new connection`, // TES-899
     request_approved: (_d, l) => `Approved the connection request of ${quote(l) || 'an agent'}`,
