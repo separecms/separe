@@ -29,7 +29,7 @@ A custom role is a named set of permissions with an optional **scope**:
 
 - **Datasets**: the role only works in these datasets, for example only `staging`.
 - **Document types**: its [type scope](#type-scopes), one read and write choice per type (no access, read, or read and write).
-- **Limit on changes**: which documents and which fields its members may change ([Limit a role to some documents or fields](#limit-a-role-to-some-documents-or-fields)).
+- **Limit on changes**: which documents, fields and languages its members may change ([Limit a role to some documents, fields or languages](#limit-a-role-to-some-documents-fields-or-languages)).
 
 ### Create a role
 
@@ -61,24 +61,33 @@ Roles, API tokens, agent credentials and instance tokens describe the document t
 
 `write` stays within `read`: a role that writes `post` but reads only `author` is saved as reading both. In the Studio, **Document types** offers **Every type** (for tokens, with the private types to read ticked one by one) or **Choose per type** (no access, read, or read and write). Reference: [Permissions: type scope](../../reference/permissions.md#type-scope).
 
-### Limit a role to some documents or fields
+### Limit a role to some documents, fields or languages
 
-A role can write a type, but only some of its documents or some of its fields:
+A role can write a type, but only a part of it:
 
+- a translator who changes only German;
 - an editor of one website or brand;
 - a broker who edits only their own listings;
 - an SEO specialist who changes the SEO fields and nothing else.
 
-In the Studio, **Limit on changes** in the form of a role sets it ([Make your own role](../../manual/custom-roles.md#limit-what-the-role-can-change)). The choices for documents:
+In the Studio, **Limit on changes** in the form of a role sets it ([Make your own role](../../manual/custom-roles.md#limit-what-the-role-can-change)). Tick what applies. More than one tick adds up:
 
-- **A field has a value**: the field and the value, for example Office is North.
-- **The person is named in a field**: a person field, for example Owner. Each member changes only the documents that name them.
-- **They belong to one website**: there when the project has websites.
-- **Custom filter**: a condition you write yourself ([The filter](../../reference/permissions.md#the-filter)).
+- **Only these languages**: for a translator. There when the project has more than one language.
+- **Only these fields**: the fields they may change.
+- **Only own documents**: a person field, for example Owner. Each member changes only the documents that name them.
+- **More › Only documents that match**: one of these.
+  - **A field has a value**: the field and the value, for example Office is North.
+  - **They belong to one website**: there when the project has websites.
+  - **Custom filter**: a condition you write yourself ([The filter](../../reference/permissions.md#the-filter)).
 
-For fields, the form lists the ones they may change. A box says in one sentence what the role can change, how many documents match now, and what new documents start with.
+A box says in one sentence what the role can change, how many documents match now, and what new documents start with.
 
 With a list of fields, the members cannot create, unpublish or delete documents. They publish a draft only when it changes nothing else.
+
+With a list of languages, it depends on how a type keeps them ([Languages](../../reference/permissions.md#languages)):
+
+- **One document per language:** members write, publish and delete the documents in their languages.
+- **All languages in one document:** members change the texts in their languages. The rest stays read-only, and they cannot create or delete the document.
 
 Permissions that could change or avoid the limit cannot go with it: `schema:write` and `automations:write`. The form says so and asks you to untick them.
 
@@ -86,11 +95,12 @@ What the members see:
 
 - **A document outside the limit** opens read-only. A note says which documents they can change and whom to ask.
 - **A field outside the limit** is read-only, with the reason on hover.
+- **Languages.** The editor opens in the first of their languages. The others carry a lock in the language menu: they can be read, and a note offers the way back.
 - **A new document** starts inside the limit: its office, website or owner is already filled in and stays as it is.
 - **Publish** is off when the draft holds changes to fields they may not change. The button names the fields.
 - **Bulk actions** skip the documents outside the limit and list them with the reason.
 - **The AI writing help** is off in a read-only field.
-- **An agent's call that waits for approval** is for somebody without a limit to decide. The Inbox says so.
+- **An agent's call that waits for approval** is theirs to decide only when the agent may change nothing more than they may. Otherwise the Inbox says that somebody else decides.
 
 > [!IMPORTANT]
 > A limit on changes hides nothing. Members read every document of the types they can read. To hide content, use the [type scope](#type-scopes), [private content](private-content.md) or [document access](document-sharing.md).
@@ -105,6 +115,12 @@ curl -X POST "$SEPARE/v1/projects/$PROJECT/roles" \
   "types": { "read": null, "write": ["listing"] },
   "writeScope": { "filter": "office._ref == \"office-north\"", "fields": null }
 }'
+```
+
+A translator's role has the languages instead:
+
+```json
+{ "writeScope": { "locales": ["de"] } }
 ```
 
 Everything it checks, and what stays possible: [Permissions: write scope](../../reference/permissions.md#write-scope).
@@ -155,7 +171,7 @@ You need the **administrator** role in the organization.
 3. Enter a **Name** and a **Description**.
 4. Tick the **Permissions**.
 5. Optional: under **Document types**, pick **Choose per type**. Add each type by name, with **No access**, **Read** or **Read and write**. **Every type** leaves the types open.
-6. Optional: under **Limit on changes**, choose the documents and fields the role may change ([Limit a role to some documents or fields](#limit-a-role-to-some-documents-or-fields)). Projects have different fields, so you type field names here, and there is no count of documents.
+6. Optional: under **Limit on changes**, choose the languages, fields and documents the role may change ([Limit a role to some documents, fields or languages](#limit-a-role-to-some-documents-fields-or-languages)). Projects have different fields and languages, so you type their names here, and there is no count of documents.
 7. Click **Create role**.
 
 The list shows each role with its permissions, its document types and how often it is **Used** (members, projects, pending invitations). **Edit** in a row's menu opens the same dialog (**Save role**). Everyone in the organization sees the page; for people who are not administrators it is read-only.

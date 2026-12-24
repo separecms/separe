@@ -17,6 +17,8 @@ export interface FormContextValue {
   readOnly: boolean
   /** TES-583: the write limit of the person's role on this document (its fields are read-only in `typeDef`). */
   limit?: DocumentWriteInfo
+  /** TES-583: the languages whose texts the person may change, where the rest is read-only (left out: every one). */
+  languages?: string[]
   doc: Record<string, any>
   /** Build an in-app link. */
   to: (...segs: (string | undefined)[]) => string

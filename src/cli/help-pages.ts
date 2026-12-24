@@ -178,7 +178,7 @@ export const SERVER_HELP_PAGES: Record<string, HelpPage> = {
     title: 'API tokens',
     about: ['For a project, for a person\'s agents, or for the whole server.', 'The secret is printed once, last, alone on its line. Descriptions, address ranges and rate limits of instance tokens: Studio › Server admin › Security › API.'],
     usage: [
-      ['separe tokens create --project <id> [--label <text>] [--role <role> | --permissions <list>] [--datasets a,b]', 'an API token of the project; prints the secret once and the MCP connect command'],
+      ['separe tokens create --project <id> [--label <text>] [--role <role> | --permissions <list>] [--datasets a,b] [--write-locales de,fr] [--write-fields <list>] [--write-filter <filter>]', 'an API token of the project; prints the secret once and the MCP connect command'],
       ['separe tokens create --personal --email <user> [--organizations o1,o2] [--projects p1,p2] [--datasets <projectId>=a,b] [--expires-days 90|never]', 'a personal agent token of a user (MCP only): every organization of the user, or the ones named; datasets per project'],
       ['separe tokens create --instance --scope read|ops [--expires-days 90] [--organizations o1,o2] [--read-types <types>]', 'an instance token (tsi_…): read = the content of every project in reach, ops = health, metrics, database, backups, updates (no content)'],
       ['separe tokens list --instance', 'the instance tokens with their status (never the secrets)'],
@@ -190,10 +190,13 @@ export const SERVER_HELP_PAGES: Record<string, HelpPage> = {
       ['--permissions <list>', 'permissions instead of a role, e.g. content:read,content:write'],
       ['--datasets <list>', 'the datasets it reaches (a,b; --personal: <projectId>=a,b per project)'],
       ['--expires-days <n>', 'instance tokens: required, 1 to 365 (default 90); personal tokens: a number or never'],
+      ['--write-locales <list>', 'project and personal tokens: change content only in these languages, e.g. de,fr'],
+      ['--write-fields <list>', 'change only these fields, e.g. title,body'],
+      ['--write-filter <filter>', 'change only the documents that match, e.g. \'office._ref == "office-north"\''],
       ['--read-types <types>', 'instance read tokens: the types it reads (default *: every type without private content; name a private type such as lead to read it; all = private content too)'],
       json('create: { "token": { "id", "label", "secret", "permissions", "expiresAt", … }, "mcp": { "url", "claudeCode" } }; the secret is in it once, like on the terminal'),
     ],
-    examples: ['separe tokens create --project <id> --role editor --label "Website"', 'separe tokens create --instance --scope ops --expires-days 30', 'separe tokens list --instance'],
+    examples: ['separe tokens create --project <id> --role editor --label "Website"', 'separe tokens create --project <id> --role editor --label "German translator" --write-locales de', 'separe tokens create --instance --scope ops --expires-days 30', 'separe tokens list --instance'],
     target: [SERVER],
   },
 

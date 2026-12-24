@@ -18,3 +18,6 @@ Summary:
 ### Changed
 - **Reports are read in a thread of their own.** An overview of 24 hours over ten projects held up every other request for about 600 ms; now for less than 5 ms. The numbers in the reports are the same ([Benchmarks](../docs/reference/benchmarks.md#analytics)).
 - **Old data is deleted in small steps.** Deleting 300,000 logged requests held up the server for 5.6 seconds; now for less than 30 ms at a time. A clean-up that a restart interrupts goes on after the start.
+
+### Fixed
+- A request log asked for exactly as many days as it keeps sometimes said that it was incomplete. A slow answer is no longer taken for a gap.

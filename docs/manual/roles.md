@@ -19,14 +19,15 @@ Click your picture in the top right corner. The role is under your name, for exa
 - **Admin** does everything a developer does, and also invites people, changes roles and changes the project's settings.
 - **Owner** does everything, and can also delete the project.
 
-Your project can have its own roles too. For example, a **Translator** who writes only German texts, or a **Client editor** who sees only pages. An admin can tell you what such a role covers, and can [make a new one](custom-roles.md).
+Your project can have its own roles too. For example, a translator who changes only German texts, or a **Client editor** who sees only pages. An admin can tell you what such a role covers, and can [make a new one](custom-roles.md).
 
 ## A role with a limit on changes
 
-Your role can let you change only some documents, for example the articles of one website or your own listings. Or it lets you change only some fields, for example the SEO texts. You still read everything else.
+Your role can let you change only some documents, for example the articles of one website or your own listings. Or it lets you change only some fields, for example the SEO texts, or only some languages. You still read everything else.
 
 - **A document you cannot change** opens read-only. A note above it says which documents you can change.
 - **A field you cannot change** is read-only. Point at its lock to see why.
+- **A language you cannot change** has a lock in the language menu. The editor opens in your language. You can read the others, and a button takes you back.
 - **A new document** starts with the right website, office or owner. You cannot change that value.
 - **Publish** is grey when the draft has changes in fields you may not change. Point at it to see which ones. Ask a colleague who may publish the whole document.
 - **In a list**, an action on many documents skips those you cannot change, and says which ones.

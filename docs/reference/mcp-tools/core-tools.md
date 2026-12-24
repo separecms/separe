@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-23
+updated: 2026-12-24
 ---
 
 # MCP: core tools
@@ -81,7 +81,7 @@ These tools are not in the core set. Call them by name, or load their toolset:
 
 - **`get_project_context`** `{ tools?, setup? }`: start here. It returns:
   - the project, `instructions`, locales, `sites` (`[{ id, name, url, locales? }]`; their routing is `get_settings { section: "sites" }`), your `role` (a member's role, or a project token's role: `viewer` … `admin`; `null` for a custom permission list), `customRole`, effective permissions and visible datasets. `instructions` is `{ text, skills, parts, resource }`: the project's [instructions](../../guides/ai-instructions.md#instructions-for-agents-mcp) for agents, the on-request ones as skills (`slug`, `title`, `description`, `uri`), the parts with their sources, and the resource that holds them. It is `null` while the AI module is off;
-  - dataset and type scopes (`scope`: `{ datasets, types: { read, write }, writeScopes, create? }`, the same object as `GET /v1/projects/:projectId`; the [type scope](../permissions.md#type-scope), `null` is unrestricted). `writeScopes` are the [limits on documents and fields](../permissions.md#write-scope) that apply, and `create` then maps each type you can create to its start values;
+  - dataset and type scopes (`scope`: `{ datasets, types: { read, write }, writeScopes, create? }`, the same object as `GET /v1/projects/:projectId`; the [type scope](../permissions.md#type-scope), `null` is unrestricted). `writeScopes` are the [limits on documents, fields and languages](../permissions.md#write-scope) that apply, and `create` then maps each type you can create to its start values;
   - `privateContent: { readable, notGranted }` when the project has [private types](../../guides/access-control/private-content.md#private-types): the ones this credential reads and the ones it was not granted. `needsPrivateFields` lists the forms among them that need the permission `content:private-fields` (submissions are personal data). Ask a person for a grant instead of reporting them empty;
   - document counts per type, and invalid documents;
   - `policySummary`: the agent policy in one sentence;

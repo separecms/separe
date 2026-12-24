@@ -56,7 +56,7 @@ test('2: a person with a limit does not decide an agent\'s held call; somebody w
     const t = await task(a)
     assert.equal(t.canDecide, false)
     const r = ok(await send(a, 'POST', `${P}/tasks/decide`, { ids: [t.id], decision: 'approve' })).results[0]
-    assert.equal(r.ok, false); assert.equal(r.error.status, 403); assert.match(r.error.message, /only some documents or fields/)
+    assert.equal(r.ok, false); assert.equal(r.error.status, 403); assert.match(r.error.message, /only some documents, fields or languages/)
     assert.ok(raw('held'), 'still published')
   }
   const t = await task(free); assert.equal(t.canDecide, true)

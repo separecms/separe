@@ -2,9 +2,10 @@
 // of project tokens (Settings › API › Connections), the tool catalog for policy editors, and approval requests (review queue).
 import type { Context } from 'hono'
 import type { App } from '../context.ts'
-import { assertKnownTypes, assertTypesWithin, inDatasetScope, isScopedAccess, parseTypeScope, reachOf, TOKEN_TYPES, type Access } from '../../auth/permissions.ts'
+import { assertKnownTypes, assertTypesWithin, cappedPermissions, inDatasetScope, isScopedAccess, parseTypeScope, reachOf, TOKEN_TYPES, type Access } from '../../auth/permissions.ts'
 import { assertMayMint, credentialBeyond, everythingFor, metByProvider } from '../../auth/sso/reach.ts' // TES-582
 import { assertWriteScopeAvailable, parseWriteScope, type WriteScope } from '../../auth/write-scope.ts' // TES-583
+import { checkTokenWriteScope } from '../../auth/project-tokens.ts'
 import { writeScopeWarnings } from '../../content/write-scope.ts'
 import { SepareError, badRequest, notFound, unauthorized } from '../../lib/errors.ts'
 import { PERMISSIONS, type Permission, type TypeScope, type User } from '../../store/types.ts'
@@ -100,20 +101,20 @@ export function registerAgentAccess(http: Http, app: App, h: Helpers) {
       assertTypesWithin(types, a, names, privateTypes(app.schemas.get(a.projectId))) // WS-S (TES-217 R-01): only what the caller reads itself
       patch.types = types
     }
-    // TES-583: left out it stays, null removes it. A connected app acts within its person's limits and has none of its own.
+    // TES-583: left out it stays, null removes it. A connected app keeps the permissions its person gave it, without the
+    // ones that cannot go with a limit for as long as it has one.
     let writeScope: WriteScope | null | undefined
     if ('writeScope' in b) {
-      if (svc.oauth.grants(a.projectId).some((g) => g.tokenId === id)) throw badRequest('A connected app has no write limit of its own', undefined, 'It is held to the limits of the person who connected it: set the limit on that person\'s role')
-      writeScope = parseWriteScope(b.writeScope)
-      assertWriteScopeAvailable(writeScope, token.permissions)
+      writeScope = svc.oauth.clientNameForToken(id) ? parseWriteScope(b.writeScope) : checkTokenWriteScope(b.writeScope, token.permissions)
     }
     // 0.17: an agent setting the policy keeps at least its own approvals (no escalation).
     const policy = 'policy' in b ? withCreator(normalizePolicy(b.policy ?? null), callerPolicy(a)) : undefined
     // TES-596 (review): fewer approvals on an admin token is a wider credential: a person confirms it. Third review: so is
     // unlinking it from its agent (a linked token has at most the agent's role, never admin; unlinked it has admin again).
     const unlinks = 'agentId' in b && b.agentId === null && !!token.actsAsAgentId
-    const widens = adminCapableProjectToken(token.permissions) && ((!!policy && fewerApprovals(storedPolicy(token.agentPolicy ?? null), policy)) || unlinks)
-    if (widens) await confirmAdminCredential(c, app, h, b, unlinks ? 'Unlinking an API token with admin from its agent' : 'Fewer approvals for an API token with admin')
+    const unlimits = writeScope === null && !!token.writeScope // with a limit it cannot administer
+    const widens = adminCapableProjectToken(token.permissions) && ((!!policy && fewerApprovals(storedPolicy(token.agentPolicy ?? null), policy)) || unlinks || unlimits)
+    if (widens) await confirmAdminCredential(c, app, h, b, unlinks ? 'Unlinking an API token with admin from its agent' : unlimits ? 'Removing the write limit of an app with admin' : 'Fewer approvals for an API token with admin')
     // TES-551 (M3): link the token to a custom agent (it acts as the agent) or unlink it (null). A credential that acts
     // as an agent never changes links (an agent cannot move itself or another token onto an agent).
     if ('agentId' in b) {
@@ -126,7 +127,7 @@ export function registerAgentAccess(http: Http, app: App, h: Helpers) {
       app.admin.setTokenWriteScope(a.projectId, id, writeScope)
       app.activity.record({ action: 'token.write_scope_changed', projectId: a.projectId, actor: a, target: { type: 'token', id }, details: { label: token.label, writeScope, before: token.writeScope ?? null } })
     }
-    if (widens) noticeAdminCredential(app, a.principal.kind === 'user' ? a.principal.user : null, `${unlinks ? 'admin power again (unlinked from its agent) for' : 'fewer approvals for'} the admin API token "${token.label}" in ${app.project(a.projectId).name}`, { projects: [a.projectId] })
+    if (widens) noticeAdminCredential(app, a.principal.kind === 'user' ? a.principal.user : null, `${unlinks ? 'admin power again (unlinked from its agent) for' : unlimits ? 'admin power again (its write limit was removed) for' : 'fewer approvals for'} the admin API token "${token.label}" in ${app.project(a.projectId).name}`, { projects: [a.projectId] })
     if (policy) {
       store.setTokenPolicy(a.projectId, id, policy)
       app.activity.record({ action: 'token.policy_changed', projectId: a.projectId, actor: a, target: { type: 'token', id }, details: { label: token.label, policy: describePolicy(policy) } })
@@ -137,7 +138,7 @@ export function registerAgentAccess(http: Http, app: App, h: Helpers) {
       app.activity.record({ action: 'token.agent_linked', category: 'agents', projectId: a.projectId, actor: a, target: { type: 'token', id }, summary: agent ? `Linked token ${token.label} to the ${agent.name} agent` : `Removed the agent link of token ${token.label}`,
         details: { label: token.label, agent: agent ? { id: agent.id, slug: agent.slug, name: agent.name } : null, before: token.actsAsAgentId ?? null } })
     }
-    return c.json({ token: app.admin.tokens(a.projectId).find((t) => t.id === id), ...(writeScope ? { warnings: writeScopeWarnings(app.schemas.get(a.projectId), writeScope) } : {}) })
+    return c.json({ token: app.admin.tokens(a.projectId).find((t) => t.id === id), ...(writeScope ? { warnings: writeScopeWarnings(app.schemas.get(a.projectId), app.project(a.projectId), writeScope) } : {}) })
   })
 
   // ---------------------------------------------------------------- personal agent tokens (Account › Connections)
@@ -203,7 +204,7 @@ export function registerAgentAccess(http: Http, app: App, h: Helpers) {
     return { scope: 'organizations', organizations: parts }
   }
   const parseInput = (u: User, b: Record<string, unknown>, partial: boolean, cur?: PersonalToken) => {
-    const patch: Partial<Pick<PersonalToken, 'label' | 'permissions' | 'datasets' | 'projectDatasets' | 'types' | 'policy' | 'rateLimit' | 'expiresAt'>> = {}
+    const patch: Partial<Pick<PersonalToken, 'label' | 'permissions' | 'datasets' | 'projectDatasets' | 'types' | 'writeScope' | 'policy' | 'rateLimit' | 'expiresAt'>> = {}
     if (!partial || b.label !== undefined) {
       const label = String(b.label ?? '').trim()
       if (!label) throw badRequest('label is required')
@@ -233,6 +234,10 @@ export function registerAgentAccess(http: Http, app: App, h: Helpers) {
     // C15: the type scope, always within the user's own (both apply). WS-S (TES-217 R-01): private content only of the
     // types named in types.read; read null = everything the user reads.
     if ('types' in b) patch.types = parseTypeScope(b.types, cur?.types ?? TOKEN_TYPES)
+    // TES-583: a limit of its own, on top of the user's. Everything the user has goes without administration while there is one.
+    if ('writeScope' in b) patch.writeScope = parseWriteScope(b.writeScope)
+    const granted = patch.permissions !== undefined ? patch.permissions : cur?.granted
+    if (granted && (cur?.kind ?? 'pat') === 'pat') assertWriteScopeAvailable(patch.writeScope !== undefined ? patch.writeScope : cur?.writeScope ?? null, granted)
     if ('policy' in b) patch.policy = normalizePolicy(b.policy)
     if ('rateLimit' in b) {
       if (b.rateLimit !== null && (!Number.isInteger(b.rateLimit) || (b.rateLimit as number) < 1 || (b.rateLimit as number) > 100_000)) throw badRequest('rateLimit must be an integer between 1 and 100000 (requests per minute) or null')
@@ -308,14 +313,14 @@ export function registerAgentAccess(http: Http, app: App, h: Helpers) {
     const input = parseInput(u, rest, false)
     // TES-596 (review): a credential that can administer (the instance scope, or admin within its cap where the person
     // has it) outlives the session that made it: "Confirm it's you" first (after the checks); its administrators hear about it.
-    const power: PersonalReach = { scope: reach.scope, organizations: reach.organizations, permissions: input.permissions ?? null }
+    const power: PersonalReach = { scope: reach.scope, organizations: reach.organizations, permissions: cappedPermissions(input.permissions ?? null, input.writeScope) }
     const capable = adminCapablePersonal(app, u, power)
     if (capable) await confirmAdminCredential(c, app, h, b, 'A personal agent token that can administer', undefined, { always: reach.scope === 'instance' }) // TES-693: instance-wide always asks
     assertCallerLive(c, app) // TES-597 (review M1): no await from here to the insert
     const { token, secret } = store.createPersonal({ userId: u.id, kind: 'pat', scope: reach.scope, organizations: reach.organizations, label: input.label!, permissions: input.permissions ?? null,
-      datasets: input.datasets ?? null, projectDatasets: input.projectDatasets ?? null, types: input.types ?? null, policy: input.policy ?? null, rateLimit: input.rateLimit ?? null, expiresAt: input.expiresAt ?? null })
+      datasets: input.datasets ?? null, projectDatasets: input.projectDatasets ?? null, types: input.types ?? null, writeScope: input.writeScope ?? null, policy: input.policy ?? null, rateLimit: input.rateLimit ?? null, expiresAt: input.expiresAt ?? null })
     const orgIds = reach.organizations.map((p) => p.organizationId)
-    app.activity.record({ action: 'agent_token.created', organizationId: orgIds.length === 1 ? orgIds[0] : null, actor: c.get('principal'), target: { type: 'agent_token', id: token.id }, details: { label: token.label, prefix: token.prefix, scope: reach.scope, organizations: reach.organizations, permissions: token.permissions, datasets: token.datasets, projectDatasets: token.projectDatasets, policy: describePolicy(token.policy) } })
+    app.activity.record({ action: 'agent_token.created', organizationId: orgIds.length === 1 ? orgIds[0] : null, actor: c.get('principal'), target: { type: 'agent_token', id: token.id }, details: { label: token.label, prefix: token.prefix, scope: reach.scope, organizations: reach.organizations, permissions: token.permissions, datasets: token.datasets, projectDatasets: token.projectDatasets, ...(token.writeScope ? { writeScope: token.writeScope } : {}), policy: describePolicy(token.policy) } })
     if (capable) noticeAdminCredential(app, u, `a personal agent token "${token.label}" that can administer`, personalNoticeReach(app, u, power), u.email)
     // TES-597: the person hears about every new token (a stolen session's token outlives the session).
     noticePersonalCredential(app, u, `A personal agent token "${token.label}"${capable ? ' that can administer' : ''} was created`, `A personal agent token "${token.label}" (${token.prefix}…) was created for your Separe account${capable ? '. It can administer' : ''}.`,
@@ -337,7 +342,7 @@ export function registerAgentAccess(http: Http, app: App, h: Helpers) {
     // administer itself, a wider reach, a later or no expiry, more permissions or datasets, fewer approvals, another type
     // scope or per-project datasets. Narrowing it, a label or a rate limit asks nothing.
     const before: PersonalReach = { scope: cur.scope, organizations: cur.organizations, permissions: cur.permissions }
-    const after: PersonalReach = { scope: patch.scope ?? cur.scope, organizations: patch.organizations ?? cur.organizations, permissions: patch.permissions !== undefined ? patch.permissions : cur.permissions }
+    const after: PersonalReach = { scope: patch.scope ?? cur.scope, organizations: patch.organizations ?? cur.organizations, permissions: cappedPermissions(patch.permissions !== undefined ? patch.permissions : cur.granted, patch.writeScope !== undefined ? patch.writeScope : cur.writeScope) }
     const later = (a: string | null | undefined, b0: string | null) => a !== undefined && (a === null ? b0 !== null : b0 !== null && Date.parse(a) > Date.parse(b0))
     const capableAfter = adminCapablePersonal(app, u, after)
     const gainsPower = capableAfter && !adminCapablePersonal(app, u, before)
@@ -350,7 +355,7 @@ export function registerAgentAccess(http: Http, app: App, h: Helpers) {
     if (!token) throw notFound('Agent token', 'GET /v1/auth/agent-access lists your personal agent tokens and connected apps') // revoked while the request ran
     if (capableAfter && widens) noticeAdminCredential(app, u, `wider access for the personal agent token "${token.label}", which can administer`, personalNoticeReach(app, u, after))
     svc.limiter.reset(`pat:${cur.id}`)
-    app.activity.record({ action: 'agent_token.updated', actor: c.get('principal'), target: { type: 'agent_token', id: cur.id }, details: { label: token.label, fields: Object.keys(b), scope: token.scope, policy: describePolicy(token.policy) } })
+    app.activity.record({ action: 'agent_token.updated', actor: c.get('principal'), target: { type: 'agent_token', id: cur.id }, details: { label: token.label, fields: Object.keys(b).filter((k) => !STEP_UP_FIELDS.includes(k)), scope: token.scope, ...('writeScope' in b ? { writeScope: token.writeScope, before: cur.writeScope } : {}), policy: describePolicy(token.policy) } })
     return c.json({ token: out(token, u) })
   })
   http.delete('/v1/auth/agent-tokens/:id', (c) => {
@@ -364,10 +369,37 @@ export function registerAgentAccess(http: Http, app: App, h: Helpers) {
     app.activity.record({ action: 'agent_token.revoked', actor: c.get('principal'), target: { type: 'agent_token', id: cur.id }, details: { label: cur.label } })
     return c.json({ ok: true })
   })
+  const ownGrant = (u: User, id: string | undefined) => {
+    const g = svc.oauth.userGrants(u.id).find((x) => x.id === id)
+    if (!g) throw notFound('Connected app', 'GET /v1/auth/agent-access lists your connected apps (grants)')
+    return g
+  }
+  // TES-583: { writeScope }: the documents, fields and languages the app may change, on top of the user's own limits (null removes it).
+  http.patch('/v1/auth/agent-grants/:id', async (c) => {
+    const u = human(c, 'Changing a connected app')
+    const g = ownGrant(u, c.req.param('id'))
+    assertMayMint(app, u) // TES-582: as for a personal agent token, changing one is making one
+    const beyond = grantBeyond(u, g)
+    if (beyond) throw beyond
+    const b = await body(c)
+    const extra = Object.keys(b).filter((k) => k !== 'writeScope' && !STEP_UP_FIELDS.includes(k))
+    if (extra.length || !('writeScope' in b)) throw badRequest(extra.length ? `Unknown fields: ${extra.join(', ')}` : 'writeScope is required', { allowed: ['writeScope'] }, 'Send { "writeScope": { "filter", "fields", "locales" } }, or null to remove the limit')
+    const writeScope = parseWriteScope(b.writeScope)
+    // Without the limit the app has the permissions again that did not go with it: with admin among them that is a wider credential.
+    const pat = g.personalTokenId ? store.personal(g.personalTokenId) : null
+    const power: PersonalReach = pat ? { scope: pat.scope, organizations: pat.organizations, permissions: pat.granted }
+      : { scope: 'organizations', organizations: g.scope.kind === 'project' && g.scope.organizationId ? [{ organizationId: g.scope.organizationId, projects: [g.scope.projectId] }] : [], permissions: g.permissions }
+    const widens = writeScope === null && !!g.writeScope && adminCapablePersonal(app, u, power)
+    if (widens) await confirmAdminCredential(c, app, h, b, 'Removing the write limit of an app that can administer', undefined, { always: power.scope === 'instance' })
+    assertCallerLive(c, app)
+    svc.oauth.setGrantWriteScope(ownGrant(u, g.id).id, writeScope)
+    if (widens) noticeAdminCredential(app, u, `admin power again (its write limit was removed) for the connected app "${g.client.name}"`, personalNoticeReach(app, u, power))
+    app.activity.record({ action: 'oauth.grant_updated', projectId: g.scope.kind === 'project' ? g.scope.projectId : null, actor: c.get('principal'), target: { type: 'oauth_grant', id: g.id, label: g.client.name }, details: { client: g.client.name, writeScope, before: g.writeScope } })
+    return c.json({ grant: ownGrant(u, g.id) })
+  })
   http.delete('/v1/auth/agent-grants/:id', (c) => {
     const u = human(c, 'Disconnecting an app')
-    const g = svc.oauth.userGrants(u.id).find((x) => x.id === c.req.param('id'))
-    if (!g) throw notFound('Connected app', 'GET /v1/auth/agent-access lists your connected apps (grants)')
+    const g = ownGrant(u, c.req.param('id'))
     assertInside(u, grantBeyond(u, g)) // TES-582
     svc.oauth.revokeGrant(g.id)
     app.activity.record({ action: 'oauth.grant_revoked', projectId: g.scope.kind === 'project' ? g.scope.projectId : null, actor: c.get('principal'), target: { type: 'oauth_grant', id: g.id }, details: { client: g.client.name } })

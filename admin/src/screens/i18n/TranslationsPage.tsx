@@ -132,7 +132,7 @@ function Matrix({ typeName, title, types }: { typeName: string; title: string; t
             ...locales.map((l) => ({ id: `lang:${l}`, header: <span className="font-mono uppercase">{l}</span>, align: 'center', width: '7rem', cell: (g: TranslationGroup) => {
               const c = g.translations[l]
               if (!c) return !g.expected.includes(l) ? <span className="text-xs text-muted-foreground/60" title="Not served by this document's sites">n/a</span>
-                : p.can('content:write') ? (
+                : p.can('content:write') && p.canCreateType(typeName) && p.canWriteLocale(l) ? (
                   <Tooltip><TooltipTrigger asChild>
                     <Button size="xs" variant="ghost" className="text-muted-foreground" disabled={!!busy} onClick={() => create(g, l)} aria-label={`Create ${l} translation of ${g.title}`}>
                       {busy === `${g.id}:${l}` ? <Loader2 className="animate-spin" /> : <Plus />}Create

@@ -245,6 +245,7 @@ POST /v1/auth/accept-invite/check  tier=studio:account anonymous=404:invalid_tic
 GET /v1/auth/account  tier=open anonymous=401:unauthorized
 GET /v1/auth/agent-access  tier=open anonymous=401:unauthorized
 DELETE /v1/auth/agent-grants/:id  tier=studio:tokens anonymous=401:unauthorized
+PATCH /v1/auth/agent-grants/:id  tier=studio:tokens anonymous=401:unauthorized
 POST /v1/auth/agent-tokens  tier=studio:tokens anonymous=401:unauthorized
 DELETE /v1/auth/agent-tokens/:id  tier=studio:tokens anonymous=401:unauthorized
 PATCH /v1/auth/agent-tokens/:id  tier=studio:tokens anonymous=401:unauthorized

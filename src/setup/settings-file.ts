@@ -20,6 +20,7 @@
 // their validation, permissions and audit entries apply.
 import type { App } from '../server/context.ts'
 import type { Principal } from '../auth/permissions.ts'
+import { parseWriteScope } from '../auth/write-scope.ts' // TES-583
 import type { Project, ProjectSettings, Webhook } from '../store/types.ts'
 import { SepareError } from '../lib/errors.ts'
 import { isObj, clone, type Obj } from '../lib/json.ts'
@@ -358,7 +359,7 @@ export async function planSettingsFile(app: App, projectId: string, file: unknow
       steps.push({ label, method: 'POST', path: `${base}/roles`, body: r })
       return
     }
-    const fields = ROLE_KEYS.filter((k) => k !== 'name' && k in r && !same((cur as unknown as Obj)[k], r[k]))
+    const fields = ROLE_KEYS.filter((k) => k !== 'name' && k in r && !same((cur as unknown as Obj)[k], k === 'writeScope' ? parseWriteScope(r[k]) : r[k])) // TES-583: a key of the limit left out of the file is null
     if (!fields.length) return
     for (const k of fields) changes.push({ section: 'roles', path: `${label}.${k}`, action: 'update', from: (cur as unknown as Obj)[k], to: r[k] })
     steps.push({ label, method: 'PATCH', path: `${base}/roles/${encodeURIComponent(existing!.id)}`, body: Object.fromEntries(fields.map((k) => [k, r[k]])) })

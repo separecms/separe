@@ -21,7 +21,7 @@ export interface JobItem {
 export interface ReviewItem extends JobItem { job: { id: string; provider: string; sourceLocale: string; createdByLabel: string } }
 export interface GlossaryEntry { id: string; sourceLocale: string; term: string; translations: Record<string, string>; doNotTranslate: boolean; caseSensitive: boolean; note: string | null; createdAt: string; updatedAt: string }
 export interface Overview { settings: TranslationSettings; types: { name: string; title: string; mode: 'field' | 'document' }[]; glossary: { entries: number }; jobs: Job[]; review: number }
-export interface JobPlan { dryRun: true; provider: string; sourceLocale: string; targetLocales: string[]; scope: Scope; items: number; estimate: { sampled: number; segments: number; characters: number }; skipped: { id: string; reason: string }[] }
+export interface JobPlan { dryRun: true; provider: string; sourceLocale: string; targetLocales: string[]; scope: Scope; items: number; estimate: { sampled: number; segments: number; characters: number }; skipped: { id: string; reason: string; locale?: string }[] }
 export type ReviewDecision = 'accept' | 'publish' | 'reject'
 export interface DecideResult { results: { jobId: string; documentId: string; locale: string; outcome: string; error?: { code: string; message: string } }[]; summary: { total: number; ok: number; failed: number } }
 

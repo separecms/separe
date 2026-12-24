@@ -6,7 +6,7 @@ import { loggingLimits } from '../activity/limits.ts' // TES-485
 import { createHash } from 'node:crypto'
 import type { App } from '../server/context.ts'
 import type { Access, Principal } from '../auth/permissions.ts'
-import { NO_WRITE_SCOPES } from '../auth/write-scope.ts' // TES-583
+import { NO_WRITE_SCOPES, WRITE_SCOPE_EXCLUDES } from '../auth/write-scope.ts' // TES-583
 import { can, expand, instancePermissions, readsAnything, scopeReads, UNRESTRICTED, userReaches } from '../auth/permissions.ts'
 import { SepareError, forbidden, clientError, isSqliteBusy } from '../lib/errors.ts'
 import { providerErrorFor } from '../ai/provider-errors.ts' // TES-934
@@ -469,8 +469,9 @@ const SCOPE_LABEL: Partial<Record<Permission, string>> = { 'content:write': 'Cre
  */
 function scopeStepUp(app: App, cred: McpCredential, name: string, rawArgs: unknown, r: ToolOutcome): StepUp | null {
   if (!cred.user || (cred.kind !== 'token' && cred.kind !== 'personal')) return null
-  const granted = agents(app).oauth.mcpGrantScopes(cred.ref)
-  if (!granted) return null
+  const grant = agents(app).oauth.mcpGrantScopes(cred.ref)
+  if (!grant) return null
+  const granted = grant.scopes
   const has = expand(granted)
   const args: Record<string, unknown> = rawArgs && typeof rawArgs === 'object' && !Array.isArray(rawArgs) ? rawArgs as Record<string, unknown> : {}
   // call_tool { name, arguments, project }: the tool it ran.
@@ -500,7 +501,7 @@ function scopeStepUp(app: App, cred: McpCredential, name: string, rawArgs: unkno
     eligible = required === 'instance:admin' || global?.toolset === 'instance' ? !!user.isInstanceAdmin
       : required === 'organization administrator' ? orgRole(['administrator']) : orgRole(['administrator', 'developer'])
   }
-  if (!needed || !eligible || has.has(needed)) return null
+  if (!needed || !eligible || has.has(needed) || (grant.limited && WRITE_SCOPE_EXCLUDES.includes(needed))) return null // TES-583: granting it would change nothing while the app has a write limit
   // The scopes the grant holds and the one it needs: a client that replaces its scope with the challenge's keeps the rest.
   const scope = OAUTH_SCOPES.filter((p) => p === needed || granted.includes(p))
   const label = SCOPE_LABEL[needed] ?? needed

@@ -122,6 +122,7 @@ export function ProjectLayout() {
       canWriteField: (n) => (info.scope?.writeScopes ?? []).every((s) => !s.fields || s.fields.includes(n)),
       fieldsOnly: !!info.scope?.writeScopes?.some((s) => s.fields),
       limited: !!info.scope?.writeScopes?.length,
+      canWriteLocale: (l) => (info.scope?.writeScopes ?? []).every((s) => !s.locales || s.locales.includes(l)),
       startValues: (t) => info.scope?.create?.[t] ?? {},
       typeLock: (t) => locks.get(t) ?? null,
       typeLocked: (t) => lockedNow(locks.get(t)),

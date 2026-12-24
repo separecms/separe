@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-23
+updated: 2026-12-24
 ---
 
 # Real estate websites
@@ -91,9 +91,9 @@ Give a listing a field for the person in Separe who looks after it:
 defineField({ name: 'owner', type: 'user', title: 'Broker' }),
 ```
 
-Then create a role under **Settings › Members › Roles** with **Limit on changes › Only some documents › The person is named in a field › Broker**. Each broker edits and publishes their own listings and reads the others. A new listing names them already.
+Then create a role under **Settings › Members › Roles** with **Limit on changes › Only own documents** and the field **Broker**. Each broker edits and publishes their own listings and reads the others. A new listing names them already.
 
-An office manager's role uses **A field has a value** with the office. Details: [Limit a role to some documents or fields](access-control/members.md#limit-a-role-to-some-documents-or-fields).
+An office manager's role uses **More › Only documents that match › A field has a value** with the office. Details: [Limit a role to some documents, fields or languages](access-control/members.md#limit-a-role-to-some-documents-fields-or-languages).
 
 ## Districts
 

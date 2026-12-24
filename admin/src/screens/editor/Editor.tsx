@@ -163,7 +163,14 @@ export function Editor({ typeDef: schemaType, id, focusRequest }: { typeDef: Typ
   // TES-583: a person whose role limits what they may change. The fields that stay as they are read as read-only fields
   // of the type, so the form, the AI writing help and the panels treat them like any other read-only field.
   const limit = infoQ.data?.writeScope
-  const lockedNames = limit?.canEdit ? limit.readOnlyFields.join(' ') : ''
+  // With a limit on languages the editor opens in the first of them; the others can be read, with every field read-only.
+  const [locale, setLocaleState] = useState(() => storage.get('locale.' + p.pid, p.defaultLocale))
+  const [picked, setPicked] = useState(false)
+  const languages = limit?.canEdit ? limit.locales : undefined
+  const mine = languages?.find((l) => p.locales.some((x) => x.id === l))
+  const pickedLocale = !picked && mine && !languages!.includes(locale) ? mine : p.locales.some((l) => l.id === locale) ? locale : p.defaultLocale
+  const otherLanguage = !!languages && !languages.includes(pickedLocale)
+  const lockedNames = !limit?.canEdit ? '' : (otherLanguage ? schemaType.fields.map((f) => f.name) : limit.readOnlyFields).join(' ')
   const typeDef = useMemo<TypeDef>(() => {
     if (!lockedNames) return schemaType
     const names = new Set(lockedNames.split(' '))
@@ -228,12 +235,10 @@ export function Editor({ typeDef: schemaType, id, focusRequest }: { typeDef: Typ
     void preloadInputs(typeDef, p.schema).then(() => { if (on) setInputsReady(true) })
     return () => { on = false }
   }, [typeDef, p.schema])
-  const [locale, setLocaleState] = useState(() => storage.get('locale.' + p.pid, p.defaultLocale))
   const docI18n = isDocI18n(typeDef) // WS-C: one document per language → edit in the document's language
   // TES-162: the locale switcher only makes sense when some field (at any depth) is localized.
   const localizable = useMemo(() => hasLocalizedFields(typeDef, p.schema), [typeDef, p.schema])
-  const pickedLocale = p.locales.some((l) => l.id === locale) ? locale : p.defaultLocale
-  const setLocale = (l: string) => { setLocaleState(l); storage.set('locale.' + p.pid, l) }
+  const setLocale = (l: string) => { setPicked(true); setLocaleState(l); storage.set('locale.' + p.pid, l) }
   // 2026-12-11: a group (tab) with no field in it is not shown, as in Sanity: a schema that declares a group and leaves
   // every field ungrouped showed an empty tab. Ungrouped fields are on "All fields"; a built-in featured image counts for
   // the default group, where it is shown.
@@ -347,11 +352,11 @@ export function Editor({ typeDef: schemaType, id, focusRequest }: { typeDef: Typ
   const canPublish = p.can('content:publish') && p.canWriteType(typeDef.name) && !levelBlocks && limit?.canEdit !== false
   // TES-583: what concerns the document as a whole (unpublish, delete, visibility) is not for somebody limited to some fields.
   const canPublishWhole = canPublish && !limit?.fieldsOnly
-  const canWriteField = (name: string) => canWrite && !(limit?.readOnlyFields ?? []).includes(name)
+  const canWriteField = (name: string) => canWrite && !otherLanguage && !(limit?.readOnlyFields ?? []).includes(name)
   // What inputs and plugin views set outside their own field stops at the limit too, like the field in the form.
   const setField = (name: string, v: unknown) => {
     if (canWriteField(name)) onField(name, v)
-    else toast.error(`${fieldLabel(name)} was not changed`, { description: 'Your role limits which fields you can change.' })
+    else toast.error(`${fieldLabel(name)} was not changed`, { description: otherLanguage ? 'Your role limits which languages you can change.' : 'Your role limits which fields you can change.' })
   }
   const othersChanges = versionMode ? null : foreignChanges(limit, fieldLabel)
   const dirty = autosave.state === 'dirty' || autosave.state === 'saving' || autosave.state === 'offline'
@@ -660,7 +665,7 @@ export function Editor({ typeDef: schemaType, id, focusRequest }: { typeDef: Typ
   const integrity = useDocumentIntegrity(id, doc, info?.draft?._rev ?? info?.published?._rev, !versionMode)
   const formCtx = useMemo<FormContextValue | null>(() => doc && ({
     pid: p.pid, ds: p.ds, papi: p.papi, schema: p.schema, typeDef, locale: effLocale, locales: p.locales, defaultLocale: p.defaultLocale,
-    issueMap: issueIndex({ errors: fieldErrors, warnings }), focus, readOnly: !canWrite || versionLocked, limit: limit?.canEdit ? limit : undefined, doc, to: p.to, oneLanguage: docI18n, setField, editing: autosave.setEditing, integrity: integrity.byPath, published: !!info?.published, savedAt: autosave.savedAt,
+    issueMap: issueIndex({ errors: fieldErrors, warnings }), focus, readOnly: !canWrite || versionLocked, limit: limit?.canEdit ? limit : undefined, languages, doc, to: p.to, oneLanguage: docI18n, setField, editing: autosave.setEditing, integrity: integrity.byPath, published: !!info?.published, savedAt: autosave.savedAt,
     ...(syncFields.length && typeof doc._translationOf === 'string'
       ? { sync: { fields: syncFields, unlinked: Array.isArray(doc._syncUnlinked) ? doc._syncUnlinked : [], toggle: toggleSync } } : {}),
   }), [p.pid, p.ds, p.schema, effLocale, info?.validation, info?.published, fieldErrors, focus, canWrite, versionLocked, limit, doc, syncFields, docI18n, integrity, autosave.savedAt])
@@ -888,7 +893,7 @@ export function Editor({ typeDef: schemaType, id, focusRequest }: { typeDef: Typ
             after={<>{isTemplateDoc ? <span className="inline-flex h-5 shrink-0 items-center gap-1 rounded-md bg-primary/10 px-1.5 text-xs font-medium text-primary" data-testid="template-badge"><LayoutTemplate className="size-3" aria-hidden />Template</span> : isPrivate(typeDef) ? <PrivateBadge /> : privateDoc && <PrivateBadge kind="document" />}{canShare && restricted && <RestrictedBadge />}{lockedDoc && access && <LockBadge info={access} />}<AiProvenanceBadge id={baseId(id)} ai={info.ai} canWrite={canWrite && !versionMode} onReviewed={reload} /><AgentRunChip id={baseId(id)} /><PluginDocumentBadges id={id} type={typeDef.name} typeDef={typeDef} document={doc} locale={effLocale} /></>} />
           <div className="flex min-w-0 shrink-0 items-center gap-0.5 sm:flex-wrap" data-testid="editor-toolbar">{/* TES-517: one row at 375 px */}
             <DocumentSiteLangControls typeDef={typeDef} id={id} doc={doc} canWrite={canWriteField('_lang')} onField={onField} parts="lang" />
-            {p.locales.length > 1 && !docI18n && localizable && <LocaleSwitcher value={effLocale} onChange={setLocale} info={{ ...info, validation: { ...info.validation, errors } }} />}
+            {p.locales.length > 1 && !docI18n && localizable && <LocaleSwitcher value={effLocale} onChange={setLocale} languages={languages} info={{ ...info, validation: { ...info.validation, errors } }} />}
             {!readOnlyView && <AgentDocMenu typeDef={typeDef} openPanel={pluginPanel} onTogglePanel={setPluginPanel} />}{/* TES-335: AI panels live in this menu */}
             {/* The assistant opens from the top bar's Ask on every screen (the open document goes along); no second sparkle here. */}
             {/* TES-792: release and validation keep a button only while they have something to say; the rest of the panels
@@ -935,7 +940,9 @@ export function Editor({ typeDef: schemaType, id, focusRequest }: { typeDef: Typ
             : `It is shared with you at ${LEVEL_LABEL[access.level ?? 'view']}. Ask someone with full access to give you Can edit.`)
           : roleWrites && limit ? limitLine(limit)
           : p.can('content:write') ? 'Your role cannot change documents of this type.' : 'Your role can read documents, not change them.'} />}
-        {canWrite && !typeLocked && limit?.fieldsOnly && <Notice bar="top" size="sm" tone="muted" icon={Lock} data-testid="editor-write-limit"><span className="font-medium">You can change {limit.limit}.</span> <span className="text-muted-foreground">Ask a project admin when you need another field.</span></Notice>}{/* TES-583 */}
+        {canWrite && !typeLocked && limit?.fieldsOnly && <Notice bar="top" size="sm" tone="muted" icon={Lock} data-testid="editor-write-limit"><span className="font-medium">You can change {limit.limit}.</span> <span className="text-muted-foreground">{otherLanguage && mine
+          ? <>{p.locales.find((l) => l.id === effLocale)?.title ?? effLocale} is read-only. <button type="button" className="font-medium text-foreground underline underline-offset-4" onClick={() => setLocale(mine)}>Open {p.locales.find((l) => l.id === mine)?.title ?? mine}</button></>
+          : `Ask a project admin when you need another ${languages ? 'language or field' : 'field'}.`}</span></Notice>}{/* TES-583 */}
         {persp && <VersionBanner release={relEntry?.release ?? selectedRelease} inRelease={versionMode} action={relEntry?.action} canWrite={canWrite}
           onDraft={() => switchPerspective(null)}
           onAdd={() => run('add', async () => { await autosave.flush(); await releasesApi(p.pid, p.ds).putVersion(persp, id, { type: typeDef.name, from: 'draft' }); requestReplace(); invalidateReleases(qc, p.pid, p.ds) })} />}
@@ -966,7 +973,7 @@ export function Editor({ typeDef: schemaType, id, focusRequest }: { typeDef: Typ
         <div className="relative flex min-h-0 flex-1">
         {/* TES-748: `relative`, so an absolutely placed control inside a field (Radix's hidden input beside a switch) is
             contained and clipped here; otherwise it overflows the panes above, and jumping to a field scrolled them. */}
-        <div className={cn('relative min-h-0 flex-1 overflow-y-auto', readOnlyView && READ_ONLY_FORM)} data-editor-form data-read-only={readOnlyView || undefined} onFocusCapture={onFormFocus} onBlurCapture={onFormBlur}>
+        <div className={cn('relative min-h-0 flex-1 overflow-y-auto', READ_ONLY_FORM)} data-editor-form data-read-only={readOnlyView || undefined} onFocusCapture={onFormFocus} onBlurCapture={onFormBlur}>
           {/* 0.28 W1: while writing mode is open it renders these fields itself (one input per field on the page) */}
           {builtinOpen && !writing && (
             <div className="sticky top-0 z-10 flex flex-wrap items-center gap-x-3 gap-y-2 border-b bg-background/95 px-4 py-2 backdrop-blur sm:px-8" data-testid="inspect-bar">
@@ -1008,7 +1015,7 @@ export function Editor({ typeDef: schemaType, id, focusRequest }: { typeDef: Typ
         {sidebarOn && (
           <EditorSidebar title={typeDef.title ?? typeDef.name} columnWidth={columnWidth} other={!!pluginPanel || comments.open}
             errorCount={errors.filter((i) => sidebarFields.has(String(pathSegments(i.path)[0] ?? ''))).length}
-            fields={sidebarFields} formProps={{ 'data-read-only': readOnlyView || undefined, onFocusCapture: onFormFocus, onBlurCapture: onFormBlur }} className={cn(readOnlyView && READ_ONLY_FORM)}>
+            fields={sidebarFields} formProps={{ 'data-read-only': readOnlyView || undefined, onFocusCapture: onFormFocus, onBlurCapture: onFormBlur }} className={READ_ONLY_FORM}>
             <SummaryPanel typeDef={typeDef} id={id} doc={doc} info={info} image={group === 'all' ? null : lt.layout.image} body={lt.layout.body} onField={onField} locale={effLocale}
               scheduledAt={scheduleChip?.runAt ?? null} views={scoreViews} onOpenView={(k) => setViewOpen(k)} />
             {sidebarPanels.map(panelNode)}
@@ -1098,7 +1105,7 @@ function KeptEditsNotice({ edits, typeDef, onRestore, onDiscard }: { edits: Unsa
   )
 }
 
-/** TES-820: inputs of a read-only editor look read-only (muted, no shadow), not like fields waiting for text. */
+/** TES-820: read-only inputs, of the whole editor or of one locked field, look read-only (muted, no shadow), not like fields waiting for text. */
 const READ_ONLY_FORM = '[&_input[readonly]]:bg-muted/40 [&_input[readonly]]:shadow-none [&_textarea[readonly]]:bg-muted/40 [&_textarea[readonly]]:shadow-none [&_[contenteditable=false]]:cursor-default'
 
 /** TES-852: why a locked document is read-only, and how to get access ("Locked: only Mira and 1 other can edit it …"). */
@@ -1151,14 +1158,14 @@ function SaveIndicator({ state, savedAt, updatedAt, compact }: { state: string; 
 }
 
 /** The editing language of a document with localized fields: the shared LocalePicker, with each language's state. */
-function LocaleSwitcher({ value, onChange, info }: { value: string; onChange: (l: string) => void; info: DocInfo }) {
+function LocaleSwitcher({ value, onChange, info, languages }: { value: string; onChange: (l: string) => void; info: DocInfo; /** TES-583: the ones the person may change */ languages?: string[] }) {
   const p = useProject()
   const state = (loc: string): LocaleState => {
     const all = [...info.validation.errors, ...info.validation.warnings].filter((i) => i.path.split('.').includes(loc))
     const lv = all.some((i) => i.level === 'error') ? 'error' : all.length ? 'warning' : 'ok'
     return lv === 'ok' ? { dot: TONE_DOT.ok, label: 'complete' } : lv === 'warning' ? { dot: TONE_DOT.warn, label: 'missing translations' } : { dot: TONE_DOT.bad, label: 'has errors' }
   }
-  return <LocalePicker value={value} onChange={onChange} label="Editing locale" title={`Editing ${p.locales.find((l) => l.id === value)?.title ?? value}`} state={state} />
+  return <LocalePicker value={value} onChange={onChange} label="Editing locale" title={`${languages && !languages.includes(value) ? 'Reading' : 'Editing'} ${p.locales.find((l) => l.id === value)?.title ?? value}`} state={state} readOnly={languages && ((l) => !languages.includes(l))} />
 }
 
 function IssuesPopover({ type, open, onOpenChange, errors, warnings, translation, onJump }: { type: string; open: boolean; onOpenChange: (o: boolean) => void; errors: ValidationIssue[]; warnings: ValidationIssue[]; translation: ValidationIssue[]; onJump: (path: string) => void }) {

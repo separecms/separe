@@ -11,10 +11,11 @@ import { allowPrivateNetwork } from '../lib/outbound.ts'
 import { safeEqual } from '../auth/crypto.ts'
 import type { DatabaseSync } from 'node:sqlite'
 import type { App } from '../server/context.ts'
-import type { AgentPolicy, ApiToken, Permission, User } from '../store/types.ts'
+import type { AgentPolicy, ApiToken, Permission, User, WriteScope } from '../store/types.ts'
 import type { Principal } from '../auth/permissions.ts'
 import { normalizePolicy, isEmptyPolicy, addsApprovals, storedPolicy, POLICY_PRESETS } from '../mcp/policy.ts'
-import { AGENT_DEFAULT_PERMISSIONS, expand, intersectScope, tokenRolePermissions, typesFromJson, TOKEN_TYPES } from '../auth/permissions.ts'
+import { bindWriteScope, joinWriteScopes, writeScopeFromJson, writeScopeJson } from '../auth/write-scope.ts' // TES-583
+import { AGENT_DEFAULT_PERMISSIONS, cappedPermissions, expand, intersectScope, tokenRolePermissions, typesFromJson, TOKEN_TYPES } from '../auth/permissions.ts'
 import { newId, randomSecret, sha256, nowIso } from '../lib/ids.ts'
 import { fetchUrl } from '../media/media.ts'
 import { CredentialStore, type CredentialScope, type PartInput } from './credentials.ts'
@@ -172,6 +173,8 @@ export interface ExistingConnection {
   datasets: string[] | null
   projectDatasets: Record<string, string[]> | null
   requireApproval: boolean
+  /** TES-583: the limit on what the app changes; it stays when the app connects again. */
+  writeScope: WriteScope | null
   /** How many connections of this app Allow replaces (more than one only for connections made before TES-899). */
   replaces: number
 }
@@ -244,13 +247,14 @@ export class OAuthServer {
   /**
    * TES-873: the scopes an MCP credential holds as an OAuth grant for the MCP resource (what the person ticked, before the
    * role's limits), or null when it is not one (API tokens, personal agent tokens, grants for the HTTP API resource).
+   * `limited` (TES-583): the person limited what the app changes, so the scopes that do not go with a limit are no use to it.
    */
-  mcpGrantScopes(ref: { kind: 'token' | 'personal'; id: string }): Permission[] | null {
+  mcpGrantScopes(ref: { kind: 'token' | 'personal'; id: string }): { scopes: Permission[]; limited: boolean } | null {
     const col = ref.kind === 'token' ? 'api_token_id' : 'personal_token_id'
-    const r = this.db.prepare(`SELECT g.resource, COALESCE(t.permissions, pt.permissions) AS permissions FROM oauth_grants g
+    const r = this.db.prepare(`SELECT g.resource, COALESCE(t.permissions, pt.permissions) AS permissions, COALESCE(t.write_scope, pt.write_scope) AS write_scope FROM oauth_grants g
       LEFT JOIN api_tokens t ON t.id = g.api_token_id LEFT JOIN personal_tokens pt ON pt.id = g.personal_token_id WHERE g.${col} = ?`).get(ref.id) as Row | undefined
     if (!r || (r.resource ?? this.resource) !== this.resource) return null
-    return (JSON.parse(r.permissions ?? '[]') as Permission[]).filter((p) => OAUTH_SCOPES.includes(p))
+    return { scopes: (JSON.parse(r.permissions ?? '[]') as Permission[]).filter((p) => OAUTH_SCOPES.includes(p)), limited: !!r.write_scope }
   }
 
   protectedResourceMetadata() {
@@ -506,7 +510,7 @@ export class OAuthServer {
    * of the app replaces them all (#exchangeCode). Never another person's grants, never another client's.
    */
   #previous(userId: string, clientId: string, resource: string): Row[] {
-    return this.db.prepare(`SELECT g.*, COALESCE(t.permissions, pt.permissions) AS permissions, t.datasets AS token_datasets, t.agent_policy AS token_policy, p.organization_id AS project_organization
+    return this.db.prepare(`SELECT g.*, COALESCE(t.permissions, pt.permissions) AS permissions, t.datasets AS token_datasets, t.agent_policy AS token_policy, COALESCE(t.write_scope, pt.write_scope) AS write_scope, p.organization_id AS project_organization
       FROM oauth_grants g LEFT JOIN api_tokens t ON t.id = g.api_token_id LEFT JOIN personal_tokens pt ON pt.id = g.personal_token_id LEFT JOIN projects p ON p.id = g.project_id
       WHERE g.user_id = ? AND g.client_id = ? AND g.resource = ? AND ${notInTrash('g.project_id')} ORDER BY g.created_at DESC, g.id DESC`).all(userId, clientId, resource) as Row[]
   }
@@ -517,7 +521,7 @@ export class OAuthServer {
     const g = all[0]
     if (!g) return null
     const permissions = OAUTH_SCOPES.filter((p) => (JSON.parse(g.permissions ?? '[]') as string[]).includes(p))
-    const base = { id: g.id as string, createdAt: g.created_at as string, lastUsedAt: (g.last_used_at ?? null) as string | null, permissions, replaces: all.length }
+    const base = { id: g.id as string, createdAt: g.created_at as string, lastUsedAt: (g.last_used_at ?? null) as string | null, permissions, replaces: all.length, writeScope: writeScopeFromJson((all.find((x) => x.write_scope) ?? g).write_scope) }
     if (g.project_id) {
       const ds = g.token_datasets ? JSON.parse(g.token_datasets) as string[] : null
       return { ...base, reach: { all: false, organizations: g.project_organization ? [{ id: g.project_organization, projects: [g.project_id] }] : [] },
@@ -825,6 +829,9 @@ export class OAuthServer {
       this.db.prepare('INSERT INTO oauth_grants (id,client_id,user_id,project_id,personal_token_id,resource,created_at) VALUES (?,?,?,?,?,?,?)')
         .run(grantId, client.id, row.user_id, null, token.id, row.resource, nowIso())
     }
+    // TES-583: a limit on the app's changes stays when it connects again.
+    const limited = previous.find((g) => g.write_scope)
+    if (limited) this.setGrantWriteScope(grantId, writeScopeFromJson(limited.write_scope))
     this.db.prepare('UPDATE oauth_codes SET grant_id = ? WHERE code_hash = ?').run(grantId, row.code_hash)
     const issued = this.#issue(grantId, perms, client.grantTypes.includes('refresh_token'))
     this.#replace(previous, grantId, client, row.user_id)
@@ -954,11 +961,13 @@ export class OAuthServer {
     // The token's permissions (its role's, which resolveAccess prefers over the list) intersected with the user's now. The
     // role stays only while nothing was taken away, or a demoted user's grant kept the role's permissions.
     const own = expand(token.role ? tokenRolePermissions(token.role) : token.permissions)
-    const permissions = [...own].filter((p) => allowed.has(p))
+    // TES-583: the app's own write scope (identity() in it is the person) goes without what cannot go with one.
+    const kept = token.writeScope ? new Set(cappedPermissions([...own], token.writeScope)) : own
+    const permissions = [...kept].filter((p) => allowed.has(p))
     const role = token.role && permissions.length === own.size ? token.role : null
     return { ...token, role, permissions, datasets: intersectScope(token.datasets, access.datasets),
       // C15: the token's own scope (its private-content grants) and the user's, both apply.
-      userTypes: access.types, userWriteScopes: access.writeScopes } // TES-583: the user's limits always apply
+      userTypes: access.types, writeScope: null, userWriteScopes: joinWriteScopes(bindWriteScope(token.writeScope, user.id), access.writeScopes) } // the user's limits always apply
   }
 
   /**
@@ -996,7 +1005,7 @@ export class OAuthServer {
   /** WS-O: every OAuth grant a user approved (Account → Connections), one-project and multi-project alike. */
   userGrants(userId: string) {
     return (this.db.prepare(`SELECT g.*, c.name AS client_name, c.source, c.client_uri, c.logo_uri, p.name AS project_name, p.organization_id AS project_organization,
-        COALESCE(t.permissions, pt.permissions) AS permissions, COALESCE(t.datasets, pt.datasets) AS datasets
+        COALESCE(t.permissions, pt.permissions) AS permissions, COALESCE(t.datasets, pt.datasets) AS datasets, COALESCE(t.write_scope, pt.write_scope) AS write_scope
       FROM oauth_grants g JOIN oauth_clients c ON c.id = g.client_id LEFT JOIN projects p ON p.id = g.project_id
       LEFT JOIN api_tokens t ON t.id = g.api_token_id LEFT JOIN personal_tokens pt ON pt.id = g.personal_token_id
       WHERE g.user_id = ? AND ${notInTrash('g.project_id')} ORDER BY g.created_at DESC`).all(userId) as Row[]).map((r) => ({
@@ -1004,8 +1013,15 @@ export class OAuthServer {
       // TES-446: a user-level grant's organizations are those of its personal credential (tokens[] of GET /v1/auth/agent-access).
       scope: r.project_id ? { kind: 'project' as const, projectId: r.project_id, projectName: r.project_name, organizationId: r.project_organization ?? null } : { kind: 'user' as const },
       tokenId: r.api_token_id ?? null, personalTokenId: r.personal_token_id ?? null,
-      permissions: JSON.parse(r.permissions ?? '[]'), datasets: r.datasets ? JSON.parse(r.datasets) : null, createdAt: r.created_at, lastUsedAt: r.last_used_at ?? null,
+      permissions: JSON.parse(r.permissions ?? '[]'), datasets: r.datasets ? JSON.parse(r.datasets) : null, writeScope: writeScopeFromJson(r.write_scope), createdAt: r.created_at, lastUsedAt: r.last_used_at ?? null,
     }))
+  }
+
+  /** TES-583: the write scope of a connected app (null removes it), wherever its credential is kept. */
+  setGrantWriteScope(grantId: string, scope: WriteScope | null): void {
+    const v = writeScopeJson(scope)
+    this.db.prepare('UPDATE api_tokens SET write_scope = ? WHERE id = (SELECT api_token_id FROM oauth_grants WHERE id = ?)').run(v, grantId)
+    this.db.prepare('UPDATE personal_tokens SET write_scope = ? WHERE id = (SELECT personal_token_id FROM oauth_grants WHERE id = ?)').run(v, grantId)
   }
 
   /** WS-O: OAuth client name behind a personal (multi-project) credential. */
@@ -1030,12 +1046,12 @@ export class OAuthServer {
 
   /** Connected apps of a project (Settings › API › Connections). */
   grants(projectId: string) {
-    return (this.db.prepare(`SELECT g.*, c.name AS client_name, c.source, c.client_uri, c.logo_uri, u.email, u.name AS user_name, t.permissions, t.datasets, t.rate_limit, t.types
+    return (this.db.prepare(`SELECT g.*, c.name AS client_name, c.source, c.client_uri, c.logo_uri, u.email, u.name AS user_name, t.permissions, t.datasets, t.rate_limit, t.types, t.write_scope
       FROM oauth_grants g JOIN oauth_clients c ON c.id = g.client_id JOIN users u ON u.id = g.user_id JOIN api_tokens t ON t.id = g.api_token_id
       WHERE g.project_id = ? ORDER BY g.created_at DESC`).all(projectId) as Row[]).map((r) => ({
       id: r.id, tokenId: r.api_token_id, client: { id: r.client_id, name: r.client_name, source: r.source, clientUri: r.client_uri, logoUri: r.logo_uri },
       user: { id: r.user_id, email: r.email, name: r.user_name }, permissions: JSON.parse(r.permissions), datasets: r.datasets ? JSON.parse(r.datasets) : null,
-      rateLimit: r.rate_limit ?? null, types: typesFromJson(r.types, TOKEN_TYPES), createdAt: r.created_at, lastUsedAt: r.last_used_at ?? null,
+      rateLimit: r.rate_limit ?? null, types: typesFromJson(r.types, TOKEN_TYPES), writeScope: writeScopeFromJson(r.write_scope), createdAt: r.created_at, lastUsedAt: r.last_used_at ?? null,
     }))
   }
 

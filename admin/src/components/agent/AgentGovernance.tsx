@@ -115,11 +115,12 @@ function LimitsDialog({ token, onClose }: { token: GovernedToken; onClose: () =>
   const qc = useQueryClient()
   const rate = useRateLimit(token.rateLimit ?? null)
   const [types, setTypes] = useState<TypeScope>(token.types ?? allTypes(true)) // C15: one read and write choice per type
-  const [limit, setLimit] = useState<WriteLimit>(limitOf(token.writeScope)) // TES-583: not for a person's own connection
+  const [limit, setLimit] = useState<WriteLimit>(limitOf(token.writeScope)) // TES-583
   const [agentId, setAgentId] = useState<string | null>(token.actsAsAgentId ?? null) // TES-551
   const isAdmin = token.permissions.includes('admin')
   const writes = token.permissions.some((x) => x === 'content:write' || x === 'content:publish')
-  const limitable = writes && !isAdmin && !token.oauth
+  const limitable = writes && (!isAdmin || !!token.oauth) // a connected app with a limit does no admin work
+  const limitPerms = token.oauth ? [] : token.permissions
   const save = async (confirm: StepUpRun) => {
     await agentApi(p.papi).setGovernance(token.id, { rateLimit: rate.value, ...(isAdmin ? {} : { types }), ...(limitable ? { writeScope: limit.scope } : {}) })
     // TES-551: the agent link. Unlinking a token that can administer gives it admin power again: a person confirms it.
@@ -136,12 +137,12 @@ function LimitsDialog({ token, onClose }: { token: GovernedToken; onClose: () =>
     return true
   }
   return (
-    <TokenDialog title={<>Agent permissions for “{token.label}”</>} action="Save" stickyFooter valid={rate.valid && !(limitable && limitProblem(limit, token.permissions))} submit={save} onClose={onClose}
+    <TokenDialog title={<>Agent permissions for “{token.label}”</>} action="Save" stickyFooter valid={rate.valid && !(limitable && limitProblem(limit, limitPerms))} submit={save} onClose={onClose}
       description="Limits apply to REST and MCP requests; the agent policy decides which MCP tools wait for a person. What the token may do at all is its role.">
       <AgentLinkField id={`lim-agent-${token.id}`} value={agentId} onChange={setAgentId} />
       <RateLimitField state={rate} id="lim-rate-on" hint="Requests per minute; excess requests get HTTP 429." />
       <TypeScopeEditor value={types} onChange={setTypes} credential canWrite={writes} admin={isAdmin} idPrefix={`lim-types-${token.id}`} />
-      {limitable && <WriteScopeEditor value={limit} onChange={setLimit} permissions={token.permissions} types={types} subject="token" idPrefix={`lim-limit-${token.id}`} />}
+      {limitable && <WriteScopeEditor value={limit} onChange={setLimit} permissions={limitPerms} types={types} subject={token.oauth ? 'app' : 'token'} idPrefix={`lim-limit-${token.id}`} />}
       <div className="space-y-3 border-t pt-5">
         <div><div className="text-sm font-medium">Require approval</div><p className="text-sm text-muted-foreground">These MCP tool calls wait in All tasks until a person approves them.</p></div>
         <PolicyEditor value={policy} onChange={setPolicy} idPrefix={`pol-${token.id}`} />

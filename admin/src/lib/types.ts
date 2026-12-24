@@ -282,12 +282,13 @@ export interface SchemaOwnerResult { from: 'code' | 'live'; owner: 'code' | 'liv
  * included; "*" in read = every other type without its private content; write null = every type.
  */
 export interface TypeScope { read: string[] | null; write: string[] | null }
-/** TES-583: which documents (a filter) and which top-level fields a role or a token may change; null = every one. */
-export interface WriteScope { filter: string | null; fields: string[] | null; /** The stored limit cannot be read: nothing may be changed until it is set again. */ unreadable?: boolean }
+/** TES-583: which documents (a filter), which top-level fields and which languages may be changed; null = every one. */
+export interface WriteScope { filter: string | null; fields: string[] | null; locales?: string[] | null; /** The stored limit cannot be read: nothing may be changed until it is set again. */ unreadable?: boolean }
 /** TES-583: src/content/write-scope.ts DocumentWriteInfo. */
 export interface DocumentWriteInfo {
   canEdit: boolean; canPublish: boolean; readOnlyFields: string[]; frozenFields: string[]; fieldsOnly: boolean
-  publishBlockedBy?: { fields: string[]; hiddenFields?: number }
+  /** The languages of its localized texts the person may change (left out: every one, or the document has one language). */ locales?: string[]
+  publishBlockedBy?: { fields: string[]; hiddenFields?: number; /** Which languages differ, as "title.en" */ paths?: string[] }
   /** In words: "documents where Office is North, only the fields Title and Body". */
   limit: string
 }

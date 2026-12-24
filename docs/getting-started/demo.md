@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-23
+updated: 2026-12-24
 ---
 
 # The demo project
@@ -75,6 +75,7 @@ Login is by email. Every demo login uses the password `demo`.
   - **Client editor** (an organization role): `nora@example.com` (Nora Fischer). Edits and publishes pages, reads authors and categories; nothing else.
   - **Journal editor** (a role with a limit on changes): `felix@example.com` (Felix Brandt). Writes and publishes what is only on the website Separe Journal; reads the rest.
   - **Search editor** (a role with a limit on changes): `greta@example.com` (Greta Olsen). Changes the fields Excerpt and SEO of any document, nothing else.
+  - **German translator** (a role with a limit on changes): `hannah@example.com` (Hannah Vogel). Changes and publishes German only; English is read-only.
 - **Broker** in the Real estate project: `amara@example.com` changes only the listings that name her as the broker.
 - **Not signed in yet:**
   - `marek@example.com`, Marek Kowalski: a contributor whose account is **disabled**. He is still a member, but he cannot sign in, and he left [things to hand over](demo/what-the-demo-shows.md#team-and-access).

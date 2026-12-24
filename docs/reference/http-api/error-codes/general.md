@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-23
+updated: 2026-12-24
 ---
 
 # Error codes: general, content and delivery
@@ -204,9 +204,9 @@ Every code, with the page it is on, is listed on [Error codes](../error-codes.md
 | 422 | `invalid_search_engine_settings` | `PATCH /v1/instance/search-engines` with an unknown key, or `hideMedia` that is not true or false. `details.field` names it. |
 | 403 | `type_not_allowed` | A write to a type outside `types.write`, or a token or role granting types beyond your own scope. |
 | 403 | `document_out_of_scope` | The document does not match the caller's [write scope](../../permissions.md#write-scope), or would stop matching it (`details.when`: `before` or `after`). |
-| 403 | `field_not_writable` | The change touches fields outside the write scope. `details.fields` names them. |
-| 403 | `publish_out_of_scope` | The draft holds changes to fields the caller may not change, so publishing would publish them too. `details.fields` names them. |
-| 422 | `invalid_write_filter` | The `filter` of a write scope cannot be read, is too long or uses something a write filter cannot. `details.position` and `details.allowed` help to fix it. |
+| 403 | `field_not_writable` | The change touches fields or languages outside the write scope. `details.fields` names the fields. |
+| 403 | `publish_out_of_scope` | The draft holds changes to fields or languages the caller may not change, so publishing would publish them too. `details.fields` names the fields. |
+| 422 | `invalid_write_filter` | The `filter` of a write scope cannot be read, is too long, uses something a write filter cannot, or asks for `identity()` where nobody is behind the limit (a project token, an AI agent). `details.position` and `details.allowed` help to fix it. |
 | 422 | `write_scope_not_available` | A write scope together with a permission that could change or avoid it. `details.permissions` names them. |
 | 422, 502, 503 | `agent_*` | AI action failures: see [Agents, AI actions and MCP](ai-and-mcp.md#agents-ai-actions-and-mcp). |
 | 429 | `rate_limited` | Too many failed logins (per client and email, per email, or per network across accounts: `details.scope: "network"`), a token over its rate limit, or too many embed / geocode requests (with `Retry-After`). |
@@ -284,6 +284,6 @@ Every code, with the page it is on, is listed on [Error codes](../error-codes.md
 - **`dictionary_new_limit`**: Review them in **Translations → Dictionary → New** (`details: { pending, limit, requested }`).
 - **`type_not_allowed`**: raised by a release action (schedule, unschedule, archive, unarchive, delete, revert) on a release that holds documents outside the caller's type scope. Also by cancelling the schedule of a document type the caller may not publish.
 - **`document_out_of_scope`**: `details.writeScope` is the limit that refused. When a new document only lacks the start values, `details.initial` has them: create it with those.
-- **`field_not_writable`**: leave the fields as they are; a replace must send them unchanged. `details.frozen: true` means the limit itself reads the field. `details.action` names an action on the whole document (create, unpublish, delete). `details.hiddenFields` counts private fields you cannot read.
+- **`field_not_writable`**: leave the fields as they are; a replace must send them unchanged. For a limit on languages, `details.paths` names the places, such as `title.en`. `details.frozen: true` means the limit itself reads the field. `details.action` names an action on the whole document (create, unpublish, delete). `details.hiddenFields` counts private fields you cannot read.
 - **`publish_out_of_scope`**: ask somebody who may publish these fields to publish the document, or to discard those changes.
 - **`internal_error`**: the message is generic everywhere, also in MCP tool results, release errors and webhooks. `details.errorId` finds the entry in the server log.

@@ -676,7 +676,7 @@ class ReleaseService {
       validation = prepared.validation
     }
     assertVersionChangeInScope(this.app.content, ctx, { existing: existing ?? null, from: started, to: { documentId: docId, type, action, document: written } }) // TES-583
-    if (document) assertInWriteScope(ctx, docId, [document], { when: 'after', isNew: !started })
+    if (document) assertInWriteScope(schema, ctx, docId, [document], { when: 'after', isNew: !started })
     const record = { releaseId: id, documentId: docId, action, type, document: document ? stripSystem(document) : null, rev: newTxId(),
       baseRev: existing ? existing.baseRev : (pub?._rev as string | undefined) ?? null, createdBy: existing?.createdBy ?? ctx.access.author, editors: this.#editors(ctx, docId, existing, input, !!draft) }
     return { docId, type, action, existing, validation, record }

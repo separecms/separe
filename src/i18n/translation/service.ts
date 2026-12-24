@@ -14,6 +14,8 @@ import { SepareError, forbidden, notFound } from '../../lib/errors.ts'
 import { isObj, stableStringify, type Obj } from '../../lib/json.ts'
 import { isDocI18n, isSiteScoped } from '../../schema/i18n.ts'
 import { localesOfSite, translationStatus } from '../../content/i18n.ts'
+import { assertTranslationInScope } from '../../content/write-scope.ts' // TES-583
+import { writableLocales } from '../../auth/write-scope.ts'
 import { agents } from '../../agent/index.ts'
 import { isPerson } from '../../ai/provenance.ts'
 import { TranslationStore, type Job, type JobItem, type JobCounts, type IssueOut, type GlossaryEntry } from './store.ts'
@@ -42,6 +44,7 @@ export const SCOPES: Scope[] = ['missing', 'outdated', 'all']
 const MAX_ITEMS = 5000
 
 export interface Selection { type?: string; ids?: string[]; sourceLocale?: string; targetLocales?: string[]; scope?: Scope }
+export interface Skipped { id: string; reason: string; locale?: string }
 export interface PlanItem { documentId: string; type: string; title: string; targetLocale: string; targetId: string | null; mode: Mode }
 interface Prepared { mode: Mode; type: TypeDef; source: Doc; target: Doc | null; units: Unit[] }
 
@@ -195,7 +198,7 @@ export class TranslationService {
   }
 
   /** Resolve a selection into items (one per document and target locale), as visible to the principal. */
-  plan(ctx: Ctx, sel: Selection, opts: { write?: boolean } = {}): { sourceLocale: string; targetLocales: string[]; scope: Scope; items: PlanItem[]; skipped: { id: string; reason: string }[] } {
+  plan(ctx: Ctx, sel: Selection, opts: { write?: boolean } = {}): { sourceLocale: string; targetLocales: string[]; scope: Scope; items: PlanItem[]; skipped: Skipped[] } {
     const project = ctx.project
     const schema = this.app.schemas.get(project.id)
     const sourceLocale = this.#checkLocale(project, sel.sourceLocale ?? project.settings.i18n.defaultLanguage, 'Source locale')
@@ -205,7 +208,7 @@ export class TranslationService {
     if (!targets.length) throw bad('no_target_locales', 'There is no target locale to translate into', 'Add a language under Settings › Languages & URLs, or pick target locales other than the source')
     if (!sel.type && !sel.ids?.length) throw new SepareError(400, 'bad_request', 'Select documents with type or ids', { hint: 'e.g. { "type": "post", "targetLocales": ["sk"] } or { "ids": ["hello-world"] }' })
     const view = this.app.content.viewFor(ctx, 'drafts')
-    const skipped: { id: string; reason: string }[] = []
+    const skipped: Skipped[] = []
     let docs: Doc[]
     if (sel.type) {
       const t = schema.get(sel.type)
@@ -221,6 +224,10 @@ export class TranslationService {
       }
     }
     const items: PlanItem[] = []
+    const add = (item: PlanItem, source: Doc, paths: string[]) => { // a limit on changes leaves out what the job could not write
+      if (opts.write && !this.#mayWrite(ctx, source, item, paths)) skipped.push({ id: item.documentId, reason: 'out_of_scope', locale: item.targetLocale })
+      else items.push(item)
+    }
     const seen = new Set<string>()
     const statusCache = new Map<string, ReturnType<typeof translationStatus>>()
     for (const d of docs) {
@@ -243,7 +250,7 @@ export class TranslationService {
           const cell = group?.translations[l] ?? null
           if (cell && scope === 'missing') continue
           if (cell && scope === 'outdated' && cell.state !== 'outdated') continue
-          items.push({ documentId: rootId, type: type.name, title: documentTitle(type, root, sourceLocale), targetLocale: l, targetId: cell?.id ?? null, mode })
+          add({ documentId: rootId, type: type.name, title: documentTitle(type, root, sourceLocale), targetLocale: l, targetId: cell?.id ?? null, mode }, root, [])
         }
       } else {
         const id = String(d._id)
@@ -252,12 +259,17 @@ export class TranslationService {
         for (const l of targets) {
           const units = unitsOf({ doc: d, type, schema, mode, sourceLocale, targetLocale: l })
           if (!units.length || (scope !== 'all' && !units.some(unitMissing))) continue
-          items.push({ documentId: id, type: type.name, title: documentTitle(type, d, sourceLocale), targetLocale: l, targetId: id, mode })
+          add({ documentId: id, type: type.name, title: documentTitle(type, d, sourceLocale), targetLocale: l, targetId: id, mode }, d, (scope === 'all' ? units : units.filter(unitMissing)).map((u) => u.id))
         }
       }
       if (items.length > MAX_ITEMS) throw bad('too_many_items', `The selection has more than ${MAX_ITEMS} document translations`, 'Narrow it down: one type, fewer target locales, or a list of ids')
     }
     return { sourceLocale, targetLocales: targets, scope, items, skipped }
+  }
+
+  /** May the caller write this translation, under a limit on changes? */
+  #mayWrite(ctx: Ctx, source: Doc, item: { targetLocale: string; targetId: string | null }, paths: string[]): boolean {
+    try { assertTranslationInScope(this.app.content, ctx, { source, lang: item.targetLocale, target: item.targetId, paths }); return true } catch (e) { if (e instanceof SepareError && e.status === 403) return false; throw e }
   }
 
   /** Current source, target and units of one item (fresh read; units filtered by the scope). */
@@ -407,7 +419,7 @@ export class TranslationService {
         preview: plan.items.slice(0, 50), skipped: plan.skipped,
       }
     }
-    if (!plan.items.length) throw bad('nothing_to_translate', 'Nothing to translate in this selection', 'Every selected document already has these translations; use scope "outdated" or "all" to translate again', { skipped: plan.skipped })
+    if (!plan.items.length) throw bad('nothing_to_translate', 'Nothing to translate in this selection', plan.skipped.some((s) => s.reason === 'out_of_scope') ? 'You may change only some languages, fields or documents: `skipped` names what is outside of them (out_of_scope)' : 'Every selected document already has these translations; use scope "outdated" or "all" to translate again', { skipped: plan.skipped })
     const job = this.store.createJob({
       projectId: project.id, datasetId: ctx.ds.id, dataset: ctx.ds.name, status: 'queued', provider: provider.name,
       sourceLocale: plan.sourceLocale, targetLocales: plan.targetLocales, selection: { type: input.type, ids: input.ids, scope: plan.scope },
@@ -480,6 +492,7 @@ export class TranslationService {
   async #process(ctx: Ctx, job: Job, item: JobItem, provider: TranslationProvider, state: { cancel: boolean }) {
     const p = this.#prepare(ctx, item, job.sourceLocale, (job.selection.scope as Scope) ?? 'missing')
     if ('skip' in p) { this.store.setItem(job.id, item.documentId, item.targetLocale, { status: 'skipped', error: p.skip }); return }
+    assertTranslationInScope(this.app.content, ctx, { source: p.source, lang: item.targetLocale, target: p.target?._id ?? null, paths: p.units.map((u) => u.id) }) // the document may have changed since the job was planned
     const segs = p.units.flatMap((u) => u.segments)
     const texts = [...new Set(segs.map((s) => s.text))]
     const characters = texts.reduce((n, t) => n + t.length, 0)
@@ -591,8 +604,9 @@ export class TranslationService {
 
   pendingWork(ctx: Ctx, opts: { jobId?: string; limit?: number } = {}) {
     const limit = Math.min(Math.max(opts.limit ?? 5, 1), 50)
+    const mine = writableLocales(ctx.access.writeScopes) // TES-583: work whose result would be refused is not handed out
     const list = this.store.waitingItems(ctx.project.id, ctx.ds.id, 500)
-      .filter((i) => (!opts.jobId || i.jobId === opts.jobId) && this.#sees(ctx, i) && can(ctx.access, 'content:write', ctx.ds.name, i.type))
+      .filter((i) => (!opts.jobId || i.jobId === opts.jobId) && this.#sees(ctx, i) && can(ctx.access, 'content:write', ctx.ds.name, i.type) && (!mine || mine.includes(i.targetLocale)))
       .slice(0, limit)
     return {
       items: list.map((i) => {

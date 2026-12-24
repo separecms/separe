@@ -25,7 +25,7 @@ app.sso.link({ connectionId: conn.id, issuer: idp.issuer, subject: 'ben', userId
 const signIn = async (sub: string) => { const r = await h.sso(conn.id, { sub, email: `${sub}@acme.test` }); assert.equal(r.signedIn, true, JSON.stringify(r.at)); return r.browser }
 type Browser = ReturnType<typeof h.browser>
 for (const p of [pa, pb]) {
-  const schema = await h.call('POST', `/v1/projects/${p}/schema/deploy`, { body: { schema: { types: [{ name: 'post', type: 'document', fields: [{ name: 'title', type: 'string' }] }] } } })
+  const schema = await h.call('POST', `/v1/projects/${p}/schema/deploy`, { body: { schema: { types: [{ name: 'post', type: 'document', fields: [{ name: 'title', type: 'string' }, { name: 'body', type: 'text' }] }] } } })
   assert.ok(schema.status < 300, schema.text)
 }
 const secretDoc = `secret-${B.slug}-title`
@@ -198,6 +198,77 @@ test('an instance admin limited by the provider makes no credential at all, and 
   assert.ok((await b.req('POST', `/v1/projects/${pa}/tokens`, { label: 'site', permissions: ['content:read'] })).status < 300)
   assert.ok((await b.req('POST', `/v1/organizations/${B.id}/members`, { email: 'x@y.test', role: 'administrator' })).status >= 400)
   assert.ok((await b.req('POST', '/v1/instance/invitations', { email: 'x@y.test', instanceAdmin: true, currentPassword: PASSWORD })).status >= 400)
+})
+
+test('the write limit of a connected app: a session changes it only for an app that reaches no further than itself', async () => {
+  const full = await h.signIn(ben.email), only = await signIn('ben')
+  const grants = async (b: Browser) => (await b.req('GET', '/v1/auth/agent-access')).json.grants as { id: string; writeScope: unknown }[]
+  const connect = async (b: Browser, choice: Record<string, unknown>) => {
+    const before = new Set((await grants(full)).map((g) => g.id))
+    const c = await connectApp(b, { ...choice, permissions: ['content:read', 'content:write'], currentPassword: PASSWORD })
+    assert.equal(c.ok.status, 200, c.ok.text)
+    return { token: c.token, id: (await grants(full)).find((g) => !before.has(g.id))!.id }
+  }
+  const limit = (b: Browser, id: string, writeScope: unknown) => b.req('PATCH', `/v1/auth/agent-grants/${id}`, { writeScope })
+  const stored = async (id: string) => (await grants(full)).find((g) => g.id === id)!.writeScope
+  const TITLE = { filter: null, fields: ['title'], locales: null }
+  const inA = await connect(full, { projectId: pa }), inB = await connect(full, { projectId: pb }), all = await connect(full, { organizations: '*' })
+  for (const g of [inA, inB, all]) assert.equal((await limit(full, g.id, { fields: ['title'] })).status, 200)
+
+  // Acme's provider: Globex and "everything" are further than the session.
+  for (const g of [inB, all]) for (const to of [null, { fields: ['title', 'text'] }]) {
+    const r = await limit(only, g.id, to)
+    assert.deepEqual([r.status, r.json.error?.code], [403, 'sso_session_limited'], r.text)
+  }
+  assert.equal((await limit(only, inA.id, null)).status, 200, 'inside the organization')
+  assert.equal((await limit(only, inA.id, { fields: ['title'] })).status, 200)
+  // A password while Acme requires single sign-on: the other way round.
+  app.sso.update(conn.id, { required: true })
+  for (const g of [inA, all]) {
+    const r = await limit(full, g.id, null)
+    assert.deepEqual([r.status, r.json.error?.code], [403, 'sso_required'], r.text)
+  }
+  assert.equal((await limit(full, inB.id, { fields: ['title'] })).status, 200)
+  app.sso.update(conn.id, { required: false })
+  for (const g of [inA, inB, all]) assert.deepEqual(await stored(g.id), TITLE)
+
+  // A session without the rights of its instance admin changes no credential, as it makes none.
+  const his = await h.signIn(boss.email)
+  await connectApp(his, { projectId: pa, permissions: ['content:read', 'content:write'], currentPassword: PASSWORD })
+  const own = (await grants(his))[0]
+  assert.ok((await limit(await signIn('boss'), own.id, { fields: ['title'] })).status === 403)
+  assert.equal((await limit(his, own.id, { fields: ['title'] })).status, 200)
+})
+
+test('a write limit and a recent sign-in both count, for a personal token and for connected apps', async () => {
+  const full = await h.signIn(ben.email)
+  const choice = { permissions: ['content:read', 'content:write'], currentPassword: PASSWORD }
+  const pat = await full.req('POST', '/v1/auth/agent-tokens', { ...choice, label: 'limited', writeScope: { fields: ['title'] } })
+  assert.equal(pat.status, 201, pat.text)
+  const tokens = [pat.json.secret as string]
+  for (const to of [{ projectId: pa }, { organizations: '*' }]) {
+    const known = new Set(((await full.req('GET', '/v1/auth/agent-access')).json.grants as { id: string }[]).map((g) => g.id))
+    tokens.push((await connectApp(full, { ...choice, ...to })).token)
+    const made = ((await full.req('GET', '/v1/auth/agent-access')).json.grants as { id: string }[]).find((g) => !known.has(g.id))!
+    assert.equal((await full.req('PATCH', `/v1/auth/agent-grants/${made.id}`, { writeScope: { fields: ['title'] } })).status, 200)
+  }
+  await signIn('ben')
+  app.sso.update(conn.id, { required: true })
+  let n = 0
+  const edit = (token: string, field: string) => mcp(token, 'edit_document', { project: pa, id: 'post-a', set: { [field]: `ours ${++n}` } })
+  for (const [i, token] of tokens.entries()) {
+    const allowed = await edit(token, 'title')
+    assert.ok(!/"isError":true|"error"/.test(allowed.text), `${i} ${allowed.text.slice(0, 300)}`)
+    assert.match((await edit(token, 'body')).text, /field_not_writable/, `${i}: signed in, but the limit holds`)
+  }
+  const last = app.sso.identityIn(conn.id, ben.id)!.lastSignInAt
+  app.admin.db.prepare("UPDATE sso_identities SET last_sign_in_at = '2020-01-01T00:00:00.000Z' WHERE user_id = ?").run(ben.id)
+  for (const [i, token] of tokens.entries()) for (const field of ['title', 'body']) {
+    const r = await edit(token, field)
+    assert.ok(/sso_required|requires single sign-on/.test(r.text) && !/field_not_writable/.test(r.text), `${i} ${field}: ${r.status} ${r.text.slice(0, 300)}`)
+  }
+  app.admin.db.prepare('UPDATE sso_identities SET last_sign_in_at = ? WHERE user_id = ?').run(last, ben.id)
+  app.sso.update(conn.id, { required: false })
 })
 
 test('the whole server: everything of the person, Server admin only after their own second factor', async () => {

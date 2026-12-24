@@ -291,6 +291,9 @@ function withoutExcluded(perms: Set<Permission>, limited: unknown): Set<Permissi
   if (limited) for (const p of WRITE_SCOPE_EXCLUDES) perms.delete(p)
   return perms
 }
+/** The permission cap of a personal credential under its own write scope: `granted` (null = everything its person has) without them. */
+export const cappedPermissions = (granted: Permission[] | null, scope: WriteScope | null | undefined): Permission[] | null =>
+  (scope ? [...withoutExcluded(expand(granted ?? PERMISSIONS), true)] : granted)
 
 export function resolveAccess(principal: Principal, projectId: string, roleOf: (userId: string) => Role | Grant | undefined, ai?: AiAccessContext | null): Access {
   if (principal.kind === 'user') {
