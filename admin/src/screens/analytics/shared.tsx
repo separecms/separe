@@ -8,6 +8,7 @@ import { Notice } from '@/components/app/Notice'
 import { ArrowDownRight, ArrowUpRight, Minus } from 'lucide-react'
 import type { ChartConfig } from '@/components/ui/chart'
 import { Skeleton } from '@/components/ui/skeleton'
+import { fullDate } from '@/lib/time'
 import { cn } from '@/lib/utils'
 import { DEFAULT_RANGE, DIM, DIMS, VIEW_PARAMS, dimValueLabel, filterQuery, readFilters, hiddenSources, SOURCE_HINT, SOURCE_LABEL, type AnalyticsFilters, type Approximate, type ApiQuery, type Dim, type DimFilter, type ExportFormat, type ExportView, type RangeKey } from '@/lib/analytics'
 import { useOptionalAnalyticsSource } from './source'
@@ -111,7 +112,7 @@ export function SourceBadge({ source, drill }: { source: string | null | undefin
 }
 
 /** A reason names a time as the API writes it (ISO, UTC); a person reads it in their own zone. */
-const localTimes = (s: string) => s.replace(/\d{4}-\d\d-\d\dT[\d:.]+Z/g, (t) => new Date(t).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' }))
+const localTimes = (s: string) => s.replace(/\d{4}-\d\d-\d\dT[\d:.]+Z/g, (t) => fullDate(t))
 
 /** Filters the server could apply to only part of the range: never silently ignored. */
 export function ApproximateNote({ items }: { items?: Approximate[] | null }) {

@@ -19,6 +19,7 @@ import { ErrorState, SectionCard } from '@/components/app/common'
 import { Notice } from '@/components/app/Notice'
 import { TimeAgo } from '@/components/app/TimeAgo'
 import { formatBytes } from '@/lib/format'
+import { fullDate } from '@/lib/time'
 import { toastError } from '@/lib/toast'
 import { CATEGORY_HINT } from './SettingsPanel'
 import { UnsavedChangesGuard } from '@/lib/unsaved-guard'
@@ -102,7 +103,7 @@ export function LoggingLimitsPanel() {
               <span className="text-sm text-muted-foreground">GB{log ? `, ${formatBytes(log.bytes)} used now` : ''}</span>
             </div>
             <p id="lim-an-gb-hint" className="text-xs text-muted-foreground">Above it the oldest requests of the projects with the largest logs are deleted. Charts and counts stay.</p>
-            {log?.deletesFrom && <Notice size="sm" title="The request logs are larger than this limit" data-testid="limit-log-waits">The oldest requests are deleted from {new Date(log.deletesFrom).toLocaleString()} on. To keep more, save a higher limit.</Notice>}
+            {log?.deletesFrom && <Notice size="sm" title="The request logs are larger than this limit" data-testid="limit-log-waits">The oldest requests are deleted from {fullDate(log.deletesFrom)} on. To keep more, save a higher limit.</Notice>}
             {log?.completeSince && <p className="text-xs text-muted-foreground" data-testid="limit-log-reach">The limit was reached: the logs of all projects are complete since <TimeAgo date={log.completeSince} />.</p>}
           </div>
           <div className="mt-3"><ToggleRow id="lim-params" label="Projects may store GROQ parameter values" hint="Parameter values can hold personal data (an email in a query). Off: only parameter names." checked={n.logParams} onChange={(v) => setN({ logParams: v })} /></div>
