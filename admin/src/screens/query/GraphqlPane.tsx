@@ -60,6 +60,7 @@ export function GraphqlPane({ query, onQuery, variables, onVariables, variablesE
             <Button variant="ghost" size="xs" onClick={() => setSchemaOpen(true)}><FileCode2 />Schema</Button>
           </div>
         </div>
+        {q.error && !q.data && <ErrorState size="compact" error={q.error} onRetry={() => q.refetch()} />}
         <CodeEditor id="pg-graphql" label="GraphQL query" value={query} onChange={onQuery} onRun={onRun} minHeight={240} highlighter={highlighter} placeholder={'{\n  allPost(limit: 10) {\n    title\n  }\n}'} />
       </div>
       <div className="space-y-1.5">

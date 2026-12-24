@@ -136,7 +136,7 @@ export function useStepUpFields(open: boolean, action: StepUpAction, o: { disabl
         ))}
         {s.recovery && (
           <div className="space-y-2 text-sm text-muted-foreground" data-testid="step-up-recovery">
-            <p>Nothing here can confirm this change: you have no password and no second factor, and this server cannot send you an email. Run this on the server, open the link it prints and choose a password:</p>
+            <p>Nothing here can confirm this change: you have no password and no second factor, and this server cannot send you an email. Run {s.recovery.length > 1 ? 'these commands' : 'this command'} on the server, open the printed link and choose a password:</p>
             {s.recovery.map((x) => <RecoveryCommand key={x} command={x} />)}
           </div>
         )}

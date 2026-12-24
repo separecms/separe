@@ -346,7 +346,7 @@ function QueryError({ error }: { error: unknown }) {
           {errors.map((x, i) => <li key={i}>{x.locations?.[0] && <span className="font-medium text-foreground tabular-nums">Line {x.locations[0].line}, column {x.locations[0].column}{errors.length > 1 ? ': ' : ''}</span>}{errors.length > 1 && x.message}</li>)}
         </ul>
       )}
-      {e?.status === 401 || e?.status === 403 ? <p className="text-sm text-muted-foreground">The playground runs with your permissions. Private datasets and the drafts and raw perspectives need <code className="font-mono text-xs">content:read</code> on the dataset.</p> : null}
+      {(e?.status === 401 || e?.status === 403) && !e.code?.startsWith('sso_') ? <p className="text-sm text-muted-foreground">The playground runs with your permissions. Private datasets and the drafts and raw perspectives need <code className="font-mono text-xs">content:read</code> on the dataset.</p> : null}
       {where != null && <p className="text-xs text-muted-foreground">At character {where}.</p>}
       {e?.code && <CodeBlock label="Error" lang="json" code={JSON.stringify({ code: e.code, message: e.message, ...(e.hint ? { hint: e.hint } : {}), ...(e.details ? { details: e.details } : {}) }, null, 2)} />}
     </div>

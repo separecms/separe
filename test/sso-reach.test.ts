@@ -28,6 +28,8 @@ for (const p of [pa, pb]) {
   const schema = await h.call('POST', `/v1/projects/${p}/schema/deploy`, { body: { schema: { types: [{ name: 'post', type: 'document', fields: [{ name: 'title', type: 'string' }, { name: 'body', type: 'text' }] }] } } })
   assert.ok(schema.status < 300, schema.text)
 }
+/** The code of a refusal: `error.code`, or `errors[].extensions.code` from the GraphQL address (src/graphql/errors.ts). */
+const refusalOf = (j: any): { code?: string; message?: string; hint?: string; details?: any } => j?.error ?? (j?.errors?.[0] ? { message: j.errors[0].message, ...j.errors[0].extensions } : {})
 const secretDoc = `secret-${B.slug}-title`
 {
   const r = await h.call('POST', `/p/${pb}/v1/data/mutate/production`, { body: { mutations: [{ create: { _type: 'post', _id: 'post-b', title: secretDoc } }] } })
@@ -55,7 +57,7 @@ async function everyRoute(b: Browser, oid: string, pid: string, code: string, o:
     if (stream) await res.body?.cancel()
     const text = stream ? '' : await res.text()
     let error: string | undefined
-    try { error = JSON.parse(text).error?.code } catch { /* a page or a file */ }
+    try { error = refusalOf(JSON.parse(text)).code } catch { /* a page or a file */ }
     return { status: res.status, text, error }
   }
   const leaks: string[] = []
@@ -113,6 +115,50 @@ test('the refusals name the way on; lists hold the own organization only', async
   // A person outside B learns nothing about it.
   const eva = (await h.sso(conn.id, { sub: 'eva', email: 'eva@acme.test' })).browser
   assert.equal((await eva.req('GET', `/v1/projects/${pb}`)).status, 404)
+})
+
+test('GraphQL: refused exactly as GROQ, with the way to the provider, and never the schema', async () => {
+  const at = (pid: string) => ({
+    groq: [['GET', `/p/${pid}/v1/data/query/production?query=*`], ['POST', `/p/${pid}/v1/data/query/production`, { query: '*' }]],
+    graphql: [['GET', `/p/${pid}/v1/data/graphql/production?query=${encodeURIComponent('{ allPost { title } }')}`], ['POST', `/p/${pid}/v1/data/graphql/production`, { query: '{ allPost { title } }' }],
+      ['POST', `/p/${pid}/v1/data/graphql/production`, { query: '{ __schema { types { name } } }' }], ['POST', `/p/${pid}/v1/data/graphql/production`, { query: '{ allPost { title } }', perspective: 'drafts' }],
+      ['POST', `/p/${pid}/v1/data/graphql/production`, {}], ['POST', `/p/${pid}/v1/data/graphql/production`, { query: '{ broken' }],
+      ['GET', `/p/${pid}/v1/data/graphql/production/schema`], ['GET', `/p/${pid}/v1/data/graphql/production/schema?format=json`]],
+  }) as Record<'groq' | 'graphql', [string, string, unknown?][]>
+  const same = async (b: Browser, pid: string, status: number, code: string) => {
+    const say = async ([m, p, body]: [string, string, unknown?]) => { const r = await b.req(m, p, body); assert.ok(!r.text.includes(secretDoc) && !/allPost|type Post/.test(r.text), `${p} ${r.text.slice(0, 200)}`); const { message, hint, details, code: c } = refusalOf(r.json); return { status: r.status, code: c, message, hint, details } }
+    const { groq, graphql } = at(pid)
+    const expected = await say(groq[0])
+    assert.deepEqual([expected.status, expected.code], [status, code], JSON.stringify(expected))
+    for (const r of [...groq, ...graphql]) assert.deepEqual(await say(r), expected, `${r[0]} ${r[1]} ${JSON.stringify(r[2] ?? '')}`)
+    return expected
+  }
+  const limited = await signIn('boss')
+  await same(limited, pb, 403, 'sso_session_limited')
+  const opened = await limited.req('POST', `/p/${pa}/v1/data/graphql/production`, { query: '{ allPost { title } }' })
+  assert.deepEqual([opened.status, opened.json.data?.allPost], [200, [{ title: 'ours' }]], opened.text)
+  // Somebody outside B is told what everybody outside is told.
+  await same((await h.sso(conn.id, { sub: 'eva', email: 'eva@acme.test' })).browser, pb, 404, 'not_found')
+
+  const password = await h.signIn(ben.email), admin = await h.signIn(boss.email)
+  app.sso.update(conn.id, { required: true })
+  try {
+    for (const b of [password, admin]) assert.equal((await same(b, pa, 403, 'sso_required')).details.start, `/v1/auth/sso/start?connection=${conn.id}`)
+  } finally { app.sso.update(conn.id, { required: false }) }
+
+  // A public dataset: the published content is everybody's, through both; drafts and the schema stay refused.
+  app.admin.db.prepare("UPDATE datasets SET visibility = 'public' WHERE project_id = ?").run(pb)
+  try {
+    const again = await signIn('ben')
+    const groq = await again.req('POST', `/p/${pb}/v1/data/query/production`, { query: '*[_type == "post"]{title}' })
+    const graphql = await again.req('POST', `/p/${pb}/v1/data/graphql/production`, { query: '{ allPost { title } }' })
+    assert.deepEqual([groq.status, graphql.status, graphql.json.data?.allPost], [200, 200, groq.json.result], graphql.text)
+    for (const [m, p, body] of [['POST', `/p/${pb}/v1/data/query/production`, { query: '*', perspective: 'drafts' }], ['POST', `/p/${pb}/v1/data/graphql/production`, { query: '{ allPost { title } }', perspective: 'drafts' }],
+      ['POST', `/p/${pb}/v1/data/graphql/production`, { query: '{ __schema { types { name } } }' }], ['GET', `/p/${pb}/v1/data/graphql/production/schema`]] as const) {
+      const r = await again.req(m, p, body)
+      assert.deepEqual([r.status, refusalOf(r.json).code], [403, 'sso_session_limited'], `${p} ${r.text.slice(0, 200)}`)
+    }
+  } finally { app.admin.db.prepare("UPDATE datasets SET visibility = 'private' WHERE project_id = ?").run(pb) }
 })
 
 test('live updates: closed to the other organization, and an open stream ends with the sign-in', async () => {

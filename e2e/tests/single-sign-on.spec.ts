@@ -157,7 +157,22 @@ test('required: a password opens it after the account is connected; a refusal ha
     await page.waitForTimeout(30_000 - (Date.now() % 30_000) + 500)
     return totp(base32Decode(secret))
   }
+  // The Query screen is open while the organization closes: GROQ and GraphQL both show the way to the provider.
+  const { project } = await ok<{ project: { id: string } }>(await page.request.post(`/v1/organizations/${oid}/projects`, { headers, data: { name: `Site ${name}` } }))
+  await page.goto(`/admin/p/${project.id}/production/query?query=${encodeURIComponent('*[0...1]')}`)
+  await expect(page.getByRole('list', { name: 'Run statistics' })).toBeVisible()
   await send('PATCH', at, { emergency: [boss.id], required: true, code: await code() })
+  const result = page.getByRole('region', { name: 'Result' })
+  await page.getByRole('button', { name: /^Run/ }).click()
+  await expect(result.getByTestId('sso-continue')).toBeVisible()
+  await expect(result).toContainText(`${name} opens with single sign-on`)
+  await expect(result).not.toContainText('content:read')
+  await page.getByRole('tab', { name: 'GraphQL' }).click()
+  await expect(page.getByTestId('sso-continue')).toHaveCount(2) // the result of the run before, and the schema
+  await page.getByLabel('GraphQL query').fill('{ __typename }')
+  await page.getByRole('button', { name: /^Run/ }).click()
+  await expect(result).toContainText('"code": "sso_required"')
+  await expect(result.getByTestId('sso-continue')).toBeVisible()
   // The administrator's own session came from a password alone: it is closed too. With the second factor it opens.
   await page.goto(`/admin/organizations/${oid}/settings/single-sign-on`)
   await expect(page.getByTestId('sso-continue')).toBeVisible()

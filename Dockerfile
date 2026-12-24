@@ -82,7 +82,7 @@ COPY --from=studio /app/admin/dist ./admin/dist
 RUN node scripts/pack.mjs --out /pack
 
 # ---- Server: @separecms/server and separe from those tarballs, production dependencies only (hono, @hono/node-server,
-# graphql, sharp with its prebuilt libvips for this platform), plus the optional Postgres driver `pg` (not a dependency of the
+# graphql, oauth4webapi, sharp with its prebuilt libvips for this platform), plus the optional Postgres driver `pg` (not a dependency of the
 # package; loaded only with SEPARE_DATABASE_URL, docs/self-hosting/storage.md) and the share card renderer `satori`
 # (a dependency of the built-in SEO plugin, plugins/seo/package.json; imported on the first share image only; its source maps, 20 MB, stay out)
 FROM ${NODE_IMAGE} AS deps
