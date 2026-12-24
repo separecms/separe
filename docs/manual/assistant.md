@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-22
+updated: 2026-12-24
 ---
 
 # Ask the assistant
@@ -21,6 +21,8 @@ The paper clip adds an image, a PDF or a text file.
 ## Use what it suggests
 
 The assistant shows the old text in red and the new text in green.
+
+![The assistant next to an open post: its answer, a card with the old excerpt in red and the new one in green, and the buttons Discard and Apply to draft](../images/manual/assistant.webp)
 
 1. Read the change.
 2. Click **Apply to draft** to take it, or **Discard**.
