@@ -261,6 +261,7 @@ function checkWriteScopes(svc: ContentService, w: WriteRun) {
   if (!hasWriteScope(w.ctx.access)) return
   const schema = svc.schemas.get(w.ctx.project.id)
   for (const id of new Set([...w.ws.keys()].map(baseOf))) {
+    if (w.opts.follows?.has(id)) continue
     const kind = w.opts.kinds.get(id) ?? w.opts.kinds.get(draftOf(id))
     const type = (w.get(id) ?? w.get(draftOf(id)))?._type
     if (kind === 'review' && type) assertWholeDocument(schema, w.ctx, id, type, 'review') // a review speaks for the whole document
@@ -276,6 +277,7 @@ function checkWriteScopeResults(svc: ContentService, w: WriteRun) {
   if (!hasWriteScope(w.ctx.access)) return
   const schema = svc.schemas.get(w.ctx.project.id)
   for (const d of w.upserts) {
+    if (w.opts.follows?.has(baseOf(d._id))) continue
     const { published, draft } = versionsOf(w.raw, d._id)
     assertInWriteScope(schema, w.ctx, baseOf(d._id), [d], { when: 'after', isNew: !published && !draft })
   }
@@ -288,6 +290,7 @@ function checkInheritedScopes(svc: ContentService, w: WriteRun) {
   for (const id of w.derivedIds) assertInWriteScope(schema, w.ctx, baseOf(id), Object.values(versionsOf(w.raw, id)))
   const seen = new Set<string>()
   for (const id of w.touched) {
+    if (w.opts.follows?.has(baseOf(id))) continue
     const was = versionsOf(w.raw, id), now = w.get(id), from = w.raw.get(id) ?? was.published ?? was.draft
     if (!now || !from || now._type !== from._type || parentOf(from) === parentOf(now)) continue
     const children = termIndex(w.rawView, now._type).children // stored ids (either version) by the parent's base id

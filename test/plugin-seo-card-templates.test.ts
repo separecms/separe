@@ -284,7 +284,7 @@ test('MCP: seo_card_template needs an admin and, without a dry run, a person; se
 
 test('redraw keeps to a limit on changes: pages inside it, never a type, a website, a page without a document or everything', async () => {
   await act(live('barn', 'home', { title: 'Barn', price: 1 }))
-  const limited = (label: string, writeScope: { filter: string | null; fields: string[] | null }) => app.admin.createToken({ projectId: pid, label, permissions: ['content:read', 'content:write', 'content:publish'], writeScope: { ...writeScope, locales: null } }).secret
+  const limited = (label: string, writeScope: { filter: string | null; fields: string[] | null; locales?: string[] }) => app.admin.createToken({ projectId: pid, label, permissions: ['content:read', 'content:write', 'content:publish'], writeScope: { locales: null, ...writeScope } }).secret
   const barns = limited('barns', { filter: 'title == "Barn"', fields: null })
   const before = await address('villa')
   for (const dryRun of [true, false]) {
@@ -303,5 +303,7 @@ test('redraw keeps to a limit on changes: pages inside it, never a type, a websi
   assert.equal(code(await redraw({ ids: ['barn'] }, barns)), 'seo_document_out_of_scope')
   // A limit on fields alone covers every document; no limit is as before.
   assert.equal((await redraw({ type: 'home', dryRun: true }, limited('texts', { filter: null, fields: ['title'] }))).status, 200)
+  // Who may change nothing at all redraws nothing.
+  for (const w of [{ filter: null, fields: [] }, { filter: null, fields: null, locales: [] }]) for (const body of [{ ids: ['villa'] }, { all: true }]) assert.equal(code(await redraw({ ...body, dryRun: true }, limited('nothing', w))), 'seo_document_out_of_scope')
   assert.equal((await redraw({ all: true, dryRun: true }, editor)).status, 200)
 })

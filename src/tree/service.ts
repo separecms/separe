@@ -14,6 +14,7 @@ import type { DatasetView } from '../query/evaluate.ts'
 import type { TypeDef } from '../schema/types.ts'
 import { SepareError, notFound, forbidden, badRequest } from '../lib/errors.ts'
 import { can, assertCan } from '../auth/permissions.ts'
+import { hasWriteScope } from '../content/write-scope.ts' // TES-583
 import { isObj, type Obj } from '../lib/json.ts'
 import { buildIndex, ancestorIds, descendantIds, parentOf } from '../taxonomy/hierarchy.ts'
 import { canReadPrivate, privacyOf, isPrivateDoc } from '../content/visibility.ts'
@@ -102,7 +103,8 @@ export interface MoveInput { id: string; parent?: string | null; index?: number;
 /**
  * The shared move core of trees and taxonomies: re-parent `cur` (base id `id`) under `parent` and place it among its new
  * siblings (before / after a sibling id, or at `index`; default last). Siblings are renumbered with gaps of 10 when the
- * type is orderable. Structure is applied to every existing version when the caller can publish (the published tree and
+ * type is orderable. TES-583: for a caller with a write limit only the pages that must change get a number, because the
+ * others may be outside the limit; without a position the page goes last of the numbered ones. Structure is applied to every existing version when the caller can publish (the published tree and
  * pending drafts agree); otherwise to drafts through edit actions.
  */
 export function moveWithin(app: App, ctx: Ctx, o: MoveInput & { type: string; cur: Doc; docs: Doc[]; parent: string | null; sort: (a: Doc, b: Doc) => number
@@ -137,14 +139,17 @@ export function moveWithin(app: App, ctx: Ctx, o: MoveInput & { type: string; cu
     throw badRequest('index must be a number', [{ path: 'index', code: 'not_a_number', message: `Got ${JSON.stringify(o.index)}` }],
       `Pass index as a number (0 = first among the siblings ${where}), or omit it to place the ${o.noun} last`)
   }
-  let at = siblings.length
+  const limited = hasWriteScope(ctx.access)
+  const numbered = (tid: string) => Number.isFinite(byId.get(tid)?.order)
+  const free = limited && o.orderable !== false ? siblings.findIndex((s) => !numbered(s)) : -1
+  let at = free < 0 ? siblings.length : free
   if (o.before) at = siblings.indexOf(baseOf(o.before))
   else if (o.after) at = siblings.indexOf(baseOf(o.after)) + 1
   else if (typeof o.index === 'number') at = Math.max(0, Math.min(siblings.length, Math.floor(o.index)))
   const order = [...siblings.slice(0, at), id, ...siblings.slice(at)]
   const orderable = o.orderable !== false
   const patches: Patch[] = []
-  const orders = orderable ? newOrders(order, (tid) => (tid === id ? undefined : byId.get(tid)?.order)) : new Map<string, number>()
+  const orders = orderable ? newOrders(order, (tid) => (tid === id ? undefined : byId.get(tid)?.order), new Set([id]), limited) : new Map<string, number>()
   order.forEach((tid) => {
     const doc = byId.get(tid) ?? o.cur
     const set: Obj = {}
@@ -158,11 +163,12 @@ export function moveWithin(app: App, ctx: Ctx, o: MoveInput & { type: string; cu
     if (Object.keys(set).length || unset.length) patches.push({ id: tid, set, unset })
   })
   if (!patches.length) return { transactionId: '', dryRun: !!o.dryRun, results: [], validation: [], order }
-  const all = [...patches, ...(o.also?.(patches) ?? [])]
+  const following = o.also?.(patches) ?? []
+  const all = [...patches, ...following], follows = new Set(following.map((p) => p.id))
   // TES-450: a draft-only writer moves drafts, which may be invalid; a move that breaks the tree (maxDepth) is refused
   // all the same, as it is for publishers (the published tree must stay valid), instead of leaving an invalid draft.
   if (o.depthCode && !can(ctx.access, 'content:publish', ctx.ds.name)) {
-    const plan = applyPatches(app, ctx, raw, all, [], true)
+    const plan = applyPatches(app, ctx, raw, all, [], true, undefined, follows)
     type Issue = { code?: string; hint?: string }
     const errors = plan.validation.filter((v) => baseOf(v.id) === id)
       .flatMap((v) => (v.errors as Issue[]).filter((e) => e.code === o.depthCode).map((e) => ({ documentId: id, ...e })))
@@ -171,19 +177,22 @@ export function moveWithin(app: App, ctx: Ctx, o: MoveInput & { type: string; cu
     }
     if (o.dryRun) return { ...plan, order }
   }
-  return { ...applyPatches(app, ctx, raw, all, [], o.dryRun), order }
+  return { ...applyPatches(app, ctx, raw, all, [], o.dryRun, undefined, follows), order }
 }
 
 /**
- * The `order` values of a level after a move (ids in their new order; the moved page has no order yet). Small levels are
- * renumbered with gaps of 10. TES-411: in long levels only the moved page gets a number between its neighbours, and the
- * pages after it shift only as far as needed, so a move in a level of thousands of pages stays a handful of writes.
+ * The `order` values of a level after a move (ids in their new order; the `placed` pages have no order yet). Small levels
+ * are renumbered with gaps of 10. TES-411: in long levels (and with `few`) only the placed pages get a number between
+ * their neighbours, and the pages after them shift only as far as needed, so a move in a level of thousands of pages stays
+ * a handful of writes. Pages without a number after the last one stay without: they are listed after the numbered ones.
  */
-function newOrders(ids: string[], orderOf: (id: string) => unknown): Map<string, number> {
+function newOrders(ids: string[], orderOf: (id: string) => unknown, placed: Set<string>, few = false): Map<string, number> {
   const out = new Map<string, number>()
-  if (ids.length <= RENUMBER_UP_TO) { ids.forEach((id, i) => out.set(id, (i + 1) * 10)); return out }
+  const end = Math.max(ids.findLastIndex((id) => placed.has(id)), ids.findLastIndex((id) => Number.isFinite(orderOf(id))))
+  if (!few && ids.length <= RENUMBER_UP_TO) { ids.forEach((id, i) => out.set(id, (i + 1) * 10)); return out }
   let last = -Infinity
   ids.forEach((id, i) => {
+    if (i > end) return
     const cur = orderOf(id)
     if (typeof cur === 'number' && Number.isFinite(cur) && cur > last) { out.set(id, (last = cur)); return }
     const next = orderOf(ids[i + 1] ?? '')
@@ -196,7 +205,7 @@ function newOrders(ids: string[], orderOf: (id: string) => unknown): Map<string,
 }
 
 /** Patches (and deletes) applied to every existing version (can publish) or to drafts through edit actions. */
-export function applyPatches(app: App, ctx: Ctx, raw: Map<string, Doc>, patches: Patch[], deletes: string[], dryRun?: boolean, review?: ReviewOptions): WriteResult {
+export function applyPatches(app: App, ctx: Ctx, raw: Map<string, Doc>, patches: Patch[], deletes: string[], dryRun?: boolean, review?: ReviewOptions, /** Translations that follow (WriteOptions.follows). */ follows?: ReadonlySet<string>): WriteResult {
   const spec = (p: { set: Obj; unset: string[] }) => ({ ...(Object.keys(p.set).length ? { set: p.set } : {}), ...(p.unset.length ? { unset: p.unset } : {}) })
   // TES-584: pages a review rule covers change in their drafts, as for someone who may not publish.
   const reviewed = patches.some((p) => { const d = raw.get(p.id); return !!d && app.reviews.covering(ctx, d._type).length > 0 })
@@ -210,9 +219,9 @@ export function applyPatches(app: App, ctx: Ctx, raw: Map<string, Doc>, patches:
       if (raw.has(id)) mutations.push({ delete: { id } })
       if (raw.has(draftOf(id))) mutations.push({ delete: { id: draftOf(id) } })
     }
-    return app.content.mutate(ctx, mutations, { dryRun, ...(review ? { review } : {}) })
+    return app.content.mutate(ctx, mutations, { dryRun, follows, ...(review ? { review } : {}) })
   }
-  return app.content.actions(ctx, patches.map((p) => ({ actionType: 'edit', id: p.id, patch: spec(p) })) as never, { dryRun })
+  return app.content.actions(ctx, patches.map((p) => ({ actionType: 'edit', id: p.id, patch: spec(p) })) as never, { dryRun, follows })
 }
 
 class TreeService {
@@ -529,12 +538,14 @@ class TreeService {
     const moved = [...kids.sort(sort).map((d) => d._id), ...[...pointing].filter((k) => !kids.some((d) => d._id === k))]
     const order = [...siblings.slice(0, Math.max(at, 0)).map((d) => d._id), ...moved, ...siblings.slice(Math.max(at, 0)).map((d) => d._id)]
     const byId = new Map(docs.map((d) => [d._id, d]))
+    const placed = new Set(moved), orders = orderable ? newOrders(order, (cid) => (placed.has(cid) ? undefined : byId.get(cid)?.order), placed, hasWriteScope(ctx.access)) : new Map<string, number>()
     const patches: { id: string; set: Obj; unset: string[] }[] = []
-    order.forEach((cid, i) => {
+    order.forEach((cid) => {
       const set: Obj = {}
       const unset: string[] = []
-      if (orderable && byId.get(cid)?.order !== (i + 1) * 10) set.order = (i + 1) * 10
-      if (moved.includes(cid)) { if (up) set.parent = { _type: 'reference', _ref: up }; else unset.push('parent') }
+      const n = orders.get(cid)
+      if (n !== undefined && byId.get(cid)?.order !== n) set.order = n
+      if (placed.has(cid)) { if (up) set.parent = { _type: 'reference', _ref: up }; else unset.push('parent') }
       if (Object.keys(set).length || unset.length) patches.push({ id: cid, set, unset })
     })
     return { ...applyPatches(this.app, ctx, raw, patches, [id], input.dryRun, input.review), reparented: moved }

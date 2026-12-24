@@ -140,7 +140,8 @@ export function assertInWriteScope(schema: SchemaIndex, ctx: Ctx, id: string, st
  * document are no content write.
  */
 export function documentsInScope(schema: SchemaIndex, ctx: Ctx, stored: readonly (Doc | undefined)[] | null): boolean {
-  const limits = ctx.access.writeScopes.filter((s) => s.filter !== null || s.locales)
+  const scopes = ctx.access.writeScopes, limits = scopes.filter((s) => s.filter !== null || s.locales)
+  if (writableFields(scopes)?.length === 0 || writableLocales(scopes)?.length === 0) return false // no change at all, so no document
   if (!limits.length || !stored) return !limits.length
   const docs = stored.filter((d): d is Doc => !!d)
   return docs.length > 0 && docs.every((d) => outsideWriteScopes(d._type) || limits.every((s) => holds(ctx, s, schema.get(d._type), d)))
