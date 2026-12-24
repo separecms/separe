@@ -6,6 +6,45 @@ Until plugins got their own versions, changes shipped with Separe releases witho
 
 ## [Unreleased]
 
+## [3.33.0] - 2026-12-24
+
+### Added
+- **What networks show.** The **Share image** tab shows the page as Facebook, LinkedIn and X show it once the draft is published, and where the picture comes from. **SEO analysis** and an empty **Social image** field show the same picture (`GET /plugins/seo/:projectId/share`).
+- **Notes on a card.** The preview, `seo_card_preview` and `/cards/preview?json=1` say what a card leaves out: emoji, letters no font has, a missing title.
+- **Warnings about a template.** The Share images page and `seo_card_templates` list styles, fonts and colours of a schema template that are not drawn, and a type whose template does not exist.
+- **More scripts.** Greek, Cyrillic, Vietnamese, Hebrew and Thai are drawn without a font of your own. Hebrew and Arabic start at the right.
+- `{{theme.onAccent}}` in templates: a text colour people can read on the accent colour. The Split template uses it.
+- **Templates of blocks** (`cardTemplates`): logo, texts, author, date, a line and fields of the type, saved in the project. The builder shows the card of a real page while you edit, and moves blocks with the mouse or the keyboard. A private field, or one a page hides, is never drawn.
+- **`seo_card_template`** saves, changes and deletes one, with a dry run, a revision and warnings. `seo_card_preview` tries an unsaved `layout`.
+- **Cards for pages without a document** (`cardPages`): the list of a type, a page of the app, the start page. Off by default.
+- **Own picture** and **Redraw** on the **Share image** tab, and a preview of chat apps.
+- **Redraw…** on the Share images page: one page, a type, a website or everything, with the number of pages before you click.
+- Share images keep to a role's or token's limit on changes. The **Share image** tab shows a page's own picture as read-only when its SEO field cannot be changed. **Redraw** and `seo_card_regenerate` refuse pages outside the limit (`seo_document_out_of_scope`).
+
+### Changed
+- **The Share image tab** shows the whole picture first, with **Open full size** (a large window with the original photo next to it), **Download** and **Copy address**. Next to it: the original photo, the template and where each text comes from. The previews of Facebook and LinkedIn, X and chat apps stand side by side.
+- **Satori 0.67.1** draws the cards, two to three times as fast. With Satori installed by hand next to `@separecms/server`, install this version.
+- **Crop and hotspot** of an image decide what the card shows of it.
+- **Many cards at once.** 64 requests wait for up to 8 seconds, previews go first and projects take turns. A refused request gets `Retry-After`.
+- **The cache of cards** drops the least recently used ones, beyond 5,000 per project and 2 GB per server.
+- A card without a title shows the site's name, never the document's id.
+- **The Share images page** has one list, **Where cards are made**, for types and pages, and one **Save** for everything. It says when somebody else changed the same setting.
+- **`seo_card_regenerate`** gives cards a new address and says how many pages change. It takes `site` and `pageKey`; `limit` is gone.
+- **`seo_card_preview`** returns the picture as an MCP image; `includeImage: false` leaves it out.
+- Shorter descriptions of the MCP tools. The [skill](skills/seo/SKILL.md) has the details.
+- **A template chosen for a type wins over the one of its schema** (`typeTemplates` before `options.og.template`). The schema's template is what the type starts with, and **From the schema** goes back to it. A row in `typeTemplates` for such a type had no effect before and counts now: remove it to keep the schema's template.
+- `seo_card_templates` names the schema's template of a type in `template.schema`.
+- **All templates** says what a click does, and starts a new template for the type.
+
+### Fixed
+- **An image that is shared as it is** (a page's own picture, its main image, the picture of the website) goes to networks as a JPEG of 1200 × 630, cut by its crop and focal point. Before, networks got the uploaded file and cut it around the middle. Structured data still names the uploaded image.
+- **Share images:** a click in the page picker right after typing could choose another page, because the list changed under the pointer.
+- The metadata of a private dataset names no share picture, because a network cannot fetch it. The Studio and `noPicture` in `/meta` say why.
+- Unpublishing or changing a document purges its card at a CDN that purges by cache tags.
+- Long words break instead of running out of the card, and the logo for dark backgrounds is used where the logo stands on a dark colour.
+- The previews of the document tabs follow an edit as soon as it is saved.
+- The **Share image** tab says **the default** for a type that uses the project's default template.
+
 ## [3.32.0] - 2026-12-23
 
 ### Changed

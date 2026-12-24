@@ -10,7 +10,7 @@
 <p align="center">The open-source content platform and headless CMS for teams and AI agents.<br>Websites, apps and internal knowledge in one place, on your own server.</p>
 
 <p align="center">
-  <img src="https://img.shields.io/badge/release-0.251.0-2B3FD8" alt="Release 0.251.0">
+  <img src="https://img.shields.io/badge/release-0.300.0-2B3FD8" alt="Release 0.300.0">
   <img src="https://img.shields.io/badge/node-%E2%89%A524-141E6B?logo=node.js&logoColor=white" alt="Node.js 24+">
   <img src="https://img.shields.io/badge/storage-SQLite%20%C2%B7%20Postgres-0D1026" alt="SQLite or Postgres">
   <img src="https://img.shields.io/badge/license-AGPL--3.0%20%C2%B7%20MIT%20client-545A70" alt="AGPL-3.0 server, MIT client">

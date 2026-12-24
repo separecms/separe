@@ -4,6 +4,71 @@ All notable changes to Separe, a few lines per release for the people who use it
 
 ## [Unreleased]
 
+## [0.300.0] - 2026-12-24
+
+### Breaking
+- The analytics request log has a size limit, 5 GB for the server by default. On a server with a larger log, the oldest requests are deleted 24 hours after the upgrade; charts and counts stay.
+- An automation that runs as a chosen token is paused when the person who enabled it may no longer reach the datasets or document types the token reaches.
+- `--dry-run` on a subcommand without a dry run (`backup delete`, `backup prune`, `backup server create`, `instance on|off`, …) is an error instead of being ignored, and `separe migration run --json` over several datasets prints one JSON document.
+- Planned publishing runs only while whoever planned it may still publish it; otherwise it waits in the Inbox: publish it now, plan it again or cancel it.
+
+### Added
+- Allowed addresses: an instance admin can let people sign in and use the Studio only from chosen IP addresses, such as the office and its VPN. Off by default.
+- The analytics can be stored in Postgres, in the database of the content or in one of its own. SQLite stays the default.
+- `separe-server analytics setup` moves the analytics between SQLite and Postgres with their history.
+- `separe firewall block --json` stores the block. It printed the result without saving it.
+- The CLI prints tables, one `✓` line per change and counts in words in every command, and `--json` answers with JSON everywhere it is accepted, errors included.
+- GraphQL: a read-only GraphQL API for each dataset, made from the content model, with a GraphQL mode in the query screen and `separe graphql schema`. An optional module, off by default.
+- The user manual has six more pages: make a form, video and audio, automations, the dashboard, custom roles, and who can open or edit a document.
+- The user manual has a page about the Trash, and Help on the Trash opens it.
+- Share files by link: give one file or a selection of the media library, private files too, to someone without an account. The link has an expiry, can be revoked and counts opens and downloads.
+- The storage overview names the public files that nothing uses, and the file picker of a private document says which files stay public.
+- Analytics › Media shows which files websites ask for, how much data they send, which are missing and which websites show them.
+- A file's Traffic tab, the media library's sort by requests, and a filter for used files without a request in 90 days; agents get the same.
+- Removing somebody shows what they leave, and one person can take it over: planned publishing, restricted documents and, as drafts, fields that name them.
+- **Set a field…** replaces one person with another in bylines and person fields of many documents.
+- Releases show at a glance what goes live when: open releases by what needs attention and by date, and a release with its time, contents and check in one row above its documents.
+- **A second website** starts from Settings › Websites: names, what changes, and your existing documents stay on the first one
+- **Connect a website** asks whether an address is your website's new one or another website
+- Settings search finds what you came for: the words people use (2fa, sitemap, seo), single settings inside a page, and the settings of plugins. It opens the page at that setting, and continues in ⌘K when nothing fits.
+- Settings › Members starts with the people; one line above them says whether two-factor is required and who sees the emails.
+- Media: **Other files** is now **Attachments**: a tab that stays in place, says what it holds, and lists its files by where they came from.
+- The Studio shows the picture networks get for a page, and says why when there is none.
+- Share card templates made of blocks in the Studio, with a live preview, and fields such as a price on the card.
+- Share cards for lists and app pages, a picture of its own for one page, and Redraw for a page, a type or a website.
+- Separe alerts administrators when many sign-ins fail in a short time, on the server or against one account.
+- Organization administrators see the sign-ins and failed attempts of their members in Organization settings › Sign-ins.
+- Single sign-on: an organization lets people in with their account at Google Workspace, Microsoft Entra ID, Okta or another OpenID Connect provider, and can require it. Off until an administrator sets it up.
+- Clearer screens in the Studio: the start of Content with pictures and what is coming up, the rules of an automation in even columns with a list of values to click, the notification rules, the Share image tab and the overview of menus.
+- Images shared as they are reach social networks as 1200 × 630, cut around their focal point.
+- A limit on changes can name languages: a translator changes only their languages, and the editor opens in the first of them.
+- Personal agent tokens, connected apps and custom AI agents can have a limit of their own. It only narrows what their person may do.
+- A custom role, an organization role or a project token can be limited to some documents (one website, one office, a person's own listings) and to some fields.
+
+### Changed
+- The server answers requests while an analytics report runs and while old analytics data is deleted.
+- Share cards use an image's crop and hotspot, more scripts and readable colours, and are drawn two to three times as fast.
+- SEO › Share images is one page with the look, one list of where cards are made, and one Save.
+- An admin can change the share card template of a type whose schema sets one, and go back to the schema's.
+
+### Fixed
+- Edits of several people or tokens in the same millisecond all stay in a document's history, in the right order.
+- Closing a picker in a dialog on a busy computer could put the keyboard focus on a button behind the dialog.
+- An automation's request or a message to a chat channel could fail with a closed connection (`ECONNRESET`).
+- Submissions no longer offers "Create a form" in a project whose content types are managed in code, and says where to add the form.
+- The document picker shows the title of documents whose type names a localized title field, instead of "Untitled".
+- After an upgrade the update check asks the registry again within the hour, so `separe-server doctor` no longer names an old release as the latest.
+
+### Security
+- Behind a trusted proxy that writes a port or no address into `X-Forwarded-For`, a client can no longer choose the address Separe sees.
+- A request that may reach public addresses only could go out on an open connection to a private address of the same name.
+
+### Plugins
+- **Menus** (`menus`) 1.2.0 → 1.3.0 ([changelog](https://github.com/separecms/separe/blob/v0.300.0/plugins/menus/CHANGELOG.md))
+- **SEO** (`seo`) 3.32.0 → 3.33.0 ([changelog](https://github.com/separecms/separe/blob/v0.300.0/plugins/seo/CHANGELOG.md))
+
+[Detailed notes for 0.300.0](docs/releases/0.300.0.md)
+
 ## [0.251.0] - 2026-12-23
 
 ### Breaking

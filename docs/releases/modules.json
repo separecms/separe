@@ -1,8 +1,8 @@
 {
   "format": 1,
   "kind": "modules",
-  "version": "0.251.0",
-  "date": "2026-12-23",
+  "version": "0.300.0",
+  "date": "2026-12-24",
   "categories": [
     {
       "id": "ai",
@@ -232,6 +232,17 @@
       },
       "changelog": [
         {
+          "version": "0.300.0",
+          "date": "2026-12-24",
+          "notes": "docs/releases/0.300.0.md",
+          "entries": [
+            {
+              "kind": "Breaking",
+              "text": "An automation that runs as a chosen token is paused when the person who enabled it may no longer reach the datasets or document types the token reaches."
+            }
+          ]
+        },
+        {
           "version": "0.213.0",
           "date": "2026-12-22",
           "notes": "docs/releases/0.213.0.md",
@@ -396,7 +407,39 @@
         "path": "docs/self-hosting/analytics.md",
         "url": "https://separe.dev/docs/self-hosting/analytics"
       },
-      "changelog": []
+      "changelog": [
+        {
+          "version": "0.300.0",
+          "date": "2026-12-24",
+          "notes": "docs/releases/0.300.0.md",
+          "entries": [
+            {
+              "kind": "Breaking",
+              "text": "The analytics request log has a size limit, 5 GB for the server by default. On a server with a larger log, the oldest requests are deleted 24 hours after the upgrade; charts and counts stay."
+            },
+            {
+              "kind": "Changed",
+              "text": "The server answers requests while an analytics report runs and while old analytics data is deleted."
+            },
+            {
+              "kind": "Added",
+              "text": "The analytics can be stored in Postgres, in the database of the content or in one of its own. SQLite stays the default."
+            },
+            {
+              "kind": "Added",
+              "text": "`separe-server analytics setup` moves the analytics between SQLite and Postgres with their history."
+            },
+            {
+              "kind": "Added",
+              "text": "Analytics › Media shows which files websites ask for, how much data they send, which are missing and which websites show them."
+            },
+            {
+              "kind": "Added",
+              "text": "A file's Traffic tab, the media library's sort by requests, and a filter for used files without a request in 90 days; agents get the same."
+            }
+          ]
+        }
+      ]
     },
     {
       "name": "profiles",
@@ -526,6 +569,37 @@
             {
               "kind": "Added",
               "text": "Settings › Feeds has three tabs: Website feeds, Custom feeds and Delivery. One guide covers them all, and every feed address stays the same."
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "graphql",
+      "title": "GraphQL API",
+      "summary": "A read-only GraphQL API for each dataset, next to GROQ",
+      "description": "A read-only GraphQL address for each dataset, for websites and tools that speak GraphQL. The GraphQL schema is made from the content model: a type per document and object type, lists with filters and order, references, images and languages. Each caller sees only the types and fields it may read. It uses the tokens, perspectives, limits and cache of the query API. GROQ can ask for more and stays the first choice for agents.",
+      "whenOff": "GROQ queries, the SDK and the content model work as before. The GraphQL routes answer 404 module_disabled, the Studio's query screen has no GraphQL mode, and the GraphQL library is not loaded.",
+      "offSummary": "The GraphQL address stops answering, and the GraphQL mode of the query screen is hidden. GROQ queries keep working.",
+      "category": "website",
+      "requires": [],
+      "defaultOn": false,
+      "instanceOnly": false,
+      "manage": null,
+      "docs": {
+        "page": "guides/graphql",
+        "path": "docs/guides/graphql.md",
+        "url": "https://separe.dev/docs/guides/graphql"
+      },
+      "changelog": [
+        {
+          "version": "0.300.0",
+          "date": "2026-12-24",
+          "notes": "docs/releases/0.300.0.md",
+          "entries": [
+            {
+              "kind": "Added",
+              "text": "GraphQL: a read-only GraphQL API for each dataset, made from the content model, with a GraphQL mode in the query screen and `separe graphql schema`. An optional module, off by default."
             }
           ]
         }

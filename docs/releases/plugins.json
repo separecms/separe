@@ -1,8 +1,8 @@
 {
   "format": 1,
   "kind": "plugins",
-  "version": "0.251.0",
-  "date": "2026-12-23",
+  "version": "0.300.0",
+  "date": "2026-12-24",
   "plugins": [
     {
       "name": "ai-assets",
@@ -316,7 +316,7 @@
       "name": "menus",
       "title": "Menus",
       "description": "Navigation menus: menu documents with nested items (a page, a URL, an email, a phone number or a file), named locations the website declares (header, footer, …) with a menu per site, a tree editor with drag between levels and keyboard moves, notices for items whose page is gone, and a helper that returns a location's menu with resolved URLs.",
-      "version": "1.2.0",
+      "version": "1.3.0",
       "icon": "./icon.svg",
       "iconUrl": "data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHdpZHRoPSIyNCIgaGVpZ2h0PSIyNCIgdmlld0JveD0iMCAwIDI0IDI0IiBmaWxsPSJub25lIiBzdHJva2U9ImN1cnJlbnRDb2xvciIgc3Ryb2tlLXdpZHRoPSIyIiBzdHJva2UtbGluZWNhcD0icm91bmQiIHN0cm9rZS1saW5lam9pbj0icm91bmQiPgogIDxyZWN0IHg9IjMiIHk9IjMiIHdpZHRoPSIxOCIgaGVpZ2h0PSI1IiByeD0iMS41Ii8+CiAgPHBhdGggZD0iTTcgMTJoMTAiLz4KICA8cGF0aCBkPSJNMTAgMTZoNyIvPgogIDxwYXRoIGQ9Ik0xMCAyMGg3Ii8+CiAgPHBhdGggZD0iTTcgMTJ2OGgxIi8+Cjwvc3ZnPg==",
       "category": "content",
@@ -456,6 +456,11 @@
       "readme": true,
       "changelog": [
         {
+          "version": "1.3.0",
+          "date": "2026-12-24",
+          "markdown": "### Changed\n- **A request without `site` gets the first site** in a project with several sites, so a website keeps its menus when the project gets a second one. The error `menus_site_required` is gone.\n- **The Menus page** shows the places of each website side by side, with the items of each menu as a tree with their addresses. An empty place has **Create a menu** and **Use an existing one**."
+        },
+        {
           "version": "1.2.0",
           "date": "2026-12-21",
           "markdown": "### Changed\n- **The Menus page uses the width of the window**, like every tool page in the Studio: its title starts at the same left edge as the built-in tools instead of in a centred column."
@@ -476,7 +481,7 @@
       "name": "seo",
       "title": "SEO",
       "description": "Search, AI visibility and share images for websites: meta fields and content analysis, sitemap and robots.txt, llms.txt and Markdown pages for AI assistants, structured data, and generated share cards.",
-      "version": "3.32.0",
+      "version": "3.33.0",
       "icon": "./icon.svg",
       "iconUrl": "data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHdpZHRoPSIyNCIgaGVpZ2h0PSIyNCIgdmlld0JveD0iMCAwIDI0IDI0IiBmaWxsPSJub25lIiBzdHJva2U9ImN1cnJlbnRDb2xvciIgc3Ryb2tlLXdpZHRoPSIyIiBzdHJva2UtbGluZWNhcD0icm91bmQiIHN0cm9rZS1saW5lam9pbj0icm91bmQiPgogIDxjaXJjbGUgY3g9IjEwLjUiIGN5PSIxMC41IiByPSI3LjUiLz4KICA8cGF0aCBkPSJtMjEgMjEtNS4yLTUuMiIvPgogIDxwYXRoIGQ9Ik03LjUgMTMuNXYtMSIvPgogIDxwYXRoIGQ9Ik0xMC41IDEzLjV2LTMiLz4KICA8cGF0aCBkPSJNMTMuNSAxMy41di01Ii8+Cjwvc3ZnPg==",
       "category": "seo",
@@ -623,12 +628,17 @@
         {
           "name": "seo_card_preview",
           "title": "Preview a card",
-          "description": "Render a document's card (draft or published), with templates or theme tokens to try."
+          "description": "Draw the card of a page (draft or published), with a template, blocks or theme tokens to try."
+        },
+        {
+          "name": "seo_card_template",
+          "title": "Save or delete a template",
+          "description": "Make, change or delete a template of blocks, with a count of the live pages it changes."
         },
         {
           "name": "seo_card_regenerate",
-          "title": "Regenerate cards",
-          "description": "Drop cached cards and render them again."
+          "title": "Give cards a new address",
+          "description": "For a network that still shows an old picture: one page, a type, a website or every card."
         },
         {
           "name": "seo_card_types",
@@ -827,6 +837,7 @@
         "routes": [
           "GET /plugins/seo/:pid/robots",
           "GET /plugins/seo/:pid/robots.txt",
+          "GET /plugins/seo/:pid/share",
           "GET /plugins/seo/:pid/meta",
           "GET /plugins/seo/:pid/site",
           "GET /plugins/seo/:pid/news-sitemap.xml",
@@ -855,10 +866,14 @@
           "GET /plugins/seo/:pid/hits",
           "POST /plugins/seo/:pid/hits",
           "GET /plugins/seo/:pid/card/:dataset/:file",
+          "GET /plugins/seo/:pid/card-page/:dataset/:file",
           "GET /plugins/seo/:pid/cards/info",
           "GET /plugins/seo/:pid/cards/preview",
           "GET /plugins/seo/:pid/cards/templates",
           "POST /plugins/seo/:pid/cards/regenerate",
+          "PUT /plugins/seo/:pid/cards/templates/:name",
+          "DELETE /plugins/seo/:pid/cards/templates/:name",
+          "PUT /plugins/seo/:pid/cards/settings",
           "POST /plugins/seo/:pid/cards/fonts/google"
         ],
         "mcpTools": [
@@ -876,6 +891,7 @@
           "seo_crawler_hits",
           "seo_card_templates",
           "seo_card_preview",
+          "seo_card_template",
           "seo_card_regenerate",
           "seo_card_types",
           "seo_card_font"
@@ -898,8 +914,7 @@
           ],
           "fieldComponents": [
             "seoAppliesTo",
-            "seoSitemap",
-            "ogAppliesTo"
+            "seoSitemap"
           ],
           "dashboardWidgets": [
             "score",
@@ -939,6 +954,11 @@
       "source": "plugins/seo",
       "readme": true,
       "changelog": [
+        {
+          "version": "3.33.0",
+          "date": "2026-12-24",
+          "markdown": "### Added\n- **What networks show.** The **Share image** tab shows the page as Facebook, LinkedIn and X show it once the draft is published, and where the picture comes from. **SEO analysis** and an empty **Social image** field show the same picture (`GET /plugins/seo/:projectId/share`).\n- **Notes on a card.** The preview, `seo_card_preview` and `/cards/preview?json=1` say what a card leaves out: emoji, letters no font has, a missing title.\n- **Warnings about a template.** The Share images page and `seo_card_templates` list styles, fonts and colours of a schema template that are not drawn, and a type whose template does not exist.\n- **More scripts.** Greek, Cyrillic, Vietnamese, Hebrew and Thai are drawn without a font of your own. Hebrew and Arabic start at the right.\n- `{{theme.onAccent}}` in templates: a text colour people can read on the accent colour. The Split template uses it.\n- **Templates of blocks** (`cardTemplates`): logo, texts, author, date, a line and fields of the type, saved in the project. The builder shows the card of a real page while you edit, and moves blocks with the mouse or the keyboard. A private field, or one a page hides, is never drawn.\n- **`seo_card_template`** saves, changes and deletes one, with a dry run, a revision and warnings. `seo_card_preview` tries an unsaved `layout`.\n- **Cards for pages without a document** (`cardPages`): the list of a type, a page of the app, the start page. Off by default.\n- **Own picture** and **Redraw** on the **Share image** tab, and a preview of chat apps.\n- **Redraw…** on the Share images page: one page, a type, a website or everything, with the number of pages before you click.\n- Share images keep to a role's or token's limit on changes. The **Share image** tab shows a page's own picture as read-only when its SEO field cannot be changed. **Redraw** and `seo_card_regenerate` refuse pages outside the limit (`seo_document_out_of_scope`).\n\n### Changed\n- **The Share image tab** shows the whole picture first, with **Open full size** (a large window with the original photo next to it), **Download** and **Copy address**. Next to it: the original photo, the template and where each text comes from. The previews of Facebook and LinkedIn, X and chat apps stand side by side.\n- **Satori 0.67.1** draws the cards, two to three times as fast. With Satori installed by hand next to `@separecms/server`, install this version.\n- **Crop and hotspot** of an image decide what the card shows of it.\n- **Many cards at once.** 64 requests wait for up to 8 seconds, previews go first and projects take turns. A refused request gets `Retry-After`.\n- **The cache of cards** drops the least recently used ones, beyond 5,000 per project and 2 GB per server.\n- A card without a title shows the site's name, never the document's id.\n- **The Share images page** has one list, **Where cards are made**, for types and pages, and one **Save** for everything. It says when somebody else changed the same setting.\n- **`seo_card_regenerate`** gives cards a new address and says how many pages change. It takes `site` and `pageKey`; `limit` is gone.\n- **`seo_card_preview`** returns the picture as an MCP image; `includeImage: false` leaves it out.\n- Shorter descriptions of the MCP tools. The [skill](skills/seo/SKILL.md) has the details.\n- **A template chosen for a type wins over the one of its schema** (`typeTemplates` before `options.og.template`). The schema's template is what the type starts with, and **From the schema** goes back to it. A row in `typeTemplates` for such a type had no effect before and counts now: remove it to keep the schema's template.\n- `seo_card_templates` names the schema's template of a type in `template.schema`.\n- **All templates** says what a click does, and starts a new template for the type.\n\n### Fixed\n- **An image that is shared as it is** (a page's own picture, its main image, the picture of the website) goes to networks as a JPEG of 1200 × 630, cut by its crop and focal point. Before, networks got the uploaded file and cut it around the middle. Structured data still names the uploaded image.\n- **Share images:** a click in the page picker right after typing could choose another page, because the list changed under the pointer.\n- The metadata of a private dataset names no share picture, because a network cannot fetch it. The Studio and `noPicture` in `/meta` say why.\n- Unpublishing or changing a document purges its card at a CDN that purges by cache tags.\n- Long words break instead of running out of the card, and the logo for dark backgrounds is used where the logo stands on a dark colour.\n- The previews of the document tabs follow an edit as soon as it is saved.\n- The **Share image** tab says **the default** for a type that uses the project's default template."
+        },
         {
           "version": "3.32.0",
           "date": "2026-12-23",
