@@ -373,6 +373,28 @@ export class SqliteContentStore implements ContentStore {
       version: String(r.document_id).startsWith('drafts.') ? 'draft' as const : 'published' as const }))
   }
 
+  lastRevisionOf(ds: Dataset, ids: readonly string[], kinds: readonly string[], limit: number): Map<string, string> {
+    const out = new Map<string, string>()
+    const bases = [...new Set(ids)]
+    for (let i = 0; i < bases.length; i += 500) {
+      const part = bases.slice(i, i + 500)
+      const found = new Map<string, { n: number; at: string | null }>()
+      const rows = stmt(this.db, `SELECT document_id, COUNT(*) AS n, MAX(CASE WHEN snapshot IS NOT NULL AND kind IN (${kinds.map(() => '?').join(',')}) THEN created_at END) AS at
+        FROM revisions WHERE dataset_id = ? AND ${inJson(this.db, 'document_id')} GROUP BY document_id`)
+        .all(...kinds, ds.id, JSON.stringify(part.flatMap((id) => [id, `drafts.${id}`]))) as { document_id: string; n: number; at: string | null }[]
+      for (const r of rows) {
+        const base = baseOf(r.document_id), f = found.get(base)
+        found.set(base, { n: (f?.n ?? 0) + Number(r.n), at: f?.at && (!r.at || f.at > r.at) ? f.at : r.at })
+      }
+      for (const [id, f] of found) {
+        // With more revisions than the limit, the newest of these kinds may be older than the ones that count.
+        const at = f.n <= limit ? f.at : this.history(ds, id, limit).find((r) => kinds.includes(r.kind) && !r.deleted)?.createdAt
+        if (at) out.set(id, at)
+      }
+    }
+    return out
+  }
+
   writesTo(ds: Dataset, ids: readonly string[], from: string): Map<string, WriteLogEntry[]> | null {
     // One index range (transactions_dataset: dataset, time). A few ids are matched in SQL first; the ids of each write
     // are compared exactly.
