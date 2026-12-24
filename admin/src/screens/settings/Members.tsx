@@ -13,7 +13,7 @@ import { SeeAsMenuItem } from '@/components/app/SeeAs' // TES-493
 import { useState } from 'react'
 import { Link, useNavigate } from 'react-router'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { Download, FileJson, FileSpreadsheet, Hand, IdCard, Loader2, Mail, MoreHorizontal, ShieldCheck, UserCog, UserMinus, UserPlus, Users } from 'lucide-react'
+import { Download, FileJson, FileSpreadsheet, Filter, Hand, IdCard, Loader2, Mail, MoreHorizontal, ShieldCheck, UserCog, UserMinus, UserPlus, Users } from 'lucide-react'
 import { toast } from 'sonner'
 import { useProject } from '@/lib/project'
 import { useAuth } from '@/lib/auth'
