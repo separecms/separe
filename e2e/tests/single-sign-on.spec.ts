@@ -159,7 +159,7 @@ test('required: a password opens it after the account is connected; a refusal ha
   }
   // The Query screen is open while the organization closes: GROQ and GraphQL both show the way to the provider.
   const { project } = await ok<{ project: { id: string } }>(await page.request.post(`/v1/organizations/${oid}/projects`, { headers, data: { name: `Site ${name}` } }))
-  await page.goto(`/admin/p/${project.id}/production/query?query=${encodeURIComponent('*[0...1]')}`)
+  await page.goto(`/admin/p/${project.id}/production/query?perspective=drafts&query=${encodeURIComponent('*[0...1]')}`) // drafts: what is published is public
   await expect(page.getByRole('list', { name: 'Run statistics' })).toBeVisible()
   await send('PATCH', at, { emergency: [boss.id], required: true, code: await code() })
   const result = page.getByRole('region', { name: 'Result' })
