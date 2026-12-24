@@ -1,6 +1,7 @@
 // The messages of the assistant's chat: the person's messages with their files, the answers (AnswerTurn), where the persona
 // changed, and the scroll: the newest message stays in view until the person scrolls up to read; "Latest" brings them
-// back down. Loading, a failed load and the empty chat (`empty`) take the messages' place.
+// back down. Loading, a failed load and the empty chat (`empty`) take the messages' place. In Craft (`page`) they are one
+// reading column in the middle of the screen.
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { ArrowDown } from 'lucide-react'
 import { ErrorState } from '@/components/app/StateScreen'
@@ -11,7 +12,10 @@ import { AnswerTurn } from './AnswerTurn'
 import { MessageAttachments } from './Attachments'
 import type { Chat } from './useAssistantChat'
 
-export function ChatMessages({ chat, visible = true, empty }: { chat: Chat; /** The chat is on screen (shown again, it starts at the newest message). */ visible?: boolean; empty: ReactNode }) {
+/** The width of Craft's reading column and its message box. */
+export const COLUMN = 'mx-auto w-full max-w-[47.5rem]'
+
+export function ChatMessages({ chat, visible = true, empty, page, after }: { chat: Chat; /** Under the last answer. */ after?: ReactNode; /** Craft: a reading column, larger text. */ page?: boolean; /** The chat is on screen (shown again, it starts at the newest message). */ visible?: boolean; empty: ReactNode }) {
   const { turns, streaming, conversationId } = chat
   // The latest message is in view on every new turn and whenever the chat is shown again (opened, restored from
   // minimized, back from the conversation list): the sheet mounts its content anew, so the scroll position starts at the top.
@@ -38,12 +42,12 @@ export function ChatMessages({ chat, visible = true, empty }: { chat: Chat; /** 
   }, [turns, visible])
   return (
     <div className="relative flex min-h-0 flex-1 flex-col">
-      <div ref={scroller} onScroll={onScroll} className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-3 py-3" aria-live="polite" aria-busy={streaming} data-testid="assistant-messages">
-        {chat.loading && !turns.length ? <div className="space-y-3" aria-label="Loading the conversation"><Skeleton className="ml-auto h-9 w-2/3" /><Skeleton className="h-20 w-full" /></div>
-          : conversationId && chat.loadError && !turns.length ? <ErrorState size="compact" title="Could not load the conversation" error={chat.loadError} onRetry={chat.reload} />
+      <div ref={scroller} onScroll={onScroll} className={cn('min-h-0 flex-1 overflow-y-auto overscroll-contain', page ? 'px-6 pt-6 pb-10' : 'px-3 py-3')} {...(page ? { role: 'region', 'aria-label': 'Conversation', tabIndex: 0 } : { 'aria-live': 'polite' as const })} aria-busy={streaming} data-testid="assistant-messages">
+        {chat.loading && !turns.length ? <div className={cn('space-y-3', page && COLUMN)} aria-label="Loading the conversation"><Skeleton className="ml-auto h-9 w-2/3" /><Skeleton className="h-20 w-full" /></div>
+          : conversationId && chat.loadError && !turns.length ? <ErrorState size="compact" title="Could not load the conversation" error={chat.loadError} onRetry={chat.reload} className={page ? COLUMN : undefined} />
           : !turns.length ? empty
           : (
-            <ol className="space-y-4">
+            <ol className={page ? cn(COLUMN, 'space-y-8') : 'space-y-4'} data-chat-page={page || undefined}>
               {turns.map((t, i) => {
                 // TES-777: where the person switched the persona (their message carries the one it was sent with).
                 const before = t.role === 'user' && t.persona ? turns.slice(0, i).reverse().find((x) => x.role === 'user' && x.persona)?.persona : undefined
@@ -56,11 +60,12 @@ export function ChatMessages({ chat, visible = true, empty }: { chat: Chat; /** 
                     )}
                     {t.role === 'user' && !!t.attachments?.length && <MessageAttachments items={t.attachments} urlOf={chat.api.attachmentUrl} />}
                     {t.role === 'user'
-                      ? <div className="max-w-[85%] rounded-2xl rounded-br-md bg-primary px-3 py-2 text-sm whitespace-pre-wrap text-primary-foreground" data-testid="assistant-user-message">{t.content}</div>
+                      ? <div className={cn('max-w-[85%] rounded-2xl whitespace-pre-wrap', page ? 'bg-muted px-4 py-2.5 text-[15px] leading-relaxed [overflow-wrap:anywhere]' : 'rounded-br-md bg-primary px-3 py-2 text-sm text-primary-foreground')} data-testid="assistant-user-message">{t.content}</div>
                       : <AnswerTurn turn={t} chat={chat} onRetry={!streaming && !chat.paused && i === turns.length - 1 ? () => chat.retry(t) : undefined} />}
                   </li>
                 )
               })}
+              {after && <li>{after}</li>}
             </ol>
           )}
       </div>

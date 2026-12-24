@@ -10,7 +10,6 @@ import { toast } from 'sonner'
 import { useProject } from '@/lib/project'
 import { ApiError, describeError } from '@/lib/api'
 import { agentKeys } from '@/lib/agent'
-import { assistantKeys } from '@/lib/assistant'
 import { SaveBar } from '@/components/app/SaveBar'
 import { agentsApi, instructionKeys, useInstructionList, type AiAgent, type Instruction, type InstructionDraft, type InstructionScope } from '@/lib/instructions'
 import { Badge } from '@/components/ui/badge'
@@ -101,7 +100,7 @@ function AgentCard({ agent: a, canWrite, previewTo, rows, loading, error, onRetr
   const refresh = async () => {
     await qc.invalidateQueries({ queryKey: instructionKeys.agents(p.pid) })
     void qc.invalidateQueries({ queryKey: agentKeys.status(p.pid) })
-    void qc.invalidateQueries({ queryKey: assistantKeys.status(p.pid, p.ds) })
+    void qc.invalidateQueries({ queryKey: ['assistant-status', p.pid] }) // the panel's and Craft's
     void qc.invalidateQueries({ queryKey: ['ai-gov'] })
   }
   const save = async () => {

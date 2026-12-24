@@ -19,8 +19,10 @@ import { fmtTokens, fmtUsd } from '@/lib/ai-governance'
 import { ApiError } from '@/lib/api'
 import { citationPath, DOCS_DATASET, totalsLabel, type Citation, type ContextNote, type MemoryCard, type Proposal, type RunSummary, type Totals } from '@/lib/assistant'
 import { turnErrorNext, type TurnError, type TurnErrorWho } from '@/lib/assistant-errors'
+import { cardAnchor } from '@/lib/craft'
 import { cn } from '@/lib/utils'
 import { AssistantMarkdown, CiteNumber, keepChat } from './AssistantMarkdown'
+import { ApplyAll } from './ApplyAll'
 import { CallCard } from './CallCard'
 import { ProposalCard } from './ProposalCard'
 import { RememberCard } from './RememberCard'
@@ -60,6 +62,8 @@ export function AnswerTurn({ turn: t, chat, onRetry }: { turn: Turn; chat: Chat;
   const name = chat.status.name
   const pathOf = (pr: Proposal) => (pr.kind === 'schema' ? `/p/${pid}/${pr.dataset}/schema/${pr.type}?edit=1` : `/p/${pid}/${pr.dataset}/content/${pr.type}/${pr.documentId}`)
   const line = liveLine(t)
+  const craft = chat.surface === 'craft' // TES-1000: its list of changes goes to the cards
+  const anchor = (id: string) => (craft ? cardAnchor(id) : undefined)
   const card = (stepId: string | null, c: MemoryCard, editable = false) => (
     <RememberCard key={stepId ?? 'manual'} card={memory.view(c)} pid={pid} ds={ds} editable={editable} busy={!!t.streaming || memory.busy === (stepId ?? t.key)}
       onSave={(target, text) => void memory.save(t, stepId, target, text)} onDismiss={() => void memory.save(t, stepId, 'dismiss')} onUndo={() => void memory.undo(t, stepId, c)} />
@@ -74,12 +78,13 @@ export function AnswerTurn({ turn: t, chat, onRetry }: { turn: Turn; chat: Chat;
       {/* TES-934: one line that says what it is doing now; the finished steps are above it. LiveStatus reads it out. */}
       {line && <div className="flex min-w-0 items-center gap-2 text-xs text-muted-foreground" data-testid="assistant-doing"><Loader2 className="size-3.5 shrink-0 animate-spin motion-reduce:animate-none" aria-hidden /><span className="min-w-0 truncate" title={line}>{line}…</span></div>}
       {t.proposals.map((pr) => pr.kind === 'schema' && pr.schema
-        ? <SchemaProposalCard key={pr.id} proposal={{ ...pr, schema: pr.schema }} href={pathOf(pr)} tasksHref={`/p/${pid}/${pr.dataset}/inbox?tab=tasks&view=review`} busy={busy?.id === pr.id && busy.kind !== 'run' && busy.kind !== 'cancel' ? busy.kind : null} onApply={(o) => void chat.decide(pr, 'apply', o)} onDiscard={() => void chat.decide(pr, 'discard')} onRequest={() => void chat.request(pr)} onUndo={() => void chat.undo(pr)} name={name} termsHref={(x) => `/p/${pid}/${pr.dataset}/content/${encodeURIComponent(x)}`} />
-        : <ProposalCard key={pr.id} proposal={pr} name={name} href={pathOf(pr)} readOnly={false} busy={busy?.id === pr.id && (busy.kind === 'apply' || busy.kind === 'discard') ? busy.kind : null} onApply={(paths) => void chat.decide(pr, 'apply', paths ? { paths } : {})} onDiscard={() => void chat.decide(pr, 'discard')} />)}
+        ? <SchemaProposalCard key={pr.id} anchor={anchor(pr.id)} proposal={{ ...pr, schema: pr.schema }} href={pathOf(pr)} tasksHref={`/p/${pid}/${pr.dataset}/inbox?tab=tasks&view=review`} busy={busy?.id === pr.id && busy.kind !== 'run' && busy.kind !== 'cancel' ? busy.kind : null} onApply={(o) => void chat.decide(pr, 'apply', o)} onDiscard={() => void chat.decide(pr, 'discard')} onRequest={() => void chat.request(pr)} onUndo={() => void chat.undo(pr)} name={name} termsHref={(x) => `/p/${pid}/${pr.dataset}/content/${encodeURIComponent(x)}`} />
+        : <ProposalCard key={pr.id} anchor={anchor(pr.id)} proposal={pr} name={name} href={pathOf(pr)} readOnly={false} busy={busy?.id === pr.id && (busy.kind === 'apply' || busy.kind === 'discard') ? busy.kind : null} onApply={(paths) => void chat.decide(pr, 'apply', paths ? { paths } : {})} onDiscard={() => void chat.decide(pr, 'discard')} />)}
       {t.steps.filter((s) => s.held).map((s) => (
-        <CallCard key={s.held!.approvalId} call={s.held!} {...(pid ? { to: (...x: (string | undefined)[]) => `/p/${pid}/${ds}/${x.map((s) => encodeURIComponent(s ?? '')).join('/')}`, dataset: ds, onNavigate: keepChat } : {})} appliesFirst={appliesFirst(s.held!)} secrets={secrets[s.held!.approvalId]} busy={busy?.id === s.held!.approvalId && (busy.kind === 'run' || busy.kind === 'cancel') ? busy.kind : null}
+        <CallCard key={s.held!.approvalId} anchor={anchor(s.held!.approvalId)} call={s.held!} {...(pid ? { to: (...x: (string | undefined)[]) => `/p/${pid}/${ds}/${x.map((s) => encodeURIComponent(s ?? '')).join('/')}`, dataset: ds, onNavigate: keepChat } : {})} appliesFirst={appliesFirst(s.held!)} secrets={secrets[s.held!.approvalId]} busy={busy?.id === s.held!.approvalId && (busy.kind === 'run' || busy.kind === 'cancel') ? busy.kind : null}
           onRun={() => void chat.decideCall(s.held!, 'run')} onCancel={() => void chat.decideCall(s.held!, 'cancel')} />
       ))}
+      {craft && <ApplyAll turn={t} chat={chat} />}
       {t.citations.length > 0 && <Sources citations={t.citations} />}
       {t.error && <div data-testid="assistant-error" data-code={t.error.code}><TurnErrorView error={t.error} who={errorWho} onRetry={t.retried ? undefined : onRetry} /></div>}
       {t.stopped && !t.error && <p className="flex items-center gap-1.5 text-[11px] text-muted-foreground" role="status" data-testid="assistant-stopped"><Square className="size-2.5 fill-current" aria-hidden />Stopped{t.content ? '' : ' before an answer'}

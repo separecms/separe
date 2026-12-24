@@ -9,7 +9,7 @@ import { useAuth } from '@/lib/auth'
 import { storage, useShortcut } from '@/lib/hooks'
 import { comboCaps, SHORTCUTS } from '@/lib/shortcuts'
 import { isMac } from '@/components/app/common'
-import { ASSISTANT_CLOSED, assistantDockStore, assistantDocStore, assistantLabel, assistantShown, assistantStore, chatInView, openAssistant, scopeId, useAssistantScope, useAssistantStatus, type AssistantPanelState, type DocContext } from '@/lib/assistant'
+import { ASSISTANT_CLOSED, assistantDockStore, assistantDocStore, assistantLabel, assistantShown, assistantStore, chatInView, craftStore, openAssistant, scopeId, useAssistantScope, useAssistantStatus, type AssistantPanelState, type DocContext } from '@/lib/assistant'
 import { Button } from '@/components/ui/button'
 import { AssistantIcon, CountBadge } from './AssistantDock'
 
@@ -40,14 +40,18 @@ export function AssistantHost() {
   }, [key, state])
   // 2026-12-10: the chat on screen has nothing unread (whichever way it opened: the pill, the docked button, Ask, ⌘K).
   useEffect(() => { if (chatInView(state) && state.unread) assistantStore.set((s) => ({ ...s, unread: 0 })) }, [state])
-  // TES-786: ⌘J opens the chat, or closes it while it is on screen.
+  // TES-1000: one chat at a time. While Craft is open the panel is away: a chat that was on screen waits minimized (an
+  // answer that still comes goes on in it), and comes back when the person leaves Craft.
+  const craft = craftStore.use().open
+  useEffect(() => { if (craft) assistantStore.set((s) => (chatInView(s) ? { ...s, minimized: true } : s)) }, [craft, state.open])
+  // TES-786: ⌘J opens the chat, or closes it while it is on screen; in Craft it goes to the message box.
   useShortcut('assistant', (e) => {
     e.preventDefault()
     if (chatInView(assistantStore.get())) assistantStore.set((s) => ({ ...s, open: false, minimized: false, docked: false }))
     else openAssistant()
   }, assistantShown(status.data))
   if (!used || !assistantShown(status.data)) return null
-  return <Suspense fallback={null}><AssistantPanel status={status.data} scope={scope} /></Suspense>
+  return <Suspense fallback={null}><AssistantPanel status={status.data} scope={scope} away={craft} /></Suspense>
 }
 
 /** The "Ask <name>" button of the top bar, shown only when the assistant is available: an icon with "Ask" from
@@ -59,7 +63,8 @@ export function AssistantButton() {
   const status = useAssistantStatus(scope)
   const s = assistantStore.use()
   const bars = assistantDockStore.use()
-  if (!assistantShown(status.data)) return null
+  const craft = craftStore.use().open
+  if (craft || !assistantShown(status.data)) return null // TES-1000: Craft is the chat then
   const here = !s.open || (s.minimized && s.docked && bars.length === 0)
   const running = here && s.running
   const unread = here ? s.unread : 0

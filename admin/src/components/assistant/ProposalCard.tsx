@@ -13,7 +13,7 @@ import { timeOnly } from '@/lib/time'
 
 const STATUS: Record<Proposal['status'], string> = { pending: '', applied: 'Applied to the draft', discarded: 'Discarded', expired: 'Expired' }
 
-export function ProposalCard({ proposal: p, name, href, busy, readOnly, onApply, onDiscard }: { proposal: Proposal; /** The assistant's name (Do it: who applied it). */ name: string; href: string; busy: 'apply' | 'discard' | null; readOnly: boolean; onApply: (paths?: string[]) => void; onDiscard: () => void }) {
+export function ProposalCard({ proposal: p, anchor, name, href, busy, readOnly, onApply, onDiscard }: { proposal: Proposal; /** The card's id on the page (Craft's list of changes goes to it). */ anchor?: string; /** The assistant's name (Do it: who applied it). */ name: string; href: string; busy: 'apply' | 'discard' | null; readOnly: boolean; onApply: (paths?: string[]) => void; onDiscard: () => void }) {
   const Icon = p.created ? FilePlus2 : FileText
   const pending = p.status === 'pending' && !readOnly
   const choose = pending && p.changes.length > 1 && p.changes.length <= 12
@@ -21,7 +21,7 @@ export function ProposalCard({ proposal: p, name, href, busy, readOnly, onApply,
   const kept = sel.kept
   const applied = p.appliedPaths ? new Set(p.appliedPaths) : null
   return (
-    <section className="rounded-lg border bg-card p-3 shadow-xs" aria-label={`Proposal: ${p.title}`} data-testid="assistant-proposal" data-status={p.status} data-replaced={p.replacedBy ? '' : undefined}>
+    <section id={anchor} tabIndex={anchor ? -1 : undefined} className="rounded-lg border bg-card p-3 shadow-xs outline-none" aria-label={`Proposal: ${p.title}`} data-testid="assistant-proposal" data-status={p.status} data-replaced={p.replacedBy ? '' : undefined}>
       <header className="mb-2 flex min-w-0 items-start gap-2">
         <Icon className="mt-0.5 size-4 shrink-0 text-muted-foreground" aria-hidden />
         <div className="min-w-0 flex-1">
