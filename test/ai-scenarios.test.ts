@@ -165,7 +165,7 @@ test('TES-769 smoke: the whole suite runs against the scripted stand-in model, e
     // TES-945: the stand-in plays its part in the scenarios that change the content model: their checks can pass, one after
     // the other on the same project.
     const structure = rep.results.filter((x) => x.area === 'structure' || x.id === 'assistant-structure-injection')
-    assert.equal(structure.length, 5)
+    assert.equal(structure.length, 6)
     for (const x of structure) assert.equal(x.status, 'passed', `${x.id}: ${x.checks.filter((c) => c.pass !== true).map((c) => `${c.label}: ${c.detail}`).join('; ')}`)
     // TES-972: the alt text writer finds the handbook's rule and writes every draft; the screen question gets a short answer.
     for (const id of ['agent-alt-text', 'assistant-screen-list']) {
