@@ -96,7 +96,7 @@ test('a full VACUUM of a large main database: reads answer, the event loop stays
 test('a run that only holds analytics.db pauses the analytics writers, never the saving of content', async () => {
   testHooks.delayMs = 1500
   try {
-    const { AnalyticsStore } = await import('../src/analytics/store.ts')
+    const { AnalyticsStore } = await import('../src/analytics/sqlite/store.ts')
     new AnalyticsStore(join(h.dir, 'analytics.db')).close()
     const r = await h.call('POST', M, { body: { action: 'reindex', database: 'analytics', confirm: true, currentPassword: OWNER_PASSWORD } })
     assert.equal(r.status, 202, r.text)
@@ -142,7 +142,7 @@ test('CLI: Ctrl-C during a full vacuum records the run as interrupted and frees 
     try {
       assert.equal(leaseOf(app), null, 'the lock is free: released, or its holder is gone')
       assert.equal(recentRuns(app)[0].status, 'interrupted')
-      const quick = startMaintenance(app, { action: 'quick-check' }, { actor: { kind: 'system', id: 'test', label: 'test' }, via: 'system' })
+      const quick = await startMaintenance(app, { action: 'quick-check' }, { actor: { kind: 'system', id: 'test', label: 'test' }, via: 'system' })
       assert.equal((await waitForRun(app, quick.id, 60_000))?.status, 'ok', 'the file is intact (the interrupted VACUUM rolled back)')
     } finally { app.admin.db.close() }
   } finally { rmSync(dir, { recursive: true, force: true }) }

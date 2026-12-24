@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-23
+updated: 2026-12-24
 ---
 
 # Install and configure
@@ -230,6 +230,8 @@ postgres://separe:password@db.internal:5432/separe
 
 The test connects and reports the server version, the user, the schema and whether the user may create tables there. It warns about connection poolers.
 
+Then it asks where the [analytics](analytics.md#keep-the-analytics-in-postgres) go (`--analytics`): an SQLite file (the default), the same Postgres, or another one.
+
 With `docker` and no URL, Postgres 17 runs in Docker Compose instead, with a generated password (`SEPARE_POSTGRES_PASSWORD`). A URL that points at `localhost` is refused with `docker`: inside the container that is the container itself.
 
 ### s3
@@ -311,6 +313,7 @@ Options:
 
 - **`--with <list>`**: any of `postgres`, `s3`, `docker`, `caddy`, `nginx`, `systemd` ([Options](#options-storage-and-deployment-files)).
 - **`--database-url <url>`**, **`--database-schema <name>`**: Postgres.
+- **`--analytics <where>`**: where the [analytics](analytics.md#keep-the-analytics-in-postgres) are stored. `sqlite` (default), `main` (the Postgres of the content, in a schema of its own), or `postgres` with the URL in the environment variable `SEPARE_ANALYTICS_DATABASE_URL`. `init` writes the setting and tests the connection.
 - **`--s3-url <url>`**: media in S3-compatible storage.
 - **`--domain <host>`**: the host name for TLS in the Caddyfile and `nginx.conf`, when the public URL is not `https://`.
 
@@ -397,6 +400,7 @@ The keys:
 - **`template`**: `"clean"` (default) or `"blog"`, the [starter schema](#separe-init).
 - **`with`**: an array of [options](#options-storage-and-deployment-files). Default `[]`.
 - **`databaseUrl`**, **`databaseSchema`**: `databaseUrl` starts with `postgres://`. It is required for `postgres`, unless `docker` runs Postgres in Compose.
+- **`analytics`**: `"sqlite"` (default), `"main"` or a `postgres://` URL: where the [analytics](analytics.md#keep-the-analytics-in-postgres) are stored. `"main"` needs `postgres`.
 - **`s3Url`**: required for `s3`.
 - **`domain`**: the host name for the Caddyfile and `nginx.conf`. Default: the host of an `https://` public URL.
 - **`dir`**: where `.env` and the deployment files go. Default: the current directory.
@@ -671,6 +675,7 @@ Each check belongs to one area of the server: `configuration`, `security`, `data
   - a connection pooler (ports 6432 and 6543, `pooler` and `pgbouncer` hosts). *Fix:* connect directly or in session mode ([Storage](storage.md)).
 
   A database whose collation is not `C` stays ok: the message names the collation and links to [Move an existing database to C](storage.md#move-an-existing-database-to-c).
+- **`analytics`**: the database of the [analytics](analytics.md#keep-the-analytics-in-postgres). Always ok on SQLite. On Postgres it warns when the database does not answer (since when, how much waits in memory, what is missing), about missing rights, an old version, too few free connections, and a schema of another instance. It is never a failure, unless the setting itself is wrong: the content works without this database. *Fix:* start that database, or follow the hint.
 - **`search`**: the full-text search engine. On Postgres it checks `pg_trgm`: without it search works, but typos are corrected only from words with the same first letters and words inside words are not found (a warning). *Fix:* `CREATE EXTENSION pg_trgm SCHEMA public;` as a superuser, then restart ([Search: Postgres](../guides/search.md#postgres)).
 - **`media`**: the local media directory, or an S3 round trip (write, read, list and delete a probe object). *Fix:* check the bucket, the endpoint, the path style and the key's permissions.
 - **`file_moves`**: files that have not followed their document's visibility yet ([Access control](../guides/access-control/private-content.md#when-a-file-move-fails)); `details.jobs` lists them. A warning when a move fails or is older than 10 minutes. A failure when a file of a document that became private can still be public. *Fix:* check the media storage, then retry in Server admin › Health, with `POST /v1/instance/file-moves/retry`, or restart.

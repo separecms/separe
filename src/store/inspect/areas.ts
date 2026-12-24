@@ -11,7 +11,7 @@ export const AREAS: AreaDef[] = [
   { id: 'history', label: 'History', description: 'Revisions and transactions of every document' },
   { id: 'identity', label: 'Identity', description: 'Users, sessions, roles, tokens, OAuth, organizations' },
   { id: 'activity', label: 'Activity', description: 'The activity log and its archives' },
-  { id: 'analytics', label: 'Analytics', description: 'Requests, rollups, queries and alerts (analytics.db)' },
+  { id: 'analytics', label: 'Analytics', description: 'Requests, rollups, queries and alerts' },
   { id: 'ai', label: 'AI', description: 'AI calls, conversations, proposals and agent approvals' },
   { id: 'automations', label: 'Automations', description: 'Automations, their versions, runs, steps and tasks' },
   { id: 'email', label: 'Email', description: 'Email log, events, settings and suppressions' },

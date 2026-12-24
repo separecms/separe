@@ -285,7 +285,7 @@ npx separe-server database unlock [--json]
 
 Options:
 
-- `--database`: `main` (default) is `separe.db` or the Postgres schema. `analytics` is `analytics.db`.
+- `--database`: `main` (default) is `separe.db` or the Postgres schema. `analytics` is `analytics.db`, or the schema of the analytics in Postgres.
 - `--dry-run`: the estimate and what stands in the way. Exits `1` when the action cannot run now.
 - `--yes`: runs a heavy action without the question ([Confirmations](../cli.md#confirmations)).
 - `--json`: the run record, the dry run, or the status: `{ migrations, …maintenance, search }`.

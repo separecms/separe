@@ -10,7 +10,7 @@
 import { workerData, parentPort } from 'node:worker_threads'
 import { env } from '../../config.ts'
 import { serveSync } from '../../lib/sync-worker.ts'
-import { driverOptions } from './connection.ts'
+import { driverOptions, loadDriver } from './connection.ts'
 import { quoteIdent } from '../sql.ts'
 
 const { url, ca, schema, timeouts, changes } = workerData as { url: string; ca?: string; schema?: string; timeouts?: { statementMs: number; lockMs: number; idleInTxMs: number }; changes?: SharedArrayBuffer }
@@ -80,14 +80,7 @@ function lost(c: any) {
 }
 
 async function connect() {
-  let pg: any
-  const mod = 'pg' // a variable specifier: `pg` is an optional dependency without bundled types
-  try { pg = await import(mod) } catch {
-    throw Object.assign(new Error('SEPARE_DATABASE_URL points at Postgres, but the "pg" driver is not installed'), {
-      code: 'pg_driver_missing', hint: 'Install it next to Separe: npm i pg (the Docker image includes it)',
-    })
-  }
-  const { Client, types } = pg.default ?? pg
+  const { Client, types } = await loadDriver()
   // Match node:sqlite results: integers and numerics as numbers, booleans as 1/0.
   types.setTypeParser(20, (v: string) => Number(v))
   types.setTypeParser(1700, (v: string) => Number(v))

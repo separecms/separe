@@ -105,6 +105,8 @@ export interface SettingsInfo {
     /** Requests are complete from `completeSince` on; `limitedBy: size`: older ones went because of the server's size limit. */
     log?: { bytes: number; completeSince: string | null; limitedBy: 'size' | 'retention' }
   } | null
+  /** The database of the analytics; `storage` is null while it does not answer. */
+  engine?: 'sqlite' | 'postgres'
   /** TES-485: what the instance allows (settings above it are disabled). */
   limits?: { maxRetentionDays: number; logParams: boolean; maxLogGb?: number }
   /** TES-823: how the request log keeps addresses: the project's client details policy. */

@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-23
+updated: 2026-12-24
 ---
 
 # Deployment
@@ -452,7 +452,7 @@ After an upgrade across a squash, it says "Up to date: the baseline of <version>
 - When a migration fails, it is rolled back, and the server does not start. The log shows `migration_failed`, the migration and a hint. The migrations before it stay applied. Fix the cause, such as disk space or permissions, and start again. Or restore the backup and run the previous version.
 - When the database records migrations this version does not know, the server does not start either (`database_schema_unknown`). The database was made by a newer release, so upgrade instead of downgrading.
 - Several processes on one database (a second server during a deploy, a CLI command) wait for each other, also on a new database or a new Postgres schema. A migration never runs twice.
-- `analytics.db` and `firewall-shared.db` are upgraded the same way when the server first opens them. Their rows are kept.
+- `analytics.db` and `firewall-shared.db` are upgraded the same way when the server first opens them. Their rows are kept. So are [analytics in Postgres](analytics.md#keep-the-analytics-in-postgres); the server does not wait for that database.
 
 **After the start**, check the result:
 

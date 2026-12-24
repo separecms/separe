@@ -22,6 +22,7 @@ import { deployFiles, domainOf, DEPLOY_KINDS, type DeployKind } from '../setup/d
 import { postgresBasics, looksLikePooler, s3Target, PG_MIN_VERSION_NUM } from '../setup/doctor.ts'
 import { isEmail } from '../email/mailer.ts'
 import { redactUrl } from '../store/postgres/db.ts'
+import { analyticsPlace, DEFAULT_SCHEMA, isPostgresUrl } from '../analytics/target.ts'
 import { VERSION } from '../version.ts'
 import { isCommandLine } from '../../sdk/cli/layout.ts'
 import { c, sym, out as ttyOut, step, setColor, Prompter, Cancelled, withSpinner, withProgress, pad, width, banner, reflow, outWidth, tint, plural, labelRows } from '../../sdk/cli/tty.ts'
@@ -67,6 +68,8 @@ export interface InitConfig {
   with: WithOption[]
   databaseUrl?: string
   databaseSchema?: string
+  /** TES-995: where the analytics are: sqlite (the default), main (the Postgres of the content, a schema of its own) or postgres://… */
+  analytics?: string
   /** s3://KEY:SECRET@host/bucket?region=…&prefix=…&pathStyle=1 */
   s3Url?: string
   /** smtp://user:pass@host:587, smtps://…:465, log: or capture: */
@@ -82,6 +85,7 @@ const DEFAULTS = (cwd: string): InitConfig => ({
 
 const has = (cfg: InitConfig, w: WithOption) => cfg.with.includes(w)
 const deployOf = (cfg: InitConfig) => cfg.with.filter((w): w is DeployKind => (DEPLOY_KINDS as string[]).includes(w))
+const LOOPBACK_DB = /@(localhost|127\.0\.0\.1)[:/]/
 /** Postgres runs as a Docker Compose service: postgres and docker without a URL. */
 const composePostgres = (cfg: InitConfig) => has(cfg, 'postgres') && has(cfg, 'docker') && !cfg.databaseUrl
 const storageOf = (cfg: InitConfig) => (has(cfg, 'postgres') ? 'postgres' : 'sqlite')
@@ -92,7 +96,7 @@ function implied(cfg: InitConfig) {
   add('postgres', cfg.databaseUrl); add('s3', cfg.s3Url)
 }
 
-const CONFIG_KEYS = ['where', 'dir', 'dataDir', 'publicUrl', 'port', 'admin', 'project', 'template', 'with', 'databaseUrl', 'databaseSchema', 's3Url', 'domain']
+const CONFIG_KEYS = ['where', 'dir', 'dataDir', 'publicUrl', 'port', 'admin', 'project', 'template', 'with', 'databaseUrl', 'databaseSchema', 'analytics', 's3Url', 'domain']
 
 /** Merge a --config JSON object into the defaults, collecting every problem (unknown keys included). */
 export function configFromJson(raw: unknown, base: InitConfig): { config: InitConfig; issues: ConfigIssue[] } {
@@ -144,7 +148,14 @@ export function validateConfig(cfg: InitConfig): ConfigIssue[] {
     if (cfg.databaseUrl !== undefined && !/^postgres(ql)?:\/\//.test(cfg.databaseUrl)) bad('databaseUrl', 'must start with postgres://')
     if (cfg.databaseUrl === undefined && !has(cfg, 'docker')) bad('databaseUrl', 'is required for Postgres (or add docker to run Postgres in Docker Compose)')
     if (cfg.databaseSchema && !/^[a-z_][a-z0-9_]{0,62}$/.test(cfg.databaseSchema)) bad('databaseSchema', 'must be a lowercase identifier (a-z, 0-9, _)')
-    if (has(cfg, 'docker') && cfg.databaseUrl && /@(localhost|127\.0\.0\.1)[:/]/.test(cfg.databaseUrl)) bad('databaseUrl', 'points at localhost, which inside the container is the container itself; leave it out to run Postgres in Compose, or use a host name')
+    if (has(cfg, 'docker') && cfg.databaseUrl && LOOPBACK_DB.test(cfg.databaseUrl)) bad('databaseUrl', 'points at localhost, which inside the container is the container itself; leave it out to run Postgres in Compose, or use a host name')
+  }
+  if (cfg.analytics !== undefined) {
+    if (cfg.analytics === 'postgres') bad('analytics', 'is postgres: its URL belongs in the environment variable SEPARE_ANALYTICS_DATABASE_URL')
+    else if (typeof cfg.analytics !== 'string' || !(['sqlite', 'main'].includes(cfg.analytics) || isPostgresUrl(cfg.analytics))) bad('analytics', 'must be sqlite, main or a postgres:// URL')
+    else if (cfg.analytics === 'main' && !has(cfg, 'postgres')) bad('analytics', 'is main, the Postgres of the content, but the content is on SQLite: add postgres, or give a postgres:// URL')
+    else if (cfg.analytics === 'main' && cfg.databaseSchema === DEFAULT_SCHEMA) bad('databaseSchema', `must not be ${DEFAULT_SCHEMA}, the schema of the analytics`)
+    else if (has(cfg, 'docker') && LOOPBACK_DB.test(cfg.analytics)) bad('analytics', 'points at localhost, which inside the container is the container itself; use a host name, or main')
   }
   if (has(cfg, 's3') && !parseS3Url(cfg.s3Url ?? '')) bad('s3Url', 'must look like s3://KEY:SECRET@host/bucket?region=auto&prefix=separe/ (s3+http:// for plain HTTP; no host for AWS)')
   if (!isSchemaTemplate(cfg.template)) bad('template', `must be ${SCHEMA_TEMPLATES.join(' or ')}`)
@@ -170,7 +181,7 @@ export function parseS3Url(url: string, env: { AWS_ACCESS_KEY_ID?: string; AWS_S
 // TES-316 (C8): the probes are doctor's (src/setup/doctor.ts): the Postgres basics and pooler check and the S3 target.
 // Only the questions differ: init asks whether the setup can start.
 
-export interface TestResult { id: 'database' | 'media'; ok: boolean; message: string; warnings?: string[] }
+export interface TestResult { id: 'database' | 'analytics' | 'media'; ok: boolean; message: string; warnings?: string[] }
 
 export async function testPostgres(url: string, schema?: string): Promise<TestResult> {
   const { PgDatabase } = await import('../store/postgres/db.ts')
@@ -196,6 +207,18 @@ export async function testPostgres(url: string, schema?: string): Promise<TestRe
   } catch (e) {
     return { id: 'database', ok: false, message: (e as Error).message.replace(url, redactUrl(url)) }
   } finally { try { db?.close() } catch { /* closed */ } }
+}
+/** TES-995: can the analytics be in this database? The checks of `separe-server analytics setup`. */
+export async function testAnalytics(cfg: Pick<InitConfig, 'analytics' | 'databaseUrl' | 'databaseSchema' | 'dataDir' | 'dir'>): Promise<TestResult> {
+  const { withDatabase, locationOf } = await import('../analytics/setup.ts')
+  const { checkPostgres } = await import('../analytics/postgres/check.ts')
+  try {
+    const place = analyticsPlace({ dataDir: resolve(cfg.dir, cfg.dataDir), databaseUrl: cfg.databaseUrl, databaseSchema: cfg.databaseSchema, analyticsDatabaseUrl: cfg.analytics })
+    if (place.engine === 'sqlite') return { id: 'analytics', ok: true, message: 'SQLite' }
+    const r = await withDatabase(place, checkPostgres)
+    if (r.problems.length) return { id: 'analytics', ok: false, message: r.problems.map((x) => `${x.message}. ${x.hint}`).join('. ') }
+    return { id: 'analytics', ok: true, message: `Postgres ${r.version}, ${locationOf(place, cfg.dataDir)}${r.schema.exists ? '' : ' (created on first start)'}`, warnings: [...r.warnings.map((x) => x.message), ...(r.schema.owner ? [`The schema ${place.schema} already has the analytics of a Separe instance; only that instance can go on with them`] : [])] }
+  } catch (e) { return { id: 'analytics', ok: false, message: (e as Error).message } }
 }
 function existsSepare(q: (sql: string) => Record<string, unknown>[], schema: string) {
   try { return !!q(`SELECT 1 FROM information_schema.tables WHERE table_schema = '${schema.replace(/'/g, "''")}' AND table_name = '_migrations_applied'`).length } catch { return false }
@@ -250,6 +273,7 @@ export function envGroups(cfg: InitConfig, gen: Generated): EnvGroup[] {
     if (cfg.databaseSchema) storage.entries.push({ key: 'SEPARE_DATABASE_SCHEMA', value: cfg.databaseSchema })
     if (composePostgres(cfg)) storage.entries.push({ key: 'SEPARE_POSTGRES_PASSWORD', value: gen.postgresPassword!, comment: 'Password of the Postgres service in docker-compose.yml' })
   }
+  if (cfg.analytics && cfg.analytics !== 'sqlite') storage.entries.push({ key: 'SEPARE_ANALYTICS_DATABASE_URL', value: cfg.analytics, comment: cfg.analytics === 'main' ? 'The analytics in the same Postgres, in a schema of their own' : 'The analytics in a Postgres of their own' })
   if (has(cfg, 's3')) storage.entries.push({ key: 'SEPARE_S3_URL', value: cfg.s3Url!, comment: 'Uploaded media in S3-compatible storage' })
   return [server, secrets, storage]
 }
@@ -258,7 +282,7 @@ const SECRET_KEYS = /SECRET|PASSWORD|TOKEN|API_KEY|DATABASE_URL|S3_URL|EMAIL_URL
 /** The env as a list for --dry-run and --json output: secrets redacted. */
 function redactedEnv(groups: EnvGroup[]) {
   // S3: the access key id too, and URLs without a host (AWS) that URL() cannot parse.
-  const url = (key: string, value: string) => (key === 'SEPARE_S3_URL' ? value.replace(/^(s3(?:\+http)?:\/\/)[^@/]*@/, '$1***:***@') : redactUrl(value))
+  const url = (key: string, value: string) => (key === 'SEPARE_S3_URL' ? value.replace(/^(s3(?:\+http)?:\/\/)[^@/]*@/, '$1***:***@') : value === 'main' ? value : redactUrl(value))
   return groups.flatMap((g) => g.entries).map((e) => ({ key: e.key, value: SECRET_KEYS.test(e.key) ? (e.key.endsWith('_URL') ? url(e.key, e.value) : '***') : e.value }))
 }
 
@@ -318,6 +342,23 @@ async function wizard(p: Prompter, cfg: InitConfig, given: { where: boolean; url
       cfg.databaseUrl = undefined
     }
   }
+  // TES-995: asked only here, where there is a choice to make; SQLite is the answer for almost everyone.
+  if (has(cfg, 'postgres') && !cfg.analytics) {
+    cfg.analytics = await p.select('Where should the analytics be stored?', [
+      { value: 'sqlite', label: 'In a SQLite file on this server', hint: 'the default; fast, nothing to run' },
+      { value: 'main', label: 'In the same Postgres', hint: 'a schema of its own; for servers without a lasting disk' },
+      { value: 'postgres', label: 'In another Postgres', hint: 'for high traffic: the content is not slowed down' },
+    ], 'sqlite')
+  }
+  if (cfg.analytics === 'postgres' || (cfg.analytics && cfg.analytics !== 'sqlite' && !(cfg.analytics === 'main' && composePostgres(cfg)))) {
+    for (;;) {
+      if (cfg.analytics === 'postgres') cfg.analytics = await p.secret('Postgres URL of the analytics', { hint: 'postgres://user:password@host:5432/db?sslmode=require (hidden)', validate: (v) => (isPostgresUrl(v) ? null : 'Must be a postgres:// URL') })
+      const r = await withSpinner('Connecting to the database of the analytics…', () => testAnalytics(cfg))
+      report(r)
+      if (r.ok || cfg.analytics === 'main' || !(await p.confirm('Enter the URL again?', true))) break
+      cfg.analytics = 'postgres'
+    }
+  }
   if (has(cfg, 's3')) {
     for (;;) {
       if (!cfg.s3Url) cfg.s3Url = await p.secret('S3 URL', { hint: 's3://KEY:SECRET@<endpoint host>/<bucket>?region=auto&prefix=separe/ (hidden; s3+http:// for plain HTTP, no host for AWS)', validate: (v) => (parseS3Url(v) ? null : 'Format: s3://KEY:SECRET@host/bucket') })
@@ -373,7 +414,7 @@ export async function initCli(argv: string[]): Promise<number> {
       'no-color': { type: 'boolean' }, 'no-test': { type: 'boolean' }, server: { type: 'boolean' },
       dir: { type: 'string' }, 'data-dir': { type: 'string' }, 'public-url': { type: 'string' }, port: { type: 'string' },
       'admin-email': { type: 'string' }, 'admin-name': { type: 'string' }, 'admin-password': { type: 'string' }, 'admin-password-file': { type: 'string' }, project: { type: 'string' },
-      with: { type: 'string' }, 'database-url': { type: 'string' }, 'database-schema': { type: 'string' }, 's3-url': { type: 'string' },
+      with: { type: 'string' }, 'database-url': { type: 'string' }, 'database-schema': { type: 'string' }, analytics: { type: 'string' }, 's3-url': { type: 'string' },
       domain: { type: 'string' },
       template: { type: 'string' }, // TES-360
     } })
@@ -413,6 +454,9 @@ export async function initCli(argv: string[]): Promise<number> {
     if (s('with')) cfg.with = [...new Set([...cfg.with, ...s('with')!.split(/[,\s]+/).filter(Boolean) as WithOption[]])]
     if (s('database-url')) cfg.databaseUrl = s('database-url')
     if (s('database-schema')) cfg.databaseSchema = s('database-schema')
+    if (s('analytics')) cfg.analytics = s('analytics')
+    // TES-995: `postgres`: the URL is in the environment (a password on the command line ends in the shell history) or asked for.
+    if (cfg.analytics === 'postgres' && vars.secret('SEPARE_ANALYTICS_DATABASE_URL')) cfg.analytics = vars.secret('SEPARE_ANALYTICS_DATABASE_URL')
     if (s('s3-url')) cfg.s3Url = s('s3-url')
     if (s('domain')) cfg.domain = s('domain')
     if (s('project')) cfg.project = s('project')!
@@ -496,6 +540,7 @@ async function execute(cfg: InitConfig, o: { dryRun: boolean; json: boolean; for
   // Live tests (the interactive wizard ran them already, one by one).
   if (o.test && !o.dryRun && !o.interactive) {
     if (has(cfg, 'postgres') && !composePostgres(cfg)) result.tests.push(await progress('Testing the Postgres connection', () => testPostgres(cfg.databaseUrl!, cfg.databaseSchema), (t) => t.ok ? 'Tested the Postgres connection' : 'The Postgres connection failed'))
+    if (cfg.analytics && cfg.analytics !== 'sqlite' && !(cfg.analytics === 'main' && composePostgres(cfg))) result.tests.push(await progress('Testing the database of the analytics', () => testAnalytics(cfg), (t) => t.ok ? 'Tested the database of the analytics' : 'The database of the analytics cannot be used'))
     if (has(cfg, 's3')) result.tests.push(await progress('Testing the S3 bucket', () => testS3(cfg.s3Url!), (t) => t.ok ? 'Tested the S3 bucket' : 'The S3 bucket test failed'))
     const failed = result.tests.filter((t) => !t.ok)
     if (failed.length) throw new SepareError(400, 'init_check_failed', `${failed.map((t) => `${t.id}: ${t.message}`).join('; ')}`, { details: { tests: result.tests }, hint: 'Fix the settings, or pass --no-test to write them anyway' })

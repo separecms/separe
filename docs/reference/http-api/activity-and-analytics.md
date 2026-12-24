@@ -407,7 +407,7 @@ Recorded requests carry `tag` (`?tag=` or `X-Separe-Tag`, `[A-Za-z0-9._-]{1,75}`
     months, current: { requests, documents, assets, assetBytes, datasets }, range }
   ```
 
-  Content comes from a daily snapshot in `analytics.db`. The snapshot is also taken on the first read of a day.
+  Content comes from a daily snapshot. The snapshot is also taken on the first read of a day.
 - **GET `…/analytics/alerts`**: see [Alerts](../../self-hosting/analytics.md#alerts).
 
   ```text
@@ -549,7 +549,7 @@ Every analytics report can answer these. A `503` with `Retry-After` is worth a s
 - **`503 analytics_busy`**: too many reports are in line, or this one waited 30 seconds.
 - **`504 analytics_timeout`**: the report took longer than 30 seconds. Ask for a shorter range or fewer filters.
 - **`503 analytics_read_failed`**: the reader of the analytics database stopped and was started again.
-- **`503 analytics_unavailable`**: the server is shutting down, or its analytics collector is off.
+- **`503 analytics_unavailable`**: the analytics database does not answer (when it is Postgres), the server is shutting down, or its analytics collector is off.
 
 ### Paging
 
@@ -665,7 +665,7 @@ curl "$SEPARE/v1/projects/$PROJECT/analytics/usage?months=13&tz=Europe/Bratislav
 - **Per month:** `requests`, `bySource` (studio, website, server, mcp, cli, plugin, other), `cached` and `cachedShare` (answered from the query cache, or with 304), `bytes` out, and `mcpCalls`.
 - **Per dataset:** `documents`, `assets` and `assetBytes`, from the last daily snapshot of each month. `current` has today's.
 
-The snapshot is taken once a day per project, and stored in `analytics.db`. A dataset-scoped reader sees its datasets only.
+The snapshot is taken once a day per project, and stored with the analytics. A dataset-scoped reader sees its datasets only.
 
 ### Export
 

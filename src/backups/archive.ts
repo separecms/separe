@@ -42,6 +42,8 @@ export interface ServerManifest {
   finishedAt: string
   separeVersion: string
   database: 'sqlite' | 'postgres'
+  /** TES-995: where the analytics were. `postgres`: they are not in the archive. Missing in older archives: `sqlite`. */
+  analytics?: 'sqlite' | 'postgres'
   /** Whether media files are in the archive; for S3 media `s3` says how. */
   media: { included: boolean; storage: 'local' | 's3' | 'none'; s3: 'manifest' | 'copy' | null; files: number; bytes: number }
   compression: { method: Compression; level: number | null }

@@ -14,7 +14,7 @@ import { analytics } from '../src/analytics/index.ts'
 import { REDACTED, isSecretName, redactPath, redactQuery, redactText, refererOrigin } from '../src/lib/redact.ts'
 import { requestPeriod } from '../src/analytics/requests.ts'
 import { callerRequestId, newRequestId } from '../src/server/request-id.ts'
-import { AnalyticsStore } from '../src/analytics/store.ts'
+import { AnalyticsStore } from '../src/analytics/sqlite/store.ts'
 import { generateDemoHistory } from '../src/analytics/demo.ts'
 import './all-modules.ts' // optional modules are off by default; this file runs with every module on
 
@@ -263,17 +263,17 @@ test('debug capture and replay are gone: the routes do not exist and the detail 
   assert.match(d.json.query.text, /_id=="p1"/)
 })
 
-test('demo history: request rows carry request ids, paths, query strings, timing and error details', () => {
+test('demo history: request rows carry request ids, paths, query strings, timing and error details', async () => {
   const s = new AnalyticsStore(':memory:')
   const now = Date.UTC(2026, 10, 7, 12)
-  generateDemoHistory(s, { projectId: 'demo', now, days: 3, tokens: {} })
-  const rows = s.requests({ project: 'demo', scope: null }, { limit: 5000, since: now - 3 * 86400_000 })
+  await generateDemoHistory(s, { projectId: 'demo', now, days: 3, tokens: {} })
+  const rows = await s.requests({ project: 'demo', scope: null }, { limit: 5000, since: now - 3 * 86400_000 })
   assert.ok(rows.length > 100)
   assert.ok(rows.every((r) => r.requestId && r.path && !r.path.includes(':pid')))
   assert.ok(rows.some((r) => r.route.includes('/data/query/') && r.method === 'GET' && r.query?.startsWith('query=')))
-  const e5 = s.requests({ project: 'demo', scope: null, dims: { status: { in: ['5xx'], not: [] } } }, { limit: 1, since: now - 3 * 86400_000 })[0]
+  const e5 = (await s.requests({ project: 'demo', scope: null, dims: { status: { in: ['5xx'], not: [] } } }, { limit: 1, since: now - 3 * 86400_000 }))[0]
   assert.equal(e5.error, 'internal_error'); assert.ok(e5.errorId && e5.errorMessage)
-  const full = s.request({ project: 'demo', scope: null }, e5.id)!
+  const full = (await s.request({ project: 'demo', scope: null }, e5.id))!
   assert.ok(full.stack && full.timing?.some((t) => t.name === 'auth'))
   assert.ok(rows.filter((r) => r.status === 404).every((r) => r.error === 'not_found'))
   s.close()

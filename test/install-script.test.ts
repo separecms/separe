@@ -57,7 +57,7 @@ test('shellcheck is clean (when installed)', { skip: spawnSync('shellcheck', ['-
 test('--help lists every option and the exit codes', () => {
   const r = install('--help')
   assert.equal(r.code, 0)
-  for (const flag of ['--local', '--server', '--domain', '--email', '--ip', '--version', '--with storage', '--with postgres', '--firewall', '--wait', '--require-https', '--skip-dns-check', '--staging', '--dir', '--source', '--json', '--yes', '--dry-run', '--uninstall', '--purge', '--behind-proxy', '--port', '--build-timeout', 'COMPOSE_PROJECT_NAME', 'SEPARE_IMAGE'])
+  for (const flag of ['--local', '--server', '--domain', '--email', '--ip', '--version', '--with storage', '--with postgres', '--analytics', '--firewall', '--wait', '--require-https', '--skip-dns-check', '--staging', '--dir', '--source', '--json', '--yes', '--dry-run', '--uninstall', '--purge', '--behind-proxy', '--port', '--build-timeout', 'COMPOSE_PROJECT_NAME', 'SEPARE_IMAGE'])
     assert.ok(r.out.includes(flag), flag)
   assert.match(r.out, /Exit codes: 0 installed .*1 failed, 2 usage error/)
 })
@@ -410,6 +410,24 @@ test('dry run with --with postgres: Postgres without the S3 server', () => {
   mkdirSync(purge, { recursive: true })
   writeFileSync(join(purge, '.env'), 'COMPOSE_PROFILES=postgres\n')
   assert.match(install('--dry-run', '--purge', '--dir', purge).out, /\(COMPOSE_PROFILES=postgres: postgres\)/)
+})
+
+test('--analytics: the Postgres of the content, or another one whose URL never shows (TES-995)', () => {
+  const base = ['--domain', 'cms.example.com', '--source', root, '--dir', join(tmp, 'analytics')]
+  const url = 'postgres://separe:s3cretpw@db.example.com/analytics'
+  assert.match(dryRun(...base, '--with', 'postgres', '--analytics', 'main').out, /SEPARE_ANALYTICS_DATABASE_URL=main/)
+  assert.doesNotMatch(dryRun(...base, '--analytics', 'sqlite').out, /SEPARE_ANALYTICS_DATABASE_URL/)
+  const alone = dryRun(...base, '--analytics', 'main')
+  assert.equal(alone.code, 2)
+  assert.match(alone.out, /add --with postgres/)
+  const from = (value: string) => installWith({ ...engineEnv, SEPARE_ANALYTICS_DATABASE_URL: value }, '--dry-run', '--skip-dns-check', ...base, '--analytics', 'postgres')
+  const other = from(url)
+  assert.equal(other.code, 0, other.out)
+  assert.match(other.out, /SEPARE_ANALYTICS_DATABASE_URL=postgres:\/\/…/)
+  const local = from(url.replace('db.example.com', 'localhost'))
+  assert.equal(local.code, 2)
+  for (const r of [other, local]) assert.doesNotMatch(r.out, /s3cretpw/)
+  assert.equal(dryRun(...base, '--analytics', 'postgres').code, 2, 'no URL')
 })
 
 test('dry run with --version clones that release tag from GitHub (no network in a dry run)', () => {

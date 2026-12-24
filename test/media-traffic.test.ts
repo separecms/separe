@@ -8,7 +8,9 @@ import { securityHarness } from './security-helpers.ts'
 import { PRIVATE_MEDIA } from '../src/auth/permissions.ts'
 import { Steps, drain } from '../src/analytics/sqlite/steps.ts'
 import { analytics } from '../src/analytics/index.ts'
-import { DAY, dayOf, mediaByFile, mediaSeen, noCounts, trimMediaDay, writeMedia, type FileRow } from '../src/analytics/media-store.ts'
+import { DAY, dayOf, mediaByFile, mediaSeen, noCounts, type FileRow } from '../src/analytics/media-store.ts'
+import { trimMediaDay } from '../src/analytics/sqlite/media.ts'
+import { newBatch } from '../src/analytics/batch.ts'
 import { OTHER } from '../src/analytics/filters.ts'
 
 const h = await securityHarness()
@@ -89,33 +91,33 @@ test('the Studio is counted apart, and sources and origins filter', async () => 
   assert.equal(all.mediaHost, null)
 })
 
-test('the cap of a day keeps the busiest files; the last day of the others stays known', () => {
+test('the cap of a day keeps the busiest files; the last day of the others stays known', async () => {
   const store = analytics(app).store()
   const day = dayOf(Date.now()) - 3 * DAY
   const row = (i: number, by = 'website'): FileRow => ({ ...noCounts(), project: 'capped', bucket: day, dataset: 'production', file: `f${i}`, missing: false, by, n: i, bytes: i * 10 })
   const rows = Array.from({ length: 30 }, (_, i) => row(i + 1))
-  writeMedia(store.db, { days: [...rows, row(500, 'studio')].map((r) => (r.by === 'studio' ? { ...r, file: 'f1' } : r)), origins: rows.map((r) => ({ ...r, by: 'https://a.test' })), seen: rows.map((r) => ({ project: 'capped', dataset: 'production', file: r.file, last: day })) })
+  store.write({ ...newBatch(), media: { days: [...rows, row(500, 'studio')].map((r) => (r.by === 'studio' ? { ...r, file: 'f1' } : r)), origins: rows.map((r) => ({ ...r, by: 'https://a.test' })), seen: rows.map((r) => ({ project: 'capped', dataset: 'production', file: r.file, last: day })) } })
   drain(trimMediaDay(new Steps(store.db), 'capped', day, { files: 10, missing: 5, pairs: 4 }))
-  const got = mediaByFile(store.db, { f: { project: 'capped', scope: null }, r: { from: day * 1000, to: (day + DAY) * 1000 } })
+  const got = await mediaByFile(store.q, { f: { project: 'capped', scope: null }, r: { from: day * 1000, to: (day + DAY) * 1000 } })
   assert.equal(got.length, 11)
   assert.equal(got.find((x) => x.file === OTHER)!.n, 210, 'f1 to f20: the Studio does not make f1 busy')
   assert.equal(got.reduce((n, x) => n + x.n, 0), 465)
   const o = store.db.prepare("SELECT count(*) AS n, sum(n) AS s FROM file_origin_day WHERE project = 'capped' AND origin <> ?").get(OTHER) as { n: number; s: number }
   assert.equal(o.n, 4)
   assert.equal((store.db.prepare("SELECT sum(n) AS s FROM file_origin_day WHERE project = 'capped'").get() as { s: number }).s, 465)
-  assert.equal(mediaSeen(store.db, 'capped', 'production').size, 30)
+  assert.equal((await mediaSeen(store.q, 'capped', 'production')).size, 30)
 })
 
 test('retention, a purge and the project sizes include the media tables', async () => {
   const c = analytics(app), store = c.store(), now = Date.now()
   const old = dayOf(now) - 800 * DAY
-  writeMedia(store.db, { days: [{ ...noCounts(), project: pid, bucket: old, dataset: 'production', file: 'a'.repeat(40), missing: false, by: 'website', n: 1 }], origins: [], seen: [{ project: pid, dataset: 'production', file: 'a'.repeat(40), last: old }] })
-  store.setMeta('media_trimmed', '0')
+  store.write({ ...newBatch(), media: { days: [{ ...noCounts(), project: pid, bucket: old, dataset: 'production', file: 'a'.repeat(40), missing: false, by: 'website', n: 1 }], origins: [], seen: [{ project: pid, dataset: 'production', file: 'a'.repeat(40), last: old }] } })
+  store.setMark('media_trimmed', '0')
   await c.compact()
   const n = (t: string, p: string) => (store.db.prepare(`SELECT count(*) AS n FROM ${t} WHERE project = ? AND ${t === 'file_seen' ? 'last' : 'bucket'} <= ?`).get(p, old) as { n: number }).n
   assert.equal(n('file_day', pid), 0)
   assert.equal(n('file_seen', pid), 0)
-  assert.equal(store.getMeta('media_trimmed'), String(dayOf(now)))
+  assert.equal(store.mark('media_trimmed'), String(dayOf(now)))
   store.purge('capped')
   for (const t of ['file_day', 'file_origin_day', 'file_seen']) assert.equal((store.db.prepare(`SELECT count(*) AS n FROM ${t} WHERE project = 'capped'`).get() as { n: number }).n, 0, t)
 })

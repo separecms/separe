@@ -23,7 +23,7 @@ import { describeError } from '@/lib/api'
 import { connectionCopy, connectionStore, reportAnswer, type Connection } from '@/lib/connection'
 import { useOptionalProject } from '@/lib/project'
 import { STUDIO_CLIENT } from '@/lib/requestTags'
-import { MAX_AUTO_RETRIES, actionWords, errorDetailRows, errorDetailsText, retriesItself, retryDelayMs, stateCopy, stateKind, stateTone, type StateKind, type StateSubject } from '@/lib/state-screens'
+import { MAX_AUTO_RETRIES, actionWords, errorDetailRows, errorDetailsText, retriesItself, retryDelayMs, SERVER_WORDS, stateCopy, stateKind, stateTone, type StateKind, type StateSubject } from '@/lib/state-screens'
 import { cn } from '@/lib/utils'
 
 /** Copies text with a toast either way (the failure says to copy by hand); true when it worked. */
@@ -238,9 +238,9 @@ export function ErrorState({ error, onRetry, className, title, description, size
   const d = describeError(error)
   // The server's own words, except for a network failure or a 5xx, which are said the same way everywhere.
   const generic = kind === 'offline' || kind === 'unreachable' || kind === 'server'
-  const copyText = stateCopy(kind)
+  const copyText = stateCopy(kind, undefined, error)
   const shownTitle = title ?? (generic ? copyText.title : d.title)
-  const shownDescription = title ? (generic ? copyText.description : [d.title, d.description].filter(Boolean).join(' ')) : generic ? (kind === 'server' && d.title && !/^Request failed|^Internal Server Error$/i.test(d.title) ? d.title : copyText.description) : d.description
+  const shownDescription = title ? (generic ? copyText.description : [d.title, d.description].filter(Boolean).join(' ')) : generic ? (kind === 'server' && d.title && !SERVER_WORDS[(error as { code?: string }).code ?? ''] && !/^Request failed|^Internal Server Error$/i.test(d.title) ? d.title : copyText.description) : d.description
   useAutoRetry(!!onRetry && retriesItself(kind), onRetry)
   return (
     <StatePanel role="alert" size={size} framed={framed} className={className} data-testid="error-state" data-state={kind}
