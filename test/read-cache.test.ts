@@ -11,6 +11,7 @@ import { readFileSync } from 'node:fs'
 import { migrationNames } from '../src/store/migrations.ts'
 import { sessionClock } from '../src/auth/sessions.ts'
 import { sha256 } from '../src/lib/ids.ts'
+import { tx } from '../src/store/sqlite/db.ts'
 
 const h = await securityHarness()
 after(() => h.cleanup())
@@ -315,4 +316,29 @@ test('a content source map is cached with the query result (TES-009)', async () 
   assert.equal((await h.call('POST', `/p/${h.pid}/v1/data/mutate/production`, { token: write, body: { mutations: [{ patch: { id: 'p1', set: { title: 'Changed' } } }] } })).status, 200)
   const third = await h.call('GET', q, { token: read })
   assert.equal(third.json.result.title, 'Changed')
+})
+
+test('the form settings part of the schema cache: seen at once after a write, in a transaction, and for an object that changes', async () => {
+  const app = h.app, pid = app.admin.createProject({ name: 'Form settings', datasets: [{ name: 'production', visibility: 'private' }] }).id
+  app.schemas.save(pid, { types: [{ name: 'lead', type: 'document', visibility: 'private', form: { enabled: true, maxFileMb: 1 }, fields: [{ name: 'email', type: 'email' }] }] }, { via: 'code', author: 'test', force: true })
+  const max = () => app.schemas.get(pid).get('lead')?.form?.maxFileMb
+  const set = (n: number) => app.admin.updateProject(pid, { settings: { ...app.admin.project(pid)!.settings, forms: { lead: { maxFileMb: n } } } as never })
+  assert.equal(max(), 1)
+  set(2)
+  assert.equal(max(), 2)
+  assert.equal(app.schemas.get(pid), app.schemas.get(pid), 'and kept until the next write')
+  assert.ok(Object.isFrozen(app.admin.project(pid)!.settings.forms))
+  // In a transaction that changed the project every read is a new object; after it is rolled back the old one holds.
+  assert.throws(() => tx(db, () => { set(3); assert.equal(max(), 3); set(4); assert.equal(max(), 4); throw new Error('undo') }), /undo/)
+  assert.equal(max(), 2)
+  // A settings object somebody may still change is never remembered.
+  const project = app.admin.project.bind(app.admin)
+  const loose = structuredClone(app.admin.project(pid)!)
+  app.admin.project = ((id: string) => (id === pid ? loose : project(id))) as never
+  try {
+    assert.equal(max(), 2);
+    (loose.settings.forms as any).lead.maxFileMb = 7
+    assert.equal(max(), 7)
+  } finally { delete (app.admin as any).project }
+  assert.equal(max(), 2)
 })
