@@ -12,6 +12,10 @@ import { App } from '../src/server/context.ts'
 import { createHttpApp } from '../src/server/http.ts'
 import { CdnPurger } from '../src/cache/purge.ts'
 
+const plugin = (file: string) => import(new URL(`../plugins/seo/${file}`, import.meta.url).href)
+const { sharePictures } = await plugin('server/picture.js')
+const { resolvePage } = await plugin('studio/lib/meta.js')
+
 delete process.env.SEPARE_CONFIG
 const dir = mkdtempSync(join(tmpdir(), 'separe-plugin-share-'))
 const app = new App(loadConfig({ dataDir: dir, publicUrl: 'http://cms.test' }))
@@ -133,6 +137,37 @@ test('the Studio shows the picture /meta gives: the card, the own picture, an im
   await act([create('fresh', 'post', { title: 'Fresh', slug: { current: 'fresh' } })])
   assert.equal((await share('id=fresh')).json.image.from, 'card')
   assert.equal((await call('GET', `/plugins/seo/${pid}/meta?id=fresh`, { token: null })).status, 404)
+})
+
+test('a photo goes to networks as 1200 × 630, cut by its crop and focal point; structured data names the photo itself', () => {
+  const ctx = (mode?: string) => ({ project: { settings: { media: mode ? { transforms: { mode } } : {} } } })
+  const photo = { url: 'https://cms.test/images/p/production/abc-3000x2000.jpg', width: 3000, height: 2000, alt: 'Harbour' }
+  const cut = sharePictures(ctx())
+  const at = (value: object, image: object = photo, asset: object = {}) => cut({ asset: { _ref: 'x' }, ...value }, image, asset)
+  assert.deepEqual(at({}), { url: `${photo.url}?rect=0,213,3000,1575&w=1200&h=630&fit=crop&fm=jpg&q=85`, width: 1200, height: 630, type: 'image/jpeg', alt: 'Harbour' })
+  // The focal point of the field, else the one of the file in the media library.
+  const top = { hotspot: { x: 0.5, y: 0.1, width: 0.2, height: 0.2 } }
+  assert.match(at(top).url, /rect=0,0,3000,1575&/)
+  assert.equal(at({}, photo, top).url, at(top).url)
+  assert.match(at({ crop: { left: 0.5, top: 0, right: 0, bottom: 0 } }).url, /rect=1500,\d+,1500,788&/)
+  // A small photo keeps its pixels; one that fits, an SVG and a signed address stay as they are.
+  assert.deepEqual([at({}, { url: 'https://cms.test/images/p/production/s-600x600.webp', width: 600, height: 600 })].map((i) => [i.width, i.height]), [[600, 315]])
+  for (const same of [{ url: 'https://cms.test/images/p/production/f-1200x630.png', width: 1200, height: 630 }, { url: 'https://cms.test/images/p/production/v-3000x2000.svg', width: 3000, height: 2000 },
+    { ...photo, url: `${photo.url}?exp=1&sig=2` }]) assert.equal(at({}, same), same)
+  // Visitors of a "presets only" project may not ask for a size.
+  assert.equal(sharePictures(ctx('presets'))({ asset: { _ref: 'x' } }, photo, {}), photo)
+  const m = resolvePage({ kind: 'document', doc: { _id: 'a', _type: 'post', title: 'A', mainImage: { _type: 'image', asset: { _ref: 'image-abc-3000x2000-jpg' } }, seo: { jsonLd: [{ _key: 'j', _type: 'seoJsonLd', preset: 'Product' }] } }, type: 'post',
+    url: 'https://coffee.test/a', assets: { 'image-abc-3000x2000-jpg': photo }, sharePicture: cut })
+  assert.deepEqual([m.openGraph.images[0].width, m.twitter.images[0]], [1200, m.openGraph.images[0].url])
+  assert.deepEqual(m.jsonLd.find((n: any) => n['@type'] === 'Product').image, [photo.url])
+})
+
+test('the address of an own picture answers a JPEG of the size the metadata names', async () => {
+  const og = (await call('GET', `/plugins/seo/${pid}/meta?id=own`, { token: null })).json.openGraph.images[0]
+  const res = await call('GET', og.url.replace('http://cms.test', ''), { token: null })
+  assert.equal(res.status, 200)
+  assert.ok(Math.abs(og.width / og.height - 1200 / 630) < 0.1, `${og.width} × ${og.height}`)
+  assert.equal(res.headers.get('content-type'), 'image/jpeg')
 })
 
 test('with the search part off the card is the only picture', async () => {

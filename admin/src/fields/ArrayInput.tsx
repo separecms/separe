@@ -14,7 +14,7 @@ import { CommentMarker, useBlockThreads } from '@/components/comments/inline'
 import { toast } from 'sonner'
 import { kindOf, memberTypeName, memberTitle, resolveFields, newMemberValue, clone, isObj, namedType, sentenceCase, PRIMITIVE_TYPES } from '@/lib/schema'
 import { newKey } from '@/lib/pt'
-import { display } from '@/lib/preview'
+import { display, TITLE_FIELDS } from '@/lib/preview'
 import type { FieldDef, MemberDef, MemberVariant } from '@/lib/types'
 import { Button } from '@/components/ui/button'
 import { Checkbox } from '@/components/ui/checkbox'
@@ -294,7 +294,7 @@ export function ObjectArray({ field, value, onChange, path, readOnly, level = 0,
               pageBuilder={pageBuilder}
               onMoveTo={(to) => set(arrayMove(items, i, to === 'top' ? 0 : items.length - 1))}
               onInsert={(where) => insert(where === 'above' ? i : i + 1, where)}
-              onPaste={(text) => (text === undefined ? paste(i + 1) : pasteText(text, i + 1))} />
+              onPaste={f.settings ? undefined : (text) => (text === undefined ? paste(i + 1) : pasteText(text, i + 1))} />
           </Fragment>))}
           {pending && pending.at >= items.length && pendingRow}
         </SortableContext>
@@ -308,9 +308,9 @@ export function ObjectArray({ field, value, onChange, path, readOnly, level = 0,
             ? <Button type="button" variant="outline" size="sm" disabled={full || !!pending} onClick={() => insert(items.length)}><Plus />{cfg.addLabel ?? `Add ${noun}`}</Button>
             : <AddItemMenu members={members} onAdd={add} disabled={full || !!pending} blocked={cfg.memberMax ? blocked : undefined} label={cfg.addLabel ?? (members.length > 1 ? `Add ${noun}` : undefined)} />}
           {(max !== Infinity || min > 0) && <span className={cn('text-xs text-muted-foreground', items.length < min && 'text-amber-600 dark:text-amber-400')} aria-live="polite">{items.length}{max !== Infinity ? ` / ${max}` : ''}{items.length < min ? ` · at least ${min}` : ''}</span>}
-          <Tooltip><TooltipTrigger asChild>
+          {!f.settings && <Tooltip><TooltipTrigger asChild>
             <Button type="button" variant="ghost" size="sm" className="text-muted-foreground" onClick={() => paste(items.length)}><ClipboardPaste />Paste</Button>
-          </TooltipTrigger><TooltipContent>Paste {noun}s copied as JSON from any document</TooltipContent></Tooltip>
+          </TooltipTrigger><TooltipContent>Paste {noun}s copied as JSON from any document</TooltipContent></Tooltip>}
         </div>
       )}
       {picker && <SectionPicker open onOpenChange={(o) => !o && setPicker(null)} members={members} schema={f.schema} pid={f.pid} ds={f.ds} title={picker.title} blocked={cfg.memberMax ? blocked : undefined}
@@ -362,18 +362,23 @@ function DefaultItemSummary({ item, fields }: { item: any; fields: FieldDef[] })
   )
 }
 
-function itemSummary(item: any, member: MemberDef | undefined, f: ReturnType<typeof useForm>) {
+/** `not`: a text the card shows already. */
+function itemSummary(item: any, member: MemberDef | undefined, f: ReturnType<typeof useForm>, not = '') {
   if (!item || !member) return ''
   const variants = hasVariants(member, f.schema) // the header shows the variant as a badge already
   for (const fd of resolveFields(member, f.schema)) {
     if (variants && fd.name === VARIANT_FIELD) continue
     if (['string', 'text', 'url', 'email', 'slug'].includes(kindOf(fd, f.schema)) && item[fd.name] !== undefined) {
       const t = display(item[fd.name], f.locale)
-      if (t) return t
+      if (t && t.toLowerCase() !== not.toLowerCase()) return t
     }
   }
   return ''
 }
+
+/** An entry of a settings list by its own title: every row has the same type there, so the type's name says nothing. */
+const settingsItemTitle = (item: any, member: MemberDef | undefined, f: ReturnType<typeof useForm>) =>
+  (f.settings ? TITLE_FIELDS.map((k) => display(item?.[k], f.locale)).find(Boolean) || itemSummary(item, member, f) : '')
 
 export function ArrayItemCard({ sortId, item, index, count, member, path, readOnly, level = 0, startOpen, onChange, onMove, onDuplicate, onRemove, pageBuilder, onMoveTo, onInsert, onPaste, removeBlocked, titleOverride, summaryOverride, openSignal, primary }: {
   sortId: string; item: any; index: number; count: number; member?: MemberDef; path: string; readOnly?: boolean; level?: number; startOpen?: boolean
@@ -421,8 +426,9 @@ export function ArrayItemCard({ sortId, item, index, count, member, path, readOn
   // 2026-11-22: a plugin's preview for this item type (arrayItemPreviews): its icon on the header, its body in the collapsed card.
   const plug = usePluginArrayItemPreview(member && kind === 'object' ? memberTypeName(member) : undefined)
   const Icon = plug?.icon ? pluginIcon(plug.icon) : memberIcon(member, f.schema)
-  const title = titleOverride ?? (member ? memberTitle(member, f.schema) : `Unknown type “${item?._type}”`)
-  const summary = summaryOverride ?? itemSummary(item, member, f)
+  const ownTitle = settingsItemTitle(item, member, f)
+  const title = titleOverride ?? (ownTitle || (member ? memberTitle(member, f.schema) : `Unknown type “${item?._type}”`))
+  const summary = summaryOverride ?? itemSummary(item, member, f, ownTitle)
   const thumbRef = kind === 'image' ? item?.asset?._ref : undefined
   // ---- WS-G: visibility, variants, clipboard
   const hidden = item?._hidden === true
@@ -435,7 +441,7 @@ export function ArrayItemCard({ sortId, item, index, count, member, path, readOn
       e.preventDefault(); onDuplicate()
     },
     onCopy: (e: React.ClipboardEvent) => {
-      if (isTyping(e.target) || window.getSelection()?.toString()) return
+      if (f.settings || isTyping(e.target) || window.getSelection()?.toString()) return
       e.preventDefault()
       const text = JSON.stringify(item, null, 2)
       e.clipboardData.setData('text/plain', text); rememberClipboard(text)
@@ -504,7 +510,7 @@ export function ArrayItemCard({ sortId, item, index, count, member, path, readOn
               {onInsert && <DropdownMenuItem onSelect={() => onInsert('below')}><ListPlus />Insert below…</DropdownMenuItem>}
               {primary && <DropdownMenuItem disabled={primary.is} onSelect={primary.onMake}><Star />{primary.is ? primary.title : `Make ${primary.title.toLowerCase()}`}</DropdownMenuItem>}
               <DropdownMenuItem onSelect={onDuplicate}><Copy />Duplicate<DropdownMenuShortcut>⌘D</DropdownMenuShortcut></DropdownMenuItem>
-              <DropdownMenuItem onSelect={copy}><ClipboardCopy />Copy<DropdownMenuShortcut>⌘C</DropdownMenuShortcut></DropdownMenuItem>
+              {!f.settings && <DropdownMenuItem onSelect={copy}><ClipboardCopy />Copy<DropdownMenuShortcut>⌘C</DropdownMenuShortcut></DropdownMenuItem>}
               {commentOn && <DropdownMenuItem onSelect={commentOn} data-testid="array-item-comment"><MessageSquarePlus />Comment</DropdownMenuItem>}
               {onPaste && <DropdownMenuItem onSelect={() => onPaste()}><ClipboardPaste />Paste below<DropdownMenuShortcut>⌘V</DropdownMenuShortcut></DropdownMenuItem>}
               {(pageBuilder || hidden) && !inline && <>

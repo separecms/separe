@@ -47,9 +47,9 @@ export function loadDocs(ctx, ids, perspective = 'published') {
 export function loadAssets(ctx, refs, lang) {
   const list = [...new Set(refs.filter(Boolean))]
   if (!list.length) return {}
-  const rows = ctx.content.query('*[_id in $ids]{_id, url, altText, altTextI18n, "width": metadata.dimensions.width, "height": metadata.dimensions.height}', { ids: list }, 'published') ?? []
+  const rows = ctx.content.query('*[_id in $ids]{_id, url, altText, altTextI18n, "width": metadata.dimensions.width, "height": metadata.dimensions.height, crop, hotspot}', { ids: list }, 'published') ?? []
   const altOf = (a) => (lang && a.altTextI18n && typeof a.altTextI18n[lang] === 'string' && a.altTextI18n[lang].trim() ? a.altTextI18n[lang] : a.altText) || ''
-  return Object.fromEntries(rows.map((a) => [a._id, { url: a.url, width: a.width, height: a.height, alt: altOf(a) }]))
+  return Object.fromEntries(rows.map((a) => [a._id, { url: a.url, width: a.width, height: a.height, alt: altOf(a), ...(a.crop ? { crop: a.crop } : {}), ...(a.hotspot ? { hotspot: a.hotspot } : {}) }]))
 }
 
 /**

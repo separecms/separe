@@ -28,6 +28,21 @@ test.describe('Content', () => {
     await expect(page.getByTestId('editor-footer')).toBeVisible()
   })
 
+  test('the content root: newest documents as cards, the rest by day, narrowed to my edits and to what is not published', async ({ page }) => {
+    await page.goto(studio('/content'))
+    const recent = page.getByTestId('content-recent')
+    const rows = recent.getByTestId('content-recent-row')
+    await expect(recent.getByTestId('gallery-cover').first()).toBeVisible()
+    await expect(recent.getByRole('region', { name: 'Today' }).or(recent.getByRole('region', { name: 'Yesterday' })).or(recent.getByRole('region', { name: 'Last 7 days' })).or(recent.getByRole('region', { name: 'Earlier' })).first()).toBeVisible()
+    await expect(recent.getByTestId('content-upcoming').getByRole('link').first()).toBeVisible()
+    await recent.getByRole('radio', { name: 'Not published' }).click()
+    await expect(recent.getByRole('radio', { name: 'Not published' })).toBeChecked()
+    // Every document left is a draft or has changes.
+    await expect.poll(async () => { const n = await rows.count(); return n > 0 && n === await rows.getByText(/^(Draft|Changed)$/).count() }).toBe(true)
+    await recent.getByRole('radio', { name: 'By me' }).click()
+    await expect(rows.first().or(recent.getByText('Nothing of yours yet'))).toBeVisible()
+  })
+
   test('a type list opens wide with the structure folded; a document narrows it to the pane; a crumb shows the structure', async ({ page }) => {
     await page.goto(studio(LIST))
     // Wide: the database view in the flexible column, one toolbar, no pane list, the structure folded into the crumbs.

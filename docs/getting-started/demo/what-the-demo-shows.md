@@ -383,6 +383,7 @@ Try it: open **Submissions › Quote requests**, pick **In progress**, then sear
   - *Journal footer* is the footer of *Separe Journal*. **Menus** in Content shows every site's locations and the menu each one shows.
 - **Share images:** generated cards for posts, pages and topics, with the logo of the site's Brand ([Share images](../../guides/share-images.md)). Private types, such as the handbook and the forms, never get a **Share image** tab.
   - **A template of blocks:** *Person* draws the cards of authors with their role, a field of the type. Open **SEO › Share images › Templates › Person** to change it.
+  - **Pages without a picture**, such as *Terms of use*: each website has a picture for them. Open **SEO › Share images** to change it.
   - **Pages without a document:** the lists of blog posts (`/blog`) and the page `/contact` have a card. The Next.js example names them in the metadata of these two pages.
   - **A picture of its own:** the post *Scouting the summit venue: a photo story* uses a photo instead of a drawn card.
   - **A look of its own:** the cards of *Separe Journal* have an orange accent.

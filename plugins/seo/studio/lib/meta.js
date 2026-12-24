@@ -180,6 +180,7 @@ export function routeTitle(route) {
  * - `locale` (language id for localized fields), `tag` (BCP 47, for og:locale), `url`, `canonical`, `alternates`
  *   (`{ [tag]: url }`, `x-default` included), `origin` (the site's origin, for `@id`s and WebSite.url);
  * - `assets` (image asset id → `{ url, width, height, alt }`);
+ * - `sharePicture` (`(value, image, asset) => image`): an image the way networks get it (server/picture.js);
  * - `featuredImage` (0.43, TES-413): the document type's featured image field (featuredImageField(typeDef));
  * - `defaultLocale`, `fallbacks` (`{ cs: ['sk'] }`) and `perLanguage` (0.44, TES-421): how the per-language SEO texts
  *   are read (extract()).
@@ -226,8 +227,10 @@ export function resolvePage(o = {}) {
 
   // Share images: the page's social image → its featured image (0.43, TES-413: `featuredImage`, the type's field name)
   // → a main image by name → the type's image → the site's image.
-  let og = null
-  const pick = (value, source) => { if (og) return; const i = imageOf(value, assets, locale); if (i) { og = i; sources.ogImage = source } }
+  let og = null, shared = null
+  // `sharePicture` (the server's): the size and shape networks get; structured data names the image itself.
+  const forNetworks = (value, i) => (i && o.sharePicture ? o.sharePicture(value, i, assets[value.asset._ref ?? value.asset._id]) : i)
+  const pick = (value, source) => { if (og) return; const i = imageOf(value, assets, locale); if (i) { og = i; shared = forNetworks(value, i); sources.ogImage = source } }
   const featured = typeof o.featuredImage === 'string' && o.featuredImage ? o.featuredImage : null
   if (x) pick(seo.ogImage, src('document', `${x.seoPath}.ogImage`))
   if (doc && featured) pick(doc[featured], src('document', featured, { featured: true }))
@@ -236,8 +239,8 @@ export function resolvePage(o = {}) {
   if (page) pick(page.image, src('page', 'image', { route: page.route }))
   pick(site.image, src('site', 'image'))
   sources.ogImage ??= null
-  const twOwn = imageOf(seo.twitterImage, assets, locale)
-  const tw = twOwn ?? og
+  const twOwn = forNetworks(seo.twitterImage, imageOf(seo.twitterImage, assets, locale))
+  const tw = twOwn ?? shared
   sources.twitterImage = twOwn ? src('document', `${x.seoPath}.twitterImage`) : sources.ogImage
 
   const ogTitleOwn = x?.ogTitle ?? ''
@@ -266,7 +269,7 @@ export function resolvePage(o = {}) {
     openGraph: {
       title: ogTitle, description: ogDescription, ...(canonical ? { url: canonical } : {}), ...(site.siteName ? { siteName: site.siteName } : {}),
       type: ogType, ...(ogLocale(ownTag) ? { locale: ogLocale(ownTag) } : {}), ...(ogLocales(tags.filter((x2) => x2 !== ownTag)).length ? { alternateLocale: ogLocales(tags.filter((x2) => x2 !== ownTag)) } : {}),
-      images: og ? [og] : [],
+      images: shared ? [shared] : [],
       ...(article && doc?.publishedAt ? { publishedTime: doc.publishedAt } : {}), ...(article && doc?._updatedAt ? { modifiedTime: doc._updatedAt } : {}),
       ...(article && o.section?.title ? { section: o.section.title } : {}), // 0.44 (TES-424): the primary category
     },

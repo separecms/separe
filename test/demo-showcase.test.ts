@@ -1103,6 +1103,10 @@ test('share images: a template of blocks for authors, cards for the blog and the
   }
   const own = (await get('/meta?id=summit-venue-photo-story')).openGraph.images[0].url as string
   assert.ok(!own.includes('/card/'), own)
+  assert.match(own, /&w=1200&h=630&fit=crop/)
+  // A page without a picture has the one of its website.
+  const plain = (id: string, site: string) => get(`/cards/preview?id=${id}&site=${site}&json=1`)
+  assert.equal((await plain('terms', 'main')).plan.image, 'fallbackImage')
   assert.equal(o.settings.sites.blog.accent, '#c2410c')
 })
 
@@ -1665,7 +1669,8 @@ test('TES-828: the AI area has a history: calls of the last two weeks, the Resea
 test('the journal has its own sitemap settings; the main site uses the project\'s', async () => {
   const http = createHttpApp(app)
   const sitemap = async (site: string) => (await (await http.request(`http://localhost:4400/p/${pid}/v1/routes/production/sitemap?site=${site}`)).json()) as { url: string; priority?: number; changeFrequency?: string }[]
-  assert.deepEqual(app.plugins.projectSettings(project, 'seo').options?.sites, DEMO_SEO_SITES)
+  const sites = app.plugins.projectSettings(project, 'seo').options?.sites as Record<string, unknown>[]
+  assert.deepEqual(sites.map(({ fallbackImage: _picture, ...x }) => x), DEMO_SEO_SITES)
   const main = await sitemap('main')
   const blog = await sitemap('blog')
   const post = (list: typeof main) => list.find((e) => /\/blog\/[^/]+$/.test(e.url))!

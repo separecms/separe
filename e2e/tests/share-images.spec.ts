@@ -301,7 +301,11 @@ test('the Share image tab: the card, a picture of its own and back, a new addres
   // The whole picture, with what a person does with it.
   await loaded(view.getByTestId('og-whole-image'))
   await expect(view.getByTestId('og-picture-size')).toContainText('1200 × 630')
-  await expect(view.getByRole('link', { name: 'Open full size' })).toBeVisible()
+  // Its full size opens in the Studio, not in a new tab.
+  await view.getByRole('button', { name: 'Open full size' }).click()
+  await loaded(page.getByTestId('og-full-size').getByRole('img', { name: 'Share image' }))
+  await page.keyboard.press('Escape')
+  await expect(page.getByTestId('og-full-size')).toHaveCount(0)
   await expect(view.getByTestId('og-picture')).toContainText('Demo brand')
   await expect(view.getByTestId('og-texts')).toContainText(title)
   await expect(view.getByTestId('og-texts')).toContainText('The name of the type')
@@ -318,6 +322,13 @@ test('the Share image tab: the card, a picture of its own and back, a new addres
   await view.getByTestId('og-picture').getByRole('button', { name: 'Choose the share picture' }).click()
   await page.getByText("Michael's Gate").first().click()
   await expect(facebook).toHaveAttribute('data-picture', 'own', { timeout: 15_000 })
+  await expect(view.getByTestId('og-picture-size')).toHaveText('1200 × 630 JPG')
+  await view.getByRole('button', { name: 'Open full size' }).click()
+  await loaded(page.getByTestId('og-full-size').getByRole('img', { name: 'Share image' }))
+  await page.keyboard.press('ArrowRight')
+  // The original in its own size, not the 1200 pixels that networks get.
+  await expect.poll(() => page.getByTestId('og-full-size').getByRole('img', { name: 'Original photo' }).evaluate((el: HTMLImageElement) => el.complete && el.naturalWidth), { timeout: 20_000 }).toBeGreaterThan(1200)
+  await page.keyboard.press('Escape')
   await expect(view.getByTestId('og-picture-state')).toHaveText('With your unpublished changes. Networks see them after you publish.')
   await expect(view.getByTestId('og-picture')).toContainText('Publish to use it.')
   // Looking at the other side takes nothing away; the button does.

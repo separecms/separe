@@ -45,7 +45,15 @@ From 1024 px, one rule holds for every list: **its document opens to the right o
 
 The document you came from is in view and has the keyboard focus, so `Enter` opens it again. In the pane, `J` and `K` go to the next and the previous document. When the open document leaves the list, for example a draft you published under the filter *Status: Draft*, `J` opens the one that took its place. Opening another list starts fresh.
 
-**Recently edited** lists the eight documents changed last in the open place, of the types you can read, with their status. A row opens the document. At the root and in a folder, **New** creates a document of a type you can write; with several types it asks which one. A list, a page tree and a taxonomy have their own **New**. The hint under the list names `⌘K` to find any other document.
+**Recently edited** shows the 16 documents changed last in the open place, of the types you can read:
+
+- The newest four are cards with their picture. The others are rows by day: *Today*, *Yesterday*, *Last 7 days*, *Earlier*. A place without pictures, such as categories, has rows only.
+- Each one shows its status, its type and who is in it now. A click opens it.
+- **All**, **By me** and **Not published** choose what is listed: every edit, the documents you edited last, or new drafts and changes that wait to be published.
+- **Coming up** (at the root of Content) lists scheduled publishes, releases and planned dates of the next 7 days. It shows only when there are some.
+- **New** (at the root and in a folder) creates a document of a type you can write; with several types it asks which one. A list, a page tree and a taxonomy have their own **New**.
+
+`⌘K` finds any other document.
 
 ### Types
 

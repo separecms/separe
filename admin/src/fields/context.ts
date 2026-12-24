@@ -43,6 +43,8 @@ export interface FormContextValue {
   editing?: (key: string, on: boolean) => void
   /** The document has a published version (2026-12-04: its slug is locked, and changing it warns that links break). */
   published?: boolean
+  /** A settings form, not a document: its lists have no copy and paste, and an item is named by its own title. */
+  settings?: boolean
 }
 
 /**
