@@ -204,7 +204,10 @@ function once(u: URL, o: OutboundOptions, signal: AbortSignal): Promise<Outbound
     // IP literals skip DNS lookup inside net.connect, so check them here.
     if (!o.allowPrivate && isIP(host) && isPrivateAddress(host)) return reject(blocked(u.hostname))
     const mod = u.protocol === 'https:' ? https : http
-    const req = mod.request(u, { method: o.method ?? 'GET', headers: o.headers, signal, ...(o.allowPrivate ? {} : { lookup: guardedLookup as any }) }, (res) => {
+    // A connection of its own (TES-918): Node's shared agent keeps connections open and pools them by host and port, so a
+    // request could go out on one the other server is just closing (ECONNRESET, and a POST cannot be sent again), or on one
+    // that was opened without the address check.
+    const req = mod.request(u, { method: o.method ?? 'GET', headers: o.headers, signal, agent: false, ...(o.allowPrivate ? {} : { lookup: guardedLookup as any }) }, (res) => {
       const chunks: Buffer[] = []
       let size = 0
       const max = o.maxBytes ?? 1024 * 1024
