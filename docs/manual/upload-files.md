@@ -48,6 +48,14 @@ An admin can make every new file private: **Settings › Media › New files are
 
 Search by name, title, alt text or tag. **Filter** shows, for example, only videos, only files without alt text, only private files, or only files that nothing uses.
 
+## Files from comments and forms
+
+A file from a comment, a discussion, a form or a private document is not in the library. Admins find these files under **Media**, on the tab **Attachments**.
+
+The list on the left shows where the files came from. Click **Form uploads**, for example, to see only what visitors sent.
+
+These files are private. To use one on the website, tick it and click **Copy to library**. In the dialog, choose **Media library**.
+
 ## Replace a file
 
 Did you get a better photo, or a new version of a PDF?

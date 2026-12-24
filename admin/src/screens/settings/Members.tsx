@@ -13,7 +13,7 @@ import { SeeAsMenuItem } from '@/components/app/SeeAs' // TES-493
 import { useState } from 'react'
 import { Link, useNavigate } from 'react-router'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { Download, FileJson, FileSpreadsheet, Filter, Hand, IdCard, Loader2, Mail, MoreHorizontal, ShieldCheck, UserCog, UserMinus, UserPlus, Users } from 'lucide-react'
+import { Download, FileJson, FileSpreadsheet, Hand, IdCard, Loader2, Mail, MoreHorizontal, ShieldCheck, UserCog, UserMinus, UserPlus, Users } from 'lucide-react'
 import { toast } from 'sonner'
 import { useProject } from '@/lib/project'
 import { useAuth } from '@/lib/auth'
@@ -262,7 +262,7 @@ function MembersTable() {
     <>
       <div className="flex flex-wrap items-center gap-2">
         <Select value={roleFilter} onValueChange={(v) => { setRoleFilter(v); setSelected(new Set()) }}>
-          <SelectTrigger size="sm" className="w-48" aria-label="Filter by role" data-testid="member-role-filter"><Filter className="text-muted-foreground" /><SelectValue>{roleFilter === 'all' ? 'All roles' : roles.label(roleFilter)}</SelectValue></SelectTrigger>
+          <SelectTrigger size="sm" className="w-48" aria-label="Filter by role" data-testid="member-role-filter"><SelectValue>{roleFilter === 'all' ? 'All roles' : roles.label(roleFilter)}</SelectValue></SelectTrigger>
           <SelectContent>
             <SelectItem value="all">All roles</SelectItem>
             {filterOptions.map((v) => <SelectItem key={v} value={v}>{roles.label(v)}</SelectItem>)}

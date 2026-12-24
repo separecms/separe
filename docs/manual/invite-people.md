@@ -65,7 +65,7 @@ The tab **Invitations** shows who has not joined yet and until when the link wor
 
 **Can I hand over personal notes?** No. Personal notes stay private.
 
-**Can I ask everybody to use two-factor?** Yes, on the tab **Two-factor**.
+**Can I ask everybody to use two-factor?** Yes, on the tab **Two-factor**. The line above the list of members says who must use it and how many people do not have it yet.
 
 **A colleague cannot sign in. Where do I see why?** An administrator of the organization opens **Organization settings**, then **Sign-ins**. Choose the person under **Person**. The column **Result** says what went wrong, for example **Wrong password** or **Locked out**. If nothing is there, the person probably types another email address.
 
