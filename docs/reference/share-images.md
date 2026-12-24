@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-23
+updated: 2026-12-24
 ---
 
 # Share images reference
@@ -181,7 +181,7 @@ The options:
 
 - **`cardTypes`**: `{ on: [...], off: [...] }`, the types that differ from the default ([Which types get cards](../guides/share-images.md#which-types-get-cards)). `on` lists types without a URL that get cards anyway; `off` lists types with a URL that get none.
 - **`template`**: the default template (default `standard`).
-- **`typeTemplates`**: `[{ type, template }]`, a template per type.
+- **`typeTemplates`**: `[{ type, template }]`, a template per type. It wins over the schema's `options.og.template`; without a row, the type has the one of its schema.
 - **`cardTemplates`**: the templates made in the Studio, `[{ name, title?, description?, layout }]` ([Blocks](#blocks)).
 - **`cardPages`**: `[{ page, template? }]`, the pages without a document that get a card. `page` is `archive:<type>`, `app:</path>` or `start`. Default: none.
 - **`cardSiteName`**: the name on the card. Empty: the website's name (**Settings › Websites**), else the project name.
@@ -189,7 +189,7 @@ The options:
 
 `cardSiteName` and the theme are [per site](plugin-api/options-and-hooks.md#per-site-options): `sites: [{ site, …values }]`.
 
-Types with `options.og` in the schema ignore `cardTypes`, and the schema's `options.og.template` wins over `typeTemplates`. Private types and form types never get cards.
+Types with `options.og` in the schema ignore `cardTypes`. Private types and form types never get cards.
 
 ## Google Fonts
 
@@ -227,7 +227,7 @@ Theme tokens, first match wins:
 3. the settings for the document's site, then for all sites (source `settings`);
 4. the default (source `default`).
 
-The template: the type's `options.og.template`, then `typeTemplates`, then `template`, then `standard`. A page without a document: its `cardPages` row, then `template`, then `standard`. A name is looked up in the code first, then in `cardTemplates`.
+The template: the type's row in `typeTemplates`, then its `options.og.template`, then `template`, then `standard`. A page without a document: its `cardPages` row, then `template`, then `standard`. A name is looked up in the code first, then in `cardTemplates`.
 
 Whether a type gets cards (`reason` in `seo_card_templates` and `/cards/info`; `source` says who decided: `private`, `code`, `settings` or `default`):
 

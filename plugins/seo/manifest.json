@@ -2011,7 +2011,7 @@
       "name": "typeTemplates",
       "type": "array",
       "title": "Template per document type",
-      "description": "Give one type another layout, for example Banner for blog posts and Minimal for docs pages. A template set in the schema (options.og.template) wins.",
+      "description": "Give one type another layout, for example Banner for blog posts and Minimal for docs pages. It wins over the template of the schema (options.og.template).",
       "options": {
         "advanced": true
       },

@@ -39,7 +39,7 @@ export async function overview(ctx) {
     const th = c.template ? resolveTheme({ siteOptions: options, template: c.template, typeOverrides: c.themeOverrides ?? {} }) : null
     return {
       type: t.name, title: t.title ?? t.name, covered: c.covered, reason: c.reason, source: c.source ?? null, hasUrl: !!c.hasUrl, ...(c.covered ? { pages: livePages.get(t.name) ?? 0 } : {}), fields: c.source === 'private' ? [] : cardFields(ctx, t.name),
-      template: c.template ? { name: c.template.name, source: c.template.source } : null,
+      template: c.template ? { name: c.template.name, source: c.template.source, ...(c.schemaTemplate ? { schema: c.schemaTemplate } : {}) } : null,
       mapping: c.mapping ? Object.fromEntries(Object.entries(c.mapping).map(([k, m]) => [k, m ? { expr: m.expr, source: m.source } : null])) : null,
       ...(c.problem ? { problem: c.problem } : {}), prefer: c.prefer ?? null, locked: th?.locked ?? [], themeSources: th?.sources ?? null, theme: th?.theme ?? null,
     }
@@ -61,10 +61,8 @@ export async function overview(ctx) {
   if (typeof options.template === 'string' && options.template && !names.has(options.template)) issues.push({ path: 'template', message: `Unknown template "${options.template}"`, hint: `Templates: ${[...names].join(', ')}` })
   for (const [i, r] of (Array.isArray(options.typeTemplates) ? options.typeTemplates : []).entries()) {
     if (!isObj(r)) continue
-    if (r.template && !names.has(r.template)) issues.push({ path: `typeTemplates[${i}].template`, message: `Unknown template "${r.template}" for ${docTypes.find((t) => t.name === r.type)?.title ?? r.type}`, hint: `Its cards use the default template. Templates: ${[...names].join(', ')}` })
+    if (r.template && !names.has(r.template)) issues.push({ path: `typeTemplates[${i}].template`, message: `Unknown template "${r.template}" for ${docTypes.find((t) => t.name === r.type)?.title ?? r.type}`, hint: `Its cards use ${rows.find((x) => x.type === r.type)?.template?.schema ? 'the template of its schema' : 'the default template'}. Templates: ${[...names].join(', ')}` })
     if (r.type && !docTypes.some((t) => t.name === r.type)) issues.push({ path: `typeTemplates[${i}].type`, message: `Unknown document type "${r.type}"` })
-    const owned = docTypes.find((t) => t.name === r.type && isObj(t.options?.og) && t.options.og.template)
-    if (owned) issues.push({ path: `typeTemplates[${i}]`, message: `The schema sets the template of ${r.type} (options.og.template); this setting has no effect` })
   }
   for (const r of rows) if (r.problem?.path === 'options.og.template') issues.push({ path: `${r.type}.options.og.template`, message: r.problem.message, hint: r.problem.hint })
   // The settings take hex colours only; code may name any, and a name CSS does not have is drawn black.

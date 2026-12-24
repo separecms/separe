@@ -42,7 +42,7 @@ Switch a type with `seo_card_types { types: { "tag": false, "author": true }, dr
 Settings:
 
 - `template`: the default template.
-- `typeTemplates: [{ type, template }]`: a template for one type.
+- `typeTemplates: [{ type, template }]`: a template for one type. It wins over the template of the type's schema (`template.schema` in `seo_card_templates`); without a row the type goes back to that one.
 - `cardPages: [{ page, template? }]`: the pages without a document that get a card. None by default. Send the whole list.
 - `cardTypes: { on, off }`: the types that differ from the default. Use `types` in `seo_card_types` rather than writing it by hand.
 - Theme: `background`, `text`, `muted`, `accent`, `fallbackBackground`, `headingFont`, `bodyFont`, `logo`, `fallbackImage`, `cardSiteName`. An empty `logo` is the logo of the project's own Brand (source `brand`), which a person sets in Settings › General; do not set `logo` only to repeat it.

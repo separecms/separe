@@ -115,7 +115,7 @@ test('TES-605: a bound value cannot bring url() into a style, so the renderer ne
 
 // ---------------------------------------------------------------- config: precedence and sources
 
-test('config: code (options.og) wins over the Studio settings, which win over the defaults; sources and locks', () => {
+test('config: a template chosen for the type wins over the one of its schema; every other options.og wins over the settings, and the settings over the defaults', () => {
   const custom = defineOgTemplate({ name: 'brand', theme: { accent: '#ff0000' }, root: h('div', null, '{{title}}') })
   const post = { name: 'post', type: 'document', title: 'Post', featuredImage: { field: 'cover' }, fields: [{ name: 'title', type: 'string' }, { name: 'excerpt', type: 'text' }, { name: 'cover', type: 'image' }, { name: 'seo', type: 'seo' }], options: { og: { template: custom, eyebrow: 'category->title', theme: { background: '#000000' } } } }
   const page = { name: 'page', type: 'document', fields: [{ name: 'title', type: 'string' }, { name: 'heroImage', type: 'image' }] }
@@ -124,11 +124,15 @@ test('config: code (options.og) wins over the Studio settings, which win over th
   const lead = { name: 'lead', type: 'document', visibility: 'private', fields: [] }
   const types = [post, page, author, off, lead]
   const settings = { i18n: { permalinks: { post: { pattern: '/blog/{slug}' }, page: { pattern: '/{slug}' }, legal: { pattern: '/legal/{slug}' } } } }
-  const options = { template: 'minimal', typeTemplates: [{ type: 'page', template: 'banner' }, { type: 'post', template: 'split' }], accent: '#00ff00', text: '#222222' }
+  const options = { template: 'minimal', typeTemplates: [{ type: 'page', template: 'banner' }], accent: '#00ff00', text: '#222222' }
   const p = typeConfig({ typeDef: post, types, options, settings })
   assert.equal(p.covered, true)
   assert.equal(p.reason, 'on_in_code')
-  assert.deepEqual([p.template.name, p.template.source], ['brand', 'type']) // the schema's template beats typeTemplates
+  assert.deepEqual([p.template.name, p.template.source], ['brand', 'type']) // the schema's template beats the project's default
+  const own = (template: string) => typeConfig({ typeDef: post, types, options: { ...options, typeTemplates: [{ type: 'post', template }] }, settings })
+  assert.deepEqual([own('split').template.name, own('split').template.source, own('split').schemaTemplate], ['split', 'settings', 'brand'])
+  assert.deepEqual(own('split').mapping.eyebrow, { expr: 'category->title', source: 'type' }) // the rest of options.og stays
+  assert.deepEqual([own('gone').template.name, own('gone').template.source, own('gone').problem?.path], ['brand', 'type', 'typeTemplates']) // a deleted one: back to the schema's
   assert.deepEqual(p.mapping.title, { expr: 'title', source: 'default' })
   assert.deepEqual(p.mapping.subtitle, { expr: 'coalesce(seo.metaDescription, excerpt)', source: 'default' })
   assert.deepEqual(p.mapping.image, { expr: 'cover', source: 'default' }) // the featured image
