@@ -62,7 +62,7 @@ export async function databaseCli(argv: string[]): Promise<number> {
   try {
     if (sub === 'status') {
       searchModule = await import('../search/service.ts')
-      const view = m.maintenanceView(app)
+      const view = await m.maintenanceView(app)
       const search = searchStatus(app, str(v.project))
       answer(v.json, { migrations: migrations!.json, ...view, search }, [...migrations!.lines, '', renderStatus(view), renderSearch(search)].join('\n'))
       return 0
@@ -79,7 +79,7 @@ export async function databaseCli(argv: string[]): Promise<number> {
     }
     const database = m.parseTarget(v.database)
     const action = actionOf(sub, m.targetEngine(app, database), v)
-    const plan = m.planMaintenance(app, { action, database })
+    const plan = await m.planMaintenance(app, { action, database })
     if (v['dry-run']) {
       answer(v.json, plan, renderPlan(plan))
       return plan.ok ? 0 : 1
@@ -89,7 +89,7 @@ export async function databaseCli(argv: string[]): Promise<number> {
       const what = plan.action.id === 'reindex' ? `every index of the ${database} database (REINDEX rebuilds them). ${how}` : `the ${database} database's files (${plan.action.title.toLowerCase()} rewrites them). ${how}`
       if (!(await confirmDestructive(what, { yes: !!v.yes, json: !!v.json, command: `separe-server database ${sub}` }))) { console.error(CANCELLED); return 1 }
     }
-    const started = m.startMaintenance(app, { action, database }, { actor: { kind: 'system', id: 'cli', label: 'separe-server database' }, via: 'cli' })
+    const started = await m.startMaintenance(app, { action, database }, { actor: { kind: 'system', id: 'cli', label: 'separe-server database' }, via: 'cli' })
     // TES-460 (review): Ctrl-C or a stop of the container records the run as interrupted and releases the lock (as far as
     // the database lets this process write; a holder whose process is gone counts as gone for everyone else).
     const onSignal = (sig: NodeJS.Signals) => {
@@ -125,8 +125,8 @@ export async function databaseCli(argv: string[]): Promise<number> {
   }
 }
 
-type View = ReturnType<typeof import('../store/maintenance/index.ts').maintenanceView>
-type Plan = ReturnType<typeof import('../store/maintenance/index.ts').planMaintenance>
+type View = Awaited<ReturnType<typeof import('../store/maintenance/index.ts').maintenanceView>>
+type Plan = Awaited<ReturnType<typeof import('../store/maintenance/index.ts').planMaintenance>>
 
 function renderStatus(view: View): string {
   const lines: string[] = []
