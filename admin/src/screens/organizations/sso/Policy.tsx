@@ -47,12 +47,13 @@ export function JoinCard({ v, oid, org, canManage, put, stepUp }: SsoCard) {
     } catch (e) { setError(e) } finally { setBusy(false) }
   }
   return (
-    <SectionCard title="New people" description={`What happens when somebody signs in who is not in ${org.name} yet.`} data-testid="sso-join">
+    <SectionCard title="Rules for signing in" description="For everybody who signs in with your provider." data-testid="sso-join">
       <fieldset disabled={!canManage || busy} className="max-w-2xl space-y-6">
-        <RadioGroup value={d.joining} onValueChange={(x) => setD({ ...d, joining: x as Join['joining'] })} aria-label="Who may join" className="gap-3">
+        <div className="space-y-3"><div><h3 className="text-sm font-medium" id="sso-new-people">New people</h3><p className="text-sm text-muted-foreground">What happens when somebody signs in who is not in {org.name} yet.</p></div>
+        <RadioGroup value={d.joining} onValueChange={(x) => setD({ ...d, joining: x as Join['joining'] })} aria-labelledby="sso-new-people" className="gap-3">
           <label className="flex items-start gap-2.5 text-sm"><RadioGroupItem value="invited" className="mt-0.5" /><span><span className="block font-medium">Only invited people</span><span className="block text-muted-foreground">Everybody else is refused, and you see it in Sign-ins.</span></span></label>
           <label className="flex items-start gap-2.5 text-sm"><RadioGroupItem value="open" className="mt-0.5" data-testid="sso-joining-open" /><span><span className="block font-medium">Everybody your provider lets in</span><span className="block text-muted-foreground">They join with the roles below. Somebody you removed stays out until you invite them again.</span></span></label>
-        </RadioGroup>
+        </RadioGroup></div>
         {d.joining === 'open' && (
           <div className="space-y-4 border-l-2 pl-4">
             <div className="space-y-1.5"><Label htmlFor="sso-role">Role in {org.name}</Label>

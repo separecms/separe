@@ -28,9 +28,9 @@ export const PRESET: Record<SsoPreset, { name: string; hint: string }> = {
 
 export function SetupSteps(p: SsoCard & { tested: boolean }) {
   const { v, tested } = p
-  // Set up and in use: every step is folded. Before that, the next one is open; after a test, the test is.
-  const [open, setOpen] = useState<SsoStep | null>(null)
-  const current = open ?? (tested ? 'test' : v.next)
+  // The next step is always open, and one more: the one somebody chose, or the test somebody came back from.
+  const [open, setOpen] = useState<SsoStep | 'none' | null>(null)
+  const chosen = open ?? (tested ? 'test' : null)
   const done = (id: SsoStep) => !!v.steps.find((s) => s.id === id)?.done
   const summary: Record<SsoStep, ReactNode> = {
     provider: v.configured ? `${PRESET[(v.draft ?? v.live)!.provider].name}, ${host((v.draft ?? v.live)!.issuer)}` : 'Google Workspace, Microsoft Entra ID, Okta or another one',
@@ -47,7 +47,7 @@ export function SetupSteps(p: SsoCard & { tested: boolean }) {
       {v.draft && v.enabled && <DraftNotice {...p} />}
       <ol className="divide-y">
         {v.steps.map((s, i) => {
-          const isOpen = current === s.id
+          const isOpen = v.next === s.id || chosen === s.id
           return (
             <li key={s.id} id={`sso-step-${s.id}`} data-step={s.id} data-done={s.done} data-open={isOpen} aria-current={v.next === s.id ? 'step' : undefined}>
               <div className="flex items-start gap-3 px-4 py-4 sm:px-5">
@@ -58,7 +58,7 @@ export function SetupSteps(p: SsoCard & { tested: boolean }) {
                   <h2 className="text-sm leading-7 font-semibold">{TITLE[s.id]}<span className="sr-only">{s.done ? ' (done)' : v.next === s.id ? ' (next)' : ''}</span></h2>
                   <p className="text-sm text-muted-foreground [overflow-wrap:anywhere]">{summary[s.id]}</p>
                 </div>
-                {v.next !== s.id && <Button variant="ghost" size="sm" aria-expanded={isOpen} aria-label={`${isOpen ? 'Close' : s.done ? 'Change' : 'Open'}: ${TITLE[s.id]}`} onClick={() => setOpen(isOpen ? (v.next ?? null) : s.id)}>{isOpen ? 'Close' : s.done ? (s.id === 'test' ? 'Test again' : s.id === 'enable' ? 'Details' : 'Change') : 'Open'}</Button>}
+                {v.next !== s.id && <Button variant="ghost" size="sm" aria-expanded={isOpen} aria-label={`${isOpen ? 'Close' : s.done ? 'Change' : 'Open'}: ${TITLE[s.id]}`} onClick={() => setOpen(isOpen ? 'none' : s.id)}>{isOpen ? 'Close' : s.done ? (s.id === 'test' ? 'Test again' : s.id === 'enable' ? 'Details' : 'Change') : 'Open'}</Button>}
               </div>
               {isOpen && <div className="px-4 pb-5 sm:px-5 sm:pl-15">{body[s.id]}</div>}
             </li>
