@@ -48,6 +48,8 @@ export class EmailSendError extends Error {
 // TES-509: no control characters (U+0000 cannot be stored on Postgres, so a lookup and the write after it disagreed).
 const ADDR_RE = /^[^\s<>@",;\u0000-\u001f\u007f]+@[^\s<>@",;\u0000-\u001f\u007f]+\.[^\s<>@",;\u0000-\u001f\u007f]+$|^[^\s<>@",;\u0000-\u001f\u007f]+@localhost$/
 export const isEmail = (s: unknown): s is string => typeof s === 'string' && s.length <= 254 && ADDR_RE.test(s.trim())
+/** An address as a mailbox: lower case, without a `+tag` (ann+1@x.test and Ann@X.test are one inbox). For limits per address only: an email goes to the address as written. */
+export const mailbox = (a: string) => { const s = a.trim().toLowerCase(); const at = s.lastIndexOf('@'); return at > 0 ? s.slice(0, at).replace(/\+.*$/, '') + s.slice(at) : s }
 /** TES-450: Resend, Postmark and SES accept at most 50 recipients per message; the pipeline refuses more for every provider. */
 export const MAX_EMAIL_RECIPIENTS = 50
 export const recipientsOf = (to: string | string[]): string[] => (Array.isArray(to) ? to : [to])
