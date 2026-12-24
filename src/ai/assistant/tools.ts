@@ -238,7 +238,7 @@ export function assistantTools(tc: ToolContext): Tool[] {
         'add_taxonomy { type, title, description?, hierarchical?, maxDepth?, fields?, terms? } (a term has a title, slug, code, description, parent and order already; each of terms: { title, slug?, children?: terms below it }; connect it with an add_field of kind taxonomy) · update_type { type, title?, description? } · add_field { type, path?: parent ("" for the type, "seo" for a group, "steps[]" for list items), field } · ' +
         'update_field { type, path, title?, description?, required?, options?: the full new list of choices, validation?: { min, max, length, regex, unique, integer } (null removes one), kind?: a new kind (changes stored values), targets?: reference types } · ' +
         'remove_field { type, path } · rename_field { type, path, to } (values move to the new name; never remove + add). ' +
-        `field: { title, name (camelCase), kind (${BUILD_FIELD_KINDS.join(', ')}), description, required, options (select, multiSelect), to (reference, references: type names; taxonomy, group: one name; sections, a page builder: the names of its groups), fields (object, list) }.`,
+        `field: { title, name (camelCase), kind (${BUILD_FIELD_KINDS.join(', ')}), description, required, options (select, multiSelect), to (reference, references: type names; taxonomy, group: one name, or seo for the SEO plugin's fields; sections, a page builder: the names of its groups), fields (object, list) }.`,
       inputSchema: obj({
         summary: str('One sentence: what the change does and why'),
         changes: { type: 'array', minItems: 1, maxItems: MAX_SCHEMA_OPS, description: 'The operations, applied in order', items: { type: 'object', required: ['op', 'type'], properties: {

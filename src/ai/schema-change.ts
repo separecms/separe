@@ -244,9 +244,10 @@ const created = (o: SchemaOp, ctx: BuilderContext | null) => (o.op === 'add_taxo
 /**
  * Apply the operations to a copy of the stored types. Throws 422 schema_change_invalid with the operation's number.
  * TES-945: new types come first, whatever their place in the list, and all of them are known to every field, so a field
- * may point at a type the same proposal makes.
+ * may point at a type the same proposal makes. `provided`: the types of plugins, which a field may use (the SEO fields: a
+ * group "seo") and no operation changes.
  */
-export function applyOps(own: Json[], ops: SchemaOp[]): { types: Json[]; renames: SchemaPlan['renames']; terms: FirstTerms[] } {
+export function applyOps(own: Json[], ops: SchemaOp[], provided: Json[] = []): { types: Json[]; renames: SchemaPlan['renames']; terms: FirstTerms[] } {
   let types = clone(own)
   const renames: SchemaPlan['renames'] = []
   const terms: FirstTerms[] = []
@@ -257,7 +258,7 @@ export function applyOps(own: Json[], ops: SchemaOp[]): { types: Json[]; renames
   inOrder.forEach(({ o, i }) => {
     const op = o.op
     const typeName = str(o.type)
-    const ctx = () => contextOf(known(), typeName)
+    const ctx = () => contextOf([...known(), ...provided], typeName)
     if (!typeName) throw fail(i, op, 'type is required')
     if (typeName.startsWith('separe.')) throw fail(i, op, `"${typeName}" is a built-in type`, 'Change a type of the project\'s own schema')
     const t = types.find((x) => x.name === typeName)
@@ -399,12 +400,12 @@ export async function buildSchemaProposal(app: App, access: Access, input: { ops
   const own = storedTypes(app, pid)
   const version = app.schemas.get(pid).version
   const owner = app.schemas.owner(pid)
-  const { types: next, renames, terms } = applyOps(own, ops)
+  const plugin = app.schemas.get(pid).def.types.filter((t) => t.plugin)
+  const { types: next, renames, terms } = applyOps(own, ops, plugin as unknown as Json[])
   const ownBy = new Map(own.map((t) => [String(t.name), t]))
   const touched = next.filter((t) => stableStringify(ownBy.get(String(t.name)) ?? null) !== stableStringify(t)).map((t) => String(t.name))
   if (!touched.length) throw new SepareError(422, 'schema_change_invalid', 'The changes leave the schema as it is', { hint: 'Read the type with get_schema { type } and describe what should be different' })
   const nextBy = new Map(next.map((t) => [String(t.name), t]))
-  const plugin = app.schemas.get(pid).def.types.filter((t) => t.plugin)
   const problems = checkSchema({ types: [...next, ...plugin] }, { pluginValidators: app.schemas.pluginValidators?.(), typeOptions: app.schemas.pluginTypeOptions?.() }).map((x) => ({ path: x.path, message: x.message }))
   // The diff and the impact compare the stored documents with the change minus the renames (the values move first).
   const reverted = renames.length ? revertRenames(next, renames) : next
