@@ -18,8 +18,8 @@ import { generateDemoHistory } from '../src/analytics/demo.ts'
 import { Approx, parseDims, parseRange, type Dims } from '../src/analytics/filters.ts'
 import { SqliteEngine } from '../src/analytics/sqlite/engine.ts'
 import { Reader } from '../src/analytics/sqlite/reader.ts'
-import { runRead } from '../src/analytics/sqlite/reads.ts'
-import { SEP, addTo, emptyRollup, newBatch, type RawRow } from '../src/analytics/store.ts'
+import { runRead } from '../src/analytics/run-read.ts'
+import { SEP, addTo, emptyRollup, newBatch, type RawRow } from '../src/analytics/batch.ts'
 import type { AnalyticsEngine, EngineOptions, RetentionPolicy } from '../src/analytics/engine.ts'
 import type { ReadInput, ReadName } from '../src/analytics/reads.ts'
 
@@ -61,7 +61,7 @@ test('every read: the worker gives what the same read gives in process, with the
   const s = { enabled: true, slowQueryMs: 200 }
   const q = { since: now - DAY, until: now }, page = { offset: 0, pageSize: 20, sort: 'time', order: 'desc' as const }
   const r = { from: now - 20 * DAY, to: now }
-  const some = store.requests(filter(h.pid), { limit: 50 })
+  const some = await store.requests(filter(h.pid), { limit: 50 })
   const fp = some.find((x) => x.fingerprint)!.fingerprint!
   const all = <T,>(f: (f: (typeof filters)[number], r: (typeof ranges)[number]) => T) => filters.flatMap((x) => ranges.map((y) => f(x, y)))
   const paging = { page: 1, pageSize: 10, offset: 0, sort: 'requests', order: 'desc' as const }
@@ -80,7 +80,7 @@ test('every read: the worker gives what the same read gives in process, with the
   let compared = 0, notes = 0
   for (const name of Object.keys(inputs) as ReadName[]) for (const input of inputs[name] as ReadInput<typeof name>[]) {
     const here = new Approx(), there = new Approx()
-    const expected = runRead(store, options(''), here, name, input)
+    const expected = await runRead({ store, opts: options(''), log: store.retention.log }, here, name, input)
     const got = await engine.reader.read(name, input, there) // also the small ones, which the server reads itself
     // A row of SQLite has no prototype; a copy between threads is a plain object. As JSON they are the same.
     assert.deepEqual(got, structuredClone(expected), `${name} ${JSON.stringify(input)}`)
@@ -175,7 +175,7 @@ test('an erase goes before the retention, survives a restart, and is complete wh
 
 test('the erase of a person: what is counted already goes, nothing is recorded meanwhile, and a long one says that it goes on', async () => {
   const p = `/v1/projects/${h.pid}/analytics`, store = c.store()
-  const rows = () => Object.values(store.sizes(h.pid).rows).reduce((a, b) => a + b, 0)
+  const rows = async () => Object.values((await store.sizes(h.pid)).rows).reduce((a, b) => a + b, 0)
   record(c.engine as SqliteEngine, h.pid, 4000)
   await h.call('GET', `/p/${h.pid}/v1/data/query/production?query=*`) // in the buffer
   const wait = c.opts.eraseWaitMs
@@ -190,11 +190,11 @@ test('the erase of a person: what is counted already goes, nothing is recorded m
     await c.flush()
   } finally { store.retention.steps.ms = 8; c.opts.eraseWaitMs = wait }
   assert.equal(await c.erase(h.pid), true)
-  assert.equal(rows(), 0)
+  assert.equal(await rows(), 0)
   assert.equal(ok(await h.call('GET', `${p}/settings`)).storage.erasing, false)
   await h.call('GET', `/p/${h.pid}/v1/data/query/production?query=*`)
   await c.flush()
-  assert.ok(rows() > 0, 'recorded again')
+  assert.ok(await rows() > 0, 'recorded again')
   const member = await h.member('viewer@sec.test', 'viewer')
   assert.equal((await h.call('DELETE', `${p}?confirm=${h.pid}`, { cookie: member.cookie, csrf: member.csrf })).status, 403)
 })

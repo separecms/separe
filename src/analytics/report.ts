@@ -1,12 +1,12 @@
 // WS-N (TES-253): analytics reports for the API, the Studio and MCP: time ranges, overview with insights, timeseries,
-// routes, queries, request log and agent (MCP) usage. Reads only; all numbers come from AnalyticsStore.
+// routes, queries, request log and agent (MCP) usage. Reads only; all numbers come from ReportStore.
 // TES-362 (0.32): every report takes the filter model of filters.ts. Filters that only the 0.31 rollups know (one
 // dataset, route group or actor kind) read those rollups, which cover the whole history; any other filter reads the
 // filterable rollups (dim_hour, dim_minute), and a range that starts before they existed is reported in `approximate`.
 import { toCsv } from '../lib/csv.ts'
 import { redactParam } from '../lib/redact.ts' // TES-687: the one redactor of the logs
 import { SepareError, badRequest } from '../lib/errors.ts'
-import { ratio, round, type AnalyticsStore, type CubeDim, type Filter, type Totals } from './store.ts'
+import { ratio, round, type ReportStore, type CubeDim, type Filter, type Totals } from './store.ts'
 import type { Thresholds } from './reads.ts' // TES-994
 import { recommend } from './recommend.ts' // TES-358
 import { formatGroq, groqParamNames } from '../query/format.ts' // TES-358
@@ -19,7 +19,7 @@ export type { ResolvedRange } from './filters.ts'
 /** How long the rollups per minute reach (days) and the statistics per minute (hours). */
 export interface ReadOptions { minuteDays: number; minuteStatsHours: number }
 /** What every report needs: the store it reads, the reader's filter, the range and where filters could not be applied. */
-export interface View { store: AnalyticsStore; opts: ReadOptions; f: Filter; r: ResolvedRange; approx: Approx }
+export interface View { store: ReportStore; opts: ReadOptions; f: Filter; r: ResolvedRange; approx: Approx }
 
 /** True when the filter needs the filterable rollups (any dimension beyond one dataset, group or actor kind). */
 export const filtered = (f: Filter): boolean => !!f.dims && usedDims(f.dims).length > 0
@@ -45,22 +45,22 @@ function tables(v: View, r: ResolvedRange) {
   return { cube: false as const, table: t, step: Math.max(r.step, t === 'rollup_hour' ? 3600 : 60), resolution: t === 'rollup_minute' ? 'minute' : 'hour' }
 }
 
-export function totalsFor(v: View, r: ResolvedRange = v.r): Totals {
+export async function totalsFor(v: View, r: ResolvedRange = v.r): Promise<Totals> {
   const t = tables(v, r)
-  return t.cube ? v.store.cubeTotals(v.f, r, t.table) : v.store.totals(v.f, r, t.table)
+  return t.cube ? await v.store.cubeTotals(v.f, r, t.table) : await v.store.totals(v.f, r, t.table)
 }
 
-export function seriesFor(v: View, r: ResolvedRange = v.r) {
+export async function seriesFor(v: View, r: ResolvedRange = v.r) {
   const t = tables(v, r)
   const off = alignOffset(r, t.step)
-  return { points: t.cube ? v.store.cubeSeries(v.f, r, t.table, t.step, off) : v.store.timeseries(v.f, r, t.table, t.step, off), resolution: t.resolution, step: t.step }
+  return { points: t.cube ? await v.store.cubeSeries(v.f, r, t.table, t.step, off) : await v.store.timeseries(v.f, r, t.table, t.step, off), resolution: t.resolution, step: t.step }
 }
 
 const BY_COL: Record<string, CubeDim | 'project'> = { grp: 'grp', principal: 'principal', dataset: 'dataset', project: 'project' }
-export function breakdownFor(v: View, by: 'grp' | 'principal' | 'dataset' | 'project') {
+export async function breakdownFor(v: View, by: 'grp' | 'principal' | 'dataset' | 'project') {
   const t = tables(v, v.r)
-  if (!t.cube) return v.store.breakdown(v.f, v.r, t.table, by)
-  return v.store.cubeGroup(v.f, v.r, t.table, [BY_COL[by]] as CubeDim[]).map((x) => ({ key: String(x.key[by]), requests: x.metrics.requests, errors: x.metrics.errors, s5: x.metrics.s5,
+  if (!t.cube) return await v.store.breakdown(v.f, v.r, t.table, by)
+  return (await v.store.cubeGroup(v.f, v.r, t.table, [BY_COL[by]] as CubeDim[])).map((x) => ({ key: String(x.key[by]), requests: x.metrics.requests, errors: x.metrics.errors, s5: x.metrics.s5,
     avgMs: x.metrics.avgMs, p50: x.metrics.p50, p95: x.metrics.p95, bytes: x.metrics.bytes, cacheHitRatio: x.metrics.cacheHitRatio }))
 }
 
@@ -68,10 +68,10 @@ export function breakdownFor(v: View, by: 'grp' | 'principal' | 'dataset' | 'pro
  * Top values of dimensions (overview: sources, origins, clients, tags, types), from the filterable rollups: the values
  * that are set, most requests first, at most `limit` each. TES-508: one read of the rows for every list.
  */
-export function topValues(v: View, lists: { dim: CubeDim; limit: number }[]) {
+export async function topValues(v: View, lists: { dim: CubeDim; limit: number }[]) {
   const store = v.store
   const t = store.cubeTable(v.r, v.r.step, v.opts.minuteStatsHours)
-  return store.cubeGroupEach(v.f, v.r, t, lists.map((l) => ({ dim: l.dim, limit: l.limit + 1 }))).map((rows, i) => {
+  return (await store.cubeGroupEach(v.f, v.r, t, lists.map((l) => ({ dim: l.dim, limit: l.limit + 1 })))).map((rows, i) => {
     const { dim, limit } = lists[i]
     return rows.filter((x) => x.key[dim] !== '').slice(0, limit)
       .map((x) => ({ key: String(x.key[dim]), requests: x.metrics.requests, errors: x.metrics.errors, errorRate: x.metrics.errorRate, p95: x.metrics.p95 }))
@@ -79,14 +79,14 @@ export function topValues(v: View, lists: { dim: CubeDim; limit: number }[]) {
 }
 
 /** Routes in the range: the route statistics tables, or the filterable rollups grouped by method and route. */
-export function routesFor(v: View) {
+export async function routesFor(v: View) {
   const store = v.store
   if (!filtered(v.f)) {
     const stats = store.statsTable(v.r, v.opts.minuteStatsHours)
-    return { routes: store.routes(v.f, v.r, stats), resolution: stats as string }
+    return { routes: await store.routes(v.f, v.r, stats), resolution: stats as string }
   }
   const t = store.cubeTable(v.r, v.r.step, v.opts.minuteStatsHours)
-  const routes = store.cubeGroup(v.f, v.r, t, ['method', 'route', 'grp']).map((x) => {
+  const routes = (await store.cubeGroup(v.f, v.r, t, ['method', 'route', 'grp'])).map((x) => {
     const m = x.metrics
     return { method: String(x.key.method), route: String(x.key.route), group: String(x.key.grp), requests: m.requests, errors: m.errors, serverErrors: m.s5, errorRate: m.errorRate,
       avgMs: m.avgMs, p50: m.p50, p95: m.p95, p99: m.p99, maxMs: m.maxMs, totalMs: m.avgMs === null ? null : round(m.avgMs * m.requests), bytes: m.bytes, avgBytes: m.requests ? Math.round(m.bytes / m.requests) : 0, cacheHitRatio: m.cacheHitRatio }
@@ -98,15 +98,15 @@ export function routesFor(v: View) {
  * Queries in the range. Query statistics are kept per dataset and fingerprint only: other filters narrow the list to
  * the fingerprints that matching requests of the (sampled) request log ran, and are reported as approximate.
  */
-export function queriesFor(v: View, opts: { search?: string; searchIn?: 'text' | 'all'; actorKind?: string } = {}) {
+export async function queriesFor(v: View, opts: { search?: string; searchIn?: 'text' | 'all'; actorKind?: string } = {}) {
   const store = v.store
   const stats = store.statsTable(v.r, v.opts.minuteStatsHours)
   // TES-367: searchIn "all" (the default) also matches queries whose requests match the search (sampled request log).
-  const searchFps = opts.search && opts.searchIn !== 'text' ? store.fingerprintsMatching({ ...v.f, dims: { q: { in: [opts.search], not: [] } } }, v.r) : undefined
-  let rows = store.queries(v.f, v.r, { ...opts, searchFps }, stats)
+  const searchFps = opts.search && opts.searchIn !== 'text' ? await store.fingerprintsMatching({ ...v.f, dims: { q: { in: [opts.search], not: [] } } }, v.r) : undefined
+  let rows = await store.queries(v.f, v.r, { ...opts, searchFps }, stats)
   if (searchFps?.size && rows.some((x) => !x.textMatch)) v.approx.add('q', 'Queries found through their requests (route, path, tag, actor, error) come from the sampled request log; searchIn=text searches only the query text', 'queries')
   if (filtered(v.f)) {
-    const fps = store.fingerprintsMatching(v.f, v.r)
+    const fps = await store.fingerprintsMatching(v.f, v.r)
     rows = rows.filter((x) => fps.has(x.fingerprint))
     for (const d of usedDims(v.f.dims!)) v.approx.add(d, 'Queries are matched through the sampled request log (kept for the analytics retention period); their numbers cover every run of the query', 'queries')
   }
@@ -114,11 +114,11 @@ export function queriesFor(v: View, opts: { search?: string; searchIn?: 'text' |
 }
 
 /** The list of the queries: found, sorted, one page of them (`page: null`: all). */
-export function queryList(v: View, o: { search?: string; searchIn: 'text' | 'all'; actorKind?: string; failing: boolean; sort: QuerySort; order: 'asc' | 'desc'; page: { offset: number; pageSize: number } | null }) {
-  const found = queriesFor(v, { search: o.search, searchIn: o.searchIn, actorKind: o.actorKind })
+export async function queryList(v: View, o: { search?: string; searchIn: 'text' | 'all'; actorKind?: string; failing: boolean; sort: QuerySort; order: 'asc' | 'desc'; page: { offset: number; pageSize: number } | null }) {
+  const found = await queriesFor(v, { search: o.search, searchIn: o.searchIn, actorKind: o.actorKind })
   const rows = sortQueries(o.failing ? found.rows.filter((x) => x.errors > 0) : found.rows, o.sort, o.order)
   return { items: o.page ? rows.slice(o.page.offset, o.page.offset + o.page.pageSize) : rows, total: rows.length, resolution: found.resolution,
-    totalMs: round(v.store.queryTotalMs(v.f, v.r, v.store.statsTable(v.r, v.opts.minuteStatsHours))) }
+    totalMs: round(await v.store.queryTotalMs(v.f, v.r, v.store.statsTable(v.r, v.opts.minuteStatsHours))) }
 }
 
 export const rangeOut = (r: ResolvedRange, table?: string) => rangeJson(r, table ? { resolution: table === 'rollup_minute' || table === 'dim_minute' || table === 'minute' ? 'minute' : 'hour' } : {})
@@ -151,26 +151,26 @@ export function sortQueries<T extends Sortable>(list: T[], sort: QuerySort, orde
 export interface Insight { level: 'info' | 'warning' | 'critical'; code: string; message: string; hint?: string; link?: { /** A Studio analytics tab: requests or queries. */ tab: string; params?: Record<string, string> } }
 
 /** The numbers of the overview. The server adds the settings, the alerts and the names of the projects. */
-export function overviewNumbers(v: View, s: Thresholds) {
+export async function overviewNumbers(v: View, s: Thresholds) {
   const { store, opts, f, r } = v
   noteCubeCoverage(v)
-  const totals = totalsFor(v)
+  const totals = await totalsFor(v)
   const p = prev(r)
-  const previous = totalsFor(v, p)
+  const previous = await totalsFor(v, p)
   const cmp = compareOf(r)
-  const compare = cmp ? totalsFor(v, cmp) : null
-  const groups = breakdownFor(v, 'grp')
-  const actorKinds = breakdownFor(v, 'principal')
-  const datasets = breakdownFor(v, 'dataset').filter((d) => d.key)
-  const { routes, resolution: stats } = routesFor(v)
-  const { rows: queries } = queriesFor(v, f.actorKind ? { actorKind: f.actorKind } : {})
-  const agents = agentReport(v)
-  const fw = firewallReport(v, totals)
+  const compare = cmp ? await totalsFor(v, cmp) : null
+  const groups = await breakdownFor(v, 'grp')
+  const actorKinds = await breakdownFor(v, 'principal')
+  const datasets = (await breakdownFor(v, 'dataset')).filter((d) => d.key)
+  const { routes, resolution: stats } = await routesFor(v)
+  const { rows: queries } = await queriesFor(v, f.actorKind ? { actorKind: f.actorKind } : {})
+  const agents = await agentReport(v)
+  const fw = await firewallReport(v, totals)
   const slow = sortQueries(queries.filter((q) => q.count >= 3), 'slowest')
   const top = <T>(xs: T[], n = 5) => xs.slice(0, n)
   const queryMs = queries.reduce((a, q) => a + (q.totalMs ?? 0), 0)
   const t = filtered(f) ? store.cubeTable(r, r.step, opts.minuteStatsHours) : store.rollupTable(r, r.step, opts.minuteDays)
-  const [sources, origins, clients, tags, types] = topValues(v, [{ dim: 'source', limit: 7 }, { dim: 'origin', limit: 5 }, { dim: 'client', limit: 5 }, { dim: 'tag', limit: 5 }, { dim: 'types', limit: 5 }])
+  const [sources, origins, clients, tags, types] = await topValues(v, [{ dim: 'source', limit: 7 }, { dim: 'origin', limit: 5 }, { dim: 'client', limit: 5 }, { dim: 'tag', limit: 5 }, { dim: 'types', limit: 5 }])
   return {
     range: { ...rangeOut(r, t), statsResolution: stats },
     totals, previous,
@@ -186,15 +186,15 @@ export function overviewNumbers(v: View, s: Thresholds) {
     agents: { calls: agents.totals.calls, errors: agents.totals.errors, denied: agents.totals.denied, approvals: agents.totals.approvals, tools: top(agents.tools, 3) },
     firewall: { ...fw, filtered: !filtered(f) },
     insights: insights(totals, previous, routes, queries, slow, queryMs, agents.totals, fw, s),
-    recentErrors: store.requests(f, { limit: 10, since: r.from, until: r.to, failed: true }),
-    ...(f.project === null ? { projects: breakdownFor(v, 'project') } : {}),
+    recentErrors: await store.requests(f, { limit: 10, since: r.from, until: r.to, failed: true }),
+    ...(f.project === null ? { projects: await breakdownFor(v, 'project') } : {}),
   }
 }
 
 const slim = (q: any) => ({ fingerprint: q.fingerprint, text: q.text, count: q.count, avgMs: q.avgMs, p95: q.p95, totalMs: q.totalMs, cacheHitRatio: q.cacheHitRatio, errors: q.errors })
 const change = (a: number | null, b: number | null) => (a === null || b === null || !b ? null : Math.round(((a - b) / b) * 1000) / 1000)
 
-function insights(t: Totals, p: Totals, routes: ReturnType<AnalyticsStore['routes']>, queries: any[], slow: any[], queryMs: number,
+function insights(t: Totals, p: Totals, routes: Awaited<ReturnType<ReportStore['routes']>>, queries: any[], slow: any[], queryMs: number,
   ag: { calls: number; errors: number; denied: number }, fw: { blocked: number; rateLimited: number }, s: Thresholds): Insight[] {
   const out: Insight[] = []
   const pct = (v: number) => `${Math.round(v * 1000) / 10}%`
@@ -238,8 +238,8 @@ function insights(t: Totals, p: Totals, routes: ReturnType<AnalyticsStore['route
 }
 
 /** Agent (MCP) tool calls. TES-362: tool and actor filters apply (calls are kept per tool and credential); others are reported. */
-export function agentReport({ store, f, r, approx }: View) {
-  const raw = store.mcp(f, r, Math.max(r.step, 3600))
+export async function agentReport({ store, f, r, approx }: View) {
+  const raw = await store.mcp(f, r, Math.max(r.step, 3600))
   const d = f.dims ?? {}
   const keep = (tool: string, credential: string) => {
     const id = credential.slice(credential.indexOf(':') + 1)
@@ -272,7 +272,7 @@ export function agentReport({ store, f, r, approx }: View) {
   const step = Math.max(r.step, 3600)
   const pts = new Map<number, { t: number; ok: number; error: number; denied: number; approval: number }>()
   for (let t = Math.floor(r.from / 1000 / step) * step; t < r.to / 1000; t += step) pts.set(t, { t: t * 1000, ok: 0, error: 0, denied: 0, approval: 0 })
-  if (narrowed) for (const x of store.mcpByBucket(f, r, step)) if (keep(x.tool, x.credential)) series.push(x)
+  if (narrowed) for (const x of await store.mcpByBucket(f, r, step)) if (keep(x.tool, x.credential)) series.push(x)
   for (const x of series) {
     const p = pts.get(x.t as number)
     if (!p) continue
@@ -288,8 +288,8 @@ export function agentReport({ store, f, r, approx }: View) {
   }
 }
 
-export function firewallReport({ store, f, r }: View, totals: Totals) {
-  const rows = store.firewall(f, r)
+export async function firewallReport({ store, f, r }: View, totals: Totals) {
+  const rows = await store.firewall(f, r)
   const website = rows.filter((x) => x.source === 'website')
   const rules = new Map<string, { rule: string; action: string; source: string; count: number }>()
   for (const x of rows) {
@@ -329,22 +329,22 @@ const SIZE_BUCKETS: [string, number][] = [['< 1 KB', 1024], ['1–4 KB', 4096], 
  * numbers with the previous period, the formatted query and its parameters, series, actors, datasets (and projects
  * on the instance), cache behaviour, response sizes, errors, recent runs and recommendations.
  */
-export function queryDetail({ store, opts, f, r }: View, fp: string, s: Pick<Thresholds, 'slowQueryMs'>) {
+export async function queryDetail({ store, opts, f, r }: View, fp: string, s: Pick<Thresholds, 'slowQueryMs'>) {
   const stats = store.statsTable(r, opts.minuteStatsHours)
-  const q = store.queryStat(f, r, fp, stats)
+  const q = await store.queryStat(f, r, fp, stats)
   if (!q) throw new SepareError(404, 'not_found', `No runs of query ${fp} in this range`, { hint: 'Pick a longer range (range=30d) or list fingerprints with GET …/analytics/queries (MCP: list_analytics_queries)' })
   const p = prev(r)
-  const before = store.queryStat(f, p, fp, store.statsTable(p, opts.minuteStatsHours))
+  const before = await store.queryStat(f, p, fp, store.statsTable(p, opts.minuteStatsHours))
   const step = stats === 'minute' ? Math.max(60, r.step) : Math.max(3600, r.step)
-  const totalMs = store.queryTotalMs(f, r, stats)
+  const totalMs = await store.queryTotalMs(f, r, stats)
   // Actors in the range (hourly rows since 0.31); hours recorded before fall back to the all-time list.
-  const inRange = store.queryActorsIn(f, r, fp)
-  const actors = inRange.length ? inRange : store.queryActors(f.project, fp).map((x) => ({ ...x, errors: null as number | null }))
+  const inRange = await store.queryActorsIn(f, r, fp)
+  const actors = inRange.length ? inRange : (await store.queryActors(f.project, fp)).map((x) => ({ ...x, errors: null as number | null }))
   const kinds = new Map<string, number>()
   for (const x of actors) kinds.set(x.actorKind, (kinds.get(x.actorKind) ?? 0) + x.count)
   const actorRuns = [...kinds.values()].reduce((a, n) => a + n, 0)
-  const errors = store.queryErrors(f, r, fp)
-  const runs = store.queryRuns(f, r, fp)
+  const errors = await store.queryErrors(f, r, fp)
+  const runs = await store.queryRuns(f, r, fp)
   const sized = runs.filter((x) => x.status < 300 && x.bytes !== null)
   const sizes = SIZE_BUCKETS.map(([label, to], i) => ({ label, from: i ? SIZE_BUCKETS[i - 1][1] : 0, to: Number.isFinite(to) ? to : null, count: sized.filter((x) => x.bytes! < to && x.bytes! >= (i ? SIZE_BUCKETS[i - 1][1] : 0)).length }))
   const anonymousShare = actorRuns ? (kinds.get('anonymous') ?? 0) / actorRuns : null
@@ -360,21 +360,21 @@ export function queryDetail({ store, opts, f, r }: View, fp: string, s: Pick<Thr
     params: queryParams(q.sample || q.text, q.params),
     previous: old,
     change: { count: delta('count'), errorRate: delta('errorRate'), p50: delta('p50'), p95: delta('p95'), avgBytes: delta('avgBytes'), cacheHitRatio: delta('cacheHitRatio') },
-    series: store.querySeries(f, r, fp, step, stats),
+    series: await store.querySeries(f, r, fp, step, stats),
     actors: actors.map((x) => ({ ...x, share: ratio(x.count, actorRuns) })),
     actorsInRange: inRange.length > 0,
     actorKinds: [...kinds].sort((a, b) => b[1] - a[1]).map(([actorKind, count]) => ({ actorKind, count, share: ratio(count, actorRuns) })),
-    datasets: store.queryBreakdown(f, r, fp, 'dataset', stats).map(({ key, ...x }) => ({ dataset: key, ...x })),
+    datasets: (await store.queryBreakdown(f, r, fp, 'dataset', stats)).map(({ key, ...x }) => ({ dataset: key, ...x })),
     // Without their names: the server has those.
-    ...(f.project === null ? { projects: store.queryBreakdown(f, r, fp, 'project', stats).map(({ key, ...x }) => ({ project: key, ...x })) } : {}),
+    ...(f.project === null ? { projects: (await store.queryBreakdown(f, r, fp, 'project', stats)).map(({ key, ...x }) => ({ project: key, ...x })) } : {}),
     cache: { hits: q.cacheHits, misses: q.cacheMisses, uncached: q.uncached, errors: q.errors, hitRatio: q.cacheHitRatio,
       sampled: runs.length, notModified: runs.filter((x) => x.status === 304).length },
     sizes: { sampled: sized.length, avgBytes: q.avgBytes, maxBytes: sized.reduce((a, x) => Math.max(a, x.bytes!), 0) || null, buckets: sizes },
     errors,
-    recent: store.requests(f, { limit: 25, fingerprint: fp, since: r.from, until: r.to }),
+    recent: await store.requests(f, { limit: 25, fingerprint: fp, since: r.from, until: r.to }),
     // TES-363: where the query comes from, from the (sampled) request log of the range.
-    sources: { sampled: runs.length, endpoints: store.requestBreakdown(f, r, 'route', fp), origins: store.requestBreakdown(f, r, 'origin', fp), clients: store.requestBreakdown(f, r, 'client', fp),
-      tags: store.requestBreakdown(f, r, 'tag', fp), sources: store.requestBreakdown(f, r, 'source', fp) },
+    sources: { sampled: runs.length, endpoints: await store.requestBreakdown(f, r, 'route', fp), origins: await store.requestBreakdown(f, r, 'origin', fp), clients: await store.requestBreakdown(f, r, 'client', fp),
+      tags: await store.requestBreakdown(f, r, 'tag', fp), sources: await store.requestBreakdown(f, r, 'source', fp) },
     recommendations,
   }
 }

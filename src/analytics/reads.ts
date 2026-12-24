@@ -2,11 +2,12 @@
 // media library, dataset pages, security, alerts, usage) asks `collector.read(name, input)` for one of the reads below
 // and gets plain data back. Nothing here says how the numbers are stored: no SQL, no statements, no connections.
 //
-// A read is synchronous work on one consistent state of the data, and it is answered asynchronously (SQLite runs
-// it in a worker thread, sqlite/reader.ts). Who may ask, what a reader may see and the names of projects and files stay with the caller: the
-// dataset scope is part of the filter, and what must be hidden is taken out of the answer before it leaves the server.
+// A read is work on one consistent state of the data (SQLite: a transaction in a worker thread, sqlite/reader.ts; Postgres:
+// a transaction on a connection of its own, postgres/reader.ts). Who may ask, what a reader may see and the names of
+// projects and files stay with the caller: the dataset scope is part of the filter, and what must be hidden is taken out of
+// the answer before it leaves the server.
 //
-// `Reads` is the reading half of what an engine implements (engine.ts); on SQLite it is sqlite/reads.ts.
+// `Reads` is the reading half of what an engine implements (engine.ts); run-read.ts answers them for every engine.
 import type { Approx, Dims, FilterDim, Paging, ResolvedRange } from './filters.ts'
 import type { overviewNumbers, seriesFor, routesFor, queryList, queryDetail, agentReport, QuerySort } from './report.ts'
 import type { exploreNumbers, facetNumbers, MetricName, usageNumbers } from './explore.ts'
@@ -67,19 +68,19 @@ export interface LogState {
 interface Read<In, Out> { in: In; out: Out }
 export interface Reads {
   /** The overview without what the server adds (settings, alerts, project names). */
-  overview: Read<{ f: Filter; r: ResolvedRange; s: Thresholds }, ReturnType<typeof overviewNumbers>>
+  overview: Read<{ f: Filter; r: ResolvedRange; s: Thresholds }, Awaited<ReturnType<typeof overviewNumbers>>>
   /** The chart, and the one of the period to compare with. */
-  series: Read<{ f: Filter; r: ResolvedRange }, ReturnType<typeof seriesFor> & { compare: ReturnType<typeof seriesFor>['points'] | null }>
+  series: Read<{ f: Filter; r: ResolvedRange }, Awaited<ReturnType<typeof seriesFor>> & { compare: Awaited<ReturnType<typeof seriesFor>>['points'] | null }>
   totals: Read<{ f: Filter; r: ResolvedRange }, Totals>
-  routes: Read<{ f: Filter; r: ResolvedRange }, ReturnType<typeof routesFor>>
+  routes: Read<{ f: Filter; r: ResolvedRange }, Awaited<ReturnType<typeof routesFor>>>
   /** A page of the queries (`page: null`: all of them), with how many there are and the time all of them took. */
-  queries: Read<{ f: Filter; r: ResolvedRange; search?: string; searchIn: 'text' | 'all'; actorKind?: string; failing: boolean; sort: QuerySort; order: 'asc' | 'desc'; page: { offset: number; pageSize: number } | null }, ReturnType<typeof queryList>>
+  queries: Read<{ f: Filter; r: ResolvedRange; search?: string; searchIn: 'text' | 'all'; actorKind?: string; failing: boolean; sort: QuerySort; order: 'asc' | 'desc'; page: { offset: number; pageSize: number } | null }, Awaited<ReturnType<typeof queryList>>>
   /** One query in depth; 404 when it did not run in the range. */
-  query: Read<{ f: Filter; r: ResolvedRange; fingerprint: string; s: Thresholds }, ReturnType<typeof queryDetail>>
-  agents: Read<{ f: Filter; r: ResolvedRange }, ReturnType<typeof agentReport>>
-  facets: Read<{ f: Filter; r: ResolvedRange; dim: FilterDim; limit: number }, ReturnType<typeof facetNumbers>>
-  explore: Read<{ f: Filter; r: ResolvedRange; metrics: MetricName[]; groupBy: FilterDim[]; paging: Paging; seriesLimit: number }, ReturnType<typeof exploreNumbers>>
-  usage: Read<{ f: Filter; months: number; tz: string; now: number }, ReturnType<typeof usageNumbers>>
+  query: Read<{ f: Filter; r: ResolvedRange; fingerprint: string; s: Thresholds }, Awaited<ReturnType<typeof queryDetail>>>
+  agents: Read<{ f: Filter; r: ResolvedRange }, Awaited<ReturnType<typeof agentReport>>>
+  facets: Read<{ f: Filter; r: ResolvedRange; dim: FilterDim; limit: number }, Awaited<ReturnType<typeof facetNumbers>>>
+  explore: Read<{ f: Filter; r: ResolvedRange; metrics: MetricName[]; groupBy: FilterDim[]; paging: Paging; seriesLimit: number }, Awaited<ReturnType<typeof exploreNumbers>>>
+  usage: Read<{ f: Filter; months: number; tz: string; now: number }, Awaited<ReturnType<typeof usageNumbers>>>
   /** A page of the request log with the total. */
   requests: Read<{ f: Filter; q: RequestQuery; page: RequestPage }, { items: RequestRow[]; total: number }>
   /** The next rows of an export, newest first, older than `before`. */
@@ -111,8 +112,8 @@ export type ReadOutput<K extends ReadName> = Reads[K]['out']
 export type AnalyticsRead = <K extends ReadName>(name: K, input: ReadInput<K>, approx?: Approx) => Promise<ReadOutput<K>>
 
 /**
- * Reads that run on the server's thread: a few rows by their key, whatever the size of the file (bench/analytics.ts
- * measures them). Alerts are evaluated with them after a flush, so a long report never delays an alert and a server
- * nobody looks at needs no worker.
+ * Reads of a few rows by their key, whatever the size of the data (bench/analytics.ts measures them): they never wait
+ * behind a report. SQLite answers them on the server's thread, Postgres on a connection the reports do not take. Alerts are
+ * evaluated with them after a flush, so a long report never delays an alert.
  */
 export const NEAR_READS: ReadonlySet<ReadName> = new Set<ReadName>(['alertStates', 'alertEvents', 'alertWindow', 'log', 'hasContentDay'])

@@ -1,6 +1,6 @@
 // TES-994: analytics on SQLite: the file analytics.db in the data directory. The contract is ../engine.ts.
 //
-//   writes, and reads of a few rows    on the server's thread (../store.ts)
+//   writes, and reads of a few rows    on the server's thread (store.ts)
 //   reports                            in a worker thread (reader.ts, worker.ts)
 //   retention, day and month rows, erases   on the server's thread in steps of a few ms (retention.ts), with a pause as
 //                                      long as the step in between, so requests are answered meanwhile
@@ -10,13 +10,13 @@
 import { existsSync } from 'node:fs'
 import { join } from 'node:path'
 import { performance } from 'node:perf_hooks'
-import type { AnalyticsEngine, ContentDay, EngineOptions, Known, KnownRequest, RetentionPolicy } from '../engine.ts'
+import type { AnalyticsEngine, ContentDay, DayNames, EngineOptions, HourNames, Known, KnownRequest, RetentionPolicy } from '../engine.ts'
 import type { Batch } from '../batch.ts'
 import { Approx } from '../filters.ts'
 import { mediaNames } from '../media-store.ts'
 import { NEAR_READS, type AlertEventRow, type AlertStateRow, type ReadInput, type ReadName, type ReadOutput } from '../reads.ts'
-import { AnalyticsStore } from '../store.ts'
-import { runRead } from './reads.ts'
+import { runRead } from '../run-read.ts'
+import { AnalyticsStore } from './store.ts'
 import { Reader, type ReaderLimits } from './reader.ts'
 import type { Work } from './steps.ts'
 
@@ -70,7 +70,7 @@ export class SqliteEngine implements AnalyticsEngine {
   // ---------------------------------------------------------------------------------------------- recording
   known(need: KnownRequest): Known {
     const store = this.store()
-    return { hours: need.hours.map((x) => store.cubeValues(x.project, x.hour)), days: need.days.map((x) => mediaNames(store.db, x.project, x.day)), secret: need.secret ? store.secret() : null }
+    return { hours: need.hours.map((x) => store.cubeValues(x.project, x.hour) as HourNames), days: need.days.map((x) => mediaNames(store.q, x.project, x.day) as DayNames), secret: need.secret ? store.secret() : null }
   }
   write(b: Batch): void { this.store().write(b); this.reader.changed() }
   setAlertState(r: AlertStateRow): void { this.store().setAlertState(r) }
@@ -84,7 +84,7 @@ export class SqliteEngine implements AnalyticsEngine {
   // ---------------------------------------------------------------------------------------------- reading
   async read<K extends ReadName>(name: K, input: ReadInput<K>, approx: Approx = new Approx()): Promise<ReadOutput<K>> {
     const store = this.store() // creates the file, and brings an older one up to date, before the worker opens it
-    return NEAR_READS.has(name) ? runRead(store, this.#o, approx, name, input) : this.reader.read(name, input, approx)
+    return NEAR_READS.has(name) ? runRead({ store, opts: this.#o, log: store.retention.log }, approx, name, input) : this.reader.read(name, input, approx)
   }
 
   // ---------------------------------------------------------------------------------------------- keeping

@@ -10,7 +10,7 @@ import { loadConfig } from '../src/config.ts'
 import { App } from '../src/server/context.ts'
 import { createHttpApp } from '../src/server/http.ts'
 import { analytics } from '../src/analytics/index.ts'
-import { newBatch } from '../src/analytics/store.ts'
+import { newBatch } from '../src/analytics/batch.ts'
 import { DEFAULT_ON, moduleEnabled, setModuleDefaults } from '../src/modules.ts'
 import { ANALYTICS_TUNING } from '../src/analytics/settings.ts'
 
@@ -43,33 +43,33 @@ test('while the module is off the jobs do no work; once it is on they compact, e
   const b = newBatch()
   b.raw.push(row(30, 'old'), row(0, 'new'))
   store.write(b)
-  const rids = () => store.requests({ project: pid, scope: null }, { limit: 10 }).map((x) => x.requestId).sort()
+  const rids = async () => (await store.requests({ project: pid, scope: null }, { limit: 10 })).map((x) => x.requestId).sort()
   const day = new Date().toISOString().slice(0, 10)
 
   for (const name of JOBS) await app.jobs.runNow(name)
   assert.deepEqual(JOBS.map((n) => job(n)!.runs), [0, 0, 0], 'skipped ticks do not count as runs')
-  assert.deepEqual(rids(), ['new', 'old'], 'nothing compacted')
-  assert.equal(store.hasContentDay(pid, day), false, 'no content snapshot')
+  assert.deepEqual(await rids(), ['new', 'old'], 'nothing compacted')
+  assert.equal(await store.hasContentDay(pid, day), false, 'no content snapshot')
 
   setModuleDefaults([...defaults, 'analytics'])
   try {
     assert.equal(moduleEnabled(app, 'analytics'), true)
     for (const name of JOBS) await app.jobs.runNow(name)
     assert.deepEqual(JOBS.map((n) => [n, job(n)!.runs, job(n)!.lastError]), JOBS.map((n) => [n, 1, null]))
-    assert.deepEqual(rids(), ['new'], 'the request log past its retention (7 days) is gone')
-    assert.equal(store.hasContentDay(pid, day), true, "today's content snapshot")
+    assert.deepEqual(await rids(), ['new'], 'the request log past its retention (7 days) is gone')
+    assert.equal(await store.hasContentDay(pid, day), true, "today's content snapshot")
     // While the module is on and the store is open, the retention job leaves compaction to analytics-compaction.
     const again = newBatch()
     again.raw.push(row(30, 'old2'))
     store.write(again)
     await c.compactIdle()
-    assert.deepEqual(rids(), ['new', 'old2'])
+    assert.deepEqual(await rids(), ['new', 'old2'])
   } finally {
     setModuleDefaults(defaults)
   }
   // Off again: the retention job compacts by itself.
   await c.compactIdle()
-  assert.deepEqual(rids(), ['new'])
+  assert.deepEqual(await rids(), ['new'])
 })
 
 test('closing the collector stops its jobs', () => {

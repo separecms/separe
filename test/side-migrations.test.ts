@@ -8,7 +8,7 @@ import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSy
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { migrateSideDb, sideDir, sideSteps, sideVersion } from '../src/store/side-migrations.ts'
-import { AnalyticsStore } from '../src/analytics/store.ts'
+import { AnalyticsStore } from '../src/analytics/sqlite/store.ts'
 import { SharedState } from '../src/firewall/shared.ts'
 import { SepareError } from '../src/lib/errors.ts'
 

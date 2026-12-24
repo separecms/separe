@@ -19,7 +19,7 @@ import { then, type AnalyticsEngine, type Awaitable, type EngineOptions, type Ho
 import type { LogState, ReadInput, ReadName, ReadOutput } from './reads.ts'
 import type { Approx } from './filters.ts'
 import { SqliteEngine } from './sqlite/engine.ts'
-import type { AnalyticsStore } from './store.ts'
+import type { AnalyticsStore } from './sqlite/store.ts'
 import { BUCKETS, bucketOf, type Hist } from './hist.ts'
 import { Alerts } from './alerts.ts'
 import { moduleEnabled } from '../modules.ts' // 0.17 (WS-C)

@@ -17,7 +17,7 @@ import { normalize } from '../src/analytics/fingerprint.ts'
 import { recommend, type RecommendInput } from '../src/analytics/recommend.ts'
 import { queryParams, sortQueries } from '../src/analytics/report.ts'
 import { generateDemoHistory } from '../src/analytics/demo.ts'
-import { AnalyticsStore } from '../src/analytics/store.ts'
+import { AnalyticsStore } from '../src/analytics/sqlite/store.ts'
 
 // ------------------------------------------------------------------------------------------------ formatter
 /** Every GROQ-looking string literal of the test suite and the demo that the parser accepts. */
@@ -199,26 +199,27 @@ test('sortQueries: every column, both directions, nulls last', () => {
   assert.throws(() => sortQueries(rows, 'nope' as any), /sort must be one of/)
 })
 
-test('demo history: every query parses except the one meant to fail, and errors belong to failing queries', () => {
+test('demo history: every query parses except the one meant to fail, and errors belong to failing queries', async () => {
   const s = new AnalyticsStore(':memory:')
   const now = Date.UTC(2026, 10, 7, 12)
   generateDemoHistory(s, { projectId: 'demo', now, days: 3, tokens: { read: { id: 'tok_r', label: 'Website' }, agent: { id: 'tok_a', label: 'Agent' } } })
   const f = { project: 'demo', scope: null }
   const r = { from: now - 3 * 86400_000, to: now }
-  const qs = s.queries(f, r)
+  const qs = await s.queries(f, r)
   const broken = qs.filter((q) => { try { parse(q.sample); return false } catch { return true } })
   assert.equal(broken.length, 1)
   assert.match(broken[0].sample, /publishedAt > \$since/)
   assert.ok(qs.every((q) => !/tessera::/.test(q.sample)))
-  const parseErrors = s.queryErrors(f, r, broken[0].fingerprint)
+  const parseErrors = await s.queryErrors(f, r, broken[0].fingerprint)
   assert.equal(parseErrors[0].code, 'query_parse_error')
   assert.equal(parseErrors[0].status, 400)
   assert.ok(parseErrors[0].hint)
   // 4xx query errors only on the two queries that are meant to fail.
-  const with4xx = qs.filter((q) => s.queryErrors(f, r, q.fingerprint).some((e) => e.status! < 500))
+  const with4xx = []
+  for (const q of qs) if ((await s.queryErrors(f, r, q.fingerprint)).some((e) => e.status! < 500)) with4xx.push(q)
   assert.equal(with4xx.length, 2)
   // Actors per hour exist for every query.
-  for (const q of qs) assert.ok(s.queryActorsIn(f, r, q.fingerprint).length >= 1, q.text)
+  for (const q of qs) assert.ok((await s.queryActorsIn(f, r, q.fingerprint)).length >= 1, q.text)
   // The demo has material for the recommendations.
   const all = qs.flatMap((q) => recommend({ sample: q.sample, count: q.count, errors: q.errors, p50: q.p50, p95: q.p95, avgBytes: q.avgBytes, cacheHits: q.cacheHits, cacheMisses: q.cacheMisses, uncached: q.uncached, anonymousShare: 0.8, slowQueryMs: 200 }).map((x) => x.code))
   for (const c of ['parse_error', 'no_projection', 'unbounded_list', 'deref_in_list', 'subquery_per_item', 'literal_values', 'slow', 'large_response', 'low_cache_hit_ratio', 'latency_spread']) assert.ok(all.includes(c), c)

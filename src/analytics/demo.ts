@@ -16,7 +16,8 @@
 import { fingerprint } from './fingerprint.ts'
 import { add as addHist } from './hist.ts'
 import { demoMediaTraffic, type DemoMediaFile } from './demo-media.ts' // TES-983
-import { AnalyticsStore, SEP, addTo, emptyRollup, newBatch, type Batch } from './store.ts'
+import { AnalyticsStore } from './sqlite/store.ts'
+import { SEP, addTo, emptyRollup, newBatch, type Batch } from './batch.ts'
 import { addCallerHour, addQueryError, groupOf } from './collector.ts'
 import { analytics } from './index.ts'
 import type { App } from '../server/context.ts'

@@ -96,7 +96,7 @@ test('a full VACUUM of a large main database: reads answer, the event loop stays
 test('a run that only holds analytics.db pauses the analytics writers, never the saving of content', async () => {
   testHooks.delayMs = 1500
   try {
-    const { AnalyticsStore } = await import('../src/analytics/store.ts')
+    const { AnalyticsStore } = await import('../src/analytics/sqlite/store.ts')
     new AnalyticsStore(join(h.dir, 'analytics.db')).close()
     const r = await h.call('POST', M, { body: { action: 'reindex', database: 'analytics', confirm: true, currentPassword: OWNER_PASSWORD } })
     assert.equal(r.status, 202, r.text)

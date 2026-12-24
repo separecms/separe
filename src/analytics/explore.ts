@@ -6,7 +6,7 @@ import { SepareError, badRequest } from '../lib/errors.ts'
 import type { App } from '../server/context.ts'
 import type { Collector } from './collector.ts'
 import { merge, type Hist } from './hist.ts'
-import { metricsOf, ratio, type AnalyticsStore, type CubeDim, type CubeRow, type Filter, type Metrics, type Totals } from './store.ts'
+import { metricsOf, ratio, type ReportStore, type CubeDim, type CubeRow, type Filter, type Metrics, type Totals } from './store.ts'
 import { FILTER_DIMS, NONE, OTHER, rangeOut, alignOffset, compareOf, dayKey, filtersOut, monthKey, pageOut, startOfMonth, type FilterDim, type Paging } from './filters.ts'
 import { noteCubeCoverage, type View } from './report.ts'
 
@@ -58,8 +58,8 @@ const NAMES: Partial<Record<FilterDim, Record<string, string>>> = {
 const NONE_NAMES: Partial<Record<FilterDim, string>> = { tag: 'Untagged', origin: 'No origin', client: 'Unknown client', type: 'No document type', cache: 'No cache lookup', tool: 'No tool', dataset: 'No dataset' }
 
 /** A display label for every group value: actor names, humanized fixed values, otherwise the value itself (project ids: the server names them, projectLabel). */
-function labeler(v: View, dims: FilterDim[], rows: CubeRow[]) {
-  const actors = dims.includes('actor') ? v.store.actorLabels(v.f.project, [...new Set(rows.map((x) => String(x.key.caller)).filter(Boolean))]) : null
+async function labeler(v: View, dims: FilterDim[], rows: CubeRow[]) {
+  const actors = dims.includes('actor') ? await v.store.actorLabels(v.f.project, [...new Set(rows.map((x) => String(x.key.caller)).filter(Boolean))]) : null
   return (dim: FilterDim, raw: unknown): string => {
     const value = valueOut(dim, raw)
     if (value === OTHER) return 'Other values'
@@ -75,7 +75,7 @@ function labeler(v: View, dims: FilterDim[], rows: CubeRow[]) {
  * Explore: metrics over time and as a table, grouped by up to two dimensions, with the same filters as every view.
  * Series cover the `seriesLimit` largest groups (the rest is "(other)"); the table pages every group.
  */
-export function exploreNumbers(v: View, o: { metrics: MetricName[]; groupBy: FilterDim[]; paging: Paging; seriesLimit: number }) {
+export async function exploreNumbers(v: View, o: { metrics: MetricName[]; groupBy: FilterDim[]; paging: Paging; seriesLimit: number }) {
   const store = v.store
   const r = v.r
   noteCubeCoverage(v)
@@ -83,13 +83,13 @@ export function exploreNumbers(v: View, o: { metrics: MetricName[]; groupBy: Fil
   const step = Math.max(r.step, table === 'dim_hour' ? 3600 : 60)
   const off = alignOffset(r, step)
   const cols = o.groupBy.map((d) => GROUP_COLS[d]!) as CubeDim[]
-  const totalsOut = pickMetrics(totalsMetrics(store.cubeTotals(v.f, r, table)), o.metrics)
+  const totalsOut = pickMetrics(totalsMetrics(await store.cubeTotals(v.f, r, table)), o.metrics)
   const keyOf = (k: Record<string, unknown>) => o.groupBy.map((d) => valueOut(d, k[GROUP_COLS[d]!])).join(' · ')
   const groupOut = (k: Record<string, unknown>) => Object.fromEntries(o.groupBy.map((d) => [d, valueOut(d, k[GROUP_COLS[d]!])]))
 
   let rows: CubeRow[] = []
-  if (cols.length) rows = store.cubeGroup(v.f, r, table, cols)
-  const label = labeler(v, o.groupBy, rows)
+  if (cols.length) rows = await store.cubeGroup(v.f, r, table, cols)
+  const label = await labeler(v, o.groupBy, rows)
   const items = rows.map((x) => ({ key: keyOf(x.key), group: groupOut(x.key), labels: Object.fromEntries(o.groupBy.map((d) => [d, label(d, x.key[GROUP_COLS[d]!])])), ...pickMetrics(x.metrics, o.metrics), _m: x.metrics }))
   const sortKey = o.paging.sort
   const dir = o.paging.order === 'asc' ? 1 : -1
@@ -120,10 +120,10 @@ export function exploreNumbers(v: View, o: { metrics: MetricName[]; groupBy: Fil
   }
   let series: { key: string; group: Record<string, string>; points: unknown[] }[]
   if (!cols.length) {
-    series = [{ key: 'all', group: {}, points: store.cubeSeries(v.f, r, table, step, off).map((p) => ({ t: p.t, ...pickMetrics({ ...p, maxMs: null } as unknown as Metrics, o.metrics) })) }]
+    series = [{ key: 'all', group: {}, points: (await store.cubeSeries(v.f, r, table, step, off)).map((p) => ({ t: p.t, ...pickMetrics({ ...p, maxMs: null } as unknown as Metrics, o.metrics) })) }]
   } else {
     const top = new Set(rows.slice(0, o.seriesLimit).map((x) => keyOf(x.key)))
-    const raw = seriesRowsRaw(v, table, cols, step, off)
+    const raw = await seriesRowsRaw(v, table, cols, step, off)
     const groups = new Map<string, { group: Record<string, string>; rows: { t: number; hist: Hist; raw: any }[] }>()
     for (const x of raw) {
       const k = keyOf(x.key)
@@ -142,12 +142,12 @@ export function exploreNumbers(v: View, o: { metrics: MetricName[]; groupBy: Fil
   if (cr) {
     const ct = store.cubeTable(cr, cr.step, v.opts.minuteStatsHours)
     const cstep = Math.max(cr.step, ct === 'dim_hour' ? 3600 : 60)
-    const ctot = store.cubeTotals(v.f, cr, ct)
-    const crows = cols.length ? store.cubeGroup(v.f, cr, ct, cols) : []
+    const ctot = await store.cubeTotals(v.f, cr, ct)
+    const crows = cols.length ? await store.cubeGroup(v.f, cr, ct, cols) : []
     compare = {
       range: rangeOut(cr),
       totals: pickMetrics(totalsMetrics(ctot), o.metrics),
-      points: store.cubeSeries(v.f, cr, ct, cstep, alignOffset(cr, cstep)).map((p) => ({ t: p.t, ...pickMetrics(p as unknown as Metrics, o.metrics) })),
+      points: (await store.cubeSeries(v.f, cr, ct, cstep, alignOffset(cr, cstep))).map((p) => ({ t: p.t, ...pickMetrics(p as unknown as Metrics, o.metrics) })),
       groups: Object.fromEntries(crows.map((x) => [keyOf(x.key), pickMetrics(x.metrics, o.metrics)])),
     }
   }
@@ -159,22 +159,22 @@ export function exploreNumbers(v: View, o: { metrics: MetricName[]; groupBy: Fil
   }
 }
 
-function seriesRowsRaw(v: View, table: 'dim_minute' | 'dim_hour', cols: CubeDim[], step: number, off: number) {
-  return v.store.cubeGroupSeries(v.f, v.r, table, cols, step, off).map((x) => ({ t: Number(x.key.t), key: x.key, hist: x.hist, raw: x.raw }))
+async function seriesRowsRaw(v: View, table: 'dim_minute' | 'dim_hour', cols: CubeDim[], step: number, off: number) {
+  return (await v.store.cubeGroupSeries(v.f, v.r, table, cols, step, off)).map((x) => ({ t: Number(x.key.t), key: x.key, hist: x.hist, raw: x.raw }))
 }
 /** Totals (the overview shape) as metrics. */
 const totalsMetrics = (t: Totals): Metrics => ({ requests: t.requests, errors: t.s4 + t.s5, errorRate: t.requests ? t.errorRate : null, s4: t.s4, s5: t.s5, avgMs: t.avgMs, p50: t.p50, p95: t.p95, p99: t.p99,
   maxMs: t.maxMs, bytes: t.bytes, cacheHitRatio: t.cacheHitRatio, notModified: t.notModified, blocked: t.blocked, rateLimited: t.rateLimited })
 
 /** Facets: the top values of one dimension in the filtered range (the dimension's own filter is left out). */
-export function facetNumbers(v: View, dim: FilterDim, limit: number) {
+export async function facetNumbers(v: View, dim: FilterDim, limit: number) {
   const col = GROUP_COLS[dim]!
   const store = v.store
   const own = v.f.dims?.[dim]
   noteCubeCoverage(v)
   const table = store.cubeTable(v.r, v.r.step, v.opts.minuteStatsHours)
-  const rows = store.cubeGroup(v.f, v.r, table, [col] as CubeDim[], { skipDim: dim })
-  const label = labeler(v, [dim], rows)
+  const rows = await store.cubeGroup(v.f, v.r, table, [col] as CubeDim[], { skipDim: dim })
+  const label = await labeler(v, [dim], rows)
   const total = rows.reduce((a, x) => a + x.metrics.requests, 0)
   const items = rows.slice(0, limit).map((x) => ({ value: valueOut(dim, x.key[col]), label: label(dim, x.key[col]), count: x.metrics.requests, share: ratio(x.metrics.requests, total), errors: x.metrics.errors, p95: x.metrics.p95 }))
   return {
@@ -230,7 +230,7 @@ export async function usage(c: Collector, f: Filter, months: number, tz: string,
   return c.read('usage', { f, months, tz, now })
 }
 
-export function usageNumbers(store: AnalyticsStore, { f, months, tz, now }: { f: Filter; months: number; tz: string; now: number }) {
+export async function usageNumbers(store: ReportStore, { f, months, tz, now }: { f: Filter; months: number; tz: string; now: number }) {
   const starts: number[] = [startOfMonth(now, tz)]
   for (let i = 1; i < months; i++) starts.unshift(startOfMonth(starts[0] - 1, tz))
   const range = { from: starts[0], to: now }
@@ -242,12 +242,12 @@ export function usageNumbers(store: AnalyticsStore, { f, months, tz, now }: { f:
   }))
   // Totals from the 0.31 rollups (they cover every month); sources from the filterable rollups.
   const legacy: Filter = { project: f.project, scope: f.scope, dataset: f.dataset, group: f.group, actorKind: f.actorKind }
-  for (const x of store.usageLegacyRows(legacy, range)) { const m = out[idx(x.h * 1000)]; m.requests += x.n; m.bytes += x.bytes; m.cached += x.cached }
-  for (const x of store.usageRows(legacy, range)) { const m = out[idx(x.h * 1000)]; m.bySource[x.source || 'other'] = (m.bySource[x.source || 'other'] ?? 0) + x.n }
-  if (!f.scope) for (const x of store.usageMcpRows(legacy, range)) out[idx(x.h * 1000)].mcpCalls += x.n
+  for (const x of await store.usageLegacyRows(legacy, range)) { const m = out[idx(x.h * 1000)]; m.requests += x.n; m.bytes += x.bytes; m.cached += x.cached }
+  for (const x of await store.usageRows(legacy, range)) { const m = out[idx(x.h * 1000)]; m.bySource[x.source || 'other'] = (m.bySource[x.source || 'other'] ?? 0) + x.n }
+  if (!f.scope) for (const x of await store.usageMcpRows(legacy, range)) out[idx(x.h * 1000)].mcpCalls += x.n
   for (const m of out) m.cachedShare = ratio(m.cached, m.requests)
   // Content: the last snapshot of each month, per dataset (summed over projects on the instance).
-  const days = store.contentDays(f.project, dayKey(starts[0], 'UTC'))
+  const days = await store.contentDays(f.project, dayKey(starts[0], 'UTC'))
   const lastDay = new Map<string, string>()
   for (const d of days) { const k = `${idx(Date.parse(d.day + 'T12:00:00Z'))}|${d.project}`; if ((lastDay.get(k) ?? '') < d.day) lastDay.set(k, d.day) }
   const content = new Map<string, Map<string, { documents: number; assets: number; assetBytes: number; day: string }>>()

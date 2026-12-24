@@ -31,7 +31,7 @@ import { translation } from '../src/i18n/translation/index.ts'
 import { firewall } from '../src/firewall/index.ts'
 import { analytics } from '../src/analytics/index.ts' // TES-766, TES-764
 import { ANALYTICS_DEFAULTS } from '../src/analytics/settings.ts'
-import { AnalyticsStore } from '../src/analytics/store.ts' // TES-919
+import { AnalyticsStore } from '../src/analytics/sqlite/store.ts' // TES-919
 import { generateDemoHistory } from '../src/analytics/demo.ts'
 import { mediaReport } from '../src/analytics/media.ts' // TES-983
 import { Approx, parsePaging, parseRange } from '../src/analytics/filters.ts'

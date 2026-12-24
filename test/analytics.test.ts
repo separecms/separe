@@ -17,7 +17,7 @@ import { normalizeAnalyticsSettings } from '../src/analytics/settings.ts'
 import { quantiles, add } from '../src/analytics/hist.ts'
 import { parseRange } from '../src/analytics/report.ts'
 import { generateDemoHistory } from '../src/analytics/demo.ts'
-import { AnalyticsStore } from '../src/analytics/store.ts'
+import { AnalyticsStore } from '../src/analytics/sqlite/store.ts'
 import './all-modules.ts' // optional modules are off by default; this file runs with every module on
 
 process.env.SEPARE_TRUSTED_PROXIES = 'loopback'
@@ -403,16 +403,16 @@ test('settings validation, route groups, ranges and histogram quantiles', () => 
   assert.equal(quantiles(few, [0.99], 2.28)[0], 2.28)
 })
 
-test('demo history generator: deterministic volume, idempotent per project', () => {
+test('demo history generator: deterministic volume, idempotent per project', async () => {
   const s = new AnalyticsStore(':memory:')
   const now = Date.UTC(2026, 10, 7, 12)
   const n = generateDemoHistory(s, { projectId: 'demo', now, days: 3, tokens: {} })
   assert.ok(n > 20_000, String(n))
   assert.equal(generateDemoHistory(s, { projectId: 'demo', now, days: 3, tokens: {} }), 0)
-  const t = s.totals({ project: 'demo', scope: null }, { from: now - 3 * 86400_000, to: now }, 'rollup_hour')
+  const t = await s.totals({ project: 'demo', scope: null }, { from: now - 3 * 86400_000, to: now }, 'rollup_hour')
   assert.equal(t.requests, n)
   assert.ok(t.s5 > 0 && t.blocked > 0 && t.cacheHitRatio! > 0.3)
-  assert.ok(s.queries({ project: 'demo', scope: null }, { from: now - 3 * 86400_000, to: now }).length >= 8)
+  assert.ok((await s.queries({ project: 'demo', scope: null }, { from: now - 3 * 86400_000, to: now })).length >= 8)
   s.close()
 })
 

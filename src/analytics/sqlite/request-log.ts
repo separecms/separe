@@ -9,6 +9,7 @@
 // the one at which all of them together fit, so a loud project never pushes out the log of a quiet one.
 import type { DatabaseSync } from 'node:sqlite'
 import { stmt } from '../../store/sqlite/db.ts'
+import type { LogSize } from '../run-read.ts'
 import type { Steps, Work } from './steps.ts'
 
 const len = (c: string) => `coalesce(octet_length(${c}), 0)`
@@ -32,7 +33,6 @@ const add = (db: DatabaseSync, project: string, rows: number, bytes: number) => 
   stmt(db, 'INSERT INTO request_log (project, rows, bytes) VALUES (?, ?, ?) ON CONFLICT DO UPDATE SET rows = rows + excluded.rows, bytes = bytes + excluded.bytes').run(project, rows, bytes)
 }
 
-export interface LogSize { project: string; rows: number; bytes: number; cut: number | null }
 /** What the log of each project takes. Rows an older file had before are missing until the first retention run counted them. */
 export const logSizes = (db: DatabaseSync): LogSize[] => stmt(db, 'SELECT project, rows, bytes, cut FROM request_log').all() as unknown as LogSize[]
 export const logBytes = (db: DatabaseSync): number => (stmt(db, 'SELECT coalesce(sum(bytes), 0) b FROM request_log').get() as { b: number }).b
@@ -105,6 +105,8 @@ export class RequestLog {
     }
   }
 
+  /** What the log of each project takes. */
+  sizes(): LogSize[] { return logSizes(this.#db) }
   /** The time from which the default limit removes rows of a log that was larger before the limit existed (ms), or null. */
   limitFrom(): number | null { const v = meta(this.#db, LIMIT_FROM); return v === null ? null : Number(v) }
 
