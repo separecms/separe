@@ -55,7 +55,7 @@ test('a recent sign-in confirms; after 10 minutes the person confirms again, and
   assert.equal((await setup2fa(b)).json.error.code, 'reauth_required')
   ageSessions()
   const st = (await b.req('GET', '/v1/auth/step-up')).json
-  assert.deepEqual(st, { confirmed: false, until: null, recent: false, methods: { password: false, code: false, link: true }, remembered: null, remember: null }) // TES-693: nothing to start a remembered confirmation with
+  assert.deepEqual(st, { confirmed: false, until: null, recent: false, methods: { password: false, code: false, link: true }, remembered: null, remember: null, recovery: null }) // TES-693: nothing to start a remembered confirmation with
   const r = await setup2fa(b)
   assert.equal(r.status, 403)
   assert.equal(r.json.error.code, 'reauth_required')

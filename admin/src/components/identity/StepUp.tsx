@@ -24,6 +24,7 @@ import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { FormError } from '@/components/project-setup/parts'
+import { RecoveryCommand } from '@/components/app/RecoveryCommand'
 import { dayTime } from '@/lib/time'
 
 /** What the server takes as a confirmation besides a confirmed session. */
@@ -34,6 +35,8 @@ export interface StepUpState {
   remembered?: string | null
   /** TES-693: the "Don't ask again" choice the dialog may offer (null: off on this server, or this change always asks). */
   remember?: { minutes: number } | null
+  /** What to run on the server when nothing here can confirm: an instance admin of single sign-on without a password, on a server without email. */
+  recovery?: string[] | null
 }
 /** The change a confirmation email names (the server knows these keys). */
 export type StepUpAction = 'allowed-addresses' | 'restore' | 'download' | 'two-factor' | 'email' | 'password' | 'site-address' | 'sign-in-methods' | 'backups' | 'server-email' | 'database' | 'instance-admin' | 'instance-token' | 'agent-access' | 'admin-token' | 'admin-role' | 'sessions' | 'server-update' | 'sso'
@@ -131,7 +134,13 @@ export function useStepUpFields(open: boolean, action: StepUpAction, o: { disabl
             </Button>
           </div>
         ))}
-        {!useCode && !usePassword && !s.methods.link && <p className="text-sm text-muted-foreground">Sign out and sign in again, then make the change within 10 minutes.</p>}
+        {s.recovery && (
+          <div className="space-y-2 text-sm text-muted-foreground" data-testid="step-up-recovery">
+            <p>Nothing here can confirm this change: you have no password and no second factor, and this server cannot send you an email. Run this on the server, open the link it prints and choose a password:</p>
+            {s.recovery.map((x) => <RecoveryCommand key={x} command={x} />)}
+          </div>
+        )}
+        {!useCode && !usePassword && !s.methods.link && !s.recovery && <p className="text-sm text-muted-foreground">Sign out and sign in again, then make the change within 10 minutes.</p>}
         <FormError error={linkError} />
       </div>
     )

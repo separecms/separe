@@ -126,6 +126,23 @@ test('everything is asked again when the link is opened', async () => {
   await again('full', () => app.identity.orgs.update(oid, { quotas: { members: app.identity.orgs.memberCount(oid) } }), () => app.identity.orgs.update(oid, { quotas: {} }), 'sso_not_allowed')
 })
 
+test('another client at the same provider ends what waits for a confirmation, of both kinds', async () => {
+  // The same issuer names people differently for another client, so the identity that waits may be somebody else's by now.
+  const leo = h.account('leo@acme.test', { in: { [oid]: 'member' } })
+  const byMail = await mailed({ sub: 'mia', email: 'mia@acme.test', claims: unsure })
+  const bySignIn = await h.sso(conn.id, { sub: 'leo', email: 'leo@acme.test', claims: unsure })
+  assert.ok(bySignIn.at.link)
+  await bySignIn.browser.req('POST', '/v1/auth/login', { email: 'leo@acme.test', password: PASSWORD })
+  const before = app.sso.byId(conn.id)!.live!
+  app.sso.update(conn.id, { live: { ...before, clientId: 'another-client' } })
+  assert.equal((await confirm(byMail.browser, byMail.ticket)).json.error?.code, 'sso_link_invalid')
+  assert.equal((await bySignIn.browser.req('POST', '/v1/auth/sso/link/check', { ticket: bySignIn.at.link })).json.error?.code, 'sso_link_invalid')
+  assert.equal((await bySignIn.browser.req('POST', '/v1/auth/sso/link', { ticket: bySignIn.at.link })).json.error?.code, 'sso_link_invalid')
+  app.sso.update(conn.id, { live: before })
+  assert.equal(account('mia@acme.test'), undefined)
+  assert.equal(app.sso.identitiesOf(leo.id).length, 0)
+})
+
 test('without email sending: refused, and the administrator reads what to do', async () => {
   const smtp = app.identity.mailer.transport
   app.identity.mailer.transport = new LogTransport()
@@ -141,8 +158,15 @@ test('links to one address and for one person of the provider are limited', asyn
   for (let i = 0; i < 5; i++) assert.equal(await at(`many-${i}`, 'flood@acme.test'), 'mail')
   assert.equal(await at('many-6', 'flood@acme.test'), 'rate_limited', 'one address')
   assert.equal(h.lastRefusal()?.reason, 'sso_mail_limit')
-  for (let i = 0; i < 5; i++) assert.equal(await at('spray', `target-${i}@acme.test`), 'mail')
-  assert.equal(await at('spray', 'target-6@acme.test'), 'rate_limited', 'one person')
+  // One person of the provider, who names a colleague's address, uses up less than the colleague may get.
+  for (let i = 0; i < 2; i++) assert.equal(await at('spray', 'colleague@acme.test'), 'mail')
+  assert.equal(await at('spray', 'colleague@acme.test'), 'rate_limited', 'one person, in an hour')
+  const earlier = (hours: number) => app.admin.db.prepare("UPDATE sso_links SET created_at = ? WHERE subject = 'spray' AND created_at > ?").run(new Date(Date.now() - hours * 3600e3).toISOString(), new Date(Date.now() - 3600e3).toISOString())
+  earlier(2)
+  for (let i = 0; i < 2; i++) assert.equal(await at('spray', `target-${i}@acme.test`), 'mail')
+  earlier(3)
+  assert.equal(await at('spray', 'target-3@acme.test'), 'rate_limited', 'one person, in a day')
+  assert.equal(await at('colleague', 'colleague@acme.test'), 'mail', 'the colleague still gets a link')
   await settle()
   assert.equal(h.mails('flood@acme.test', 'sso-confirm'), 5)
 })

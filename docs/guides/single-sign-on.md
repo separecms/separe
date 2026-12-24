@@ -82,7 +82,7 @@ The shared addresses of Microsoft (`common`, `organizations`, `consumers`) are r
 Which address counts:
 
 - **Members of your tenant:** their user name (`preferred_username`). Microsoft allows only domains that your tenant verified there, and only administrators change it. Verify the same domain in Separe.
-- **Guests:** Separe takes no address of a guest for granted. They [confirm it once](#an-address-your-provider-does-not-vouch-for).
+- **Guests:** Separe takes no address of a guest for granted. They [confirm it once](#an-address-your-provider-does-not-vouch-for). Add the optional claim `acct` to the ID token too (**Token configuration**, then **Add optional claim**): it says plainly who is a guest. Without it, Separe knows guests by their user name and their home tenant.
 - **The address in the profile** (`email`) proves nothing at Microsoft. It counts at once only with the optional claim `xms_edov` in the ID token. Add it under **Token configuration** when your people's user names are at another domain than their email addresses.
 
 ## Okta
@@ -168,7 +168,7 @@ The [test](#set-it-up) says whether your provider vouches for addresses. When it
 - Let the provider send `email_verified` with the value `true` in the ID token.
 - Ask whoever runs the server to set up email sending in **Server admin › Email**.
 
-At most 5 links an hour and 10 a day go to one address, and as many for one person of the provider.
+At most 5 links an hour and 10 a day go to one address. One person of the provider gets at most 2 an hour and 4 a day.
 
 ## What such a sign-in opens
 
@@ -198,6 +198,7 @@ What changes for people and agents:
 - Emergency administrators get in the old way, with their second factor. Each use is in the activity log and mailed to the administrators.
 - Personal agent tokens and connected apps work in the organization only while the last sign-in of their person at the provider is younger than the days you set.
 - Project and organization tokens go on working: they belong to no person.
+- The assistant outside projects is closed for members in a session that does not open this organization, with its older conversations: they can be about everything of the person. In a project it works as before.
 
 The last emergency administrator cannot turn off their two-factor authentication or leave.
 

@@ -95,8 +95,27 @@ export function reachesRow(app: App, p: Principal, projectId: string | null): bo
   if (p.kind !== 'user') return true
   const project = projectId ? app.admin.project(projectId) : null
   if (project) return reachesProject(p, project)
-  // Outside the projects, or in one that is in the trash: then only for a caller who reaches every organization.
-  return inOrganizationScope(p, null) && (!projectId || (!reachOf(p.user) && !p.organizationExcluded?.length))
+  // Outside the projects, or in one that is in the trash: it can be about anything of the person.
+  return inOrganizationScope(p, null) && !p.organizationExcluded?.length && !closedOf(app, p.user)
+}
+/** An organization of the person that their session does not open because it requires single sign-on, or null. */
+function closedOf(app: App, user: User): string | null {
+  const r = reachOf(user)
+  if (!r?.closed.length) return null
+  const own = app.admin.organizationsWith(user.id)
+  return r.closed.find((id) => own.includes(id)) ?? null
+}
+/**
+ * The person's own conversations with the assistant outside projects are about everything of theirs. 403 for a session
+ * that does not open all of it: such a conversation is not read, continued or started. Null when it is open.
+ */
+export function outsideProjectsClosed(app: App, user: User): SepareError | null {
+  const only = reachOf(user)?.only
+  if (only) return ssoSessionLimited(app, only)
+  const oid = closedOf(app, user)
+  return oid ? new SepareError(403, 'sso_session_limited', `The assistant outside projects is closed while "${nameOf(app, oid)}" requires single sign-on`, {
+    details: { organizationId: oid, organization: nameOf(app, oid) }, hint: 'Open a project and ask the assistant there',
+  }) : null
 }
 /** The account of a session as it is stored now, still with the session's limit: never decide with userById() alone. */
 export function readAgain(app: App, user: Pick<User, 'id'>): User | undefined {

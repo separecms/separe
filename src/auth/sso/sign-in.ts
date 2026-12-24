@@ -38,8 +38,14 @@ import { forgetIdentity, wasRemoved } from './removed.ts'
  */
 export const START_LIMITS = [{ limit: 60, windowMs: 15 * 60e3 }, { limit: 1000, windowMs: 24 * 3600e3 }]
 
-/** Links to confirm an address, for one address and for one person of the provider. */
-export const MAIL_LIMITS = [{ limit: 5, windowMs: 3600e3 }, { limit: 10, windowMs: 24 * 3600e3 }]
+/**
+ * Links to confirm an address. One person of the provider gets fewer than an address: the provider says which address is
+ * theirs, so with the same number they could use up what a colleague's address may get in a day.
+ */
+export const MAIL_LIMITS = {
+  address: [{ limit: 5, windowMs: 3600e3 }, { limit: 10, windowMs: 24 * 3600e3 }],
+  person: [{ limit: 2, windowMs: 3600e3 }, { limit: 4, windowMs: 24 * 3600e3 }],
+}
 
 /** "SSO-7Q2M9XKD": what the person passes on, and what the administrator finds in the activity log. */
 export const newReference = (): string => `SSO-${randomSecret(12).replace(/[^A-Za-z0-9]/g, '').toUpperCase().padEnd(8, '0').slice(0, 8)}`
@@ -115,7 +121,7 @@ export async function finish(app: App, o: FinishInput): Promise<Finished> {
     const who = checkAddress(app, now, claims)
     const found = personOf(app, now, claims, who)
     if (found.kind !== 'person') {
-      const waiting = { connectionId: now.id, browser: o.browser, issuer: claims.issuer, subject: claims.subject, email: who.email, name: claims.name, remember: attempt.remember, returnTo: attempt.returnTo }
+      const waiting = { connectionId: now.id, fingerprint: attempt.fingerprint, browser: o.browser, issuer: claims.issuer, subject: claims.subject, email: who.email, name: claims.name, remember: attempt.remember, returnTo: attempt.returnTo }
       if (found.kind === 'link') return { kind: 'link', connection: now, ticket: app.sso.addLink({ ...waiting, kind: 'sign_in', userId: found.user.id }) }
       if (emailStatus(app).problem) throw new SsoRefusal('address_unproven')
       if (app.sso.mailsSpent(waiting, MAIL_LIMITS)) throw new SsoRefusal('mail_limit')
@@ -250,20 +256,21 @@ function test(app: App, connectionId: string, s: ProviderSettings, claims: Claim
 
 // ------------------------------------------------------------------------------------------------ an identity that waits for a proof
 const linkGone = () => new SepareError(400, 'sso_link_invalid', 'This confirmation is over: it was used, took too long, or belongs to another browser', { hint: 'Start again with "Continue with single sign-on"' })
+/** Is the connection on, with the settings the identity came from? Another client of the same provider can name another person like that. */
+const sameSettings = (c: SsoConnection | null | undefined, link: SsoLink): c is SsoConnection => !!c?.enabled && !!c.live && fingerprintOf(c.live) === link.fingerprint
 /** A link that still waits, in the browser that signed in at the provider. One kind never does for the other: the browser holds a `sign_in` ticket without any proof. */
 export function pendingLink(app: App, kind: LinkKind, ticket: unknown, browser: string | null): { link: SsoLink; connection: SsoConnection } {
   const link = typeof ticket === 'string' && ticket.length <= 200 ? app.sso.linkByTicket(ticket) : undefined
   if (!link || link.kind !== kind || !browser || !safeEqual(sha256(browser), link.browserHash) || link.usedAt || link.expiresAt < nowIso()) throw linkGone()
   const connection = app.sso.byId(link.connectionId)
-  if (!connection?.enabled || !connection.live) throw linkGone()
+  if (!sameSettings(connection, link)) throw linkGone()
   return { link, connection }
 }
-const ownIssuer = (c: SsoConnection, link: SsoLink) => c.live?.issuer.replace(/\/$/, '') === link.issuer.replace(/\/$/, '')
 /** Uses the link up and asks again what decided about it: the connection, the domain, and that the identity is still free. */
 function take(app: App, link: SsoLink): { c: SsoConnection; claims: Claims } {
   if (!app.sso.useLink(link.id)) throw linkGone()
   const c = app.sso.byId(link.connectionId)
-  if (!c?.enabled || !ownIssuer(c, link) || !app.sso.domains(c.id).some((d) => d.verifiedAt && d.domain === domainOf(link.email)) || app.sso.identity(c.id, link.issuer, link.subject)) throw linkGone()
+  if (!sameSettings(c, link) || !app.sso.domains(c.id).some((d) => d.verifiedAt && d.domain === domainOf(link.email)) || app.sso.identity(c.id, link.issuer, link.subject)) throw linkGone()
   return { c, claims: { issuer: link.issuer, subject: link.subject, email: link.email, addresses: [], hostedDomain: null, name: link.name } }
 }
 /** Refusals of a confirmation are answers to a request, not a page with a reference. */

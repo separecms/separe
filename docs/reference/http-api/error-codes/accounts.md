@@ -84,7 +84,7 @@ Guide: [Single sign-on](../../../guides/single-sign-on.md). A sign-in that the p
 | Status | Code | When it happens · what to do |
 |---|---|---|
 | 403 | `sso_required` | The organization opens only after a sign-in at its own provider, or the last one of the person is too long ago for their agent token or connected app. In the browser, go to `details.start`. An agent asks its person to sign in there. |
-| 403 | `sso_session_limited` | A session that came from an organization's provider asks for something outside that organization. Sign out and sign in with your own password or a link by email. |
+| 403 | `sso_session_limited` | A session that came from an organization's provider asks for something outside that organization. Sign out and sign in with your own password or a link by email. Also the assistant outside projects, in a session that does not open every organization of the person: ask it in a project. |
 | 403 | `sso_second_factor_required` | Server admin in a session without your own second factor. Sign out, then sign in with your password and your code. |
 | 409 | `sso_not_ready` | Turning it on, requiring it or testing it while something is missing. `details.missing` lists `provider`, `domain`, `test`, `enabled` or `emergency`. |
 | 404 | `sso_not_set_up` | The organization has no single sign-on. Start with the provider. |

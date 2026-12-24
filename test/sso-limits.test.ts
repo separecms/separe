@@ -6,6 +6,9 @@ import './all-modules.ts'
 import { test, after } from 'node:test'
 import assert from 'node:assert/strict'
 import { createServer } from 'node:http'
+import { spawnSync } from 'node:child_process'
+import { join } from 'node:path'
+import { LogTransport } from '../src/email/mailer.ts'
 import { createHmac } from 'node:crypto'
 import { ssoHarness, PASSWORD } from './sso-helpers.ts'
 import { readSse } from './sse-helpers.ts'
@@ -153,6 +156,61 @@ test('a recent single sign-on confirms nothing for an instance admin: every chan
   await ok(b.req('POST', '/v1/auth/step-up/verify', { ticket: h.linkOf(rita.email, 'step-up') }))
   assert.equal((await b.req('PATCH', '/v1/auth/me', { password: 'a-first-password-1' })).status, 200)
   app.sso.update(conn.id, { reach: 'organization' })
+})
+
+test('an instance admin with nothing to confirm with, on a server without email: the hint names a way that works', async () => {
+  app.sso.update(conn.id, { reach: 'server' })
+  await h.sso(conn.id, { sub: 'ruth', email: 'ruth@acme.test' })
+  const ruth = app.admin.userByEmail('ruth@acme.test')!
+  app.admin.updateUser(ruth.id, { isInstanceAdmin: true })
+  const b = (await h.sso(conn.id, { sub: 'ruth', email: ruth.email })).browser
+  const smtp = app.identity.mailer.transport
+  const refused = await b.req('POST', '/v1/auth/2fa/setup', {})
+  assert.doesNotMatch(refused.json.error.hint, /reset-link/, 'with email, the link by email is the way')
+  app.identity.mailer.transport = new LogTransport()
+  try {
+    const command = 'separe-server users reset-link ruth@acme.test'
+    for (const [m, p, body] of [['PATCH', '/v1/auth/me', { password: 'a-first-password-1' }], ['POST', '/v1/auth/2fa/setup', {}]] as const) {
+      const r = await b.req(m, p, body)
+      assert.equal(r.json.error.code, 'reauth_required')
+      assert.ok(r.json.error.hint.includes(command), r.json.error.hint)
+      assert.doesNotMatch(r.json.error.hint, /Account › Security/)
+    }
+    assert.deepEqual((await ok(b.req('GET', '/v1/auth/step-up?always=1'))).recovery, [command])
+    // It does work: the command, the link, the password, the change.
+    const cli = spawnSync(process.execPath, ['--disable-warning=ExperimentalWarning', join(import.meta.dirname, '../src/cli.ts'), ...command.split(' ').slice(1), '--json'], {
+      encoding: 'utf8', env: { ...process.env, SEPARE_DATA_DIR: app.config.dataDir, SEPARE_PUBLIC_URL: 'http://cms.test', SEPARE_ENV_FILE: 'none', SEPARE_TRUSTED_PROXIES: '' }, timeout: 60_000 })
+    assert.equal(cli.status, 0, cli.stderr)
+    const ticket = new URLSearchParams(new URL(JSON.parse(cli.stdout).url).hash.slice(1)).get('ticket')
+    const fresh = h.browser()
+    await ok(fresh.req('POST', '/v1/auth/reset-password', { ticket, password: PASSWORD }))
+    await ok(fresh.req('POST', '/v1/auth/login', { email: ruth.email, password: PASSWORD }))
+    assert.equal((await fresh.req('POST', '/v1/auth/2fa/setup', { currentPassword: PASSWORD })).status, 200)
+  } finally { app.identity.mailer.transport = smtp; app.sso.update(conn.id, { reach: 'organization' }) }
+})
+
+test('conversations outside projects: only for a session that opens every organization of the person', async () => {
+  const id = newId('ait'), now = nowIso(), word = 'persimmon'
+  run('INSERT INTO ai_threads (id,project_id,user_id,dataset,title,created_at,updated_at) VALUES (?,?,?,?,?,?,?)', id, null, ana.id, '', `All about ${word}`, now, now)
+  run('INSERT INTO ai_messages (id,conversation_id,seq,role,content,created_at) VALUES (?,?,?,?,?,?)', newId('aim'), id, 1, 'user', `Compare ${word}`, now)
+  const at = '/v1/ai/assistant'
+  const pages = [`${at}/conversations`, `${at}/conversations/${id}`, '/v1/auth/ai/export']
+  const b = await h.signIn(ana.email)
+  for (const p of pages) { const r = await b.req('GET', p); assert.ok(r.text.includes(word), `${p}: ${r.status} ${r.text.slice(0, 200)}`) }
+  required(true)
+  try {
+    for (const p of pages) assert.ok(!(await b.req('GET', p)).text.includes(word), p)
+    const asks = [['GET', `${at}/conversations`], ['GET', `${at}/conversations/${id}`], ['PATCH', `${at}/conversations/${id}`, { title: 'x' }], ['DELETE', `${at}/conversations/${id}`],
+      ['POST', at, { conversationId: id, message: 'Say it again' }], ['POST', `${at}/memory`, { conversationId: id, target: 'user', title: 'x', body: 'x' }], ['POST', `${at}/calls/x/run`, { conversationId: id }], ['GET', `${at}/attachments/x`]] as const
+    for (const [m, p, body] of asks) { const r = await b.req(m, p, body); assert.deepEqual([r.status, r.json?.error?.code], [403, 'sso_session_limited'], `${m} ${p}: ${r.text.slice(0, 200)}`) }
+    const status = await ok(b.req('GET', `${at}/status`))
+    assert.deepEqual([status.available, status.reason.code], [false, 'sso_session_limited'])
+    assert.match(status.reason.message, /Acme/)
+    // Somebody who is not in Acme notices nothing.
+    h.account('gus@globex.test', { in: { [B.id]: 'member' } })
+    assert.equal((await (await h.signIn('gus@globex.test')).req('GET', `${at}/conversations`)).status, 200)
+  } finally { required(false) }
+  assert.equal((await b.req('GET', `${at}/conversations/${id}`)).status, 200)
 })
 
 test('while Acme requires single sign-on: calendar addresses and chat accounts end with the last sign-in there', async () => {

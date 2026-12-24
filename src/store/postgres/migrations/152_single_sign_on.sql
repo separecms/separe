@@ -81,6 +81,7 @@ CREATE TABLE sso_links (
   id TEXT PRIMARY KEY,
   kind TEXT NOT NULL CHECK (kind IN ('sign_in','mail')),
   connection_id TEXT NOT NULL REFERENCES sso_connections(id) ON DELETE CASCADE,
+  fingerprint TEXT NOT NULL,
   token_hash TEXT NOT NULL UNIQUE,
   browser_hash TEXT NOT NULL,
   issuer TEXT NOT NULL,

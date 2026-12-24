@@ -171,6 +171,12 @@ test('an answer that is refused again and again does not fill the activity log',
   for (let i = 0; i < 400; i++) { last = await other.req('GET', back, undefined, { 'x-forwarded-for': '203.0.113.77' }); log.add(h.lastRefusal()!.reference) }
   assert.equal(last!.status, 302, last!.text)
   assert.ok(log.size > 5 && log.size < 200, `${log.size} entries`)
+  // A real refusal from the same network is still written: the person has its reference.
+  const b = h.browser(), from = { 'x-forwarded-for': '203.0.113.77' }
+  const go = await b.req('GET', `/v1/auth/sso/start?connection=${conn.id}`, undefined, from)
+  const url = new URL(idp.authorize(go.headers.get('location')!, { sub: 'x', email: 'x@elsewhere.test' }))
+  const at = new URLSearchParams((await b.req('GET', url.pathname + url.search, undefined, from)).headers.get('location')!.split('#')[1])
+  assert.deepEqual([h.lastRefusal()!.reference, h.lastRefusal()!.reason], [at.get('ref'), 'sso_domain_not_verified'])
 })
 
 test('the person cancels, the secret is refused, the provider is down: each with its reason', async () => {

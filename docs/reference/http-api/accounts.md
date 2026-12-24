@@ -283,11 +283,12 @@ The magic link sign-in method. Guide: [Sign-in methods](../../guides/sign-in-met
 - **GET `/v1/auth/step-up`**:
 
   ```text
-  { confirmed, until, recent, methods: { password, code, link }, remembered, remember }
+  { confirmed, until, recent, methods: { password, code, link }, remembered, remember, recovery }
   ```
 
   - `remembered`: the end of this session's remembered confirmation, or `null`.
   - `remember`: `{ minutes }` when the dialog may offer "Don't ask again", or `null` (turned off, nothing to start it with, or a change that always asks).
+  - `recovery`: the commands to run on the server when nothing in the Studio can confirm for this account, otherwise `null`. That is an instance admin of [single sign-on](#single-sign-on) without a password and two-factor authentication, on a server that cannot send email.
   - `?always=1` answers for a change that always asks; `?noLink=1` and `?noRecent=1` for changes that take no link or no recent sign-in.
 - **POST `/v1/auth/step-up/remember`**: `{ currentPassword? | code? | recoveryCode? }` → the state. It checks the password or code like a change does, then remembers it for this session until `stepUpMinutes` from now.
   - Only a password or a code starts one: never a link, a recent sign-in or a running window.

@@ -14,8 +14,8 @@
 //     person where to do it in the Studio.
 import type { App } from '../../server/context.ts'
 import type { Principal } from '../../auth/permissions.ts'
-import { isSuperadmin, reachOf, userReaches } from '../../auth/permissions.ts'
-import { ssoSessionLimited } from '../../auth/sso/reach.ts' // TES-582
+import { isSuperadmin, userReaches } from '../../auth/permissions.ts'
+import { outsideProjectsClosed } from '../../auth/sso/reach.ts' // TES-582
 import type { GlobalTool, Tool } from '../../mcp/registry.ts'
 import { SepareError } from '../../lib/errors.ts'
 import { routePathOf } from '../../lib/route-path.ts'
@@ -78,8 +78,8 @@ function refusal(app: App, p: Principal | null | undefined): SepareError | null 
   if (!p || p.kind !== 'user' || p.agent) return signedIn()
   if (!moduleEnabled(app, 'ai')) return moduleDisabled('ai')
   // TES-582: these conversations are about the whole server and everything of the person, more than such a session opens.
-  const only = reachOf(p.user)?.only
-  if (only) return ssoSessionLimited(app, only)
+  const closed = outsideProjectsClosed(app, p.user)
+  if (closed) return closed
   const provider = instanceProvider(app)
   if (!provider) return new SepareError(409, 'llm_not_configured', 'This server has no LLM configured', { hint: LLM_HINT })
   if (typeof provider.chat !== 'function') return new SepareError(422, 'llm_chat_unavailable', 'The configured model does not support chat', { hint: 'Add an Anthropic, OpenAI, OpenRouter or OpenAI-compatible model in Server admin › AI' })

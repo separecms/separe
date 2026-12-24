@@ -276,7 +276,7 @@ For a provider that [does not vouch for the address](../guides/single-sign-on.md
 - **Template:** `ssoConfirmEmail`, tag `sso-confirm`. Subject: `Confirm your address for <organization> on Separe`.
 - **Link:** `/admin/sign-in/sso#confirm=…`, works once, 15 minutes, only in the browser that signed in at the provider.
 - **Sensitive:** yes, like a sign-in link: no unsubscribe, the body never kept, the link redacted everywhere, no retries.
-- **Rate limit:** 5 an hour and 10 a day, to one address and for one person of the provider.
+- **Rate limit:** 5 an hour and 10 a day to one address, 2 an hour and 4 a day for one person of the provider.
 - **Without a transport that sends:** no email; the sign-in is refused, and the administrators see why.
 
 #### Password reset link from an admin

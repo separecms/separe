@@ -57,6 +57,7 @@ import { assetSecurityHeaders } from '../../media/media.ts'
 import { createReadStream, statSync } from 'node:fs'
 import { Readable } from 'node:stream'
 import { inDatasetScope } from '../../auth/permissions.ts'
+import { outsideProjectsClosed } from '../../auth/sso/reach.ts' // TES-582
 import { sseFrame } from '../sse.ts'
 import { callErrorFor, storedErrorFor } from '../../ai/provider-errors.ts'
 
@@ -405,11 +406,13 @@ export function registerAssistant(http: Http, app: App, h: Helpers) {
   })
 
   // ---------------------------------------------------------------------------------------------- instance scope (TES-781)
-  /** The person signed in (401 anonymous; 403 tokens and agent credentials: the assistant is the Studio's). */
+  /** The person signed in (401 anonymous; 403 tokens and agent credentials: the assistant is the Studio's), in a session that opens all of theirs (TES-582). */
   const personAt = (c: Context<Env>) => {
     const p = c.get('principal')
     if (p.kind === 'anonymous') throw unauthorized()
-    return personOf(p)
+    const person = personOf(p), closed = outsideProjectsClosed(app, person.user)
+    if (closed) throw closed
+    return person
   }
   const notYours = () => new SepareError(404, 'not_found', 'Conversation not found', { hint: 'GET /v1/ai/assistant/conversations lists your conversations outside projects' })
   const instanceConversation = (c: Context<Env>) => {

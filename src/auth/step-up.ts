@@ -69,6 +69,8 @@ export const WIZARD_REAUTH_GRACE_MS = 24 * 3600e3
 export interface StepUpState {
   confirmed: boolean; until: string | null; recent: boolean; methods: { password: boolean; code: boolean; link: boolean }
   remembered: string | null; remember: { minutes: number } | null
+  /** TES-582: the account has nothing to confirm with and gets nothing in the Studio: what to run on the server, in this order. Null otherwise. */
+  recovery: string[] | null
 }
 
 /** A confirmation link used in this session and this browser (`nonce`, the cookie), if it still counts. */
@@ -104,6 +106,13 @@ export type ConfirmSession = Pick<SessionRow, 'idHash' | 'createdAt' | 'sso'>
 const recentCounts = (app: App, user: User, session: ConfirmSession | undefined, methods: { password: boolean; code: boolean }, o: StateOptions) =>
   !o.noRecent && !!session && !methods.password && !methods.code && !(session.sso && app.admin.userById(user.id)?.isInstanceAdmin)
 
+/**
+ * The way out for an account without a password and a second factor, on a server that cannot send a link, whose sign-in
+ * does not confirm either (an instance admin of single sign-on). Setting a password asks for the same confirmation, so
+ * the Studio has none.
+ */
+const recoveryOf = (app: App, user: User): string[] => [...(passwordSignInEnabled(app) ? [] : ['separe-server instance on password']), `separe-server users reset-link ${user.email}`]
+
 export function stepUpState(app: App, user: User, session: ConfirmSession | undefined, nonce?: string, o: StateOptions = {}): StepUpState {
   // TES-537 (second review): a stored password does not confirm while password sign-in is off.
   const methods = { password: !!app.admin.userByEmail(user.email)?.passwordHash && passwordSignInEnabled(app), code: app.identity.twoFactorEnabled(user.id), link: !o.noLink && !!session && stepUpLinkAvailable(app) }
@@ -119,6 +128,7 @@ export function stepUpState(app: App, user: User, session: ConfirmSession | unde
   return {
     confirmed: until > 0, until: until ? new Date(until).toISOString() : null, recent, methods,
     remembered: remembered ? new Date(remembered).toISOString() : null, remember: minutes ? { minutes } : null,
+    recovery: until || methods.password || methods.code || recentCounts(app, user, session, methods, { ...o, noRecent: false }) || stepUpLinkAvailable(app) ? null : recoveryOf(app, user),
   }
 }
 
@@ -183,7 +193,8 @@ export async function requireStepUp(c: Context<Env>, app: App, h: Helpers, me: U
     state.methods.link && 'or confirm by email (POST /v1/auth/step-up/link, then open the link in this browser)'].filter(Boolean)
   throw new SepareError(403, 'reauth_required', state.methods.code ? 'Confirm this change with a two-factor code' : state.methods.password ? 'Confirm this change with your password' : state.methods.link ? 'Confirm this change with a link sent to your email address' : again ? 'Confirm this change: sign in again first' : 'This change needs a confirmation that is not possible right now', {
     details: { ...state.methods, recentSignIn: again, password: state.methods.password, twoFactor: state.methods.code, always: !!o.always },
-    hint: o.hint ?? `${ways.length ? `${ways.join(', ')}. ` : again ? '' : 'Set a password or two-factor authentication first (Account › Security), then confirm with it. '}${again ? 'Or sign in again: a sign-in of the last 10 minutes also confirms. ' : ''}${o.noLink ? 'A confirmation link does not confirm this change. ' : ''}${o.always ? 'This change always asks, also while "Don\'t ask again" is on for this session. ' : ''}Agents and the CLI on the server do not confirm` })
+    hint: state.recovery ? `Nothing in the Studio can confirm it for this account. On the server, run ${state.recovery.join(', then ')}. Open the link it prints, choose a password, sign in with it and make the change again`
+      : o.hint ?? `${ways.length ? `${ways.join(', ')}. ` : again ? '' : 'Set a password or two-factor authentication first (Account › Security), then confirm with it. '}${again ? 'Or sign in again: a sign-in of the last 10 minutes also confirms. ' : ''}${o.noLink ? 'A confirmation link does not confirm this change. ' : ''}${o.always ? 'This change always asks, also while "Don\'t ask again" is on for this session. ' : ''}Agents and the CLI on the server do not confirm` })
 }
 
 /**
