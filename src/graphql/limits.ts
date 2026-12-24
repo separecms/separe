@@ -22,12 +22,12 @@ export function checkDocumentSize(source: string): void {
   if (source.length > GRAPHQL_LIMITS.document) throw tooComplex('document', `The GraphQL document has ${source.length.toLocaleString('en-US')} characters; the limit is ${GRAPHQL_LIMITS.document.toLocaleString('en-US')}`, 'Send the operation you run and its fragments only, and split a large page into several requests')
 }
 
-/** Counts every operation of the document. Returns whether it reads the schema (`__schema`, `__type`). */
+/** Counts every operation of the document, and the fragments no operation uses (they are validated too). Returns whether it reads the schema (`__schema`, `__type`). */
 export function checkDocument(doc: DocumentNode): { introspects: boolean } {
   const fragments = new Map<string, FragmentDefinitionNode>()
   for (const d of doc.definitions) if (d.kind === 'FragmentDefinition') fragments.set(d.name.value, d)
   let fields = 0, aliases = 0, schemas = 0, types = 0
-  const open = new Set<string>()
+  const open = new Set<string>(), counted = new Set<FragmentDefinitionNode>()
   const walk = (set: SelectionSetNode, depth: number, max: number) => {
     if (depth > max) throw tooComplex('depth', `The operation is more than ${max} levels deep`, 'Read the deeper documents with a second request by id', max)
     for (const s of set.selections) {
@@ -40,13 +40,18 @@ export function checkDocument(doc: DocumentNode): { introspects: boolean } {
       } else if (s.kind === 'InlineFragment') walk(s.selectionSet, depth, max)
       else {
         const f = fragments.get(s.name.value)
-        if (!f || open.has(s.name.value)) continue // the validation reports an unknown fragment and a circle
-        open.add(s.name.value)
-        walk(f.selectionSet, depth, max)
-        open.delete(s.name.value)
+        if (f) spread(f, depth, max) // the validation reports an unknown fragment, and a circle
       }
     }
   }
+  const spread = (f: FragmentDefinitionNode, depth: number, max: number) => {
+    counted.add(f)
+    if (open.has(f.name.value)) return
+    open.add(f.name.value)
+    walk(f.selectionSet, depth, max)
+    open.delete(f.name.value)
+  }
   for (const d of doc.definitions) if (d.kind === 'OperationDefinition') walk(d.selectionSet, 1, GRAPHQL_LIMITS.depth)
+  for (const d of doc.definitions) if (d.kind === 'FragmentDefinition' && !counted.has(d)) spread(d, 1, GRAPHQL_LIMITS.depth)
   return { introspects: schemas + types > 0 }
 }

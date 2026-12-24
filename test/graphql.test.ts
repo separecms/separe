@@ -182,6 +182,12 @@ test('limits: size, depth, fields, aliases, fragments used many times, introspec
   await limit(`{ ${Array.from({ length: GRAPHQL_LIMITS.aliases + 1 }, (_, i) => `a${i}: postCount`).join(' ')} }`, 'aliases')
   // Each fragment uses the next one twice: 2^20 fields from a small text.
   await limit(`{ allPost { ...F0 } } ${Array.from({ length: 20 }, (_, i) => `fragment F${i} on Post { ...F${i + 1} ...F${i + 1} }`).join(' ')} fragment F20 on Post { title }`, 'fields')
+  // Fragments that no operation uses are validated too, so they count.
+  const same = Array.from({ length: GRAPHQL_LIMITS.fields + 1 }, () => 'author { _id }').join(' ')
+  await limit(`{ allPost { title } } fragment Z on Post { ${same} }`, 'fields')
+  await limit(`{ allPost { title } } fragment Y on Post { ...Z } fragment Z on Post { ${same} }`, 'fields')
+  await limit(`{ allPost { ...Z } } fragment Z on Post { ${same} } fragment Z on Post { title }`, 'fields')
+  await limit(`{ allPost { title } } fragment Z on Post { ${nest(7)} }`, 'depth')
   await limit(`{ allPost(limit: 100) { related(limit: 100) { ... on Post { related(limit: 100) { ... on Post { title } } } } } }`, 'cost')
   await limit(`{ allPerson(limit: 100) { posts(limit: 100) { author { posts(limit: 100) { title } } } } }`, 'cost')
   await limit('{ a: __schema { queryType { name } } b: __schema { queryType { name } } }', 'introspection', {})

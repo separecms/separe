@@ -78,7 +78,7 @@ Limits: the query text is at most 10,000 characters, each parameter at most 64 K
 
 - A network is an IPv4 address or an IPv6 /64, across the whole server.
 - The budget is 10 seconds of evaluation, refilled at 100 ms a second (6 seconds a minute).
-- Only cache misses and errors spend it, by the time they take from before the query is parsed, and at least 2 ms each. Cache hits and `304` answers cost nothing, so a busy website whose queries repeat is not limited.
+- Only cache misses and errors spend it, by the time they take from before the query is parsed, and at least 2 ms each. The check of a [GraphQL](#graphql) operation the server has not seen lately counts too. Cache hits and `304` answers cost nothing, so a busy website whose queries repeat is not limited.
 - An empty budget answers `429 query_rate_limited` with `Retry-After`. `details` has `retryAfter`, `budgetMs` and `refillMsPerSecond`.
 - Tokens, Studio sessions and signed-in callers that read the dataset are never limited. A token without `content:read` (a forms token) counts as anonymous.
 - A website that queries from its server (server-side rendering, a build) should send a read token with `visibility: "public"` (below). The Next.js helpers do when `serverToken` is set ([separeFetch](../sdk/frameworks.md#separefetch)). Without one, all its visitors share the server's one budget. Behind a reverse proxy, set [`SEPARE_TRUSTED_PROXIES`](../configuration.md), or every visitor counts as the proxy's address.

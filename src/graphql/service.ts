@@ -23,11 +23,16 @@ const SCHEMA_HINT = 'Check the operation against the schema: GET the same addres
 const plain = (e: GraphQLError) => ({ message: e.message, ...(e.locations?.length ? { locations: e.locations.map((l) => ({ line: l.line, column: l.column })) } : {}) })
 const invalid = (code: string, errors: readonly GraphQLError[], hint: string) => new SepareError(400, code, errors[0].message, { details: { errors: errors.map(plain) }, hint })
 
-/** The document checked against the caller's schema; kept per schema, so a repeated operation is checked once. */
-function prepare(g: Lib, s: CallerSchema, source: string, hideNames: boolean): Prepared {
+/**
+ * The document checked against the caller's schema; kept per schema, so a repeated operation is checked once. The check
+ * of a new one is work the anonymous budget pays (`beforeEvaluate`), also when its result turns out to be cached: the
+ * library compares fields of the same name in pairs, which takes longer than many queries.
+ */
+function prepare(g: Lib, s: CallerSchema, source: string, hideNames: boolean, beforeEvaluate?: () => void): Prepared {
   const hit = s.documents.get(source)
   if (hit) { s.documents.delete(source); s.documents.set(source, hit); return hit }
   checkDocumentSize(source)
+  beforeEvaluate?.()
   let document: DocumentNode
   try { document = g.parse(source, { maxLexicalTokens: 5_000, maxComments: 500 }) } catch (e) {
     throw invalid('graphql_syntax_error', [e as GraphQLError], 'Fix the syntax of the GraphQL document at the location above')
@@ -46,7 +51,7 @@ function prepare(g: Lib, s: CallerSchema, source: string, hideNames: boolean): P
 export interface RunOptions {
   /** May the caller read the schema? Without it introspection is refused and errors suggest no names. */
   readsSchema: boolean
-  /** Uncached work of callers without a token (the anonymous query budget): called before it, and may refuse it. */
+  /** Uncached work of callers without a token (the anonymous query budget): called before it, once or more, and may refuse it. */
   beforeEvaluate?: () => void
   anonymous: boolean
 }
@@ -57,7 +62,7 @@ export function runGraphql(g: Lib, app: App, ctx: Ctx, input: GraphqlRequest, pe
   if (input.operationName !== undefined && input.operationName !== null && typeof input.operationName !== 'string') throw new SepareError(400, 'bad_request', 'operationName must be a string', { hint: 'Send the name of one operation of the document, or leave it out' })
   app.content.viewFor(ctx, perspective) // refuses what the query API refuses, before a word about the schema
   const s = callerSchema(g, app, ctx)
-  const p = prepare(g, s, input.query, !opts.readsSchema)
+  const p = prepare(g, s, input.query, !opts.readsSchema, opts.beforeEvaluate)
   if (p.introspects && !opts.readsSchema) throw introspectionRefused()
 
   const operations = p.document.definitions.filter((d): d is OperationDefinitionNode => d.kind === 'OperationDefinition')

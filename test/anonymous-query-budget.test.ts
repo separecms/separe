@@ -5,6 +5,8 @@ import assert from 'node:assert/strict'
 import { securityHarness } from './security-helpers.ts'
 import { CostBucket, networkKey } from '../src/lib/rate-limit.ts'
 import { anonymousQueryBudget, ANONYMOUS_QUERY_BUDGET } from '../src/server/routes/data.ts'
+import { loadGraphql } from '../src/graphql/build.ts'
+import { runGraphql } from '../src/graphql/service.ts'
 import { setInstanceModules } from '../src/modules.ts'
 
 const trustProxy = process.env.SEPARE_TRUSTED_PROXIES
@@ -216,4 +218,39 @@ test('TES-756: a GraphQL operation of an anonymous caller spends the same budget
     assert.ok(r.headers.get('retry-after'))
   }
   assert.equal((await h.call('POST', G, { ...from(ip), anonymous: false, token: await h.token(['content:read']), body: { query: '{ allPost { title } }' } })).status, 200, 'tokens are not limited')
+})
+
+test('GraphQL: the check of a new document spends the budget too, also when its result is cached', async () => {
+  setInstanceModules(h.app, { graphql: true })
+  budget.reset()
+  const ip = '203.0.113.61', key = networkKey(ip)
+  const run = async (query: string) => {
+    const r = await h.call('POST', `/p/${h.pid}/v1/data/graphql/production`, { ...from(ip), body: { query } })
+    return { status: r.status, code: r.json.errors?.[0].extensions.code as string | undefined }
+  }
+  const left = () => budget.check(key).remaining
+  const known = '{ postCount }'
+  assert.equal((await run(known)).status, 200)
+
+  // Other texts of a cached query: the result is a hit, the check is not.
+  let before = left()
+  for (let i = 1; i <= 101; i++) assert.equal((await run(`{ postCount }${' '.repeat(i)}`)).status, 200)
+  assert.ok(before - left() >= 101 * ANONYMOUS_QUERY_BUDGET.minMissMs * 0.9, String(before - left()))
+  // More documents than a schema keeps: the first one is checked again, and paid again.
+  before = left()
+  assert.equal((await run(known)).status, 200)
+  assert.ok(before - left() > 0, 'checked again')
+  before = left()
+  assert.equal((await run(known)).status, 200)
+  assert.equal(left(), before, 'a document that is known, with its result cached, is free')
+
+  budget.charge(key, ANONYMOUS_QUERY_BUDGET.burstMs + 3_000)
+  assert.deepEqual(await run(known), { status: 200, code: undefined }, 'still answered')
+  // The budget is asked before the document is parsed and validated: each of these has an error of its own to report.
+  const g = await loadGraphql(), project = h.app.project(h.pid)
+  const ctx = { project, ds: h.app.dataset(project), access: h.app.identity.access({ kind: 'anonymous' }, h.pid) }
+  for (const query of ['{ postCount', '{ nothing }', 'mutation { a }']) {
+    assert.deepEqual(await run(query), { status: 429, code: 'query_rate_limited' }, query)
+    assert.throws(() => runGraphql(g, h.app, ctx, { query }, 'published', { readsSchema: false, anonymous: true, beforeEvaluate: () => { throw new Error('refused') } }), /^Error: refused$/, query)
+  }
 })
