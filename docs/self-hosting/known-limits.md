@@ -105,6 +105,8 @@ Queries are GROQ-lite, a large part of GROQ. [GROQ-lite](../reference/groq-lite.
 - **Share card templates made in the Studio:** 50 in a project
 - **Media folders of a dataset:** 2,000, up to 8 levels deep
 - **ZIP download:** 1,000 files and 2 GB
+- **Files shared by one preview link:** 100, up to 1 GB as one ZIP
+- **ZIP archives of preview links sent at once:** 4, up to 2 of one link
 
 [Limits and formats](../guides/images-and-media.md#limits-and-formats) has the formats and the settings of a project. [Share images](../guides/share-images.md#caching-and-updates) says what happens to a card over the limits.
 

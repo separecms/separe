@@ -1,5 +1,5 @@
 // RR: Media › Storage. How much space the library takes and where it goes: totals, storage by kind, growth per month,
-// the largest files, unused files and images without alt text (each with a link to the library filter), the
+// the largest files, unused files (and those of them that are public) and images without alt text (each with a link to the library filter), the
 // project's datasets, the organization quota and (instance admins) the image transform cache. One request
 // (GET /assets/:dataset/stats) under qk.assets, so uploads, edits and live media events refresh it.
 import { useMemo, useState } from 'react'
@@ -85,6 +85,13 @@ export function StorageView({ onShow, onOpen, onUpload }: {
         <LargestTable rows={s.largest} onOpen={onOpen} />
       </Panel>
 
+      {s.unusedPublic && s.unusedPublic.count > 0 && (
+        <Panel title="Public and not used anywhere" description={`${files(s.unusedPublic.count)}, ${formatBytes(s.unusedPublic.bytes)}. No document uses them, and anyone with the address can open them. Check other websites and emails before you delete one or make it private.`}
+          actions={<Button variant="outline" size="sm" onClick={() => onShow({ usage: 'unused', visibility: 'public' })} aria-label={`Show ${files(s.unusedPublic.count)} that are public and not used anywhere`} data-testid="storage-show-unused-public">Show all</Button>}>
+          <LargestTable rows={s.unusedPublic.files} onOpen={onOpen} label="Public files not used anywhere" testId="storage-unused-public" used={false} />
+        </Panel>
+      )}
+
       <ProjectPanel stats={s} />
       <SourcesPanel />
     </div>
@@ -157,11 +164,11 @@ function Growth({ stats, className }: { stats: MediaStats; className?: string })
 /** Whole numbers on the axis ("95 MB"), so a label fits the axis on one line; the tooltip keeps the exact size. */
 const axisBytes = (v: number) => formatBytes(v).replace(/\d+\.\d+/, (n) => String(Math.round(Number(n))))
 
-function LargestTable({ rows, onOpen }: { rows: LargestFile[]; onOpen: (id: string) => void }) {
+function LargestTable({ rows, onOpen, label = 'Largest files', testId = 'storage-largest', used = true }: { rows: LargestFile[]; onOpen: (id: string) => void; label?: string; testId?: string; /** Show how many documents use each file. */ used?: boolean }) {
   const p = useProject()
   const canWrite = p.can('assets:write')
   return (
-    <DataTable label="Largest files" testId="storage-largest" className="-mx-4 -mb-4 border-t" flush maxHeight={null} hidePager rows={rows} rowKey={(r) => r._id}
+    <DataTable label={label} testId={testId} className="-mx-4 -mb-4 border-t" flush maxHeight={null} hidePager rows={rows} rowKey={(r) => r._id}
       columns={[
         { id: 'file', header: 'File', className: 'max-w-0 pl-4', headerClassName: 'pl-4', cell: (r) => {
           const name = r.title || r.originalFilename || r._id
@@ -172,8 +179,8 @@ function LargestTable({ rows, onOpen }: { rows: LargestFile[]; onOpen: (id: stri
               <span className="min-w-0">
                 <span className="block truncate font-medium">{name}</span>
                 <span className="flex min-w-0 items-center gap-1.5 text-xs text-muted-foreground">
-                  <span className="truncate @2xl:hidden">{KIND_LABELS[r.kind]}{r.usageCount ? '' : ' · unused'}</span>
-                  <span className="hidden truncate @2xl:inline">{r.usageCount ? '' : 'Not used anywhere'}</span>
+                  <span className="truncate @2xl:hidden">{KIND_LABELS[r.kind]}{r.usageCount || !used ? '' : ' · unused'}</span>
+                  <span className="hidden truncate @2xl:inline">{r.usageCount || !used ? '' : 'Not used anywhere'}</span>
                   {r.optimizable && canWrite && (
                     <Tooltip>
                       <TooltipTrigger asChild><Badge variant="outline" className="h-4 gap-0.5 px-1 text-[10px]" data-testid="storage-optimizable"><Sparkles className="size-2.5" aria-hidden />Optimize</Badge></TooltipTrigger>
@@ -188,7 +195,7 @@ function LargestTable({ rows, onOpen }: { rows: LargestFile[]; onOpen: (id: stri
         { id: 'kind', header: 'Kind', width: '6rem', showFrom: '2xl', className: 'text-muted-foreground', cell: (r) => KIND_LABELS[r.kind] },
         { id: 'dimensions', header: 'Dimensions', width: '8rem', showFrom: '3xl', className: 'text-muted-foreground tabular-nums', cell: (r) => (r.dimensions ? `${r.dimensions.width} × ${r.dimensions.height}` : '—') },
         { id: 'size', header: 'Size', width: '6rem', align: 'right', className: 'tabular-nums', cell: (r) => formatBytes(r.size) },
-        { id: 'used', header: 'Used by', width: '6rem', align: 'right', showFrom: 'lg', className: 'pr-4 tabular-nums', headerClassName: 'pr-4', cell: (r) => <span className={cn(!r.usageCount && 'text-muted-foreground')}>{r.usageCount ? `${r.usageCount} ${r.usageCount === 1 ? 'doc' : 'docs'}` : '—'}</span> },
+        ...(!used ? [] : [{ id: 'used', header: 'Used by', width: '6rem', align: 'right', showFrom: 'lg', className: 'pr-4 tabular-nums', headerClassName: 'pr-4', cell: (r) => <span className={cn(!r.usageCount && 'text-muted-foreground')}>{r.usageCount ? `${r.usageCount} ${r.usageCount === 1 ? 'doc' : 'docs'}` : '—'}</span> } as Column<LargestFile>]),
       ] satisfies Column<LargestFile>[]} />
   )
 }

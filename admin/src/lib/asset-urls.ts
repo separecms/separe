@@ -16,6 +16,9 @@ export function studioAssetUrl(url: string): string {
  * the signature covers the asset, not the parameters, so they are appended with `&` and the signature stays.
  */
 export const withQuery = (url: string, params: string) => (!url || !params ? url : `${url}${url.includes('?') ? '&' : '?'}${params}`)
+/** A file's address as a download with its name; an external file and one that is a download already keep theirs. */
+export const assetDownloadUrl = (a: { url: string; originalFilename?: string }) =>
+  (a.url.startsWith('/media/') || /[?&]dl=/.test(a.url) ? a.url : withQuery(a.url, `dl=${encodeURIComponent(a.originalFilename ?? '1')}`))
 /** The path of an asset URL without its query (for extension checks on signed URLs). */
 export const urlPath = (url: string) => url.split(/[?#]/)[0]
 /**

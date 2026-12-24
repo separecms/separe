@@ -103,13 +103,14 @@ A write that tries to change `_template` succeeds with the warning `template_unc
 [Preview links](../documents.md#preview-links) lists the routes.
 
 - **`400 invalid_preview_link`**: a body that does not describe a link. `details.field` names the field when there is one.
-  - Neither or both of `document` and `release`, an unknown field, or a `destination` other than `cms`.
+  - Not exactly one of `document`, `release` and `files`, an unknown field, or a `destination` other than `cms`.
   - A label over 120 characters or with a line break.
   - `expiresAt` and `expiresInDays` together, an expiry that is not in the future, or one beyond the project's maximum (`details.maxExpiryDays`, `details.latest`).
   - A document of a private type: it cannot be shared.
+  - More than 100 `files`, an empty list, or `allowDownload` for a link that does not share files.
 - **`404 preview_link_not_found`**: no such link in the project, or one the caller may not manage (no `preview:share` in its dataset, or no read access to its document). `GET …/preview-links` lists the others.
 - **`409 preview_link_revoked`**: a change to a revoked link. Make a new one.
-- **`409 too_many_preview_links`**: the document or release already has 25 valid links (`details.max`), or the project holds 2,000. Revoke one, or wait for the retention to delete the ended ones.
+- **`409 too_many_preview_links`**: the document, release or selection of files already has 25 valid links (`details.max`), or the project holds 2,000. Revoke one, or wait for the retention to delete the ended ones.
 - **`403 preview_sharing_not_allowed`**: making a link while the project's Who can share leaves the caller out: `nobody`, or `admins` for someone who is not a project admin (`details.share`). Ask a project admin, who changes it in Settings › Preview links (`share` in the settings).
 - **`403 preview_releases_disabled`**: a link to a release while the project's setting `releases` is off. Share the documents one by one, or ask a project admin to turn it on.
 - **`400 invalid_preview_link_settings`**: a setting that is not a whole number from 1 to 365 (or not `true` or `false` for `releases`), an unknown setting, or a default expiry longer than the maximum.

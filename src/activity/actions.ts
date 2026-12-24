@@ -25,8 +25,8 @@ const chatTitle = (p: unknown): string => PLATFORM_TITLES[p as ChatPlatform] ?? 
 const fields = (v: unknown, max = 6) => (Array.isArray(v) && v.length ? ` (${v.slice(0, max).map(String).join(', ')}${v.length > max ? ', …' : ''})` : '')
 /** The noun with its name: "the webhook “Deploy”", else "a webhook". */
 const the = (noun: string, name: unknown, a = 'a') => (str(name) ? `the ${noun} ${quote(str(name))}` : `${a} ${noun}`)
-/** TES-561: what a preview link shares: "the release “Spring”", "“Our story”", else "a document". */
-const previewTarget = (d: D, l: string) => (d.kind === 'release' ? the('release', l) : l ? quote(l) : 'a document')
+/** TES-561: what a preview link shares: "the release “Spring”", "“Our story”", "logo.svg and 2 more", else "a document". */
+const previewTarget = (d: D, l: string) => (d.kind === 'release' ? the('release', l) : d.kind === 'files' ? l || 'files' : l ? quote(l) : 'a document')
 /** The first name-like detail, else the target's label. */
 const named = (d: D, l: string, ...keys: string[]) => { for (const k of keys) { const v = str(d[k]); if (v) return v } return l || null }
 /** TES-889: a part of the notifications module at its place: "the digests of this project". */

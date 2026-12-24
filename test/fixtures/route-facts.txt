@@ -224,6 +224,7 @@ POST /p/:pid/:ver/tree/:dataset/:type/move  tier=agent dry anonymous=401:unautho
 POST /p/:pid/:ver/tree/:dataset/:type/sync-structure  tier=agent dry anonymous=401:unauthorized reader=403:forbidden
 GET /preview/:token  tier=open anywhere anonymous=404
 GET /preview/:token/:document  tier=open anywhere anonymous=404
+GET /preview/:token/file/:file  tier=open anywhere anonymous=404
 GET /thumbs/:pid/:dataset/:file  tier=open anywhere anonymous=404:not_found
 GET /v1/agent/tool-groups  tier=open anonymous=401:unauthorized
 POST /v1/ai/assistant  module=ai tier=agent anonymous=401:unauthorized

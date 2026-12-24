@@ -1,12 +1,12 @@
-// TES-888: one Share dialog for a document and for a release. Two parts, each shown to those who may use it:
+// TES-888: one Share dialog for a document, a release and files of the media library. Two parts, each shown to those who may use it:
 //   People        who can open and change the document in the Studio and through the API (TES-556, TES-852;
 //                 components/sharing/Share.tsx SharePeople). Documents only.
-//   Preview link  a read-only page of the draft or the release for someone without an account (TES-561;
+//   Preview link  a read-only page of the draft, the release or the files for someone without an account (TES-561;
 //                 components/preview-links/PreviewLinks.tsx SharePreviewPanel). The project's Who can share decides
 //                 who makes one.
 // With both, the dialog has a tab for each; with one, it is that part alone. The editor's Share button and its document
-// menu item open it (People first when the document is restricted or locked), the release page's Share opens the
-// Preview link part. Agents: share_document, unshare_document, create_preview_link, list_preview_links.
+// menu item open it (People first when the document is restricted or locked), the release page's Share and
+// the media library's (components/media/ShareFiles.tsx) open the Preview link part. Agents: share_document, unshare_document, create_preview_link, list_preview_links.
 import { Link2, Users } from 'lucide-react'
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'

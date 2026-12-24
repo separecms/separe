@@ -2,9 +2,11 @@
 // schema: Share in a document's menu opens the one Share dialog on its Preview link part (label, expiry, the link with
 // its QR code), the public page in a browser without a session (banner, fields, headers, no way into the Studio, no
 // horizontal scroll), the Links tab, Settings › Preview links (the list, revoke, the settings form), the pages of a
-// revoked and an unknown link, a release shared from its menu, and Who can share set to Nobody and back.
+// revoked and an unknown link, a release shared from its menu, and Who can share set to Nobody and back. TES-979: files of
+// the media library shared from the selection bar, a tile's menu and the file's page, one of them private.
 import { type APIRequestContext, type Browser, type Page } from '@playwright/test'
 import { test, expect, uid, seeded } from '../support/fixtures.ts'
+import { png } from '../support/png.ts'
 
 const noOverflow = async (page: Page) => {
   const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)
@@ -198,5 +200,99 @@ test('preview links: share a release, the settings, and Who can share set to Nob
     await expect(guest.page.getByRole('heading', { level: 1, name: releaseTitle })).toBeVisible()
     await page.goto(p.studio('/settings/preview-links'))
     await expect(page.getByTestId('preview-links-all').getByTestId('preview-link-row')).toContainText('Client review')
+  } finally { await guest.context.close(); await p.cleanup() }
+})
+
+test('files: share a selection with a private file, view and download without a session, view only, revoke', async ({ page, api, browser }) => {
+  const p = await project(api)
+  const guest = await visitor(browser, page)
+  try {
+    const upload = async (kind: 'images' | 'files', name: string, data: Buffer, type: string, query = '') => {
+      const r = await api.post(`/p/${p.PID}/v1/assets/${kind}/production?filename=${name}${query}`, { data, headers: { 'content-type': type } })
+      expect(r.ok(), await r.text()).toBeTruthy()
+      return (await r.json()).document as { _id: string; url: string }
+    }
+    const photo = await upload('images', 'press-photo.png', png(300, 200), 'image/png')
+    const contract = await upload('files', 'contract.pdf', Buffer.from('%PDF-1.4\n%%EOF\n'), 'application/pdf', '&visibility=private')
+    await upload('images', 'not-shared.png', png(60, 40), 'image/png')
+
+    // The selection bar: the dialog says that one file is private, and that a link opens it.
+    await page.goto(p.studio('/media'))
+    for (const n of ['press-photo.png', 'contract.pdf']) await page.getByRole('checkbox', { name: `Select ${n}` }).click()
+    await page.getByTestId('bulk-share').click()
+    const dialog = page.getByTestId('share-dialog')
+    await expect(dialog).toContainText('these 2 files')
+    await expect(dialog.getByTestId('preview-private-files')).toContainText('1 of these 2 files is private')
+    await expect(dialog.getByTestId('preview-allow-download')).toBeChecked()
+    const path = await createLink(page, 'The printer')
+    await dialog.getByTestId('preview-done').click()
+
+    // The visitor sees the two files and nothing else, opens one and downloads the private one through the link only.
+    const response = await guest.page.goto(path)
+    expect(response!.status()).toBe(200)
+    expect(response!.headers()['x-robots-tag']).toContain('noindex')
+    await expect(guest.page.getByRole('heading', { level: 1 })).toHaveText('2 files')
+    await expect(guest.page.getByText('press-photo.png')).toBeVisible()
+    await expect(guest.page.getByText('contract.pdf')).toBeVisible()
+    await expect(guest.page.getByText('not-shared.png')).toHaveCount(0)
+    await expect.poll(() => guest.page.locator('img').first().evaluate((i: HTMLImageElement) => i.naturalWidth)).toBeGreaterThan(0)
+    await noOverflow(guest.page)
+    await guest.page.getByRole('link', { name: 'press-photo.png' }).first().click()
+    await expect(guest.page.getByRole('heading', { level: 1 })).toHaveText('press-photo.png')
+    await expect.poll(() => guest.page.locator('main img').evaluate((i: HTMLImageElement) => i.naturalWidth)).toBeGreaterThan(0)
+    await guest.page.goto(path)
+    const [download] = await Promise.all([guest.page.waitForEvent('download'), guest.page.locator('a[href$="/file/1?dl=1"]').click()])
+    expect(download.suggestedFilename()).toBe('contract.pdf')
+    const [zip] = await Promise.all([guest.page.waitForEvent('download'), guest.page.getByRole('link', { name: 'Download all' }).click()])
+    expect(zip.suggestedFilename()).toMatch(/\.zip$/)
+    expect((await guest.context.request.get(new URL(contract.url).pathname)).status(), 'its own address stays closed').toBe(403)
+
+    // The menu of a tile, from the keyboard too, and the file's page: every link the file is in.
+    const tile = page.locator(`[data-asset-id="${photo._id}"]`)
+    await page.goto(p.studio('/media'))
+    await tile.hover()
+    await tile.getByTestId('asset-menu').click()
+    await page.getByTestId('asset-menu-share').click()
+    await expect(dialog).toContainText('press-photo.png')
+    await expect(dialog.getByTestId('preview-private-files')).toHaveCount(0)
+    await page.keyboard.press('Escape')
+    await expect(dialog).toHaveCount(0)
+    await tile.locator('button[data-index]').focus()
+    await page.keyboard.press('Shift+F10')
+    await expect(page.getByTestId('asset-menu-share')).toBeVisible()
+    await page.keyboard.press('Escape')
+    await page.goto(p.studio(`/media/${encodeURIComponent(contract._id)}`))
+    await page.getByTestId('asset-share').click()
+    await expect(dialog.getByTestId('preview-private-files')).toContainText('This file is private')
+    await dialog.getByTestId('preview-tab-links').click()
+    const row = dialog.getByTestId('preview-link-row')
+    await expect(row).toHaveCount(1)
+    await expect(row).toContainText('The printer')
+    await expect(row).toContainText('2 downloads')
+    await expect(row).toContainText('1 private')
+
+    // View only: the page has no Download and the server refuses one.
+    await row.getByTestId('preview-link-menu').click()
+    await page.getByTestId('preview-link-edit-item').click()
+    const edit = page.getByTestId('preview-link-edit')
+    await edit.getByTestId('preview-allow-download').click()
+    await expect(edit).toContainText('This does not stop a copy')
+    await edit.getByTestId('preview-edit-save').click()
+    await expect(edit).toHaveCount(0)
+    await guest.page.goto(path)
+    await expect(guest.page.getByText('View only.')).toBeVisible()
+    await expect(guest.page.getByRole('link', { name: /Download/ })).toHaveCount(0)
+    expect((await guest.context.request.get(`${path}/file/1?dl=1`)).status()).toBe(403)
+
+    // Revoked in Settings: the page, a file and the archive stop at once.
+    await page.goto(p.studio('/settings/preview-links'))
+    const listed = page.getByTestId('preview-link-row')
+    await expect(listed).toContainText('Files: ')
+    await expect(listed).toContainText('view only')
+    await listed.getByTestId('preview-link-menu').click()
+    await page.getByTestId('preview-link-revoke').click()
+    await page.getByRole('button', { name: 'Revoke link' }).click()
+    await expect(page.getByTestId('preview-links-empty')).toBeVisible()
+    for (const at of ['', '/1', '/file/1?size=thumb', '/file/all.zip']) expect((await guest.context.request.get(path + at)).status(), at).toBe(410)
   } finally { await guest.context.close(); await p.cleanup() }
 })
