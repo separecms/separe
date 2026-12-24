@@ -36,7 +36,7 @@ import { dataops } from '../dataops/service.ts'
 import { serverBackups } from '../backups/service.ts'
 import { fileFollow } from '../media/follow.ts'
 import { assertNotAiDestroy } from '../ai/runtime/scope.ts'
-import { heldAnywhere } from './holders.ts'
+import { heldAnywhere, holdersOfHashes, nextTurn } from './holders.ts'
 import { notInTrash } from '../store/live-projects.ts' // TES-925: nothing runs for a project in the trash
 
 /** Blobs younger than this are never orphans (uploads, restores and file moves write the blob before its row). */
@@ -88,6 +88,7 @@ export async function scanOrphans(app: App, projectId: string, now = Date.now())
   const refs = await references(app, projectId)
   const blobs = await storage.list(prefix)
   const report: OrphanReport = { projectId, scannedAt: new Date(now).toISOString(), blobs: blobs.length, bytes: 0, orphans: [], orphanCount: 0, orphanBytes: 0, kept: { recent: 0, unknownAge: 0, unknownName: 0, inTrash: 0, elsewhere: 0 }, minAgeHours: ORPHAN_MIN_AGE_MS / 3600_000 }
+  const candidates: { blob: typeof blobs[number]; hash: string; group: Orphan['group'] }[] = []
   for (const b of blobs) {
     report.bytes += b.size
     if (refs.keys.has(b.key)) continue
@@ -96,11 +97,16 @@ export async function scanOrphans(app: App, projectId: string, now = Date.now())
     if (!m) { report.kept.unknownName++; continue }
     if (!b.modifiedAt) { report.kept.unknownAge++; continue }
     if (now - Date.parse(b.modifiedAt) < ORPHAN_MIN_AGE_MS) { report.kept.recent++; continue }
-    const where = heldAnywhere(app, projectId, m[2])
+    candidates.push({ blob: b, hash: m[2], group: m[1] ? 'comments' : 'private' })
+  }
+  // One pass through the stored content for all of them. The cleanup asks again for each file before it deletes it.
+  const held = await holdersOfHashes(app, projectId, candidates.map((c) => c.hash))
+  for (const { blob: b, hash, group } of candidates) {
+    const where = held.get(hash)
     if (where) { if (where === 'the Trash') report.kept.inTrash++; else report.kept.elsewhere++; continue }
     report.orphanCount++
     report.orphanBytes += b.size
-    if (report.orphans.length < ORPHAN_REPORT_MAX) report.orphans.push({ key: b.key, group: m[1] ? 'comments' : 'private', size: b.size, modifiedAt: b.modifiedAt })
+    if (report.orphans.length < ORPHAN_REPORT_MAX) report.orphans.push({ key: b.key, group, size: b.size, modifiedAt: b.modifiedAt ?? null })
   }
   report.orphans.sort((a, b) => b.size - a.size || a.key.localeCompare(b.key))
   return report
@@ -195,14 +201,18 @@ export async function cleanupOrphans(app: App, project: Project, access: Access,
     const deleted: Orphan[] = []
     const kept: { key: string; reason: string }[] = []
     const refs = await references(app, project.id)
+    const hashOf = (x: Orphan) => CANDIDATE.exec(x.key.slice(prefixOf(project.id).length))?.[2]
+    // A dry run deletes nothing, so one pass for all files answers it.
+    const held = dryRun ? await holdersOfHashes(app, project.id, list.flatMap((x) => hashOf(x) ?? [])) : null
     for (const x of list) {
+      await nextTurn() // each check below reads the whole history
       // Review D2: read again for this one file, right before it goes: every holder of its hash in the database (a
       // document or an attachment row written a moment ago included) and its time in the storage (an upload of the same
       // bytes marks it as written now).
-      const m = CANDIDATE.exec(x.key.slice(prefixOf(project.id).length))
+      const hash = hashOf(x)
       const b = await blobInfo(app, x.key)
-      const where = m ? heldAnywhere(app, project.id, m[2]) : null
-      const reason = !b ? 'gone' : !m ? 'unknown name' : refs.keys.has(x.key) ? 'used again' : where ? `named in ${where}`
+      const where = !hash ? null : held ? held.get(hash) : heldAnywhere(app, project.id, hash)
+      const reason = !b ? 'gone' : !hash ? 'unknown name' : refs.keys.has(x.key) ? 'used again' : where ? `named in ${where}`
         : !b.modifiedAt ? 'time unknown' : Date.now() - Date.parse(b.modifiedAt) < ORPHAN_MIN_AGE_MS ? 'written recently' : null
       if (reason) { kept.push({ key: x.key, reason }); continue }
       if (!dryRun) {
