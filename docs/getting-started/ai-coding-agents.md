@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-20
+updated: 2026-12-24
 ---
 
 # Quickstart: AI coding agents
@@ -122,7 +122,7 @@ This copies the client skills into `.claude/skills/`, with the plugin skills of 
 
 - Read `separe-best-practices` before you write Separe code. Load only the reference files its Quick Reference points to.
 - `separe-content-modeling` helps with the model.
-- Over MCP, the server skills (content, media, languages, administration) are resources `separe://skill/<name>`. `search_docs` and `read_docs` search and read the documentation of that server.
+- Over MCP, the server skills (building a project, content, media, languages, administration) are resources `separe://skill/<name>`. `search_docs` and `read_docs` search and read the documentation of that server.
 
 With Claude Code, Cursor or Codex, the user can install all of this as a plugin instead ([Ecosystem: the plugin](ecosystem.md#the-separe-plugin)):
 

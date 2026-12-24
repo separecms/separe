@@ -115,6 +115,7 @@ These tools are not in the core set. Call them by name, or load their toolset:
 - **`read_docs`** `{ path, anchor? }`: one page as Markdown, `{ path, title, updated, version, markdown, headings }`. A page that moved to another folder answers for its old path with its new `path` and `redirectedFrom`.
   - A page longer than 40,000 characters comes back cut before a heading, with `truncated: true`, `chars` (the full length) and a `hint`. Read the rest with `anchor`, one section at a time. Clients such as Claude Code refuse larger tool results.
   - `path` is relative to `docs/`, for example `reference/cli.md`. A `docs/` prefix is accepted.
+  - `path` also takes the address of an [agent skill](../../getting-started/connect-an-agent.md#the-skills) of this server: `separe://skill/<name>`, or `separe://skill/<name>/references/<file>`. Clients that do not read resources get skills this way. The answer has its `uri`.
   - `updated` is the date the page last changed (`YYYY-MM-DD`). `markdown` leaves out the front matter.
   - With `anchor` (from `search_docs`), only that section.
   - Only pages inside `docs/`, and the project files the docs link to (`../CHANGELOG.md`, …), are readable. Anything else is `404 not_found`.

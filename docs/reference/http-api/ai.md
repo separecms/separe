@@ -1138,7 +1138,7 @@ The Studio's assistant panel: a chat with tool calling that acts with the caller
 
 | Method | Path | Auth | Permission | Description |
 |---|---|---|---|---|
-| GET | `/p/:pid/v1/ai/assistant/status?dataset=` | S, T | `content:read` | Can **you** use the assistant here. |
+| GET | `/p/:pid/v1/ai/assistant/status?dataset=&surface=` | S, T | `content:read` | Can **you** use the assistant here. |
 | POST | `/p/:pid/v1/ai/assistant/:dataset?format=` | S, T | `content:read` + `ai:use` | One assistant turn, streamed; `format=json`: one JSON answer when the turn ends. T: only a person's own connection (a personal agent token or OAuth), never a project token (`403 forbidden`). Body: `{ message, conversationId?, documentId?, location?, persona?, mode?, run?, attachments?, assets? }`. |
 | POST | `/p/:pid/v1/ai/assistant/:dataset/proposals/:id/apply` | S | `content:write`; a schema change: `schema:write` | Apply a proposal of your conversation: `{ conversationId, force?, paths? }`. |
 | POST | `/p/:pid/v1/ai/assistant/:dataset/proposals/:id/discard` | S | `content:write`; a schema change: `content:read` | Discard it: `{ conversationId }` → `{ ok, status: "discarded" }`. Activity: `ai.proposal_discarded`. |
@@ -1146,10 +1146,11 @@ The Studio's assistant panel: a chat with tool calling that acts with the caller
 | POST | `/p/:pid/v1/ai/assistant/:dataset/calls/:id/cancel` | S | the person who asked | Cancel it; it never runs: `{ conversationId }` → `{ ok, status: "cancelled", call }`. Activity: `ai.call_rejected`. |
 | POST | `/p/:pid/v1/ai/assistant/:dataset/proposals/:id/undo` | S | `schema:write` | Undo a schema change you applied in your conversation: `{ conversationId, confirm? }`. |
 | POST | `/p/:pid/v1/ai/assistant/:dataset/proposals/:id/request` | S | `content:read` | Send your schema change to All tasks for people with `schema:write`: `{ conversationId }` → `{ ok, status: "discarded", taskId }`. |
-| GET | `/p/:pid/v1/ai/assistant/conversations?all=&user=&model=&from=&to=&q=` | S, T | yours; `all=1`: `admin` | Your conversations, one [page](../http-api.md#paged-lists), last activity first. |
+| GET | `/p/:pid/v1/ai/assistant/conversations?surface=&all=&user=&model=&from=&to=&q=` | S, T | yours; `all=1`: `admin` | Your conversations, one [page](../http-api.md#paged-lists), last activity first. |
 | GET | `/p/:pid/v1/ai/assistant/conversations/:id` | S, T | the owner, or `admin` | One conversation with its messages. |
-| PATCH | `/p/:pid/v1/ai/assistant/conversations/:id` | S, T | the owner | Rename or switch: `{ title?, mode? }` → `{ conversation }`. `mode: "do"`: S only. |
+| PATCH | `/p/:pid/v1/ai/assistant/conversations/:id` | S, T | the owner | Rename, switch or move: `{ title?, mode?, surface? }` → `{ conversation }`. `mode: "do"` and `surface`: S only. |
 | DELETE | `/p/:pid/v1/ai/assistant/conversations/:id` | S, T | the owner | Delete the conversation, its messages, proposals and attachments → `{ ok: true }`. |
+| POST | `/p/:pid/v1/ai/assistant/:dataset/transcribe` | S | `content:read` + `ai:use` | A spoken message as text: multipart `file`, `language?` → `{ text, language, seconds }`. |
 | POST | `/p/:pid/v1/ai/assistant/:dataset/attachments?filename=` | S | `content:read` + `ai:use` | Upload a file for your next message (the raw bytes) → `201 { attachment }`. |
 | GET | `/p/:pid/v1/ai/assistant/:dataset/attachments/:id` | S | the owner | The file (an image inline, other kinds as a download; `?dl` downloads an image too). |
 | DELETE | `/p/:pid/v1/ai/assistant/:dataset/attachments/:id` | S | the owner | Remove an attachment that was not sent → `{ ok: true }`. |
@@ -1159,13 +1160,14 @@ The Studio's assistant panel: a chat with tool calling that acts with the caller
 | GET | `/v1/instance/ai/conversations/:id` | S | instance admin | One conversation, of any project or outside projects, read-only. Activity: `ai.conversation_viewed`. |
 
 - **POST `/p/:pid/v1/ai/assistant/:dataset/proposals/:id/request`**: the proposal here is closed with `sentToTasks`. Activity: `ai.proposal_sent_to_tasks`.
-- **POST `/p/:pid/v1/ai/assistant/:dataset`**: one turn. The body is `{ message, conversationId?, documentId?, location?, persona?, attachments?, run? }`. Without `conversationId`, a new conversation starts.
+- **POST `/p/:pid/v1/ai/assistant/:dataset`**: one turn. The body is `{ message, conversationId?, surface?, documentId?, location?, persona?, attachments?, run? }`. Without `conversationId`, a new conversation starts.
+  - `surface` is where a new conversation lives: `assistant` (default, the panel) or `craft` ([Craft](#craft)). With a `conversationId` it must be the conversation's own, or left out: `409 conversation_surface`.
   - `run` (`{ kind: "agent" | "automation", id }`): the message is about this run ([Continue a run in the chat](../../guides/ai-assistant.md#continue-a-run-in-the-chat)). It is read with your access (an agent run: its starter or a project admin; an automation run: `automations:read`), else `404`. It goes into the message's context as data and is stored with the message's location as `run: { kind, id, label }`. A tainted run, or an automation run an outside event started, taints the turn. A wrong shape is `400 invalid_run`.
   - `attachments` are ids of your uploads ([Attachments](#attachments-of-the-assistant)), at most 4. Each is sent once (`409 ai_attachment_sent`). They taint the run.
   - `persona` answers as this persona from this message on and stores it on the conversation ([Personas](#personas)). Without it: the conversation's persona, for a new conversation the person's last choice, else the default.
   - `mode` (`"ask"` or `"do"`) is stored on the conversation ([Ask or Do it](../../guides/ai-assistant.md#ask-or-do-it)). Without it the conversation keeps its own; a new one starts with `ask`. `do` from anyone but a person signed in to the Studio is `403 assistant_mode_person_only`.
   - `documentId` is the document open in the editor, `location` the screen the person is on ([The person's location](#the-persons-location)). Both are optional; the Studio sends what its context chips show, and nothing of a chip the person removed.
-  - The answer is `text/event-stream`, with the events `conversation`, `context`, `text`, `tool`, `proposal`, `call`, `error` and `done` ([shapes](../../guides/ai-assistant.md#for-developers-the-api)).
+  - The answer is `text/event-stream`, with the events `conversation`, `context`, `text`, `tool`, `proposal`, `call`, `plan`, `error` and `done` ([shapes](../../guides/ai-assistant.md#for-developers-the-api)).
   - A finished `tool` event carries the step's card: `target` (what it worked on), `read` (it only read), `ms`, `input` and `output` (formatted JSON, at most 4,000 characters each, secrets masked), and `memory` when it offered a "Remember this?" card.
   - `done` carries `tainted`: the conversation read outside content (a file, a form submission, a web page).
   - `call` is a tool call held for the person's click (its card); the step's `tool` event ends with `status: "held"`.
@@ -1203,18 +1205,21 @@ The Studio's assistant panel: a chat with tool calling that acts with the caller
   - A proposal's `status` is `pending`, `applied`, `discarded` or `expired`, with `expiresAt`. A pending proposal past `expiresAt` reads as `expired`.
   - Other members get `404`.
   - A read by someone other than the owner is recorded as `ai.conversation_viewed`.
-- **GET `/p/:pid/v1/ai/assistant/status?dataset=`**:
+- **GET `/p/:pid/v1/ai/assistant/status?dataset=&surface=`**:
 
   ```text
-  { available, name, agentId, model?, canPropose, canDoIt, canAudit,
+  { available, surface, name, agentId, model?, canPropose, canDoIt, canAudit,
     personas: [{ id, name, description, icon, effort, toolsets, starters, source, enabled, switchSource }],
     defaultPersona, persona,
     limits: { stepsPerTurn, messageChars, messagesPerMinute },
     memory: { options }, attachments: { images, pdf, text, limits: { perMessage, imageBytes, pdfBytes, textBytes } },
+    voice: { available: true, maxSeconds } | { available: false, reason: { code, message, hint? } },
     tools?: [name], reason?: { code, message, hint },
     paused?: { reason: "budget" | "model", until, period, canChange } }
   ```
 
+  - `surface=craft` asks about [Craft](#craft): its name, its agent, its limits, its tools and its own reasons.
+  - `voice` says whether you can [speak a message](#a-spoken-message) here, and why not.
   - `canDoIt`: you may switch a conversation to **Do it** here.
   - `tools` are the names of the tools the assistant can use for you here. They follow your permissions and the modules that are on; the Studio's suggested questions follow them.
   - `paused` is there when the assistant is yours but cannot answer now. Your conversations stay readable; a turn is refused with `reason.code`.
@@ -1258,12 +1263,12 @@ The Studio's assistant panel: a chat with tool calling that acts with the caller
 - **POST `/p/:pid/v1/ai/assistant/:dataset/proposals/:id/undo`**: → `{ ok, status: "undone", schemaVersion, removed, restored, removedTerms }`. Undo of an applied schema change ([guide](../../guides/ai-assistant.md#undo)). Activity: `ai.proposal_undone`.
   - `409 schema_undo_loses_content` when content uses the change, with the sentences in `details.losses`. Send `confirm: true` to go on.
   - `409 schema_undo_refused`: a type changed again since, or other types use the change. `409 proposal_decided`: it is not applied, or undone already. `409 schema_managed_in_code` while the schema is managed in code.
-- **GET `/p/:pid/v1/ai/assistant/conversations?all=&user=&model=&from=&to=&q=`**: one [page](../http-api.md#paged-lists) (`pageSize` default 50, at most 200; `sort` `updated`, `created`, `messages`, `tokens` or `cost`).
+- **GET `/p/:pid/v1/ai/assistant/conversations?surface=&all=&user=&model=&from=&to=&q=`**: one [page](../http-api.md#paged-lists) (`pageSize` default 50, at most 200; `sort` `updated`, `created`, `messages`, `tokens` or `cost`).
 
   ```text
   {
     conversations: [{
-      id, projectId, dataset, title, documentId, messageCount, inputTokens, outputTokens, cachedTokens,
+      id, projectId, dataset, title, surface, plan, documentId, messageCount, inputTokens, outputTokens, cachedTokens,
       costUsd, model, persona, createdAt, updatedAt,
       summary: { throughSeq, at } | null
     }],
@@ -1271,12 +1276,52 @@ The Studio's assistant panel: a chat with tool calling that acts with the caller
   }
   ```
 
+  - `surface` is `assistant` or `craft`. Without it your own list has the panel's conversations, and `all=1` lists both.
   - `q` finds words in the title or in a message of the conversation (yours only, or everyone's with `all=1`).
   - `all=1` (project admins) lists every user's, each with `user: { id, email, name }`.
   - `limit` and `offset` answer `400 bad_request`: page with `page` and `pageSize`.
   - Without `all=1`, the list is the caller's own. A person's own connection (a personal agent token or an OAuth connection) gets that person's conversations, and may read, rename and delete them. A token without a person answers `403 forbidden`: only people have conversations of their own.
 
 Conversations without activity for `settings.ai.logRetentionDays` (default 90) are deleted with their messages, proposals and attachments, by a daily job.
+
+#### Craft
+
+[Craft](../../self-hosting/modules.md#craft-craft) is the second surface of the assistant. It has the routes above, with `surface: "craft"`, and the instance routes [below](#the-assistant-outside-projects). It needs the module `craft` (`404 module_disabled`).
+
+- **Its agent** is `craft`. While that agent is off, a turn is `403 ai_assistant_disabled`, for administrators too.
+- **Its plan** is `plan` on the conversation, or `null`:
+
+  ```text
+  { title, steps: [{ id, title, status: "todo" | "doing" | "done" | "blocked", note? }] }
+  ```
+
+  At most 20 steps. The model writes it, so show it as text. A turn that changes it sends the event `plan` with `{ plan }`.
+- **Move a conversation there** (its owner, signed in to the Studio):
+
+  ```http
+  PATCH /p/<project>/v1/ai/assistant/conversations/<id>
+
+  { "surface": "craft" }
+  ```
+
+  It does not move back (`409 conversation_surface`). An agent or a token gets `403 human_required`. Activity: `ai.conversation_moved`.
+
+#### A spoken message
+
+Turns a recording into text for the message box. It works for the assistant and for Craft, and does not need the module `craft`.
+
+```http
+POST /p/<project>/v1/ai/assistant/production/transcribe
+Content-Type: multipart/form-data
+```
+
+- **Fields:** `file`, one recording as webm, ogg, mp4 (m4a), mp3 or wav. `language`, a tag such as `en`, when you know it.
+- **Limits:** 5 minutes and 10 MB. What the file is and how long it is come from its bytes, not from its name or type.
+- **Answer:** `{ text, language, seconds }`. `language` is `null` when the model does not say.
+- **Nothing is stored.** The recording is kept in memory for the one request. The AI log has the length, the model, the cost and the status, with feature `assistant` and `details.purpose: "voice"`, and never the words.
+- **Who:** a person signed in to the Studio who may use the assistant here. Tokens and agents get `403 human_required`.
+- **The model** is the one of **Server admin › AI › Use for › Transcription** ([Models by purpose](../../guides/ai/models.md)). It counts toward the AI budget and the messages per minute.
+- **Errors:** `415 unsupported_audio`, `413 audio_too_long`, `413 payload_too_large`, `409 transcription_unavailable`, `402 ai_budget_exceeded`, `429 rate_limited`, and those of a turn.
 
 #### Attachments of the assistant
 
@@ -1333,14 +1378,15 @@ The same assistant on the screens outside projects (the project list, organizati
 
 | Method | Path | Auth | Permission | Description |
 |---|---|---|---|---|
-| GET | `/v1/ai/assistant/status` | S | signed in | Can **you** use the assistant outside projects. |
-| POST | `/v1/ai/assistant` | S | signed in | One turn, streamed: `{ message, conversationId?, location?, continueAfter?, persona? }`. |
+| GET | `/v1/ai/assistant/status?surface=` | S | signed in | Can **you** use the assistant outside projects. |
+| POST | `/v1/ai/assistant` | S | signed in | One turn, streamed: `{ message, conversationId?, surface?, location?, continueAfter?, persona? }`. |
 | POST | `/v1/ai/assistant/calls/:id/run` | S | the person who asked, with every permission of the call | Run a held call of your conversation once: `{ conversationId }`. |
 | POST | `/v1/ai/assistant/calls/:id/cancel` | S | the person who asked | Cancel it: `{ conversationId }`. Activity: `ai.call_rejected`. |
-| GET | `/v1/ai/assistant/conversations?model=&from=&to=&q=` | S | yours | Your conversations outside projects, one [page](../http-api.md#paged-lists). |
+| GET | `/v1/ai/assistant/conversations?surface=&model=&from=&to=&q=` | S | yours | Your conversations outside projects, one [page](../http-api.md#paged-lists). |
 | GET | `/v1/ai/assistant/conversations/:id` | S | the owner | One conversation with its messages. |
-| PATCH | `/v1/ai/assistant/conversations/:id` | S | the owner | Rename: `{ title }` → `{ conversation }`. |
+| PATCH | `/v1/ai/assistant/conversations/:id` | S | the owner | Rename, or move to [Craft](#craft): `{ title?, surface? }` → `{ conversation }`. |
 | DELETE | `/v1/ai/assistant/conversations/:id` | S | the owner | Delete it → `{ ok: true }`. Activity: `ai.conversation_deleted`. |
+| POST | `/v1/ai/assistant/transcribe` | S | signed in | A [spoken message](#a-spoken-message) as text, with the server's model. |
 | POST | `/v1/ai/assistant/attachments?filename=` | S | signed in | Upload a file for your next message ([Attachments](#attachments-of-the-assistant)). |
 | GET | `/v1/ai/assistant/attachments/:id` | S | the owner | The file. |
 | DELETE | `/v1/ai/assistant/attachments/:id` | S | the owner | Remove an unsent attachment. |
@@ -1348,11 +1394,11 @@ The same assistant on the screens outside projects (the project list, organizati
 | POST | `/v1/ai/assistant/memory/:id/undo` | S | the person who saved it | Undo a save of this conversation. |
 
 - Anonymous callers get `401 unauthorized`. API tokens and agent credentials get `403 forbidden`: the assistant is for signed-in people.
-- **GET `/v1/ai/assistant/status`**:
+- **GET `/v1/ai/assistant/status?surface=`**:
 
   ```text
-  { available, scope: "instance", name, role, model?, canPropose: false, canAudit, personas, defaultPersona, persona,
-    limits: { stepsPerTurn, messageChars, messagesPerMinute }, tools?, reason?: { code, message, hint }, paused? }
+  { available, scope: "instance", surface, name, role, model?, canPropose: false, canAudit, personas, defaultPersona, persona,
+    limits: { stepsPerTurn, messageChars, messagesPerMinute }, voice, tools?, reason?: { code, message, hint }, paused? }
   ```
 
   - `tools` and `paused` are those of [a project](#ai-assistant). `paused` is always `model`, for instance admins and for people who have conversations here.
