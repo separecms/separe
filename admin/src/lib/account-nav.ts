@@ -14,13 +14,13 @@ export const ACCOUNT: NavTree<AccountEnv, NavNode<AccountEnv> & { id: AccountSec
   nodes: [
     // It sums up organizations: with one, Account opens on Profile.
     { id: 'overview', label: 'Overview', icon: LayoutDashboard, group: 'you', index: true, when: (e) => !e.single, hint: 'You, your organizations and projects, and your security at a glance' },
-    { id: 'profile', label: 'Profile', icon: UserRound, group: 'you', hint: 'Your name and email, and what other people see about you' },
-    { id: 'notifications', label: 'Notifications', icon: Bell, group: 'you', hint: 'The emails Separe sends you about your work' }, // TES-530
-    { id: 'security', label: 'Security', icon: ShieldCheck, group: 'security', hint: 'Password and two-factor authentication' },
-    { id: 'sessions', label: 'Sessions', icon: MonitorSmartphone, group: 'security', hint: 'Active sessions and sign-in history' },
-    { id: 'ai', label: 'AI', icon: Sparkles, group: 'agents', hint: 'How every AI you use works for you, and what it asks to remember' }, // TES-551 (M4)
+    { id: 'profile', label: 'Profile', icon: UserRound, group: 'you', hint: 'Your name and email, and what other people see about you', keywords: 'my profile avatar photo bio time zone' },
+    { id: 'notifications', label: 'Notifications', icon: Bell, group: 'you', hint: 'The emails Separe sends you about your work', keywords: 'alerts digest unsubscribe' }, // TES-530
+    { id: 'security', label: 'Security', icon: ShieldCheck, group: 'security', hint: 'Password and two-factor authentication', keywords: '2fa mfa totp authenticator recovery codes change my password' },
+    { id: 'sessions', label: 'Sessions', icon: MonitorSmartphone, group: 'security', hint: 'Active sessions and sign-in history', keywords: 'devices sign out log out' },
+    { id: 'ai', label: 'AI', icon: Sparkles, group: 'agents', hint: 'How every AI you use works for you, and what it asks to remember', keywords: 'preferences memory' }, // TES-551 (M4)
     { id: 'chat', label: 'Chat accounts', icon: MessagesSquare, group: 'agents', when: (e) => e.chat, hint: 'Your team chat accounts linked to the chat app, and which notifications come as direct messages' }, // TES-833
-    { id: 'connections', label: 'Connections', icon: Bot, group: 'agents', hint: 'Apps and agent tokens connected with your account, across organizations' }, // TES-628
+    { id: 'connections', label: 'Connections', icon: Bot, group: 'agents', hint: 'Apps and agent tokens connected with your account, across organizations', keywords: 'mcp oauth claude personal token agents connect agent access' }, // TES-628
   ],
 }
 export const accountPath = (section?: AccountSectionId) => ['/account', ...(section ? nodePath(ACCOUNT.nodes.find((n) => n.id === section)!) : [])].join('/')

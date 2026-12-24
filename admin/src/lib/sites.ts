@@ -1,6 +1,6 @@
 // WS-C: helpers for sites (multisite) and document-level translations in the Studio.
 import { api, type ProjectApi } from './api'
-import type { Locale, ProjectSettings, Site, TypeDef } from './types'
+import type { Locale, ProjectSettings, SchemaDef, Site, TypeDef } from './types'
 import { storage } from './hooks'
 import type { UrlImpact } from './routing'
 
@@ -9,6 +9,9 @@ export const isPerSite = (t?: Pick<TypeDef, 'singleton'> | null) => t?.singleton
 export const isSingleton = (t?: Pick<TypeDef, 'singleton'> | null) => t?.singleton === true
 export const isSiteScoped = (t?: Pick<TypeDef, 'singleton' | 'siteScoped'> | null) => !!t && (t.siteScoped === true || isPerSite(t))
 export const isDocI18n = (t?: Pick<TypeDef, 'i18n'> | null) => t?.i18n === 'document'
+/** The document with a website's own settings (its name, logo and SEO defaults: "Site settings" in the templates), when the schema has one. */
+export const siteSettingsType = (schema: SchemaDef | undefined): TypeDef | undefined =>
+  (schema?.types ?? []).find((t) => t.type === 'document' && !!t.singleton && (t.name === 'siteSettings' || !!t.fields?.some((f) => f.type === 'seoSite')))
 export const perSiteId = (type: string, site: string) => `${type}--${site}`
 export const siteOfId = (type: string, id: string) => (id.startsWith(`${type}--`) ? id.slice(type.length + 2) : undefined)
 

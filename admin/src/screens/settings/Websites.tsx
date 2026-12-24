@@ -10,7 +10,7 @@ import { toast } from 'sonner'
 import { useProject } from '@/lib/project'
 import { ApiError } from '@/lib/api'
 import { qk } from '@/lib/queries'
-import { i18nApi, i18nKeys } from '@/lib/sites'
+import { i18nApi, i18nKeys, siteSettingsType, typeLink } from '@/lib/sites'
 import { originOf } from '@/lib/connect-website'
 import type { Site } from '@/lib/types'
 import { Button } from '@/components/ui/button'
@@ -68,6 +68,8 @@ export function WebsitesSettings() {
   const dirty = previewDirty || sitesDirty
   const problems = sites.map(problemOf)
   const several = sites.length > 0
+  // TES-885: people look here for the name, logo and SEO of a website; those are a document of the project.
+  const own = siteSettingsType(p.schema)
 
   const updateSite = (i: number, patch: Partial<SiteDraft>) => setSites((list) => list.map((s, j) => (j === i ? { ...s, ...patch } : s)))
   const moveSite = (i: number, by: number) => setSites((list) => { const next = [...list]; [next[i], next[i + by]] = [next[i + by], next[i]]; return next })
@@ -118,7 +120,8 @@ export function WebsitesSettings() {
   )
   return (<>
     <form onSubmit={(e) => { e.preventDefault(); save() }} className="space-y-6" noValidate>
-      <SettingsHeader title="Websites" description="The websites that show this project's content."
+      <SettingsHeader title="Websites" description={<>The websites that show this project's content: their addresses, languages and draft preview.
+          {own && p.canReadType(own.name) && <> What visitors see, such as the website's name and SEO defaults, is in the document <Link className="underline underline-offset-4" to={typeLink(p.to, own, p.site)} data-testid="websites-site-settings">{own.title ?? own.name}</Link>.</>}</>}
         actions={!ro && <Button type="button" onClick={() => setConnect('connect')} data-testid="connect-website"><Globe />Connect a website</Button>} />
       <ReadOnlyNotice />
 

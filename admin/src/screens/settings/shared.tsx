@@ -15,7 +15,7 @@ export function SettingsHeader({ title, description, actions, badge, level, plai
 /** Label/description on the left, control on the right (stacks on mobile). */
 export function SettingRow({ label, description, htmlFor, children, className }: { label: ReactNode; description?: ReactNode; htmlFor?: string; children: ReactNode; className?: string }) {
   return (
-    <div className={cn('grid gap-3 py-6 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.6fr)] lg:gap-8', className)}>
+    <div data-setting="" className={cn('grid gap-3 py-6 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.6fr)] lg:gap-8', className)}>
       <div className="space-y-1"><label htmlFor={htmlFor} className="text-sm font-medium">{label}</label>{description && <p className="text-sm text-muted-foreground">{description}</p>}</div>
       <div className="min-w-0">{children}</div>
     </div>

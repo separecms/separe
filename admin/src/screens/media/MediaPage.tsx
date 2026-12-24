@@ -10,7 +10,7 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type DragEvent, type KeyboardEvent, type MouseEvent } from 'react'
 import { useNavigate } from 'react-router'
 import { useSearchParams } from '@/lib/search-params'
-import { ChevronDown, Download, FileArchive, FolderInput, FolderOpen, FolderPlus, FolderTree as FolderTreeIcon, Image as ImageIcon, Link2, Loader2, Lock, LockOpen, Tag, Trash2, Upload, UploadCloud } from 'lucide-react'
+import { ChevronDown, Download, FileArchive, Files, FolderInput, FolderOpen, FolderPlus, FolderTree as FolderTreeIcon, Image as ImageIcon, Link2, Loader2, Lock, LockOpen, Tag, Trash2, Upload, UploadCloud } from 'lucide-react'
 import { toast } from 'sonner'
 import { useProject } from '@/lib/project'
 import { useMediaQuery, useStoredState } from '@/lib/hooks'
@@ -48,7 +48,7 @@ import { openItemsExport, openItemsImport } from '@/components/items/store' // T
 import { AssetTile, AssetVisual, KIND_LABELS, animationFacts, animationLabel, assetFacts, assetName, checker, formatDuration, isAnimatedAsset, useUploader } from '@/components/media/shared'
 import { PluginMediaActions } from '@/components/plugins/MediaSlots' // 0.30
 import { toastError } from '@/lib/toast'
-import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
+import { PageTabs } from '@/components/app/PageTabs'
 import { OtherFilesView } from '@/components/media/other-files/OtherFiles' // TES-587
 import { formatBytes } from '@/lib/format'
 import { useAssistantLocation } from '@/lib/assistant-location' // TES-776
@@ -273,7 +273,8 @@ export function MediaPage() {
       </SidePane>
     )}
     <Page outerClassName="relative min-w-0 flex-1" className="space-y-5" ref={scroller}>
-      <PageHeader title="Media" description={other ? <>Files outside the media library: comment attachments, form uploads and files of private documents. Only you and other people who manage files see them here.</> : <>Images, vectors, PDFs, documents, video and audio shared by every document in this dataset.</>}
+      {/* TES-885: one short description for both tabs (it fits on one line next to the buttons) and room for the buttons only the library has, so the tabs and the list header stay where they are. */}
+      <PageHeader title="Media" className="sm:min-h-13" description="Every file of this dataset."
         actions={other ? undefined : <>
           <PluginMediaActions placement="toolbar" />{/* 0.30: plugin buttons next to Import and Upload */}
           {canWrite && <>
@@ -300,10 +301,8 @@ export function MediaPage() {
         </>} />
 
       {canOther && (
-        <ToggleGroup type="single" variant="outline" size="sm" value={other ? 'other' : 'library'} onValueChange={(v) => v && setOther(v === 'other')} aria-label="Which files" className="w-full sm:w-auto" data-testid="media-files-switch">
-          <ToggleGroupItem value="library" className="flex-1 px-3 sm:flex-none" data-testid="media-switch-library">Library</ToggleGroupItem>
-          <ToggleGroupItem value="other" className="flex-1 px-3 sm:flex-none" data-testid="media-switch-other">Other files</ToggleGroupItem>
-        </ToggleGroup>
+        <PageTabs label="Which files" value={other ? 'other' : 'library'} onChange={(v) => setOther(v === 'other')} testId="media-files-switch" testIdPrefix="media-switch-"
+          tabs={[{ id: 'library', label: 'Library', icon: ImageIcon }, { id: 'other', label: 'Other files', icon: Files, hint: 'Comment attachments, form uploads and files of private documents' }]} />
       )}
       {other ? <OtherFilesView /> : mode === 'storage' ? <>
         <div className="flex flex-wrap items-center justify-between gap-2">

@@ -94,8 +94,8 @@ interface Draft { required: boolean; everyone: boolean; roles: string[]; graceDa
 const draftOf = (v: TwoFactorLevelView): Draft => ({ required: v.policy.required, everyone: !v.policy.roles, roles: v.policy.roles ?? [], graceDays: String(v.policy.graceDays) })
 const same = (a: Draft, b: Draft) => a.required === b.required && (!a.required || (a.everyone === b.everyone && (a.everyone || [...a.roles].sort().join() === [...b.roles].sort().join()) && a.graceDays === b.graceDays))
 
-export function TwoFactorPolicyCard({ level, id, canManage, showPeople = true, title = 'Two-factor authentication', description }: {
-  level: PolicyLevel; id?: string | null; canManage: boolean; showPeople?: boolean; /** "Policy" under a page header that already names it */ title?: string
+export function TwoFactorPolicyCard({ level, id, canManage, peopleTo, title = 'Two-factor authentication', description }: {
+  level: PolicyLevel; id?: string | null; canManage: boolean; /** Another page lists the people without it: the count links there. Without it the card lists them. */ peopleTo?: string; /** "Policy" under a page header that already names it */ title?: string
   /** TES-846: null under a page header that already says what the policy does. */ description?: string | null
 }) {
   const qc = useQueryClient()
@@ -186,14 +186,14 @@ export function TwoFactorPolicyCard({ level, id, canManage, showPeople = true, t
           )}
           <p className="text-sm" data-testid="two-factor-counts">
             <strong className="font-semibold">{c.twoFactorOn} of {c.people}</strong> {c.people === 1 ? 'person has' : 'people have'} two-factor authentication on.
-            {c.coveredOff > 0 && <> {showPeople
+            {c.coveredOff > 0 && <> {!peopleTo
               ? <strong className="font-semibold">{c.coveredOff} without it</strong>
-              : <Link to="?twoFactor=off" className="font-semibold underline underline-offset-4 hover:text-foreground" data-testid="two-factor-off-link">{c.coveredOff} without it</Link>} {c.coveredOff === 1 ? 'is' : 'are'} required to set it up{c.overdue ? `, ${c.overdue} past the deadline` : ''}.</>}
+              : <Link to={peopleTo} className="font-semibold underline underline-offset-4 hover:text-foreground" data-testid="two-factor-off-link">{c.coveredOff} without it</Link>} {c.coveredOff === 1 ? 'is' : 'are'} required to set it up{c.overdue ? `, ${c.overdue} past the deadline` : ''}.</>}
           </p>
         </div>
       </SectionCard>
 
-      {showPeople && (
+      {!peopleTo && (
         <SectionCard title="Without two-factor authentication" description="People here who have not set it up yet. A reminder is an email that links to Account › Security; each person gets at most one a day."
           actions={canManage && missing.length > 0 && <Button size="sm" variant="outline" disabled={remind.isPending} onClick={() => remind.mutate(undefined)} data-testid="two-factor-remind-all">{remind.isPending && remind.variables === undefined ? <Loader2 className="animate-spin" /> : <Mail />}Remind everyone</Button>}
           bodyClassName="p-0 sm:p-0">

@@ -13,6 +13,7 @@ import { Suspense, type ReactNode } from 'react'
 import type { Crumb } from '@/components/app/layout'
 import { Navigate } from 'react-router'
 import { ModuleOff } from '@/components/app/ModuleOff'
+import { useHashTarget } from '@/lib/hash-target'
 import { SectionNotFound } from '@/components/app/StateScreen' // TES-809
 import { named } from '@/lib/lazy'
 import { Skeleton } from '@/components/ui/skeleton'
@@ -87,6 +88,7 @@ const ROOT: Crumb = { label: SERVER_ADMIN_LABEL, to: SERVER_ADMIN_PATH, testId: 
 
 /** TES-881: every Server admin page: the level's sidebar, its links in the sheet below lg, the breadcrumb. */
 function AdminShell({ children, wide, trail = [ROOT] }: { children: ReactNode; wide?: boolean; trail?: Crumb[] }) {
+  useHashTarget() // a part of a page (#search-engines), a plugin's setting
   return (
     <InstanceShell scope="server" wide={wide} trail={trail} sidebar={<AdminSidebar />}
       sheetNav={(close) => <SheetGroup label={SERVER_ADMIN_LABEL} className="border-b"><AdminNavList onNavigate={close} /></SheetGroup>}>

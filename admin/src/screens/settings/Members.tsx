@@ -13,7 +13,7 @@ import { SeeAsMenuItem } from '@/components/app/SeeAs' // TES-493
 import { useState } from 'react'
 import { Link, useNavigate } from 'react-router'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { Download, FileJson, FileSpreadsheet, Filter, Hand, IdCard, Loader2, MoreHorizontal, ShieldCheck, UserCog, UserMinus, UserPlus, Users } from 'lucide-react'
+import { Download, FileJson, FileSpreadsheet, Filter, Hand, IdCard, Loader2, Mail, MoreHorizontal, ShieldCheck, UserCog, UserMinus, UserPlus, Users } from 'lucide-react'
 import { toast } from 'sonner'
 import { useProject } from '@/lib/project'
 import { useAuth } from '@/lib/auth'
@@ -22,6 +22,8 @@ import { membersApi, parseEmailList, roleBody, MAX_BULK_INVITES, type BulkInvite
 import { EmailListField, InvitePreviewList, RoleOptionItems, RoleSourceBadge, roleTitle, sendable } from '@/components/identity/roles' // feat/org-roles
 import { Button } from '@/components/ui/button'
 import { Label } from '@/components/ui/label'
+import { Skeleton } from '@/components/ui/skeleton'
+import { levelBase, twoFactorApi, twoFactorKey } from '@/lib/two-factor'
 import { Switch } from '@/components/ui/switch'
 import { SectionCard } from '@/components/app/layout'
 import { qk } from '@/lib/queries'
@@ -35,6 +37,7 @@ import { handOverDialog, memberRemoved, removeMemberRequest } from '@/components
 import { handOverApi, type HandOverInput } from '@/lib/handover'
 import { ReadOnlyNotice, SettingsHeader } from './shared'
 import { toastError } from '@/lib/toast'
+import { andList } from '@/lib/format'
 import { profilesApi, projectProfilesKey } from '@/lib/profiles'
 import { TimeAgo } from '@/components/app/TimeAgo'
 import { PersonCell } from '@/components/app/UserAvatar' // TES-824
@@ -61,8 +64,30 @@ export function MembersSettings() {
       <SettingsHeader plain title="Members" description={<>People with access to this project and their roles. Define project-specific roles under <Link to={p.to('settings', 'members', 'roles')} className="underline underline-offset-4">Roles</Link>.</>}
         actions={!ro && <InviteButton />} />
       <ReadOnlyNotice />
-      {!ro && <MemberEmailsCard />}
+      {/* TES-885: the people first. What the project asks of them and shows about them is one line; the policy has its tab, the emails a card under the list. */}
+      {!ro && <MembersPolicy />}
       <MembersTable />
+      {!ro && <MemberEmailsCard />}
+    </div>
+  )
+}
+
+const FACT = 'inline-flex items-center gap-1.5'
+const FACT_LINK = 'rounded-sm font-medium text-foreground underline-offset-4 outline-none hover:underline focus-visible:ring-2 focus-visible:ring-ring/50'
+
+/** For admins, above the list: whether two-factor is required and who sees the emails, each a link to where it changes. */
+function MembersPolicy() {
+  const p = useProject()
+  const q = useQuery({ queryKey: twoFactorKey('project', p.pid), queryFn: () => twoFactorApi.level(levelBase('project', p.pid)) })
+  const v = q.data
+  const names = v?.policy.roles?.map((id) => roleTitle(v.roleOptions.find((r) => r.id === id)?.name ?? id))
+  const policy = !v ? '' : !v.policy.required ? 'not required by this project' : `required for ${!names ? 'everyone' : names.length > 3 ? `${names.length} roles` : andList(names)}${v.counts.coveredOff ? `, ${v.counts.coveredOff} without it` : ''}`
+  return (
+    <div className="flex min-h-5 flex-wrap items-center gap-x-6 gap-y-1.5 text-sm text-muted-foreground" data-testid="members-policy">
+      <span className={FACT}><ShieldCheck className="size-4 shrink-0" aria-hidden />Two-factor
+        {q.isLoading ? <Skeleton className="h-4 w-40" /> : <Link to={p.to('settings', 'members', 'two-factor')} className={FACT_LINK} data-testid="members-two-factor">{policy || 'open the policy'}</Link>}</span>
+      <span className={FACT}><Mail className="size-4 shrink-0" aria-hidden />Emails
+        <Link to="#member-emails" className={FACT_LINK} data-testid="members-emails">shown to {p.project.settings.members?.showEmails === true ? 'every member' : 'admins and editors'}</Link></span>
     </div>
   )
 }
@@ -78,7 +103,7 @@ export function TwoFactorSettings() {
   return (
     <div className="space-y-4" data-testid="project-two-factor">
       <SettingsHeader plain title="Two-factor authentication" description={`Who in ${p.project.name} must sign in with an authenticator app. A server or organization policy can ask for more; the strictest one applies.`} />
-      <TwoFactorPolicyCard level="project" id={p.pid} canManage={!ro} title="Policy" description={null} showPeople={false} />
+      <TwoFactorPolicyCard level="project" id={p.pid} canManage={!ro} title="Policy" description={null} peopleTo={`${p.to('settings', 'members')}?twoFactor=off`} />
     </div>
   )
 }

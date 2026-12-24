@@ -43,12 +43,12 @@ Other files needs the permission `files:manage`.
 
 Inside a dataset, each source adds its own rule. A file is listed only when you may read where it is used: the comment's document, the submission's form type. A token without the grant for private content sees no form uploads, and neither does a role or token without `content:private-fields` ([Form submissions](../../reference/permissions.md#form-submissions)).
 
-**Used in**, the uploader and the **Person** filter show only what you may read. A form upload that a memo you may read also uses shows the memo, but not the submission, its sender or its email address.
+**Used in**, the uploader and the **Files of a person** filter show only what you may read. A form upload that a memo you may read also uses shows the memo, but not the submission, its sender or its email address.
 
 ### The list
 
 1. Open **Media**.
-2. Switch **Library** to **Other files** at the top. The URL gets `?files=other`.
+2. Open the **Other files** tab. The URL gets `?files=other`.
 
 Each file shows a preview, its name, source, kind, size, uploader, date and state. **Used in** links to the comment, the submission or the document.
 
@@ -64,18 +64,18 @@ Uploaders show by name, as members see them, never by email address; someone who
 
 ### Filters
 
-- **Source** chips with counts, above the list.
+The bar above the list is the same as in the library:
+
 - **Search** the file name.
-- **Uploaded**: today, the last 7 or 30 days, this year, or a range.
-- **Filters**: state, kind, size and uploader.
-- **Person**: the files of one person, for a data subject request (see below).
-- **Sort** by date, size or name.
+- **Filter** by source, kind, state, upload date, uploader and size, with the number of files next to each value. Each filter shows as a chip.
+- **Filter › Files of a person**: the files of one person, for a data subject request (see below).
+- **Display** sorts by date, size or name.
 
 Filters live in the URL (`of.source=forms&of.state=unused`), so a view can be shared.
 
 ### Files of this person
 
-The **Person** filter takes an email address or a user id. It matches:
+The filter **Files of a person** takes an email address or a user id. It matches:
 
 - the files that person **uploaded** (comment attachments, plugin files that name them);
 - **form uploads of their submissions**: a submission whose field of type `email` holds exactly that address.

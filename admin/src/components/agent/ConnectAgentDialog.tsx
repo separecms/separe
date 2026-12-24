@@ -73,10 +73,10 @@ export function ConnectAgentClients({ projectId, className, toolsets = false }: 
  * TES-824: the compact "Connect an agent" card of Settings › API › Connections and Account › Connections: what an
  * agent connection is, the button that opens the dialog, and the screen's own buttons (`actions`).
  */
-export function ConnectAgentCard({ description, actions, projectId, testId }: { description: ReactNode; actions?: ReactNode; projectId?: string; testId?: string }) {
+export function ConnectAgentCard({ description, actions, projectId, testId, id }: { description: ReactNode; actions?: ReactNode; projectId?: string; testId?: string; id?: string }) {
   return (
     // Side by side only when the card itself is wide enough (a settings column is narrow).
-    <div className="@container rounded-xl border bg-muted/30 p-5" data-testid={testId}>
+    <div id={id} className="@container rounded-xl border bg-muted/30 p-5" data-testid={testId}>
       <div className="flex flex-col gap-4 @xl:flex-row @xl:items-center">
         <div className="flex size-10 shrink-0 items-center justify-center rounded-lg border bg-background"><Bot className="size-5" aria-hidden /></div>
         <div className="min-w-0 flex-1 space-y-1">

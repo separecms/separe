@@ -153,16 +153,19 @@ test('TES-822: the Calm look has the same sidebar and pin entries', async ({ bro
   } finally { await page.context().close() }
 })
 
-test('settings: grouped by task, with a search over sections and tabs', async ({ browser }) => {
+test('settings: grouped by task, with a search over pages, the settings in them and plugins', async ({ browser }) => {
   const page = await signIn(browser, seeded.admin!.email)
   try {
     await page.goto(studio('/settings/general'))
     const nav = page.getByRole('navigation', { name: 'Settings sections' })
     await expect(nav.getByRole('heading', { level: 2 })).toHaveText(['Project', 'Content and AI', 'People and access', 'Data and safety', 'Delivery and extensions'])
     await page.getByTestId('settings-search').fill('webhook')
-    await expect(page.getByTestId('settings-search-results').getByRole('link')).toHaveText(['API', 'API › Webhooks', 'Notifications']) // TES-842: Notifications sends to chat webhooks
-    await page.getByTestId('settings-search').press('ArrowDown') // nothing breaks; Enter opens the first match
-    await page.getByTestId('settings-search-results').getByRole('link', { name: 'API › Webhooks' }).click()
+    const results = page.getByTestId('settings-search-results').getByRole('link')
+    await expect(results.first()).toHaveText(/^Webhooks\s*API$/) // the page, then where it is
+    await expect(results.filter({ hasText: 'Channels' })).toHaveCount(1) // TES-842: Notifications sends to chat webhooks
+    await page.getByTestId('settings-search').press('ArrowDown')
+    await expect(results.first()).toBeFocused()
+    await page.keyboard.press('Enter')
     await expect(page).toHaveURL(/\/settings\/api\/webhooks$/)
     await expect(page.getByTestId('settings-search')).toHaveValue('')
     await page.getByTestId('settings-search').fill('no such setting')
@@ -170,12 +173,63 @@ test('settings: grouped by task, with a search over sections and tabs', async ({
     await page.getByTestId('settings-search').press('Escape')
     await expect(nav.getByRole('heading', { level: 2 })).toHaveCount(5)
 
+    // The words people use, and the settings of a plugin.
+    const find = async (q: string, name: RegExp) => { await page.getByTestId('settings-search').fill(q); await expect(results.filter({ hasText: name }).first(), q).toBeVisible() }
+    await find('2fa', /^Two-factor/)
+    await find('schema', /^Schema/)
+    await find('sitemap', /^Sitemap and robots\.txt/)
+    await find('seo', /^SEO/)
+    await find('agent', /^Agents/)
+    // A setting inside a page: the page opens there, with the keyboard focus on it.
+    await find('agent', /^Connect an agent/)
+    await results.filter({ hasText: /^Connect an agent/ }).click()
+    await expect(page).toHaveURL(/\/settings\/api\/connections#connect-agent$/)
+    await expect(page.locator('#connect-agent')).toBeFocused()
+    // Further down a page: its own scroller moves, never the app's frame with the top bar.
+    await page.goto(studio('/settings/media#m-alt'))
+    await expect(page.locator('#m-alt')).toBeFocused()
+    await expect(page.locator('#m-alt')).toBeInViewport()
+    expect((await page.getByRole('button', { name: /^Account menu for/ }).boundingBox())!.y).toBeGreaterThanOrEqual(0)
+    await page.goto(studio('/settings/api/connections'))
+    await page.getByTestId('connections-ai-agents').click() // and from there to Separe's own agents, and back
+    await expect(page).toHaveURL(/\/settings\/ai\/agents$/)
+    await page.getByTestId('agents-connect').click()
+    await expect(page.locator('#connect-agent')).toBeInViewport()
+    // One folded away under Advanced: it unfolds.
+    await page.goto(studio('/settings/websites#preview-origins'))
+    await expect(page.locator('#preview-origins')).toBeVisible()
+
+    // Nothing here matches: the search goes on in the palette.
+    await page.getByTestId('settings-search').fill('handbook')
+    await page.getByTestId('settings-search-everything').click()
+    await expect(page.getByRole('dialog').getByRole('combobox')).toHaveValue('handbook')
+    await page.keyboard.press('Escape')
+
     // Server admin: the same search over its pages and sub-pages.
     await page.goto('/admin/instance/health')
     await page.getByTestId('admin-nav-search').fill('vacuum')
-    await expect(page.getByTestId('admin-nav-search-results').getByRole('link')).toHaveText(['Database & storage', 'Database & storage › Maintenance'])
+    await expect(page.getByTestId('admin-nav-search-results').getByRole('link')).toHaveText([/^Database & storage/, /^Maintenance\s*Database & storage$/])
     await page.getByTestId('admin-nav-search').press('Enter')
     await expect(page).toHaveURL(/\/admin\/instance\/database$/)
+  } finally { await page.context().close() }
+})
+
+test('settings search: someone without the rights does not find what only an admin has', async ({ browser }) => {
+  const page = await signIn(browser, 'rahul@example.com') // a viewer
+  try {
+    await page.goto(studio('/settings/members'))
+    await expect(page.getByTestId('members-policy')).toHaveCount(0)
+    const results = page.getByTestId('settings-search-results').getByRole('link')
+    await page.getByTestId('settings-search').fill('member')
+    await expect(results.filter({ hasText: /^Members/ }).first()).toBeVisible()
+    await expect(results.filter({ hasText: 'Member emails' })).toHaveCount(0)
+    for (const q of ['webhook', 'backup', 'smtp', 'cors']) {
+      await page.getByTestId('settings-search').fill(q)
+      await expect(page.getByRole('navigation', { name: 'Settings sections' }), q).toContainText('No setting matches')
+    }
+    // Two-factor: their own, in Account, not the project's policy.
+    await page.getByTestId('settings-search').fill('2fa')
+    await expect(results).toHaveText([/^Security\s*Account$/])
   } finally { await page.context().close() }
 })
 

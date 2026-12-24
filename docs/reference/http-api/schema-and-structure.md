@@ -311,7 +311,7 @@ The Studio's navigation as data. Guide: [Structure](../../guides/structure.md).
 | POST | `/v1/instance/plugins/:name/install` | instance admin | Install a bundled first-party plugin without a restart. |
 | POST | `/v1/instance/plugins/:name/uninstall` | instance admin | Uninstall a plugin installed in Server admin, at once. |
 | POST | `/v1/instance/plugins/:name/test` | instance admin | Run the plugin's check (manifest `test.route`) as the caller in a project where it is on. |
-| GET | `/v1/instance/plugin-settings` | instance admin | The plugins on for the server that have instance settings pages (instance-only options): `{ plugins: [{ name, title, version, icon, iconUrl, pages }] }`. |
+| GET | `/v1/instance/plugin-settings` | instance admin | The plugins on for the server that have instance settings pages (instance-only options): `{ plugins: [{ name, title, version, icon, iconUrl, pages }] }`. Each page has the names and titles of its settings (`fields: [{ name, title }]`), never a value. |
 | GET | `/v1/instance/plugins/:name/settings/:page` | instance admin | One instance settings page: fields, values, Reset values, locks and secrets. |
 | PUT | `/v1/instance/plugins/:name/settings/:page` | instance admin | Body `{ values, dryRun? }`: changes only the keys sent; `null` resets one. |
 | GET | `/v1/projects/:projectId/plugins[/:name]` | `content:read` | Plugins with per-project enablement and the project's options (secrets are never returned; instance-only options are left out). |

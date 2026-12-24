@@ -43,7 +43,7 @@ Click the small stars next to a field. Choose **Generate**, **Improve writing** 
 
 **Where are my old conversations?** Click the clock at the top of the window.
 
-**Can I ask from Slack, Microsoft Teams or Google Chat?** Yes, when your project has an app there. Click your picture, then **Account settings** and **Chat accounts**, and connect yours.
+**Can I ask from Slack, Microsoft Teams or Google Chat?** Yes, when your project has an app there. Click your picture, then **Account** and **Chat accounts**, and connect yours.
 
 **I do not see "Ask".** Your project does not use AI, or your role may not use it. Ask an admin.
 

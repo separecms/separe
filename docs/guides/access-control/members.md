@@ -376,7 +376,8 @@ Project admins see who has two-factor authentication:
 
 - The filter **Two-factor: any / on / off** next to the role filter. It is kept in the address (`?twoFactor=off`).
 - A chip on a member whom a policy requires to set it up: **2FA: 12 days left**, or **2FA off, overdue** after the deadline.
-- Above the table, **Two-factor authentication** requires it of every member or of some roles, with the days to set it up. Its count of the people without it links to the table filtered to them. Save shows who it affects first ([Two-factor authentication required by policy](accounts.md#two-factor-authentication-required-by-policy)).
+- A line above the table says whether two-factor is required, for whom, and how many people are without it. It links to the **Two-factor** tab.
+- The **Two-factor** tab requires it of every member or of some roles, with the days to set it up. Its count of the people without it links to the table filtered to them. Save shows who it affects first ([Two-factor authentication required by policy](accounts.md#two-factor-authentication-required-by-policy)).
 
 ## A member's page
 

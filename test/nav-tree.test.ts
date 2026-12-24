@@ -39,6 +39,16 @@ test('visible: only the places and pages of the person; a place without a page l
   assert.deepEqual(grouped(tree, visible(tree, env())).map((g: any) => [g.id, ids(g.items)]), [['a', ['list']], ['b', ['plain', 'deep']]])
 })
 
+test('visible: a place says only what the person finds in it, and parts follow the rules of their own', () => {
+  const t = { ...tree, nodes: [
+    node('api', { hint: 'Tokens and connections', keywords: 'secret', pages: [{ id: 'tokens', label: 'Tokens', perm: 'admin', keywords: 'secret' }, { id: 'connections', label: 'Connections', parts: [{ id: 'open', label: 'Open' }, { id: 'closed', label: 'Closed', perm: 'admin' }, { id: 'log', label: 'Log', module: 'log' }] }] }),
+  ] }
+  const [mine] = visible(t, env())
+  assert.deepEqual([mine.hint, mine.keywords, ids(mine.pages), ids(mine.pages[0].parts)], ['Connections', undefined, ['connections'], ['open']])
+  const [all] = visible(t, env(['admin'], ['log']))
+  assert.deepEqual([all.hint, all.keywords, ids(all.pages[1].parts)], ['Tokens and connections', 'secret', ['open', 'closed', 'log']])
+})
+
 test('resolve: a page, a module that is off, another address, no such place', () => {
   const at = (path: string, e = env(), t: any = tree) => {
     const a = resolve(t, path.split('/').filter(Boolean), e)

@@ -125,7 +125,7 @@ The top bar has two halves on every page, so it does not change when you open a 
 - **Search or jump to…** (`⌘K`): opens the [command palette](#command-palette). Before you type, it lists places to go, your recent documents, Create, common actions and Help. Typing searches every document on the server, every tool and settings page, and the docs. From 1440 px it is a search box; below, an icon whose tooltip names the shortcut. It is the same at every level.
 - **Ask** (with the AI module on): opens the assistant.
 - **Inbox** (the bell, inside a project): opens the [Inbox](inbox.md). Its number is **Needs you**: the tasks you may decide, the comment threads that wait for your answer, and the direct asks you have not opened ([The count](inbox.md#the-count)). When nothing needs you and you have unread updates, it shows a dot.
-- **Account menu**: your avatar and name, or your email when no name is set. It opens **My profile** (your name, email and what others see), Account settings, **Server admin** (instance admins), **Help**, What's new, **Appearance** (the theme and the look: [Classic or Calm](#appearance-classic-or-calm)) and Log out.
+- **Account menu**: your avatar and name, or your email when no name is set. It opens **Profile** (your name, email and what others see), **Account**, **Server admin** (instance admins), **Help**, What's new, **Appearance** (the theme and the look: [Classic or Calm](#appearance-classic-or-calm)) and Log out.
   - **Help** opens [Help](#help). Inside a project it opens the page about the tool you are on. The command palette and the shortcuts sheet (`?`) open it too.
   - **Server admin** (instance admins only) opens [Server admin](studio/server-admin.md#server-admin), the administration of the whole server rather than of one organization.
 
@@ -321,7 +321,7 @@ Agents reach the same actions over [MCP](../reference/mcp-tools.md): `publish`, 
 The Studio has one palette. Outside a project (an organization's pages, Server admin, Help, Account) `⌘K` or the search button in the top bar opens the same palette, without the things that need a project: documents, types, the project's tools and settings. Before you type, it lists:
 
 - **Organization**: Projects, All organizations (when you have several) and Organization settings.
-- **Go to**: Account settings, Connections and Help.
+- **Go to**: Account, Connections and Help.
 - **Server admin**: Server admin itself and every Server admin page, for instance admins.
 - **Projects**: open any of your projects.
 - The theme switch.
@@ -560,7 +560,7 @@ It has three views:
 
 From 1024 px the **Media** pane sits next to the app navigation, like the Content pane: the library's folders, with **New folder** and the collapse button in its header ([Browse folders](images-and-media/library.md#browse-folders)). The library is to its right.
 
-**Library** and **Other files** switch at the top, for people with `files:manage` (project owners and admins, and custom roles that grant it). **Other files** lists the comment attachments, form uploads and files of private documents of the dataset, with filters, previews, a ZIP download, **Copy to library**, **Delete** and the **Orphaned files** report ([Other files](images-and-media/other-files-and-privacy.md#other-files)).
+**Library** and **Other files** are tabs at the top, for people with `files:manage` (project owners and admins, and custom roles that grant it). **Other files** lists the comment attachments, form uploads and files of private documents of the dataset, with filters, previews, a ZIP download, **Copy to library**, **Delete** and the **Orphaned files** report ([Other files](images-and-media/other-files-and-privacy.md#other-files)).
 
 ### Work with files
 

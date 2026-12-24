@@ -29,7 +29,8 @@ import { ShortcutKeys } from './ShortcutKeys'
 import { DocumentPeekCard } from './DocumentPeek'
 import { documentTypes, baseId, isDraftId, namedType, thumb } from '@/lib/schema'
 import { display, mediaRef } from '@/lib/preview'
-import { paletteSearch, paletteIdQuery, paletteFormQuery, matchScore, highlightParts } from '@/lib/palette'
+import { paletteSearch, paletteIdQuery, paletteFormQuery } from '@/lib/palette'
+import { rank } from '@/lib/nav-rules'
 import { contextSnippet, type SearchHighlight } from '@/lib/search' // TES-432
 import { Snippet } from './Snippet'
 import { typeIcon } from '@/lib/icons'
@@ -40,9 +41,8 @@ import { forgetRecent, recentDocs } from '@/lib/recent'
 import { useDocSearch, docSlug } from '@/lib/docs'
 import { DASHBOARD, toolInUse, type ProjectTool } from '@/lib/tools'
 import { useProjectTools } from '@/components/plugins/useProjectTools' // every tool the person may open, in the sidebar's sections and order
-import { SETTINGS, visibleSettings } from '@/lib/nav'
-import { destinations } from '@/lib/nav-tree'
-import { pluginIcon } from '@/components/plugins/PluginsProvider'
+import { visibleSettings } from '@/lib/nav'
+import { pluginPlaces, useAccountPlaces, useSettingsPlaces, type Place } from '@/lib/settings-index' // TES-885: the settings and the account, as their own searches list them
 import { needsDocumentLoad } from '@/lib/csp'
 import { useStructureDestinations } from '@/components/structure/PaletteItems' // WS-J
 import { createDocument, newDocumentPlace } from '@/screens/desk/actions'
@@ -53,12 +53,13 @@ import { templatesApi, useAllTemplates } from '@/lib/templates' // TES-482 (N1)
 import type { TypeDef } from '@/lib/types'
 import { useTheme } from './theme'
 import { sidebarCollapsedStore, toggleSidebar } from '@/lib/sidebar' // TES-779
-import { paletteStore, runAutomationStore, shortcutsSheetStore } from './CommandPalette'
+import { Marked } from './Marked'
+import { paletteQuery, paletteStore, runAutomationStore, shortcutsSheetStore } from './CommandPalette'
 import { paletteAutomations, useAutomations } from '@/lib/automations' // TES-491
 import { openItemsImport } from '@/components/items/store' // TT
 import { INSTANCE_SCOPE, assistantShown, openAssistant, useAssistantScope, useAssistantStatus } from '@/lib/assistant' // 0.37 (TES-373)
 import { adminDestinations, useAdminNav } from '@/screens/instance/nav' // 0.37 (TES-376)
-import { instanceSettingsPath, useInstancePluginSettings, useProjectPluginSettings } from '@/lib/plugin-settings' // 2026-11-17
+import { instanceSettingsPath, useInstancePluginSettings } from '@/lib/plugin-settings' // 2026-11-17
 import { orgSettingsPath, showOrgSwitcher, useCurrentOrg } from '@/lib/organizations' // TES-416
 
 type Icon = ComponentType<{ className?: string }>
@@ -71,13 +72,6 @@ interface PaletteDoc { _id: string; _type: string; title?: unknown; slug?: strin
 
 const HELP_LIMIT = 5
 const LIMITS = { types: 6, pages: 8, actions: 6 }
-
-/** Highlights the typed words in a label. */
-function Marked({ text, q }: { text: string; q: string }) {
-  if (!q) return <>{text}</>
-  const parts = highlightParts(text, q)
-  return <>{parts.map((s, i) => (i % 2 ? <mark key={i} className="rounded-[3px] bg-brand/20 px-px text-foreground">{s}</mark> : s))}</>
-}
 
 function Item({ row, q }: { row: Row; q: string }) {
   const I = row.icon
@@ -116,11 +110,8 @@ function Group({ heading, rows, q, children, testId }: { heading: string; rows: 
   )
 }
 
-/** Rows of a static list that match the search, best first. */
-function pick(rows: Row[], q: string, limit: number): Row[] {
-  return rows.map((r) => ({ r, s: matchScore(q, `${r.trail ? `${r.trail} ` : ''}${r.label}`, `${r.hint ?? ''} ${r.keywords ?? ''}`) }))
-    .filter((x) => x.s > 0).sort((a, b) => b.s - a.s).slice(0, limit).map((x) => x.r)
-}
+/** A place of the shared lists (lib/settings-index.ts) as a row. */
+const placeRow = (kind: string, x: Place, group: string, go: (to: string) => void): Row => ({ value: `${kind}:${x.key}`, label: x.label, trail: x.trail, icon: x.icon, hint: x.hint, keywords: x.keywords, kind: group, run: () => go(x.to) })
 
 /** What the project source gives the palette: result rows, candidates the palette ranks, and the empty state's groups. */
 interface ProjectRows {
@@ -215,7 +206,7 @@ function ProjectSource({ open, search, children }: { open: boolean; search: stri
   const assist = useAssistantStatus(useAssistantScope(), open) // 0.37 (TES-373): "Ask <assistant>" when this person may use it
   const assistName = assistantShown(assist.data) ? assist.data.name : null
   const canAsk = !!assist.data?.available // TES-934: a paused assistant opens (its conversations), but takes no question
-  const pluginSettings = useProjectPluginSettings(open ? p.pid : undefined).data?.plugins // the settings of the plugins that are on (Configure in Settings › Modules & plugins)
+  const settingsPlaces = useSettingsPlaces(open)
   const toolGroups = useProjectTools()
   // TES-491: manual automations this person may run, started from here with their inputs.
   const canRun = p.moduleOn('automations') && p.can('automations:run') && p.can('automations:read')
@@ -238,13 +229,8 @@ function ProjectSource({ open, search, children }: { open: boolean; search: stri
     const help: Row = { value: 'go:help', label: 'Help', icon: BookOpen, hint: 'Guides and reference', kind: 'Page', keywords: 'documentation docs guides', run: () => go(p.to('help')) }
     // TES-879: Tasks is the Inbox's All tasks tab.
     const allTasks: Row = { value: 'go:inbox/tasks', label: 'All tasks', trail: 'Inbox', icon: ListChecks, hint: 'Every task of the project: AI proposals, agent drafts, requests, automation approvals and failed schedules', kind: 'Page', keywords: 'tasks approvals proposals requests queue', run: () => go(tasksTo(p.to)) }
-    // Each tab of a section is a destination of its own (Settings › API › Webhooks).
-    const settings: Row[] = destinations(SETTINGS, visibleSettings(p)).map((d) => ({ value: `settings:${d.key}`, label: d.label, trail: d.trail, icon: d.node.icon, hint: d.hint, kind: 'Settings', keywords: (d.page ?? d.node).id, run: () => go(p.to('settings', ...d.path)) }))
-    // 2026-11-17: each plugin that is on with project settings, and each of its pages (Settings › Modules & plugins › SEO › Analysis).
-    for (const x of pluginSettings ?? []) {
-      settings.push({ value: `settings:plugin-settings/${x.name}`, label: x.title, trail: 'Settings › Modules & plugins', icon: pluginIcon(x.icon) as Icon, hint: `${x.title} settings for this project`, kind: 'Settings', keywords: `${x.name} plugin settings options`, run: () => go(p.to('settings', 'plugin-settings', x.name)) })
-      if (x.pages.length > 1) for (const pg of x.pages) settings.push({ value: `settings:plugin-settings/${x.name}/${pg.id}`, label: pg.title, trail: `Settings › Modules & plugins › ${x.title}`, icon: pluginIcon(x.icon) as Icon, kind: 'Settings', keywords: `${x.name} ${pg.id} plugin settings`, run: () => go(p.to('settings', 'plugin-settings', x.name, pg.id)) })
-    }
+    // The pages, the settings inside them, the plugins' settings and what is off: the list the search in Settings has.
+    const settings: Row[] = settingsPlaces.map((x) => placeRow('settings', x, 'Settings', go))
     const sections = visibleSettings(p).map((t): Row => ({ value: `settings:${t.id}`, label: t.label, icon: t.icon, hint: t.hint, kind: 'Settings', run: () => go(p.to('settings', t.id)) }))
     const desk: Row[] = structure.map((e) => ({ value: `desk:${e.key}`, label: e.label, trail: e.trail.length ? `Content › ${e.trail.join(' › ')}` : 'Content', icon: e.icon as Icon, kind: 'Content', private: e.private, run: () => go(e.to) }))
     // Forms are reached through Submissions; only people who may read submissions see them.
@@ -297,7 +283,7 @@ function ProjectSource({ open, search, children }: { open: boolean; search: stri
       { value: 'help:changes', label: 'What\'s new', icon: History, kind: 'Help', run: () => go(`${p.to('help')}/${docSlug('../CHANGELOG.md')}`) },
     ]
     return { tools, goEmpty, help, allTasks, settings, sections, desk, forms, types, create, common, more, helpLinks, automations }
-  }, [p, me, structure, assistName, pagesSidebar, toolGroups, pluginSettings, runnable, tpl])
+  }, [p, me, structure, assistName, pagesSidebar, toolGroups, settingsPlaces, runnable, tpl])
 
   const docRow = ([id, d]: [string, PaletteDoc], inSubmissions: boolean): Row => {
     const t = namedType(p.schema, d._type)
@@ -342,6 +328,7 @@ function useGlobalRows(open: boolean, currentProject: string | undefined, curren
   const sidebarCollapsed = sidebarCollapsedStore.use()
   const nav = useAdminNav(open) // 0.37 (TES-376)
   const pluginSettings = useInstancePluginSettings(open && nav.admin).data?.plugins // Configure in Server admin › Modules & plugins
+  const account = useAccountPlaces(open)
   const orgs = useCurrentOrg(currentOrg) // TES-416; 2026-11-22: the current organization's settings
   return useMemo(() => {
     const adminHome: Row[] = nav.admin ? [{ value: 'go:admin', label: 'Server admin', icon: ShieldCheck, hint: 'Administration of this server: users, modules, plugins and services', kind: 'Page', keywords: 'admin instance server superadmin', run: () => go('/instance') }] : []
@@ -354,16 +341,13 @@ function useGlobalRows(open: boolean, currentProject: string | undefined, curren
       ...(org ? [{ value: 'go:org-settings', label: 'Organization settings', icon: Settings2, kind: 'Page', hint: `Settings of ${org.name}`, keywords: 'organization settings members usage tokens', run: () => go(orgSettingsPath(org.id)) }] : []),
     ]
     const personal: Row[] = [
-      { value: 'go:account', label: 'Account settings', icon: UserRound, kind: 'Page', keywords: 'profile password sessions', run: () => go('/account') },
-      { value: 'go:account-connections', label: 'Connections', icon: UserRound, kind: 'Page', hint: 'Apps and agent tokens connected with your account (MCP, OAuth, personal tokens)', keywords: 'mcp oauth claude token agents connect connections agent access', run: () => go('/account/connections') }, // TES-446
+      { value: 'go:account', label: 'Account', icon: UserRound, kind: 'Page', hint: 'Your profile, password, notifications and connected apps', keywords: 'account settings my preferences', run: () => go('/account') },
+      ...account.filter((x) => x.to !== '/account').map((x) => placeRow('go', x, 'Account', go)), // TES-446: Connections (MCP, OAuth, personal tokens) and the others
     ]
     const places: Row[] = [...organization, ...adminHome, ...personal]
     // 0.37 (TES-376): every Server admin section and sub-page is a destination of its own (Server admin › Firewall), from the registry.
     const admin: Row[] = [...adminDestinations(nav.nodes).map((d): Row => ({ value: `admin:${d.key}`, label: d.label, trail: d.trail, icon: d.icon, hint: d.hint, kind: 'Server admin', keywords: `admin instance ${d.page ? '' : 'server '}${d.keywords}`, run: () => go(d.to) })),
-      ...(pluginSettings ?? []).flatMap((x): Row[] => [
-        { value: `admin:plugin-settings/${x.name}`, label: x.title, trail: 'Server admin › Modules & plugins', icon: pluginIcon(x.icon) as Icon, hint: `${x.title} settings for every project`, kind: 'Server admin', keywords: `${x.name} plugin settings options`, run: () => go(instanceSettingsPath(x.name)) },
-        ...(x.pages.length > 1 ? x.pages.map((pg): Row => ({ value: `admin:plugin-settings/${x.name}/${pg.id}`, label: pg.title, trail: `Server admin › Modules & plugins › ${x.title}`, icon: pluginIcon(x.icon) as Icon, kind: 'Server admin', keywords: `${x.name} ${pg.id} plugin settings`, run: () => go(instanceSettingsPath(x.name, pg.id)) })) : []),
-      ])]
+      ...pluginPlaces(pluginSettings, 'Server admin › Modules & plugins', instanceSettingsPath).map((x) => placeRow('admin', x, 'Server admin', go))]
     const projects: Row[] = (me?.projects ?? []).filter((x) => x.id !== currentProject && !x.archivedAt).map((x) => ({ /* WS-G (TES-209) */
       value: `project:${x.id}`, label: x.name, trail: 'Projects', icon: FolderKanban, kind: 'Project', keywords: `${x.id} project open switch`,
       run: () => (needsDocumentLoad(x.id, x.settings) ? window.location.assign(`/admin/p/${x.id}`) : go(`/p/${x.id}`)) }))
@@ -375,7 +359,7 @@ function useGlobalRows(open: boolean, currentProject: string | undefined, curren
       ...(currentProject ? [{ value: 'action:sidebar', label: `${sidebarCollapsed ? 'Expand' : 'Collapse'} the sidebar`, icon: sidebarCollapsed ? PanelLeftOpen : PanelLeftClose, kind: 'Navigation', keywords: 'sidebar toggle navigation hide show icons', run: () => run(toggleSidebar) }] : []),
     ]
     return { adminHome, organization, personal, places, admin, projects, theme, appearance }
-  }, [me, nav.admin, nav.nodes, pluginSettings, orgs.supported, orgs.orgs, orgs.superadmin, orgs.current, resolved, currentProject, look, contrast, sidebarCollapsed])
+  }, [me, nav.admin, nav.nodes, pluginSettings, account, orgs.supported, orgs.orgs, orgs.superadmin, orgs.current, resolved, currentProject, look, contrast, sidebarCollapsed])
 }
 
 /** The one palette: the global source, plus the project source inside a project. */
@@ -431,11 +415,11 @@ function Palette({ open, search, setSearch, project }: { open: boolean; search: 
   // TES-891: "new page", "write a note": what can be created comes first when the search asks for it, else with the actions.
   const making = /^(new|write|create|add)\b/i.test(q.trim())
   const found = typing ? {
-    create: making ? pick(project?.create ?? [], q, LIMITS.actions) : [],
-    context: contextGroups.map((g) => ({ ...g, rows: pick(g.rows, q, CONTEXT_LIMIT) })),
-    types: pick(project?.types ?? [], q, LIMITS.types),
-    pages: pick([...(project?.pages ?? []), ...global.places, ...instanceHelp, ...global.admin, ...global.projects], q, LIMITS.pages),
-    actions: [...pick([...(project?.actions ?? instanceAsk), ...(making ? [] : project?.create ?? []), global.theme, ...global.appearance], q, LIMITS.actions), ...(project?.ask ?? instanceAskDraft)],
+    create: making ? rank(project?.create ?? [], q, LIMITS.actions) : [],
+    context: contextGroups.map((g) => ({ ...g, rows: rank(g.rows, q, CONTEXT_LIMIT) })),
+    types: rank(project?.types ?? [], q, LIMITS.types),
+    pages: rank([...(project?.pages ?? []), ...global.places, ...instanceHelp, ...global.admin, ...global.projects], q, LIMITS.pages),
+    actions: [...rank([...(project?.actions ?? instanceAsk), ...(making ? [] : project?.create ?? []), global.theme, ...global.appearance], q, LIMITS.actions), ...(project?.ask ?? instanceAskDraft)],
   } : null
   // Empty: the project's places (with Server admin for instance admins), or, outside a project, every instance destination.
   const empty = project
@@ -529,8 +513,8 @@ function Palette({ open, search, setSearch, project }: { open: boolean; search: 
 export default function CommandPaletteDialog() {
   const open = paletteStore.use()
   const inProject = !!useOptionalProject()
-  const [search, setSearch] = useState('')
-  useEffect(() => { if (!open) setSearch('') }, [open])
+  const [search, setSearch] = useState(paletteQuery.get())
+  useEffect(() => { if (open) setSearch(paletteQuery.get()); else { setSearch(''); paletteQuery.set('') } }, [open])
   const palette = (project: ProjectRows | null) => <Palette open={open} search={search} setSearch={setSearch} project={project} />
   return inProject ? <ProjectSource open={open} search={search}>{palette}</ProjectSource> : palette(null)
 }

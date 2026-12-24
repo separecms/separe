@@ -28,8 +28,10 @@ import type { Access } from '../auth/permissions.ts'
 
 const siteIdsOf = (project: Project): string[] => (Array.isArray(project.settings.sites) ? project.settings.sites : []).map((x) => (x as { id?: unknown }).id).filter((x): x is string => typeof x === 'string' && !!x)
 
-export interface PageSummary { id: string; title: string; description: string | null; icon: string | null; component: string | null; preview: SettingsPreview | null; empty: SettingsEmpty | null; tool: string | null; part: string | string[] | null }
-const summary = (p: ResolvedSettingsPage): PageSummary => ({ id: p.id, title: p.title, description: p.description ?? null, icon: p.icon ?? null, component: p.component ?? null, preview: p.preview ?? null, empty: p.empty ?? null, tool: p.tool ?? null, part: p.part ?? null })
+export interface PageSummary { id: string; title: string; description: string | null; icon: string | null; component: string | null; preview: SettingsPreview | null; empty: SettingsEmpty | null; tool: string | null; part: string | string[] | null
+  /** The settings on the page by title, so a search finds one inside its page. */ fields: { name: string; title: string }[] }
+const summary = (lp: LoadedPlugin) => (p: ResolvedSettingsPage): PageSummary => ({ id: p.id, title: p.title, description: p.description ?? null, icon: p.icon ?? null, component: p.component ?? null, preview: p.preview ?? null, empty: p.empty ?? null, tool: p.tool ?? null, part: p.part ?? null,
+  fields: pageFields(p).map((name) => ({ name, title: lp.optionFields.find((f) => f.name === name)?.title ?? name })) })
 
 export const pagesOf = (lp: LoadedPlugin, scope: SettingsScope) => lp.settings.filter((p) => p.scope === scope)
 /** The pages whose part is on in the project (TES-892). */
@@ -106,7 +108,7 @@ const valuesOf = (body: unknown): Obj => {
 export function instanceSettingsList(app: App) {
   return {
     plugins: [...app.plugins.plugins.values()].filter((lp) => app.plugins.instanceEnabled(lp.name) && pagesOf(lp, 'instance').length)
-      .map((lp) => ({ ...pluginRef(lp), ...aboutRef(lp), pages: pagesOf(lp, 'instance').map(summary) })),
+      .map((lp) => ({ ...pluginRef(lp), ...aboutRef(lp), pages: pagesOf(lp, 'instance').map(summary(lp)) })),
   }
 }
 
@@ -122,8 +124,8 @@ export function instancePageView(app: App, lp: LoadedPlugin, page: ResolvedSetti
   return {
     plugin: { ...pluginRef(lp), ...aboutRef(lp, page.part), active: true },
     scope: 'instance' as const,
-    page: { ...summary(page), sections: page.sections },
-    pages: pagesOf(lp, 'instance').map(summary),
+    page: { ...summary(lp)(page), sections: page.sections },
+    pages: pagesOf(lp, 'instance').map(summary(lp)),
     schema: pageSchema(page, lp.optionFields),
     // Values in effect at the instance level: Server admin's or the config file's, else the default.
     values: Object.fromEntries(names.filter((n) => !isSecret(n) && (v.values[n] ?? defaults[n]) !== undefined).map((n) => [n, clone(v.values[n] ?? defaults[n])])),
@@ -167,7 +169,7 @@ export function putInstancePage(app: App, lp: LoadedPlugin, page: ResolvedSettin
 export function projectSettingsList(app: App, project: Project) {
   return {
     plugins: app.plugins.enabledFor(project).filter((lp) => projectPages(app, project, lp).length)
-      .map((lp) => ({ ...pluginRef(lp), ...aboutRef(lp), pages: projectPages(app, project, lp).map(summary) })),
+      .map((lp) => ({ ...pluginRef(lp), ...aboutRef(lp), pages: projectPages(app, project, lp).map(summary(lp)) })),
   }
 }
 
@@ -190,8 +192,8 @@ export function projectPageView(app: App, project: Project, lp: LoadedPlugin, pa
   return {
     plugin: { ...pluginRef(lp), ...aboutRef(lp, page.part), active: true },
     scope: 'project' as const,
-    page: { ...summary(page), sections: page.sections },
-    pages: projectPages(app, project, lp).map(summary),
+    page: { ...summary(lp)(page), sections: page.sections },
+    pages: projectPages(app, project, lp).map(summary(lp)),
     schema: pageSchema(page, lp.optionFields, siteIdsOf(project)),
     values,
     /** What each field shows after Reset: the server's separe.config entry, else the plugin's default. */

@@ -5,7 +5,7 @@
 // An intended change: SEPARE_UPDATE_SNAPSHOTS=1 npm test -- test/studio-navigation.test.ts, and review the diff.
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { readFileSync, writeFileSync } from 'node:fs'
+import { readdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { ROLE_PERMISSIONS } from '../src/auth/permissions.ts'
 import { studioModule } from './studio-modules.ts'
@@ -16,7 +16,8 @@ type Any = any
 const { SETTINGS, visibleSettings } = await studioModule('lib/nav')
 const { TOOLS, allowedTools, isProjectSection, pluginTool, sectionHelp, sidebarTools, toolInUse } = await studioModule('lib/tools')
 const { grouped, refusal, resolve, visible } = await studioModule('lib/nav-tree')
-const { searchSettings } = await studioModule('lib/nav-rules')
+const { rank } = await studioModule('lib/nav-rules')
+const { settingsPlaces } = await studioModule('lib/settings-index')
 const { groupNav, topTools } = await studioModule('lib/nav-sections')
 const orgs = await studioModule('lib/organizations')
 const admin = await studioModule('screens/instance/nav')
@@ -71,7 +72,11 @@ const defaults = (p: Any) => sidebarTools(p).join(' ')
 const settingsList = (): Any[] => SETTINGS.nodes.map((s: Any) => ({ id: s.id, label: s.label, icon: icon(s.icon), group: s.group, hint: s.hint, ...(s.pages ? { tabs: s.pages.map((t: Any) => `${t.id}: ${t.label}`) } : {}) }))
 const pagesOf = (n: Any) => n.id + (n.pages ? `[${n.pages.map((x: Any) => x.id).join(' ')}]` : '')
 const settingsSeen = (p: Any): string[] => SETTINGS.groups.map((g: Any) => `${g.label}: ${(grouped(SETTINGS, visibleSettings(p)).find((x: Any) => x.id === g.id)?.items ?? []).map(pagesOf).join(' ')}`)
-const settingsSearch = (p: Any, q: string) => searchSettings(visibleSettings(p), q).map((h: Any) => (h.tab ? `${h.id}/${h.tab.id}` : h.id)).join(' ')
+/** What a plugin that is on brings to the search (GET /plugin-settings), and what is off here. */
+const PLUGIN_SETTINGS = [{ name: 'seo', title: 'SEO', icon: null, pages: [{ id: 'crawlers', title: 'Sitemap and robots.txt', description: 'What search engines may read', fields: [{ name: 'sitemapLimit', title: 'Addresses per sitemap' }] }, { id: 'brand', title: 'Brand', tool: 'share-images', fields: [{ name: 'logo', title: 'Logo' }] }] }]
+const OFF = [{ key: 'module/feeds', title: 'Feeds', text: 'RSS and Atom', icon: null, to: ['plugins'], query: '?q=Feeds' }]
+const search = (p: Any, q: string): string[] => rank(settingsPlaces(p, { plugins: PLUGIN_SETTINGS, off: OFF }), q).map((x: Any) => x.to.replace('/p/x/production/settings/', ''))
+const settingsSearch = (p: Any, q: string) => search(p, q).join(' ')
 /** What resolve() answers, in words. */
 function answer(a: Any, page: (a: Any) => string, off = (x: Any) => `module ${x.module} is off`): string {
   return a.kind === 'page' ? page(a) : a.kind === 'off' ? off(a) : a.kind === 'to' ? `→ ${a.to.join('/')}` : 'unknown'
@@ -151,7 +156,7 @@ const actual = JSON.parse(JSON.stringify({
     sidebar: sidebar(p), defaults: defaults(p), palette: palette(p),
     refused: Object.fromEntries(ROUTES.map((r) => [r.path, routeOutcome(p, r)]).filter(([, x]) => x !== 'ok')),
     settings: settingsSeen(p), settingsAnswers: answers(SETTINGS_ADDRESSES, (a) => settingsAt(p, a)),
-    search: Object.fromEntries(['webhook', 'API tokens', 'retention', 'agents', 'nothing like this'].map((q) => [q, settingsSearch(p, q)])),
+    search: Object.fromEntries(['webhook', 'API tokens', 'retention', 'agent', 'schema', 'seo', 'sitemap', '2fa', 'nothing like this'].map((q) => [q, settingsSearch(p, q)])),
   })),
   serverAdminStates: each(Object.entries(ADMIN_STATES), (e) => ({ groups: adminSeen(e), ...(e.on !== MODULE_STATES.some && { goTo: adminGoTo(e).filter((_, i) => e.one || i === 0) }), answers: answers(ADMIN_ADDRESSES, (a) => adminAt(e, a)) })),
   organizationPeople: Object.fromEntries(Object.entries(ORG_PEOPLE).flatMap(([who, a]) => Object.entries(MODULE_STATES).map(([m, on]) => [`${who}, modules ${m}`, { sections: orgSeen(a, on), answers: answers(ORG_ADDRESSES, (s) => orgAt(a, on, s)) }]))),
@@ -168,4 +173,34 @@ test('every settings page has a screen', () => {
   const src = readFileSync(join(ROOT, 'admin/src/screens/settings/SettingsPage.tsx'), 'utf8')
   const screens = [...src.slice(src.indexOf('const SCREENS'), src.indexOf('export function SettingsPage')).matchAll(/^ {2}'?([\w/-]+)'?: \(/gm)].map((m) => m[1])
   assert.deepEqual(screens.sort(), SETTINGS.nodes.flatMap((n: Any) => (n.pages ? n.pages.map((x: Any) => `${n.id}/${x.id}`) : [n.id])).sort())
+})
+
+test('the search of settings: words people use, the place inside a page, and only what the person has', () => {
+  const admin = project('admin', MODULES), viewer = project('viewer', MODULES)
+  assert.deepEqual(search(admin, '2fa'), ['members/two-factor'])
+  assert.equal(search(admin, 'seo')[0], 'plugin-settings/seo')
+  assert.ok(search(admin, 'sitemap').includes('languages/languages#sec-permalinks') && search(admin, 'sitemap').includes('plugin-settings/seo/crawlers'), search(admin, 'sitemap').join(' '))
+  assert.ok(search(admin, 'addresses per sitemap').includes('plugin-settings/seo/crawlers#setting-sitemapLimit'), 'a setting of a plugin')
+  assert.ok(!search(admin, 'logo').some((x) => x.includes('#setting-logo')), 'a page edited in a tool has no form to jump into')
+  assert.ok(search(admin, 'schema').includes('api/connections#api-public-description'))
+  // Separe's own agents and the clients people connect: "agent" leads to both.
+  assert.deepEqual(search(admin, 'agent').slice(0, 2), ['ai/agents', 'api/connections#connect-agent'])
+  assert.ok(search(project('admin', MODULE_STATES.none), 'agent').includes('api/connections#connect-agent'), 'without the ai module too')
+  // Without the rights: no admin page, no part of one, and no switch of a module that is off.
+  for (const q of ['2fa', 'two-factor', 'invite', 'token', 'webhook', 'cors', 'smtp', 'backup', 'retention', 'member emails', 'delete project', 'alt text'])
+    assert.deepEqual(search(viewer, q).filter((x) => /two-factor|invitations|tokens|webhooks|cors|email|backups|retention|#member-emails|#delete|media/.test(x)), [], q)
+  assert.deepEqual(search(admin, 'rss').filter((x) => x.startsWith('plugins')), ['plugins?q=Feeds'])
+  assert.deepEqual(search(viewer, 'rss').filter((x) => x.startsWith('plugins')), [])
+})
+
+test('every setting the search jumps to is on a screen', () => {
+  const files = readdirSync(join(ROOT, 'admin/src'), { recursive: true, encoding: 'utf8' }).filter((f) => f.endsWith('.tsx'))
+  const src = files.map((f) => readFileSync(join(ROOT, 'admin/src', f), 'utf8')).join('\n')
+  const ids = new Set([...src.matchAll(/\b(?:id|htmlFor)="([\w-]+)"/g)].map((m) => m[1]))
+  // Ids made from a name: BrandCard (brand-<level>) and the sections of Languages & URLs (sec-<title>).
+  assert.match(src, /`brand-\$\{\w+\}`/)
+  for (const [, title] of src.matchAll(/<Section title="([^"]+)"/g)) ids.add(`sec-${title.toLowerCase().replace(/[^a-z0-9]+/g, '-')}`)
+  const parts = SETTINGS.nodes.flatMap((n: Any) => [n, ...(n.pages ?? [])]).flatMap((x: Any) => x.parts ?? []).map((x: Any) => x.id)
+  assert.ok(parts.length > 20)
+  assert.deepEqual(parts.filter((id: string) => !ids.has(id) && id !== 'brand-project'), [])
 })

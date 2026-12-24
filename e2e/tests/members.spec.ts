@@ -33,6 +33,18 @@ test('Settings › Members: a row opens the member, the role is a label, Profile
     await expect(row.getByTestId('member-profile')).toHaveText(miraPublic ? 'Public' : 'Team only')
   }
   await noHorizontalScroll(page)
+  // TES-885: the people come first; the two-factor policy and who sees the emails are one line above them, with their state.
+  await expect(page.getByTestId('members-two-factor')).toHaveText(/^(required for |not required)/)
+  await expect(page.getByTestId('members-emails')).toHaveText(/^shown to /)
+  await expect(page.getByTestId('two-factor-required-switch')).toHaveCount(0)
+  expect((await row.boundingBox())!.y).toBeLessThan((await page.getByTestId('member-emails-switch').boundingBox())!.y)
+  await page.getByTestId('members-two-factor').click()
+  await expect(page).toHaveURL(/\/settings\/members\/two-factor$/)
+  await expect(page.getByTestId('two-factor-required-switch')).toBeVisible()
+  await page.goBack()
+  await page.getByTestId('members-emails').click()
+  await expect(page.locator('#member-emails')).toBeInViewport()
+  await page.goto(studio('/settings/members'))
   // The names are not cut while the row has room (on a phone too): the Member column takes what Role and the menu leave
   // (it was 80 px wide at 375 px). Your own row also says "(you)", which may cut a long name on a phone.
   // TES-724: in a full run other specs add members and a role with a long name. The role is capped (80 px on a phone),

@@ -11,7 +11,7 @@ The Studio is where your team writes, checks and publishes. This page shows wher
 1. **The sidebar** on the left has the places you use most: **Dashboard**, **Content**, **Media** and **Inbox**. **Settings** is at the bottom.
 2. **More** opens every other tool, such as **Releases**, **Calendar**, **Translations**, **Submissions** and **Trash**. Type in **Find a tool** to get there faster.
 3. **The top bar** shows which project you are in. Click its name to switch to another project. On the right are search, **Ask** (the AI assistant, when your project uses it), the bell with your Inbox, and your picture.
-4. **Your picture** opens a menu with your role, **My profile**, **Account settings**, **Help**, **Appearance** and **Log out**.
+4. **Your picture** opens a menu with your role, **Profile**, **Account**, **Help**, **Appearance** and **Log out**.
 
 ![The More panel: a search field and the tools in the groups Content, Work, Insights and Developer](../images/manual/more-panel.webp)
 
@@ -20,6 +20,14 @@ The Studio is where your team writes, checks and publishes. This page shows wher
 - **Keep a tool in the sidebar:** open **More** and click the pin next to the tool. Click the pin again to take it out.
 - **Get more room:** click the button next to **Settings** to fold the sidebar.
 - **Light or dark:** click your picture, then **Appearance**.
+
+## Find a setting
+
+1. Open **Settings**, at the bottom of the sidebar.
+2. Type what you want to change into **Find a setting**, in your own words: *2fa*, *sitemap*, *logo*.
+3. Click a match. The page opens at that setting. An arrow marks a match outside Settings.
+
+Nothing fits? **Search all** looks through the whole project.
 
 ## Start your day
 

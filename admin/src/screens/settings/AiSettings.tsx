@@ -65,7 +65,7 @@ export function AiSettings({ tab, item }: { tab: AiTab; item?: string }) {
   if (tab === 'agents') {
     return (
       <div className="space-y-6">
-        <SettingsHeader title="Agents" description="The project's AI agents: the built-in assistant and AI actions, and custom agents that work in the background with their own instructions, tools, role, autonomy, budget and eval cases." />
+        <SettingsHeader title="Agents" description={<>Separe's own AI agents: the built-in assistant and AI actions, and custom agents that work in the background with their own instructions, tools, role, autonomy, budget and eval cases. To connect an agent you already use, such as Claude Code or Cursor, open <Link to={`${p.to('settings', 'api', 'connections')}#connect-agent`} className="underline underline-offset-4" data-testid="agents-connect">API › Connections</Link>.</>} />
         <ReadOnlyNotice />
         <CustomAgentsSection />
         <AgentsView previewTo={p.can('admin') ? (a) => `${p.to('settings', 'ai', 'instructions', 'prompt')}${a.kind === 'actions' ? '?surface=action' : ''}` : undefined} />

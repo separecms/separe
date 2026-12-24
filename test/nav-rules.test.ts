@@ -1,7 +1,7 @@
-// TES-779, TES-822: the sidebar's role defaults (admin/src/lib/tools.ts), the Studio paths of pins and the settings search (admin/src/lib/nav-rules.ts).
+// TES-779, TES-822: the sidebar's role defaults (admin/src/lib/tools.ts), the Studio paths of pins and the ranking of the searches (admin/src/lib/nav-rules.ts).
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { pinPath, pinTarget, pinnedTool, searchSettings } from '../admin/src/lib/nav-rules.ts'
+import { pinPath, pinTarget, pinnedTool, rank } from '../admin/src/lib/nav-rules.ts'
 import { studioModule } from './studio-modules.ts'
 
 const { sidebarTools } = await studioModule('lib/tools')
@@ -32,20 +32,23 @@ test('pin targets: the keys the server takes and where they open', () => {
   assert.equal(pinnedTool('doc:post/x'), null)
 })
 
-test('settings search: sections by label, hint and id; tabs by their label and hint', () => {
-  const sections = [
-    { id: 'general', label: 'General', hint: 'Name, project ID, default dataset, archive and delete' },
-    { id: 'api', label: 'API', hint: 'Tokens, connections of MCP clients, CORS origins and webhooks', pages: [{ id: 'tokens', label: 'Tokens' }, { id: 'webhooks', label: 'Webhooks' }] },
-    { id: 'languages', label: 'Languages & URLs', hint: 'Languages, fallbacks, URL structure and redirects', pages: [{ id: 'languages', label: 'Languages & URLs' }, { id: 'redirects', label: 'Redirects' }] },
+test('search ranking: the label first, then the label with its trail, then the hint and the keywords', () => {
+  const rows = [
+    { label: 'General', hint: 'Name, project ID, default dataset, archive and delete' },
+    { label: 'API', hint: 'Tokens, connections, CORS origins and webhooks' },
+    { label: 'Tokens', trail: 'Settings › API', keywords: 'secret bearer' }, { label: 'Webhooks', trail: 'Settings › API' },
+    { label: 'Two-factor', trail: 'Settings › Members', keywords: '2fa mfa' }, { label: 'Écran', keywords: 'display' },
   ]
-  const ids = (q: string) => searchSettings(sections, q).map((h) => (h.tab ? `${h.id}/${h.tab.id}` : h.id))
-  assert.deepEqual(ids(''), [])
-  assert.deepEqual(ids('archive'), ['general'])
-  assert.deepEqual(ids('webhook'), ['api', 'api/webhooks'])
-  assert.deepEqual(ids('api'), ['api'], 'the section, not each of its tabs')
-  assert.deepEqual(ids('api tokens'), ['api', 'api/tokens'])
-  assert.deepEqual(ids('REDIRECTS'), ['languages', 'languages/redirects'])
-  assert.deepEqual(ids('nothing like this'), [])
-  const media = [{ id: 'media', label: 'Media', hint: 'Alt text and social embeds', pages: [{ id: 'media', label: 'Media' }, { id: 'embeds', label: 'Embeds and maps', hint: 'Social embeds and the map style' }] }]
-  assert.deepEqual(searchSettings(media, 'social embed').map((h) => h.tab?.id ?? h.id), ['media', 'embeds'], 'a tab by its hint')
+  const labels = (q: string, n?: number) => rank(rows, q, n).map((r: { label: string }) => r.label)
+  assert.deepEqual(labels(''), [])
+  assert.deepEqual(labels('archive'), ['General'], 'a word of the hint')
+  assert.deepEqual(labels('webhook'), ['Webhooks', 'API'], 'the page itself before the page that mentions it')
+  assert.deepEqual(labels('api'), ['API'], 'the trail alone is no match')
+  assert.deepEqual(labels('api tokens'), ['Tokens', 'API'], 'a page by its place and its name')
+  assert.deepEqual(labels('2FA'), ['Two-factor'])
+  assert.deepEqual(rank([{ label: 'Warn below this score' }, { label: 'New API token' }], 'cors'), [], 'a plural is a word, not a piece of one')
+  assert.equal(rank([{ label: 'New API token' }], 'tokens').length, 1)
+  assert.deepEqual(labels('ecran'), ['Écran'], 'accents and case do not matter')
+  assert.deepEqual(labels('o', 2).length, 2)
+  assert.deepEqual(labels('nothing like this'), [])
 })

@@ -21,7 +21,7 @@ Sign in to the Studio, protect your account with a code from your phone, and set
 
 With two-factor, a stolen password is not enough to get into your account.
 
-1. Click your picture, then **Account settings**.
+1. Click your picture, then **Account**.
 2. Open **Security**.
 3. Next to **Two-factor authentication**, click **Set up**.
 4. Type your password and click **Continue**.
@@ -35,13 +35,13 @@ Your other devices are signed out. From now on you type a code from the app afte
 
 ## Change your name, picture and password
 
-- **Name, picture, job title and links:** your picture, then **My profile**. At **Who sees this?** you choose whether websites may show it. Click **Save profile**.
-- **Password:** **Account settings**, then **Security**. Changing it signs out your other devices.
-- **Emails you get:** **Account settings**, then **Notifications**. See [The Inbox and tasks](inbox.md#choose-your-emails).
+- **Name, picture, job title and links:** your picture, then **Profile**. At **Who sees this?** you choose whether websites may show it. Click **Save profile**.
+- **Password:** **Account**, then **Security**. Changing it signs out your other devices.
+- **Emails you get:** **Account**, then **Notifications**. See [The Inbox and tasks](inbox.md#choose-your-emails).
 
 ## Check where you are signed in
 
-Open **Account settings**, then **Sessions**. You see your devices and the last sign-ins. If you do not know one, click **Sign out everywhere** and change your password.
+Open **Account**, then **Sessions**. You see your devices and the last sign-ins. If you do not know one, click **Sign out everywhere** and change your password.
 
 ## If you cannot get in from here
 

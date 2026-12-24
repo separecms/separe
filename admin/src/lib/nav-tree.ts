@@ -50,6 +50,8 @@ export interface NavPage<E extends NavEnv = NavEnv> extends NavRule<E> {
   wide?: boolean
   /** The segment after it is an item: with a page of its own (settings/data/datasets/<name>), or open in a sheet over this one. */
   items?: boolean | 'sheet'
+  /** Parts of the page a search finds on their own (an anchor: <page>#<id>, the id of an element on it; lib/hash-target.ts). */
+  parts?: NavPage<E>[]
 }
 
 /** A place in a hub's menu. */
@@ -62,8 +64,6 @@ export interface NavNode<E extends NavEnv = NavEnv> extends NavPage<E> {
   pages?: NavPage<E>[]
   /** The menu lists its pages under it (the others draw them as tabs). */
   menu?: boolean
-  /** Parts of the page a search finds on their own (an anchor: <place>#<id>). */
-  parts?: NavPage<E>[]
   /** It opens at the hub's own address. */
   index?: boolean
   /** Its address in the hub when it is not its id. */
@@ -89,10 +89,20 @@ export interface NavTree<E extends NavEnv = NavEnv, N extends NavNode<E> = NavNo
 /** The address of a place (and its page) in its hub, as path segments. */
 export const nodePath = (node: Pick<NavNode, 'id' | 'path' | 'index'>, page?: string): string[] => [...(node.path ?? (node.index && !page ? [] : [node.id])), ...(page ? [page] : [])]
 
-/** The places this person has, each with the pages they have. */
+const withParts = <E extends NavEnv, P extends NavPage<E>>(page: P, env: E): P => (page.parts ? { ...page, parts: page.parts.filter((x) => !refusal(x, env)) } : page)
+
+/**
+ * The places this person has, each with the pages and parts they have. A place whose role-bound pages are left out is
+ * described by the pages that stay: its own hint and keywords name what the person cannot open.
+ */
 export const visible = <E extends NavEnv, N extends NavNode<E>>(tree: NavTree<E, N>, env: E): N[] => tree.nodes
   .filter((n) => !refusal(n, env))
-  .map((n) => (n.pages ? { ...n, pages: n.pages.filter((x) => !refusal(x, env)) } : n))
+  .map((n) => {
+    if (!n.pages) return withParts(n, env)
+    const pages = n.pages.filter((x) => !refusal(x, env)).map((x) => withParts(x, env))
+    const less = n.pages.some((x) => refusal(x, env) === 'access')
+    return withParts({ ...n, pages, ...(less ? { hint: pages.map((x) => x.label).join(', '), keywords: undefined } : {}) }, env)
+  })
   .filter((n) => !n.pages || n.pages.length > 0)
 
 /** Places by the hub's groups, empty groups left out. */
@@ -144,14 +154,20 @@ export function resolve<E extends NavEnv, N extends NavNode<E>>(tree: NavTree<E,
 }
 
 /** One place to go: a place, one of its pages or a part of it. */
-export interface NavDestination<N> { key: string; node: N; page?: NavPage<any>; label: string; hint?: string; /** Where it sits ("Settings › API"). */ trail: string; path: string[]; hash?: string }
+export interface NavDestination<N> { key: string; node: N; page?: NavPage<any>; label: string; hint?: string; /** The words it is found by, its label and trail left out. */ keywords: string; /** Where it sits ("Settings › API"). */ trail: string; path: string[]; hash?: string }
 
 /** Every place of the list with its pages and parts, for ⌘K and the searches. */
 export const destinations = <N extends NavNode<any>>(tree: Pick<NavTree<any, N>, 'label'>, nodes: N[]): NavDestination<N>[] => nodes.flatMap((node): NavDestination<N>[] => {
   const trail = `${tree.label} › ${node.label}`
+  const words = (x: NavPage<any>) => `${x.id} ${x.keywords ?? ''}`.trim()
+  const parts = (of: NavPage<any>, key: string, trail: string, path: string[]) => (of.parts ?? []).map((page) => ({ key: `${key}#${page.id}`, node, page, label: page.label, hint: page.hint, keywords: page.keywords ?? '', trail, path, hash: page.id }))
   return [
-    { key: node.id, node, label: node.label, hint: node.hint, trail: node.within ? `${tree.label} › ${node.within}` : tree.label, path: nodePath(node) },
-    ...(node.pages ?? []).map((page) => ({ key: `${node.id}/${page.id}`, node, page, label: page.label, hint: page.hint, trail, path: nodePath(node, page.id) })),
-    ...(node.parts ?? []).map((page) => ({ key: `${node.id}#${page.id}`, node, page, label: page.label, hint: page.hint, trail, path: nodePath(node), hash: page.id })),
+    { key: node.id, node, label: node.label, hint: node.hint, keywords: words(node), trail: node.within ? `${tree.label} › ${node.within}` : tree.label, path: nodePath(node) },
+    ...parts(node, node.id, trail, nodePath(node)),
+    // A page named like its place ("Members › Members") is the place itself: only its parts are further destinations.
+    ...(node.pages ?? []).flatMap((page) => [
+      ...(page.label === node.label ? [] : [{ key: `${node.id}/${page.id}`, node, page, label: page.label, hint: page.hint, keywords: words(page), trail, path: nodePath(node, page.id) }]),
+      ...parts(page, `${node.id}/${page.id}`, page.label === node.label ? trail : `${trail} › ${page.label}`, nodePath(node, page.id)),
+    ]),
   ]
 })

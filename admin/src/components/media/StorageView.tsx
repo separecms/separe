@@ -16,7 +16,7 @@ import { EmptyState, ErrorState } from '@/components/app/common'
 import { TimeChart } from '@/screens/analytics/charts'
 import { Kpi, Panel } from '@/screens/analytics/shared'
 import { ASSET_KINDS, useMediaStats, type AssetKind, type Bucket, type LargestFile, type MediaFilters, type MediaStats } from './api'
-import { AssetVisual, KIND_ICONS, KIND_LABELS, checker } from './shared'
+import { AssetVisual, KIND_ICONS, KIND_LABELS, KIND_PLURAL, checker } from './shared'
 import { SourceUsage } from './other-files/SourceUsage' // TES-587
 import { useSourceUsage } from './other-files/api'
 import { formatBytes } from '@/lib/format'
@@ -36,7 +36,6 @@ const KIND_COLOR: Record<AssetKind, string> = {
   archive: 'bg-[#8a6d3b] dark:bg-[#b08d57]',
   other: 'bg-[#8b8b8b] dark:bg-[#9a9a9a]',
 }
-const KIND_PLURAL: Record<AssetKind, string> = { image: 'Images', vector: 'Vectors', pdf: 'PDFs', document: 'Documents', video: 'Video', audio: 'Audio', archive: 'Archives', other: 'Other' }
 const NOUN: Record<AssetKind, [string, string]> = {
   image: ['image', 'images'], vector: ['vector', 'vectors'], pdf: ['PDF', 'PDFs'], document: ['document', 'documents'], video: ['video', 'videos'],
   audio: ['audio file', 'audio files'], archive: ['archive', 'archives'], other: ['other file', 'other files'],

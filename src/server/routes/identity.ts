@@ -392,12 +392,12 @@ export function registerIdentity(http: Http, app: App, h: Helpers) {
     if (b.password !== undefined && b.password !== null && b.password !== '') {
       human('Setting a password')
       requirePasswordSignIn(app, 'Setting a password') // TES-537
-      if (self) throw new SepareError(400, 'bad_request', 'Change your own password in your account settings', { hint: 'Account › Password asks for your current password' })
+      if (self) throw new SepareError(400, 'bad_request', 'Change your own password in Account › Security', { hint: 'Account › Security asks for your current password' })
       newPassword = checkPassword(b.password)
     }
     // TES-537 (second review): your own address changes only through Account (POST /v1/auth/email, confirmed by a link to
     // the new address); another instance admin's address or password needs your step-up confirmation.
-    if (self && email) throw new SepareError(403, 'use_account_email', 'Change your own email address in your account settings', { hint: 'Account › Profile › Change email (POST /v1/auth/email) confirms it is you and the new address' })
+    if (self && email) throw new SepareError(403, 'use_account_email', 'Change your own email address in Account › Profile', { hint: 'Account › Profile › Change email (POST /v1/auth/email) confirms it is you and the new address' })
     // TES-596: so does giving someone instance admin rights and setting anyone's password (a lasting way in for whoever holds the session).
     const promote = b.isInstanceAdmin !== undefined && !!b.isInstanceAdmin && !u.isInstanceAdmin
     const enableAdmin = b.status === 'active' && u.status === 'disabled' && u.isInstanceAdmin // TES-596 (review): a disabled instance admin back
@@ -466,8 +466,8 @@ export function registerIdentity(http: Http, app: App, h: Helpers) {
     const b = await body(c)
     if (u.status === 'disabled') throw badRequest('Enable the user first')
     requirePasswordSignIn(app, 'Password reset') // TES-537
-    // TES-537 (second review): never a reset link for yourself (Account › Password), and a step-up confirmation for an instance admin's.
-    if (u.id === me.id) throw new SepareError(403, 'use_account_password', 'Change your own password in your account settings', { hint: 'Account › Security › Password confirms it is you first. Lost it? Sign out and use Forgot password' })
+    // TES-537 (second review): never a reset link for yourself (Account › Security), and a step-up confirmation for an instance admin's.
+    if (u.id === me.id) throw new SepareError(403, 'use_account_password', 'Change your own password in Account › Security', { hint: 'Account › Security confirms it is you first. Lost it? Sign out and use Forgot password' })
     // TES-596 (review): whoever holds a reset link sets the password: people only, with step-up, for every account.
     humanOnly(c, 'A password reset link')
     await adminStepUp(c, me, b)
