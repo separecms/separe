@@ -628,8 +628,19 @@ export function registerActivity(http: Http, app: App, h: Helpers) {
 
   // ---------------------------------------------------------------------------------------------- logging limits (TES-485)
   // What the instance lets projects and organizations log: GET for instance admins, PUT replaces the limits (null resets).
-  const loggingOut = () => ({ limits: loggingLimits(app.admin.db), stored: storedLoggingLimits(app.admin.db), defaults: LOGGING_LIMIT_DEFAULTS })
-  http.get('/v1/instance/logging', (c) => { h.instanceAdmin(c); c.header('Cache-Control', 'no-store'); return c.json(loggingOut()) })
+  // TES-994: requestLog is what the size limit applies to: the logs of all projects. deletesFrom: an upgraded server whose
+  // log was above the default limit keeps it until then, or until an admin sets a limit.
+  const requestLog = async () => {
+    try {
+      const c = analytics(app)
+      if (!(await c.engine.exists())) return null
+      const { bytes, completeSince, limitedBy, deletesFrom } = await c.logReach(null, loggingLimits(app.admin.db).analytics.maxRetentionDays)
+      const waits = deletesFrom !== null && deletesFrom > Date.now() && storedLoggingLimits(app.admin.db).analytics?.maxLogGb === undefined
+      return { bytes, limitBytes: loggingLimits(app.admin.db).analytics.maxLogGb * 1024 ** 3, ...(limitedBy === 'size' ? { completeSince, limitedBy } : {}), ...(waits ? { deletesFrom: new Date(deletesFrom).toISOString() } : {}) }
+    } catch { return null /* the analytics database cannot be read */ }
+  }
+  const loggingOut = async () => ({ limits: loggingLimits(app.admin.db), stored: storedLoggingLimits(app.admin.db), defaults: LOGGING_LIMIT_DEFAULTS, requestLog: await requestLog() })
+  http.get('/v1/instance/logging', async (c) => { h.instanceAdmin(c); c.header('Cache-Control', 'no-store'); return c.json(await loggingOut()) })
   http.put('/v1/instance/logging', async (c) => {
     h.instanceAdmin(c)
     const b = await h.body(c, { nullable: true })
@@ -638,7 +649,7 @@ export function registerActivity(http: Http, app: App, h: Helpers) {
     log().ipModeChanged?.()
     try { analytics(app).invalidate() } catch { /* analytics module off */ }
     log().record({ action: 'instance.logging_limits_updated', category: 'settings', actor: c.get('principal'), target: { type: 'instance', id: 'instance' }, details: { ...(next ?? { reset: true }) } })
-    return c.json(loggingOut())
+    return c.json(await loggingOut())
   })
 
   // ---------------------------------------------------------------------------------------------- mount

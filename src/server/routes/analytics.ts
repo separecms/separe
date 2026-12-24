@@ -20,15 +20,16 @@ import { EXPORT_FORMATS, exportFormat, exportResponse as streamExport, flattenRo
 import { analytics } from '../../analytics/index.ts'
 import { ANALYTICS_DEFAULTS, checkAnalyticsLimits, effectiveAnalytics, normalizeAnalyticsSettings, withoutIp, type AnalyticsSettings, type EffectiveAnalytics } from '../../analytics/settings.ts'
 import { effectiveClientDetails } from '../../client-details/settings.ts' // TES-823
-import { QUERY_SORTS, agentReport, alertSummary, alertVisibleRules, breakdownFor, noteCubeCoverage, overview, queriesFor, queryDetail, routesFor, seriesFor, sortQueries, type QuerySort, type View } from '../../analytics/report.ts'
-import { REQUEST_SORTS, round, type Filter } from '../../analytics/store.ts'
-import { Approx, compareOf, filtersOut, legacyOnly, pageOut, parseDims, parsePaging, parseRange, rangeOut, sortPage, type ResolvedRange } from '../../analytics/filters.ts'
-import { GROUP_DIMS, METRICS, explore, facets, isFilterDim, parseGroupBy, parseMetrics, usage } from '../../analytics/explore.ts'
+import { QUERY_SORTS, type QuerySort } from '../../analytics/report.ts'
+import { alertSummary, alertVisibleRules } from '../../analytics/alerts.ts'
+import { REQUEST_SORTS, type Filter, type RequestQuery } from '../../analytics/reads.ts' // TES-994: every number comes from collector.read
+import { Approx, compareOf, filtersOut, legacyOnly, pageOut, parseDims, parsePaging, parseRange, rangeOut, sortPage, type FilterDim, type ResolvedRange } from '../../analytics/filters.ts'
+import { GROUP_DIMS, METRICS, checkFacet, isFilterDim, parseGroupBy, parseMetrics, projectLabel, usage } from '../../analytics/explore.ts'
 import { MEDIA_LISTS, MEDIA_SORTS, exploreFiles, mediaFindings, mediaReport, type MediaList } from '../../analytics/media.ts' // TES-983
 import { unfilteredDims } from '../../analytics/media-store.ts'
 import type { Env, Http, Helpers } from './shared.ts'
 import { requestPeriod } from '../../analytics/requests.ts' // TES-357
-import type { RequestQuery } from '../../analytics/store.ts'
+import type { RequestRow } from '../../analytics/store.ts'
 import { registerAnalyticsRequests } from './analytics-requests.ts' // TES-357: request detail
 import { registerAnalyticsLive } from './analytics-live.ts' // TES-363
 import { guardRetention } from './retention.ts' // TES-517 (B14): retention is set on PATCH …/retention
@@ -100,7 +101,16 @@ export function registerAnalytics(http: Http, app: App, h: Helpers) {
     }
     return { filter, settings, approx: new Approx(), instance: pid === null, people, access }
   }
-  const viewOf = (rd: Reader, r: ResolvedRange): View => ({ c: col(), f: rd.filter, r, approx: rd.approx })
+  /** What every report reads: the reader's filter and the range. */
+  const at = (rd: Reader, r: ResolvedRange) => ({ f: rd.filter, r })
+  const thresholds = (rd: Reader) => ({ enabled: rd.settings.enabled, slowQueryMs: rd.settings.slowQueryMs })
+  /** Facets of a dimension, with the names of the projects. */
+  const facetsOf = async (rd: Reader, r: ResolvedRange, dim: FilterDim, limit: number) => {
+    checkFacet(rd.filter, dim)
+    const out = await col().read('facets', { ...at(rd, r), dim, limit }, rd.approx)
+    if (dim === 'project') for (const x of out.items) x.label = projectLabel(app, x.value)
+    return out
+  }
   /**
    * The fields every analytics read answers with. TES-766: slowQueryMs is the slow threshold that applies (the project's
    * setting, the default on the instance analytics): slow requests are ms=<slowQueryMs>.. in every view.
@@ -110,15 +120,13 @@ export function registerAnalytics(http: Http, app: App, h: Helpers) {
 
   // ---------------------------------------------------------------------------------------------- the views (shared by the JSON routes and exports)
   const views = {
-    routes: (c: Context<Env>, rd: Reader, r: ResolvedRange) => {
+    routes: async (c: Context<Env>, rd: Reader, r: ResolvedRange) => {
       const q = c.req.query()
-      const v = viewOf(rd, r)
-      noteCubeCoverage(v)
-      const { routes, resolution } = routesFor(v)
       const p = parsePaging(q, { sorts: Object.keys(ROUTE_SORT), sort: 'requests' })
+      const { routes, resolution } = await col().read('routes', at(rd, r), rd.approx)
       return { page: sortPage(routes, p, ROUTE_SORT[p.sort], (x) => x.requests), resolution }
     },
-    queries: (c: Context<Env>, rd: Reader, r: ResolvedRange) => {
+    queries: async (c: Context<Env>, rd: Reader, r: ResolvedRange, all = false) => {
       const q = c.req.query()
       // TES-358: one actor kind (queries that kind of actor ran, from the hourly rows per actor) and failing (errors > 0).
       let kind = rd.filter.actorKind
@@ -128,17 +136,15 @@ export function registerAnalytics(http: Http, app: App, h: Helpers) {
       // searchIn=text (TES-367), the requests that ran the query (route, path, tag, actor, error: the sampled log).
       if (rd.filter.dims?.q) delete rd.filter.dims.q
       if (q.searchIn !== undefined && q.searchIn !== 'text' && q.searchIn !== 'all') throw new SepareError(400, 'bad_request', 'searchIn must be text or all', { hint: 'searchIn=text searches only the GROQ text; all (the default) also the fingerprint and the requests that ran the query' })
-      const v = viewOf(rd, r)
-      // TES-528: without `people` the search never goes through the request log (it would find the queries of a person).
-      let { rows, resolution } = queriesFor(v, { search: q.q?.trim() || undefined, searchIn: q.searchIn === 'text' || !rd.people ? 'text' : 'all', actorKind: kind })
-      if (h.bool(q.failing)) rows = rows.filter((x) => x.errors > 0)
       const p = parsePaging(q, { sorts: QUERY_SORTS, sort: 'count' })
-      const sorted = sortQueries(rows, p.sort as QuerySort, p.order)
-      return { items: sorted.slice(p.offset, p.offset + p.pageSize), all: sorted, ...pageOut(p, sorted.length), resolution, v }
+      // TES-528: without `people` the search never goes through the request log (it would find the queries of a person).
+      const x = await col().read('queries', { ...at(rd, r), search: q.q?.trim() || undefined, searchIn: q.searchIn === 'text' || !rd.people ? 'text' : 'all', actorKind: kind, failing: h.bool(q.failing),
+        sort: p.sort as QuerySort, order: p.order, page: all ? null : { offset: p.offset, pageSize: p.pageSize } }, rd.approx)
+      return { items: x.items, ...pageOut(p, x.total), resolution: x.resolution, totalMs: x.totalMs }
     },
-    agents: (c: Context<Env>, rd: Reader, r: ResolvedRange) => {
+    agents: async (c: Context<Env>, rd: Reader, r: ResolvedRange) => {
       const q = c.req.query()
-      const report = agentReport(col(), rd.filter, r, rd.approx)
+      const report = await col().read('agents', at(rd, r), rd.approx)
       // TES-528: without `people`, the labels of credentials that act for a person (personal agent
       // tokens) and labels that are emails are left out; service tokens keep theirs.
       if (!rd.people) report.credentials = report.credentials.map((k) => (PERSON_CREDENTIALS.has(k.kind) || personal(k.label) ? { ...k, label: null } : k))
@@ -151,54 +157,49 @@ export function registerAnalytics(http: Http, app: App, h: Helpers) {
 
   // ---------------------------------------------------------------------------------------------- handlers
   const OPS = { ops: true } // TES-475: the summary views (not the request log, which names the people who called, nor exports)
-  const handlers: Record<string, (c: Context<Env>, pid: string | null) => Response | Promise<Response>> = {
-    overview: (c, pid) => {
+  const handlers: Record<string, (c: Context<Env>, pid: string | null) => Promise<Response>> = {
+    overview: async (c, pid) => {
       const rd = reader(c, pid, OPS)
-      col().flush()
       const r = parseRange(c.req.query())
-      const out = overview(col(), rd.filter, r, rd.settings, rd.approx)
-      const extra: Record<string, unknown> = {}
-      if (rd.filter.project === null) extra.projects = breakdownFor(viewOf(rd, r), 'project').map((p) => ({ ...p, name: p.key ? app.admin.project(p.key)?.name ?? null : '(instance)' }))
+      const read = col().read('overview', { ...at(rd, r), s: thresholds(rd) }, rd.approx)
       // TES-983: findings about the media files, when the filters are ones media traffic is kept by.
-      if (rd.access && out.totals.requests && !unfilteredDims(rd.filter).length) out.insights.push(...mediaFindings({ c: col(), f: rd.filter, r, approx: rd.approx, access: rd.access }))
+      const media = rd.access && !unfilteredDims(rd.filter).length ? mediaFindings({ c: col(), f: rd.filter, r, approx: rd.approx, access: rd.access }) : null
+      const [{ range, insights, recentErrors, projects, ...numbers }, findings, alerts] = await Promise.all([read, media, alertSummary(col(), rd.filter.project, r, rd.filter.scope)])
+      if (findings && numbers.totals.requests) insights.push(...findings)
+      const out = { range, settings: rd.settings, ...numbers, insights, alerts, recentErrors }
+      const extra: Record<string, unknown> = {}
+      if (projects) extra.projects = projects.map((p) => ({ ...p, name: p.key ? app.admin.project(p.key)?.name ?? null : '(instance)' }))
       return c.json({ ...out, ...extra, filters: filtersOut(allDims(rd.filter)), resolution: (out.range as { resolution?: string }).resolution, approximate: rd.approx.list })
     },
-    timeseries: (c, pid) => {
+    timeseries: async (c, pid) => {
       const rd = reader(c, pid, OPS)
-      col().flush()
       const r = parseRange(c.req.query())
-      const v = viewOf(rd, r)
-      noteCubeCoverage(v)
-      const s = seriesFor(v)
+      const s = await col().read('series', at(rd, r), rd.approx)
       const cr = compareOf(r)
-      return c.json({ ...common(rd, r, s.resolution), range: rangeOut(r, { resolution: s.resolution, interval: s.step }), points: s.points, ...(cr ? { compare: { range: rangeOut(cr), points: seriesFor(v, cr).points } } : {}) })
+      return c.json({ ...common(rd, r, s.resolution), range: rangeOut(r, { resolution: s.resolution, interval: s.step }), points: s.points, ...(cr ? { compare: { range: rangeOut(cr), points: s.compare! } } : {}) })
     },
-    routes: (c, pid) => {
+    routes: async (c, pid) => {
       const rd = reader(c, pid, OPS)
-      col().flush()
       const r = parseRange(c.req.query())
-      const { page, resolution } = views.routes(c, rd, r)
+      const { page, resolution } = await views.routes(c, rd, r)
       const { all, ...rest } = page
       return c.json({ ...common(rd, r, resolution), ...rest })
     },
-    queries: (c, pid) => {
+    queries: async (c, pid) => {
       const rd = reader(c, pid, OPS)
-      col().flush()
       const r = parseRange(c.req.query())
-      const x = views.queries(c, rd, r)
-      const store = col().store()
-      const stats = store.statsTable(r, col().opts.minuteStatsHours)
+      const x = await views.queries(c, rd, r)
       return c.json({ ...common(rd, r, x.resolution), items: x.items, page: x.page, pageSize: x.pageSize, total: x.total, pages: x.pages, sort: x.sort, order: x.order,
-        totalMs: round(store.queryTotalMs(rd.filter, r, stats)) })
+        totalMs: x.totalMs })
     },
-    query: (c, pid) => {
+    query: async (c, pid) => {
       const rd = reader(c, pid, OPS)
-      col().flush()
       const r = parseRange(c.req.query())
       const fp = c.req.param('fingerprint')!
       if (!/^[a-f0-9]{16}$/.test(fp)) throw new SepareError(404, 'not_found', 'Query fingerprint not found', { hint: 'A fingerprint is 16 hex characters; list them with GET …/analytics/queries (MCP: list_analytics_queries)' })
       // TES-358: numbers with the previous period, formatted query, callers, errors, sizes, recent runs, recommendations.
-      const full = queryDetail(col(), rd.filter, r, fp, rd.settings)
+      const { projects, ...found } = await col().read('query', { ...at(rd, r), fingerprint: fp, s: thresholds(rd) }, rd.approx)
+      const full = { ...found, ...(projects ? { projects: projects.map(({ project, ...x }) => ({ project, name: project ? app.admin.storedProject(project)?.name ?? null : '(instance)', ...x })) } : {}) }
       // TES-528: without `people`, the query's callers are their kinds only, the recent runs (request log rows with
       // addresses and labels) and the logged parameter values are left out.
       const out = rd.people ? full : {
@@ -209,36 +210,32 @@ export function registerAnalytics(http: Http, app: App, h: Helpers) {
       if (rd.filter.dims) for (const d of Object.keys(rd.filter.dims)) rd.approx.add(d, 'Query statistics are kept per dataset and fingerprint: only the recent runs and sources are filtered')
       return c.json({ ...out, filters: filtersOut(allDims(rd.filter)), resolution: out.range.resolution, approximate: rd.approx.list })
     },
-    requests: (c, pid) => {
+    requests: async (c, pid) => {
       const rd = reader(c, pid)
-      col().flush()
       const q = c.req.query()
       const r = parseRange(q)
       const num = (v: string | undefined, name: string) => { if (!v) return undefined; const n = Number(v); if (!Number.isInteger(n) || n < 0) throw new SepareError(400, 'bad_request', `${name} must be a request id`, { hint: `Pass ${name}=<id> from a request row` }); return n }
       const p = parsePaging(q, { sorts: REQUEST_SORTS, sort: 'time' })
       const after = num(q.after, 'after'), before = num(q.before, 'before')
       const lq = logQuery(q)
-      noteLogRetention(rd, lq, pid)
-      const { items, total } = col().store().requestsPage(rd.filter, lq, { ...p, after, before })
+      const [{ items, total }] = await Promise.all([col().read('requests', { f: rd.filter, q: lq, page: { offset: p.offset, pageSize: p.pageSize, sort: p.sort, order: p.order, after, before } }, rd.approx), noteLogReach(rd, lq)])
       return c.json({ ...common(rd, r, 'raw'), items, ...pageOut(p, total), nextBefore: items.length ? items[items.length - 1].id : null, latestId: items[0]?.id ?? null })
     },
-    agents: (c, pid) => {
+    agents: async (c, pid) => {
       const rd = reader(c, pid, OPS)
-      col().flush()
       const r = parseRange(c.req.query())
-      const { report, list, page } = views.agents(c, rd, r)
+      const { report, list, page } = await views.agents(c, rd, r)
       const { all, ...rest } = page
       return c.json({ ...report, ...common(rd, r, 'hour'), range: report.range, list, ...rest })
     },
     // WS-A (TES-253): alert rules with their state, firing alerts and the event history (default range 7d).
-    alerts: (c, pid) => {
+    alerts: async (c, pid) => {
       const rd = reader(c, pid, OPS)
-      col().flush()
       const q = c.req.query()
       const r = parseRange({ range: '7d', ...q })
       for (const d of Object.keys(allDims(rd.filter))) rd.approx.add(d, 'Alerts are not filtered: rules watch the whole project (or the dataset they name)')
       const p = parsePaging(q, { sorts: ['time'], sort: 'time' })
-      const summary = alertSummary(col(), rd.filter.project, r, rd.filter.scope, 100_000)
+      const summary = await alertSummary(col(), rd.filter.project, r, rd.filter.scope, 100_000)
       const page = summary.recent.slice(p.offset, p.offset + p.pageSize)
       const paging = { items: page, ...pageOut(p, summary.recent.length) }
       if (p.order === 'asc') paging.items = [...summary.recent].reverse().slice(p.offset, p.offset + p.pageSize)
@@ -247,51 +244,47 @@ export function registerAnalytics(http: Http, app: App, h: Helpers) {
       const project = app.project(rd.filter.project)
       const s = effectiveAnalytics(project.settings.analytics, limits())
       const visible = rd.filter.scope ? new Set(alertVisibleRules(col(), project.id, rd.filter.scope)) : null
-      return c.json({ ...base, rules: col().alerts.status(project).filter((x) => !visible || visible.has(x.id)), firing: summary.firing,
+      return c.json({ ...base, rules: (await col().alerts.status(project)).filter((x) => !visible || visible.has(x.id)), firing: summary.firing,
         channels: rd.filter.scope ? null : channelsOut(project.id, s.alerts.email, s.alerts.webhooks), evaluatedEveryMs: col().opts.alertMs })
     },
     // TES-362: the top values of a dimension.
-    facets: (c, pid) => {
+    facets: async (c, pid) => {
       const rd = reader(c, pid, OPS)
-      col().flush()
       const q = c.req.query()
       const r = parseRange(q)
       if (!q.dim || !isFilterDim(q.dim)) throw new SepareError(400, 'bad_request', 'Pass dim=<dimension>', { details: { dim: q.dim ?? null }, hint: `dim is one of ${GROUP_DIMS.join(', ')}` })
       if (!rd.people && q.dim === 'actor') throw noPeople('The actor facet')
       const limit = parsePaging({ pageSize: q.limit ?? '20' }, { sorts: ['count'], sort: 'count' }).pageSize
-      return c.json(facets(viewOf(rd, r), q.dim, limit))
+      return c.json(await facetsOf(rd, r, q.dim, limit))
     },
     // TES-362: metrics by any dimensions over time.
-    explore: (c, pid) => {
+    explore: async (c, pid) => {
       const rd = reader(c, pid, OPS)
-      col().flush()
       const q = c.req.query()
       const r = parseRange(q)
-      return c.json({ ...exploreOf(c, rd, r, false), slowQueryMs: rd.settings.slowQueryMs })
+      return c.json({ ...await exploreOf(c, rd, r, false), slowQueryMs: rd.settings.slowQueryMs })
     },
     // TES-983: requests of the media library's files. Only for a project: the names are its library's.
-    media: (c, pid) => {
+    media: async (c, pid) => {
       const rd = reader(c, pid)
-      col().flush()
       const r = parseRange(c.req.query())
-      return c.json({ ...common(rd, r, 'day'), ...mediaOf(c, rd, r, false) })
+      const media = await mediaOf(c, rd, r, false)
+      return c.json({ ...common(rd, r, 'day'), ...media })
     },
     // TES-363: usage per month and content per dataset.
-    usage: (c, pid) => {
+    usage: async (c, pid) => {
       const rd = reader(c, pid, OPS)
-      col().flush()
       const q = c.req.query()
       const tz = q.tz || 'UTC'
       parseRange({ range: '24h', tz })
       const months = q.months ? Number(q.months) : 13
       for (const d of Object.keys(rd.filter.dims ?? {})) rd.approx.add(d, 'Usage counts the whole project (or one dataset): this filter is not applied')
-      const u = usage(col(), rd.filter, months, tz)
+      const u = await usage(col(), rd.filter, months, tz)
       return c.json({ ...u, filters: filtersOut(allDims(rd.filter)), resolution: 'month', approximate: rd.approx.list })
     },
     // TES-363: every matching row of a view, streamed.
-    export: (c, pid) => {
+    export: async (c, pid) => {
       const rd = reader(c, pid)
-      col().flush()
       const q = c.req.query()
       const view = q.view ?? 'requests'
       if (!EXPORT_VIEWS.includes(view)) throw new SepareError(400, 'bad_request', `Unknown export view "${view}"`, { hint: `view is one of ${EXPORT_VIEWS.join(', ')}` })
@@ -300,14 +293,14 @@ export function registerAnalytics(http: Http, app: App, h: Helpers) {
     },
   }
 
-  const mediaOf = (c: Context<Env>, rd: Reader, r: ResolvedRange, all: boolean) => {
+  const mediaOf = async (c: Context<Env>, rd: Reader, r: ResolvedRange, all: boolean) => {
     const q = c.req.query()
     const list = (q.list || 'files') as MediaList
     if (!MEDIA_LISTS.includes(list)) throw new SepareError(400, 'bad_request', `list must be one of ${MEDIA_LISTS.join(', ')}`, { hint: 'files: the busiest files; large: images sent without a size; missing: addresses without a file; origins: the websites that show the files' })
     const paging = parsePaging(all ? { sort: q.sort, order: q.order } : q, { sorts: [...MEDIA_SORTS], sort: list === 'large' ? 'large' : 'requests' })
     return mediaReport({ c: col(), f: rd.filter, r, approx: rd.approx, access: rd.access! }, { list, paging, all })
   }
-  const exploreOf = (c: Context<Env>, rd: Reader, r: ResolvedRange, all: boolean) => {
+  const exploreOf = async (c: Context<Env>, rd: Reader, r: ResolvedRange, all: boolean) => {
     const q = c.req.query()
     const metrics = parseMetrics(q.metrics)
     // TES-983: files are a list of their own (kept per day, named for those who may see them).
@@ -315,7 +308,7 @@ export function registerAnalytics(http: Http, app: App, h: Helpers) {
       if (!rd.access) throw new SepareError(400, 'bad_request', 'groupBy=file is for the analytics of a project', { hint: 'Ask GET /v1/projects/<project>/analytics/explore?groupBy=file' })
       if (q.groupBy.trim() !== 'file') throw new SepareError(400, 'bad_request', 'groupBy=file stands alone', { hint: 'Group by file only; filter by dataset, source or origin' })
       const paging = parsePaging(all ? { sort: q.sort, order: q.order } : q, { sorts: [...METRICS, 'downloads', 'plays', 'key'], sort: 'requests' })
-      return { filters: filtersOut(allDims(rd.filter)), range: rangeOut(r, { resolution: 'day', interval: 86400 }), approximate: rd.approx.list, ...exploreFiles({ c: col(), f: rd.filter, r, approx: rd.approx, access: rd.access }, { metrics, paging }) }
+      return { filters: filtersOut(allDims(rd.filter)), range: rangeOut(r, { resolution: 'day', interval: 86400 }), approximate: rd.approx.list, ...await exploreFiles({ c: col(), f: rd.filter, r, approx: rd.approx, access: rd.access }, { metrics, paging }) }
     }
     const groupBy = parseGroupBy(q.groupBy, rd.instance)
     if (!rd.people && groupBy.includes('actor')) throw noPeople('Grouping by actor')
@@ -323,43 +316,58 @@ export function registerAnalytics(http: Http, app: App, h: Helpers) {
       : parsePaging(q, { sorts: [...METRICS, 'key'], sort: 'requests' })
     if (all && ![...METRICS, 'key'].includes(paging.sort)) throw new SepareError(400, 'bad_request', `sort must be one of ${[...METRICS, 'key'].join(', ')}`)
     const seriesLimit = parsePaging({ pageSize: q.seriesLimit ?? '10' }, { sorts: ['x'], sort: 'x' }).pageSize
-    return explore(viewOf(rd, r), { metrics, groupBy, paging, seriesLimit: Math.min(seriesLimit, 20) })
+    const out = await col().read('explore', { ...at(rd, r), metrics, groupBy, paging, seriesLimit: Math.min(seriesLimit, 20) }, rd.approx)
+    if (groupBy.includes('project')) for (const x of out.table.items) x.labels.project = projectLabel(app, x.group.project)
+    return out
   }
 
-  /** Requests past the log's retention (or before it started) are reported, since lists of requests cannot reach them. */
-  const noteLogRetention = (rd: Reader, lq: RequestQuery, pid: string | null) => {
+  /** A list of requests that starts before the request log is complete says so, and why. */
+  const noteLogReach = async (rd: Reader, lq: RequestQuery) => {
     if (!lq.since) return
-    const s = pid ? effectiveAnalytics(app.project(rd.filter.project!).settings.analytics, limits()) : null
-    if (s && lq.since < Date.now() - s.retentionDays * 86400_000) rd.approx.add('range', `The request log keeps ${s.retentionDays} days (settings.analytics.retentionDays) and is sampled (sampleRate ${s.sampleRate})`)
+    const { limitedBy, since, completeSince } = await col().logReach(rd.filter.project, rd.instance ? null : rd.settings.retentionDays)
+    if (since === null || lq.since >= since) return
+    const s = rd.settings
+    rd.approx.add('range', limitedBy === 'size' ? `The request log is complete since ${completeSince}: older requests were deleted because the log reached its size limit (now ${limits().analytics.maxLogGb} GB for the server). Charts and counts still cover them`
+      : `The request log keeps ${s.retentionDays} days (settings.analytics.retentionDays) and is sampled (sampleRate ${s.sampleRate})`)
+  }
+  /** Every request of an export, page by page as it is downloaded. */
+  async function* allRequests(rd: Reader, q: RequestQuery) {
+    for (let before: number | null = null; ;) {
+      const rows: RequestRow[] = await col().read('requestRows', { f: rd.filter, q, before, limit: EXPORT_ROWS })
+      yield* rows
+      if (rows.length < EXPORT_ROWS) return
+      before = rows[rows.length - 1].id
+    }
   }
 
   // ---------------------------------------------------------------------------------------------- exports (TES-363)
-  function exportResponse(c: Context<Env>, rd: Reader, r: ResolvedRange, view: string, rows?: Record<string, unknown>[]): Response {
+  async function exportResponse(c: Context<Env>, rd: Reader, r: ResolvedRange, view: string): Promise<Response> {
     const q = c.req.query()
     const format = exportFormat(q.format)
     // TES-485: exports are recorded like activity exports (the request log holds IP addresses and user agents).
     app.activity.record({ action: 'analytics.exported', category: 'data', projectId: rd.instance ? null : rd.filter.project ?? null, actor: c.get('principal'),
       target: { type: 'analytics', id: view }, details: { view, format, filters: filtersOut(allDims(rd.filter)), range: { from: new Date(r.from).toISOString(), to: new Date(r.to).toISOString() } } })
-    let items: Iterable<Record<string, unknown>>
+    let items: Iterable<Record<string, unknown>> | AsyncIterable<Record<string, unknown>>
     let header: string[] | null = null
-    if (rows) items = rows
-    else if (view === 'requests') {
+    if (view === 'requests') {
       const lq = logQuery(q)
-      noteLogRetention(rd, lq, rd.instance ? null : rd.filter.project)
-      items = col().store().iterateRequests(rd.filter, lq)
+      await noteLogReach(rd, lq)
+      // The first page before the answer starts: an error is still an error, not a broken file.
+      const rows = allRequests(rd, lq), first = await rows.next()
+      items = (async function* () { if (!first.done) { yield first.value; yield* rows } })()
       header = REQUEST_COLUMNS
-    } else if (view === 'routes') items = views.routes(c, rd, r).page.all
-    else if (view === 'queries') items = views.queries(c, rd, r).all
-    else if (view === 'agents') items = views.agents(c, rd, r).page.all
-    else if (view === 'timeseries') { const v = viewOf(rd, r); noteCubeCoverage(v); items = seriesFor(v).points.map((p) => ({ ...p, time: new Date(p.t).toISOString() })) }
-    else if (view === 'explore') items = exploreOf(c, rd, r, true).table.items as Record<string, unknown>[]
+    } else if (view === 'routes') items = (await views.routes(c, rd, r)).page.all
+    else if (view === 'queries') items = (await views.queries(c, rd, r, true)).items
+    else if (view === 'agents') items = (await views.agents(c, rd, r)).page.all
+    else if (view === 'timeseries') { items = (await col().read('series', at(rd, r), rd.approx)).points.map((p) => ({ ...p, time: new Date(p.t).toISOString() })) }
+    else if (view === 'explore') items = (await exploreOf(c, rd, r, true)).table.items as Record<string, unknown>[]
     else if (view === 'media') {
       if (!rd.access) throw new SepareError(400, 'bad_request', 'The media export is for the analytics of a project', { hint: 'Export it with GET /v1/projects/<project>/analytics/export?view=media' })
-      items = mediaOf(c, rd, r, true).items as Record<string, unknown>[]
-    } else if (view === 'usage') items = usage(col(), rd.filter, q.months ? Number(q.months) : 13, q.tz || 'UTC').items as unknown as Record<string, unknown>[]
+      items = (await mediaOf(c, rd, r, true)).items as Record<string, unknown>[]
+    } else if (view === 'usage') items = (await usage(col(), rd.filter, q.months ? Number(q.months) : 13, q.tz || 'UTC')).items as unknown as Record<string, unknown>[]
     else {
       if (!q.dim || !isFilterDim(q.dim)) throw new SepareError(400, 'bad_request', 'Pass dim=<dimension> to export facets', { hint: 'For example view=facets&dim=origin' })
-      items = facets(viewOf(rd, r), q.dim, 100_000).items
+      items = (await facetsOf(rd, r, q.dim, 100_000)).items
     }
     const project = rd.filter.project === null ? 'instance' : rd.filter.project || 'instance-traffic'
     const stamp = (t: number) => new Date(t).toISOString().slice(0, 16).replace(/[:]/g, '').replace('T', '-')
@@ -389,7 +397,7 @@ export function registerAnalytics(http: Http, app: App, h: Helpers) {
    * The settings as a reader sees them. A dataset-scoped reader gets what the alerts route shows it: only the rules
    * limited to one of its datasets, and no channels (alert email addresses, webhooks).
    */
-  const settingsOut = (pid: string, scope: string[] | null = null) => {
+  const settingsOut = async (pid: string, scope: string[] | null = null) => {
     const project = app.project(pid)
     const scoped = <T extends { alerts?: AnalyticsSettings['alerts'] }>(s: T): T => {
       if (!scope || !s.alerts) return s
@@ -398,11 +406,17 @@ export function registerAnalytics(http: Http, app: App, h: Helpers) {
     const mail = emailOf(pid)
     const collector = col()
     let storage = null
-    try { storage = collector.store().sizes(pid) } catch { /* unreadable file: report without sizes */ }
+    try {
+      const [sizes, reach] = await Promise.all([collector.read('storage', { project: pid }), collector.logReach(pid, effectiveAnalytics(project.settings.analytics, limits()).retentionDays)])
+      storage = {
+        ...sizes, erasing: collector.erasing(pid),
+        log: { bytes: reach.bytes, completeSince: reach.completeSince, limitedBy: reach.limitedBy }, // TES-994: how far back the request log reaches
+      }
+    } catch { /* the database cannot be read: report without sizes */ }
     return {
       settings: scoped(effectiveAnalytics(project.settings.analytics, limits())), stored: scoped(withoutIp(project.settings.analytics ?? {})), defaults: ANALYTICS_DEFAULTS,
       // TES-485: what the instance allows (the Studio disables settings above it).
-      limits: { maxRetentionDays: limits().analytics.maxRetentionDays, logParams: limits().analytics.logParams },
+      limits: { maxRetentionDays: limits().analytics.maxRetentionDays, logParams: limits().analytics.logParams, maxLogGb: limits().analytics.maxLogGb },
       // TES-823: how the request log keeps addresses, from the client details policy (the one place it is set).
       ip: { mode: effectiveClientDetails(app, { projectId: pid }).ip, follows: 'client_details' as const },
       instance: { enabled: collector.opts.enabled, minuteDays: collector.opts.minuteDays, hourDays: collector.opts.hourDays, maxLogRate: collector.opts.maxLogRate, flushMs: collector.opts.flushMs,
@@ -413,11 +427,11 @@ export function registerAnalytics(http: Http, app: App, h: Helpers) {
       storage,
     }
   }
-  http.get('/v1/projects/:pid/analytics/settings', (c) => {
+  http.get('/v1/projects/:pid/analytics/settings', async (c) => {
     const a = h.access(c, c.req.param('pid'))
     h.need(a, 'analytics:read')
     c.header('Cache-Control', 'no-store')
-    return c.json(settingsOut(a.projectId, a.datasets))
+    return c.json(await settingsOut(a.projectId, a.datasets))
   })
   http.patch('/v1/projects/:pid/analytics/settings', async (c) => {
     const a = h.access(c, c.req.param('pid'))
@@ -434,7 +448,7 @@ export function registerAnalytics(http: Http, app: App, h: Helpers) {
     app.admin.updateProject(a.projectId, { settings: { analytics: next } })
     col().invalidate(a.projectId)
     app.activity.record({ action: 'analytics.settings_updated', projectId: a.projectId, actor: c.get('principal'), target: { type: 'project', id: a.projectId }, details: { fields: Object.keys(patch), ...(patch.alerts ? { alertRules: patch.alerts.rules?.length ?? 0 } : {}) } })
-    return c.json(settingsOut(a.projectId))
+    return c.json(await settingsOut(a.projectId))
   })
 
   // ---------------------------------------------------------------------------------------------- alerts test (WS-A, TES-253)
@@ -454,24 +468,28 @@ export function registerAnalytics(http: Http, app: App, h: Helpers) {
   registerAnalyticsLive(http, app, h, reader) // TES-363
 
   // ---------------------------------------------------------------------------------------------- erase (WS-A, TES-252)
-  http.delete('/v1/projects/:pid/analytics', { dryRun: true }, (c) => {
+  http.delete('/v1/projects/:pid/analytics', { dryRun: true }, async (c) => {
     const a = h.access(c, c.req.param('pid'))
     h.need(a, 'admin')
     const dryRun = h.bool(c.req.query('dryRun'))
     const collector = col()
-    collector.flush() // buffered counters are written first, so the erase covers them too
-    const store = collector.store()
-    const before = store.sizes(a.projectId)
+    const before = await collector.read('storage', { project: a.projectId })
     const rows = Object.values(before.rows).reduce((x, y) => x + y, 0)
     if (dryRun) return c.json({ dryRun: true, projectId: a.projectId, rows: before.rows, total: rows, oldestRequest: before.oldestRequest })
     if (c.req.query('confirm') !== a.projectId) {
       throw new SepareError(400, 'confirmation_required', 'Pass ?confirm=<projectId> to erase this project\'s analytics', { hint: `Add ?confirm=${a.projectId}. Run with ?dryRun=1 first to see what would be erased; settings and alert rules are kept` })
     }
-    store.purge(a.projectId)
+    // TES-994: the erase runs in short steps. A large one goes on after the answer, also across a restart.
+    const complete = await Promise.race([collector.erase(a.projectId), new Promise<boolean>((r) => setTimeout(() => r(false), collector.opts.eraseWaitMs).unref())])
     app.activity.record({ action: 'analytics.erased', projectId: a.projectId, actor: c.get('principal'), target: { type: 'project', id: a.projectId }, details: { rows: before.rows, total: rows } })
-    return c.json({ erased: true, projectId: a.projectId, rows: before.rows, total: rows })
+    if (complete) return c.json({ erased: true, projectId: a.projectId, rows: before.rows, total: rows })
+    return c.json({ erased: false, erasing: true, projectId: a.projectId, rows: before.rows, total: rows,
+      hint: 'The erase goes on in the background, also after a restart of the server; requests of the project are not recorded until it is done. GET …/analytics/settings has storage.erasing while it runs' }, 202)
   })
 }
+
+/** Requests one read of an export takes from the log. */
+const EXPORT_ROWS = 1000
 
 /** Stable CSV columns of a request export (the order of the request list). */
 const REQUEST_COLUMNS = ['id', 'time', 'project', 'dataset', 'method', 'route', 'path', 'query', 'status', 'ms', 'bytes', 'requestBytes', 'cache', 'source', 'origin', 'client', 'tag', 'types',

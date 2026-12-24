@@ -44,7 +44,7 @@ export interface DatasetOperation {
 }
 
 /** The dataset detail as the caller may see it. The caller must hold content:read on the dataset (the route checks). */
-export function datasetDetail(app: App, a: Access, ds: Dataset) {
+export async function datasetDetail(app: App, a: Access, ds: Dataset) {
   const project = app.project(a.projectId)
   const admin = can(a, 'admin')
   const isDefault = project.settings.defaultDataset === ds.name
@@ -93,7 +93,7 @@ export function datasetDetail(app: App, a: Access, ds: Dataset) {
   // ---- what the optional modules add (requests: the analytics module)
   const added: Record<string, unknown> = {}
   for (const f of datasetFields()) {
-    const r = f.read(app, a, ds)
+    const r = await f.read(app, a, ds)
     if ('value' in r) added[f.field] = r.value
     else { added[f.field] = null; unavailable.push({ field: f.field, reason: r.unavailable }) }
   }

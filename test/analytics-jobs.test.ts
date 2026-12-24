@@ -62,13 +62,13 @@ test('while the module is off the jobs do no work; once it is on they compact, e
     const again = newBatch()
     again.raw.push(row(30, 'old2'))
     store.write(again)
-    c.compactIdle()
+    await c.compactIdle()
     assert.deepEqual(rids(), ['new', 'old2'])
   } finally {
     setModuleDefaults(defaults)
   }
   // Off again: the retention job compacts by itself.
-  c.compactIdle()
+  await c.compactIdle()
   assert.deepEqual(rids(), ['new'])
 })
 

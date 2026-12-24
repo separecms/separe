@@ -20,8 +20,7 @@ import type { Action } from '../content/types.ts'
 import { saveFormSettings } from '../forms/settings.ts' // 0.17
 import type { Structure } from '../structure/types.ts'
 import { structureService } from '../structure/service.ts'
-import { analytics } from '../analytics/index.ts' // WS-N
-import { generateDemoHistory } from '../analytics/demo.ts' // WS-N
+import { writeDemoAnalytics } from '../analytics/demo.ts' // WS-N
 import type { DemoMediaFile } from '../analytics/demo-media.ts' // TES-983
 import { mediaLibrary, parseListQuery } from '../media/library.ts'
 import { fileVisibility } from '../media/visibility.ts'
@@ -1376,13 +1375,8 @@ async function seedDemo(app: App, opts: { quiet?: boolean; previewSecret?: strin
 
   // WS-N: synthetic analytics (website, Studio, agent, forms, bots), so the Analytics charts are not empty. 0.32: 31 days in
   // detail and about five months more per hour, with sources, tags and the daily content snapshot (usage by month).
-  let requests = 0
-  {
-    const col = analytics(app)
-    requests = generateDemoHistory(col.store(), { projectId: project.id, tokens: { read: { id: read.token.id, label: read.token.label }, agent: { id: agentTok.id, label: agentTok.label }, forms: { id: forms.token.id, label: forms.token.label } },
+  const requests = await writeDemoAnalytics(app, { projectId: project.id, tokens: { read: { id: read.token.id, label: read.token.label }, agent: { id: agentTok.id, label: agentTok.label }, forms: { id: forms.token.id, label: forms.token.label } },
       users: [{ id: owner.id, email: owner.email }], days: 31, historyDays: 160, content: contentSnapshot(app, project.id), files: demoMediaFiles(app, ctx) })
-    col.close()
-  }
   // 0.34 (TES-365): an activity history (Studio editors, an MCP agent, an automation, a plugin, denied attempts, a bulk publish).
   const activityEvents = generateDemoActivity(app, { projectId: project.id, owner: { id: owner.id, email: owner.email }, agent: { id: agentTok.id, label: agentTok.label },
     readToken: { id: read.token.id, label: read.token.label } })

@@ -7,7 +7,7 @@
 import type { Collector } from './collector.ts'
 import type { Project } from '../store/types.ts'
 import { ALERT_DEFAULTS, effectiveAnalytics, type AlertMetric, type AlertRule, type AlertSettings } from './settings.ts'
-import type { AlertEventRow, AlertStateRow } from './store.ts'
+import type { AlertEventRow, AlertStateRow, Range } from './reads.ts'
 import { analyticsAlertEmail } from '../email/templates.ts'
 import { emailEach } from '../channels/email.ts'
 
@@ -58,9 +58,9 @@ export class Alerts {
   }
 
   /** The value a rule watches, over its window ending at `now`; null when the window has too few requests. */
-  measure(project: string, rule: AlertRule, now = Date.now()): number | null {
+  async measure(project: string, rule: AlertRule, now = Date.now()): Promise<number | null> {
     const { windowMinutes, minRequests } = withDefaults(rule)
-    const t = this.#c.store().totals({ project, scope: null, dataset: rule.dataset, group: rule.group }, { from: now - windowMinutes * 60_000, to: now }, 'rollup_minute')
+    const t = await this.#c.engine.read('alertWindow', { f: { project, scope: null, dataset: rule.dataset, group: rule.group }, r: { from: now - windowMinutes * 60_000, to: now } })
     if (rule.metric === 'server_errors') return t.s5
     if (t.requests < Math.max(1, minRequests)) return null
     return rule.metric === 'error_rate' ? (t.s4 + t.s5) / t.requests : t.p95
@@ -68,52 +68,52 @@ export class Alerts {
 
   /** Evaluate every project's rules now; resolves when notifications were handed to the mailer and the webhook outbox. */
   async evaluate(now = Date.now()): Promise<AlertEvent[]> {
-    const store = this.#c.store()
+    const engine = this.#c.engine
     const events: AlertEvent[] = []
     const sends: Promise<unknown>[] = []
     for (const project of this.#c.app.admin.listProjects()) {
       const s = effectiveAnalytics(project.settings.analytics)
       const rules = s.alerts.rules
-      const states = new Map(store.alertStates(project.id).map((r) => [r.rule, r]))
-      if (!rules.length) { if (states.size) store.pruneAlertStates(project.id, []); continue }
+      const states = new Map((await engine.read('alertStates', { project: project.id })).map((r) => [r.rule, r]))
+      if (!rules.length) { if (states.size) await engine.keepAlertStates(project.id, []); continue }
       for (const rule of rules) {
         if (rule.enabled === false) continue
         const { windowMinutes, cooldownMinutes } = withDefaults(rule)
-        const value = this.measure(project.id, rule, now)
+        const value = await this.measure(project.id, rule, now)
         const breached = value !== null && value >= rule.threshold
         const prev = states.get(rule.id)
         const firing = prev?.state === 'firing'
         const base = { ts: now, project: project.id, rule: rule.id, label: ruleLabel(rule), metric: rule.metric, value, threshold: rule.threshold, window: windowMinutes }
         if (breached && !firing) {
           const send = !prev?.notified || now - prev.notified >= cooldownMinutes * 60_000
-          const id = store.addAlertEvent({ ...base, kind: 'fired', notified: send ? null : JSON.stringify({ suppressed: 'cooldown' }) })
-          store.setAlertState({ project: project.id, rule: rule.id, state: 'firing', since: now, value, checked: now, notified: send ? now : prev?.notified ?? null })
+          const id = await engine.addAlertEvent({ ...base, kind: 'fired', notified: send ? null : JSON.stringify({ suppressed: 'cooldown' }) })
+          await engine.setAlertState({ project: project.id, rule: rule.id, state: 'firing', since: now, value, checked: now, notified: send ? now : prev?.notified ?? null })
           const ev = toEvent({ id, ...base, kind: 'fired', notified: null })
           events.push(ev)
           if (send) sends.push(this.#send(project, s.alerts, ev))
         } else if (!breached && firing) {
           // A resolution is sent when the firing was (cooldown-suppressed firings resolve quietly).
           const send = !!prev!.notified && prev!.notified >= prev!.since
-          const id = store.addAlertEvent({ ...base, kind: 'resolved', notified: null })
-          store.setAlertState({ project: project.id, rule: rule.id, state: 'ok', since: now, value, checked: now, notified: prev!.notified })
+          const id = await engine.addAlertEvent({ ...base, kind: 'resolved', notified: null })
+          await engine.setAlertState({ project: project.id, rule: rule.id, state: 'ok', since: now, value, checked: now, notified: prev!.notified })
           const ev = toEvent({ id, ...base, kind: 'resolved', notified: null })
           events.push(ev)
           if (send) sends.push(this.#send(project, s.alerts, ev))
         } else {
-          store.setAlertState({ project: project.id, rule: rule.id, state: firing ? 'firing' : 'ok', since: prev?.since ?? now, value, checked: now, notified: prev?.notified ?? null })
+          await engine.setAlertState({ project: project.id, rule: rule.id, state: firing ? 'firing' : 'ok', since: prev?.since ?? now, value, checked: now, notified: prev?.notified ?? null })
         }
       }
-      if ([...states.keys()].some((k) => !rules.some((r) => r.id === k))) store.pruneAlertStates(project.id, rules.map((r) => r.id))
+      if ([...states.keys()].some((k) => !rules.some((r) => r.id === k))) await engine.keepAlertStates(project.id, rules.map((r) => r.id))
     }
     await Promise.all(sends)
     return events
   }
 
   /** Rules of a project with their current state. */
-  status(project: Project): AlertStatus[] {
+  async status(project: Project): Promise<AlertStatus[]> {
     const s = effectiveAnalytics(project.settings.analytics)
     let states = new Map<string, AlertStateRow>()
-    try { states = new Map(this.#c.store().alertStates(project.id).map((r) => [r.rule, r])) } catch { /* unreadable file: rules without state */ }
+    try { states = new Map((await this.#c.read('alertStates', { project: project.id })).map((r) => [r.rule, r])) } catch { /* unreadable file: rules without state */ }
     return s.alerts.rules.map((r) => {
       const d = withDefaults(r)
       const st = states.get(r.id)
@@ -127,8 +127,8 @@ export class Alerts {
   }
 
   /** Recent fired / resolved events (one project, or every project when null). */
-  events(project: string | null, opts: { since?: number; limit?: number } = {}): AlertEvent[] {
-    return this.#c.store().alertEvents(project, opts).map(toEvent)
+  async events(project: string | null, opts: { since?: number; limit?: number } = {}): Promise<AlertEvent[]> {
+    return (await this.#c.read('alertEvents', { project, ...opts })).map(toEvent)
   }
 
   /** Send a test notification to the configured channels (nothing is recorded as an alert). */
@@ -144,7 +144,7 @@ export class Alerts {
     // TES-460: during heavy maintenance of analytics.db the note waits for the end of the run (checked every 5 s, up to an hour).
     const write = (tries: number) => {
       if (this.#c.writesPaused() && tries < 720) { setTimeout(() => write(tries + 1), 5000).unref(); return }
-      try { this.#c.store().setAlertNotified(ev.id, JSON.stringify(notified)) } catch { /* closed meanwhile */ }
+      if (!this.#c.closed) void (async () => this.#c.engine.setAlertNotified(ev.id, JSON.stringify(notified)))().catch(() => { /* closed meanwhile */ })
     }
     write(0)
   }
@@ -176,4 +176,28 @@ function toEvent(r: AlertEventRow): AlertEvent {
   let notified: Record<string, unknown> | null = null
   if (r.notified) { try { notified = JSON.parse(r.notified) } catch { /* keep null */ } }
   return { id: r.id, time: new Date(r.ts).toISOString(), project: r.project, rule: r.rule, label: r.label ?? r.rule, metric: r.metric as AlertMetric, kind: r.kind as 'fired' | 'resolved', value: r.value, threshold: r.threshold, windowMinutes: r.window, notified }
+}
+
+/** WS-A (TES-253): alerts firing now and the fired / resolved events of the range (one project, or all when null). */
+export async function alertSummary(c: Collector, project: string | null, r: Range, scope: string[] | null = null, limit = 10): Promise<{ firing: (AlertStatus & { project: string; projectName: string })[]; recent: AlertEvent[] }> {
+  if (project === '') return { firing: [], recent: [] }
+  try {
+    const projects = project === null ? c.app.admin.listProjects() : [c.app.admin.project(project)].filter((p) => !!p)
+    const names = new Map(projects.map((p) => [p.id, p.name]))
+    // Dataset-scoped readers only see rules limited to one of their datasets (other rules count traffic they cannot read).
+    const visibleRules = scope && project !== null ? new Set(alertVisibleRules(c, project, scope)) : null
+    const states = await Promise.all(projects.map((p) => c.alerts.status(p)))
+    const firing = projects.flatMap((p, i) => states[i].filter((x) => x.state === 'firing' && (!visibleRules || visibleRules.has(x.id))).map((x) => ({ ...x, project: p.id, projectName: p.name })))
+    const recent = (await c.alerts.events(project, { since: r.from, limit: visibleRules ? 500 : limit })).filter((e) => !visibleRules || visibleRules.has(e.rule)).slice(0, limit)
+      .map((e) => (project === null ? { ...e, projectName: names.get(e.project) ?? null } : e))
+    return { firing, recent }
+  } catch {
+    return { firing: [], recent: [] }
+  }
+}
+
+/** Ids of the rules a dataset-scoped reader may see: those limited to one of the reader's datasets. */
+export function alertVisibleRules(c: Collector, project: string, scope: string[]): string[] {
+  const p = c.app.admin.project(project)
+  return (p?.settings.analytics?.alerts?.rules ?? []).filter((r) => r.dataset && scope.includes(r.dataset)).map((r) => r.id)
 }

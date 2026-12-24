@@ -37,7 +37,7 @@ import { zipNames, zipStream, MAX_ZIP_BYTES, MAX_ZIP_ENTRIES, type ZipEntry } fr
 import { nowIso } from '../lib/ids.ts'
 import { assetEventGroup } from '../webhooks/assets.ts' // TES-544
 import { chainIds, earlierVersions, headOf, versionIds } from './versions.ts' // TES-545
-import { needTraffic, trafficFor } from './traffic.ts' // TES-983
+import { needTraffic, trafficFor, type LibraryTraffic } from './traffic.ts' // TES-983
 import { documentTitle } from '../schema/title.ts'
 import type { TypeDef } from '../schema/types.ts'
 import { baseOf } from '../lib/names.ts'
@@ -196,6 +196,8 @@ const COPY_FIELDS = ['title', 'altText', 'altTextI18n', 'description', 'tags', '
 const IMAGE_ONLY = new Set(['hotspot', 'crop'])
 const exifCache = new Map<string, ExifSummary | null>()
 
+const byTraffic = (q: ListQuery) => q.usage === 'unrequested' || q.paging.sort === 'requests'
+
 class MediaLibrary {
   app: App
   constructor(app: App) { this.app = app }
@@ -259,8 +261,14 @@ class MediaLibrary {
     return docs.map((d) => ({ ...d, ...shown(d), kind: kindOf(String(d.mimeType)), usageCount: this.usageCount(ctx, d._id), uploadedBy: name(uploaders.get(d._id)), ...(suggested.has(d._id) ? { suggestedTags: suggested.get(d._id) } : {}) }))
   }
 
-  list(ctx: Ctx, q: ListQuery) {
+  /** The list with what it needs of the files' traffic (the sort by requests, the files nobody asks for). */
+  async listWithTraffic(ctx: Ctx, q: ListQuery) {
     this.needRead(ctx)
+    return this.list(ctx, q, byTraffic(q) ? await needTraffic(this.app, ctx).library(this.app, ctx) : null)
+  }
+  list(ctx: Ctx, q: ListQuery, traffic: LibraryTraffic | null = null) {
+    this.needRead(ctx)
+    if (byTraffic(q) && !traffic) throw new Error('This list needs the traffic of the files: use listWithTraffic')
     const from = parseDateBound(q.from, false), to = parseDateBound(q.to, true)
     const uploaders = assetUploaders(this.app.admin.db, ctx.ds.id)
     const every = this.assets(ctx)
@@ -284,7 +292,6 @@ class MediaLibrary {
     }
     // TES-983: how often each file was asked for. An earlier version counts with the file in use.
     const get = libraryGet(this.app.store.load(ctx.ds))
-    const traffic = q.usage === 'unrequested' || q.paging.sort === 'requests' ? needTraffic(this.app, ctx).library(this.app, ctx) : null
     const withVersions = (d: Doc) => [d, ...earlierVersions(get, d)]
     const requests = traffic && new Map(all.map((d) => [d._id, traffic.requests(withVersions(d))]))
     // Only files that were there the whole period; nothing is said before anything is recorded.
@@ -387,7 +394,7 @@ class MediaLibrary {
     out.versions = this.versions(ctx, d) // TES-545
     // TES-983: who asked for it, for callers who read analytics (the module is on). Earlier versions count with it.
     const traffic = trafficFor(this.app, ctx)
-    if (traffic) out.traffic = traffic.file(this.app, ctx, [d, ...earlierVersions(libraryGet(raw), d)])
+    if (traffic) out.traffic = await traffic.file(this.app, ctx, [d, ...earlierVersions(libraryGet(raw), d)])
     if (opts.history !== false) {
       const name = this.#uploaderNames(ctx)
       out.history = this.app.store.history(ctx.ds, id, 50).map((r) => ({ rev: r.rev, kind: r.kind, createdAt: r.createdAt, author: name(r.author), agent: r.agent ?? null }))

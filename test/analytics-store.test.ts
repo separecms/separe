@@ -55,14 +55,15 @@ test('compact deletes rows past their retention in every table, per project, and
   store.close()
 })
 
-test('compact reads no table when there is nothing to delete: every statement is an index or key range', () => {
+test('compact reads no big table: every statement is an index or key range', () => {
   const store = new AnalyticsStore(':memory:')
   const seen: string[] = []
   const prepare = store.db.prepare.bind(store.db)
   store.db.prepare = ((sql: string) => { seen.push(sql); return prepare(sql) }) as typeof store.db.prepare
   const b = newBatch()
   hourly(b, 'p1', Math.floor(Date.now() / 1000 / HOUR) * HOUR)
-  b.raw.push(raw({}))
+  hourly(b, 'p1', Math.floor(Date.now() / 1000 / HOUR) * HOUR - 401 * 24 * HOUR) // something to delete: the deletes themselves are checked too
+  b.raw.push(raw({}), raw({ ts: Date.now() - 8 * 86400_000 }))
   store.write(b)
   seen.length = 0
   store.compact({ now: Date.now(), rawDays: () => 7, minuteDays: 30, hourDays: 400 })
@@ -77,6 +78,7 @@ test('compact reads no table when there is nothing to delete: every statement is
     }
   }
   assert.ok(seen.some((s) => /DELETE FROM dim_hour/.test(s)) && seen.some((s) => /DELETE FROM route_hour/.test(s)), 'the statements were seen')
+  assert.ok(seen.some((s) => /DELETE FROM requests/.test(s)))
   assert.deepEqual(scans, [])
   store.close()
 })
@@ -118,6 +120,7 @@ test('sizes() counts every row purge() erases, in every table with project rows 
   }
   // Every table with a project column, read from the file itself (not from the store's own list).
   const tables = (store.db.prepare("SELECT name FROM sqlite_master WHERE type = 'table'").all() as { name: string }[]).map((x) => x.name)
+    .filter((t) => t !== 'request_log') // the size of the log, not data of the project
     .filter((t) => (store.db.prepare(`PRAGMA table_info(${t})`).all() as { name: string }[]).some((c) => c.name === 'project'))
   const count = (t: string, p: string) => Number((store.db.prepare(`SELECT count(*) n FROM ${t} WHERE project = ?`).get(p) as { n: number }).n)
   const before = Object.fromEntries(tables.map((t) => [t, count(t, 'p1')]))
@@ -126,6 +129,7 @@ test('sizes() counts every row purge() erases, in every table with project rows 
   store.purge('p1')
   const erased = Object.fromEntries(tables.map((t) => [t, before[t] - count(t, 'p1')]))
   assert.deepEqual(Object.fromEntries(Object.entries(sizes.rows).sort()), Object.fromEntries(Object.entries(erased).sort()))
+  assert.equal(count('request_log', 'p1'), 0, 'forgotten with the log')
   assert.ok(tables.every((t) => count(t, 'p1') === 0) && count('dim_hour', 'p2') > 0, 'p1 is gone, p2 stays')
   store.close()
 })

@@ -185,9 +185,8 @@ export async function listAllTraffic(app: App, q: Record<string, string | undefi
   requireModule(app, 'analytics') // all traffic is the analytics request log
   const col = analytics(app)
   if (col.closed || !col.opts.enabled) throw new SepareError(503, 'analytics_unavailable', 'Analytics is not recording on this server', { hint: 'All traffic reads the analytics request log; switch back to security traffic (all=false)' })
-  col.flush()
   const { dims, ignored } = allTrafficDims(q)
-  const page = col.store().requestsPage({ project: null, scope: null, dims }, { since: range.from, until: range.to }, { offset: p.offset, pageSize: p.pageSize, sort: 'time', order: p.order })
+  const page = await col.read('requests', { f: { project: null, scope: null, dims }, q: { since: range.from, until: range.to }, page: { offset: p.offset, pageSize: p.pageSize, sort: 'time', order: p.order } })
   const lists = securityLog(app).lists()
   const events = page.items.map((r) => requestEvent(r, lists))
   const hosts = q.hostNames === 'false' ? {} : await hostNames(app, events.map((e) => e.ip ?? ''))

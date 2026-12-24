@@ -142,9 +142,9 @@ registerToolProvider((tc) => {
         ...pagingProps(SORTS, LIST_PAGE.defaultPageSize, LIST_PAGE.maxPageSize), dataset,
         suggested: { type: 'boolean', description: 'With AI tags waiting' },
       }),
-      run: (a: Obj, ctx) => {
+      run: async (a: Obj, ctx) => {
         if (a.kind === 'image') a = { ...a, kind: ['image', 'vector'] }
-        const r = lib.list(ctx, parseListQuery(a))
+        const r = await lib.listWithTraffic(ctx, parseListQuery(a))
         return { assets: r.assets.map(summary), page: r.page, pageSize: r.pageSize, total: r.total, pages: r.pages, sort: r.sort, order: r.order, facets: r.facets, ...(r.traffic ? { traffic: r.traffic } : {}) }
       },
     },

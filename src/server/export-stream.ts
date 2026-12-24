@@ -28,7 +28,8 @@ export function flattenRow(row: Record<string, unknown>): Record<string, unknown
 
 export interface ExportOptions {
   format: string
-  items: Iterable<Record<string, unknown>>
+  /** An async list is read as the reader pulls, too. */
+  items: Iterable<Record<string, unknown>> | AsyncIterable<Record<string, unknown>>
   /** CSV columns; default the first row's keys after flattening. */
   header?: string[] | null
   /** The fields of the JSON envelope before `items`. */
@@ -43,17 +44,17 @@ export function exportResponse(o: ExportOptions): Response {
   const f = EXPORT_FORMATS[o.format]
   const flat = o.flatten ?? flattenRow
   const enc = new TextEncoder()
-  const it = o.items[Symbol.iterator]()
+  const it = Symbol.asyncIterator in o.items ? o.items[Symbol.asyncIterator]() : o.items[Symbol.iterator]()
   let header = o.header ?? null
   let first = true
   let done = false
   const stream = new ReadableStream<Uint8Array>({
-    pull(controller) {
+    async pull(controller) {
       if (done) return
       let chunk = ''
       if (first && o.format === 'json') chunk += `{${Object.entries(o.meta).map(([k, v]) => `${JSON.stringify(k)}:${JSON.stringify(v)},`).join('')}"items":[`
       for (let i = 0; i < 500; i++) {
-        const n = it.next()
+        const next = it.next(), n = next instanceof Promise ? await next : next
         if (n.done) { done = true; break }
         if (o.format === 'csv') {
           const row = flat(n.value)
@@ -71,7 +72,7 @@ export function exportResponse(o: ExportOptions): Response {
       if (chunk) controller.enqueue(enc.encode(chunk))
       if (done) controller.close()
     },
-    cancel() { done = true; try { it.return?.() } catch { /* closed */ } },
+    async cancel() { done = true; try { await it.return?.() } catch { /* closed */ } },
   })
   return new Response(stream, { status: 200, headers: { 'content-type': f.type, 'content-disposition': `attachment; filename="${o.filename}"`, 'cache-control': 'no-store', ...o.headers } })
 }

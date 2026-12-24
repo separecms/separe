@@ -5,6 +5,7 @@
 import type { DatabaseSync } from 'node:sqlite'
 import { stmt } from '../store/sqlite/db.ts'
 import { OTHER, dimSql, type FilterDim } from './filters.ts'
+import type { Steps, Work } from './sqlite/steps.ts'
 import type { Filter, Range } from './store.ts'
 
 export const DAY = 86400
@@ -68,33 +69,38 @@ function fold(db: DatabaseSync, t: Table, where: string, args: (string | number)
   stmt(db, `DELETE FROM ${t} WHERE ${where}`).run(...args)
 }
 
-/** Keep the busiest files, missing addresses and file and website pairs of one project day; the rest becomes "(other)". */
-export function trimMediaDay(db: DatabaseSync, project: string, day: number, caps: { files: number; missing: number; pairs: number } = MEDIA_CAPS): void {
+/**
+ * Keep the busiest files, missing addresses and file and website pairs of one project day; the rest becomes "(other)".
+ * TES-994: in steps. What is folded was the least busy, so a run that stopped in the middle picks the same rest again.
+ */
+export function* trimMediaDay(steps: Steps, project: string, day: number, caps: { files: number; missing: number; pairs: number } = MEDIA_CAPS): Work {
+  const db = steps.db
+  const each = function* <T>(kind: string, rest: T[], f: (r: T) => void): Work {
+    let i = 0
+    if (rest.length) yield* steps.all(kind, (n) => { const part = rest.slice(i, i + n); i += part.length; part.forEach(f); return i < rest.length ? n : 0 })
+  }
   for (const [missing, cap] of [[0, caps.files], [1, caps.missing]]) {
     // The Studio's own previews do not make a file busy.
     const rest = stmt(db, `SELECT dataset, file FROM file_day WHERE project = ? AND bucket = ? AND missing = ? AND file <> ? GROUP BY dataset, file
       ORDER BY sum(CASE WHEN source = 'studio' THEN 0 ELSE n END) DESC, sum(bytes) DESC, dataset, file LIMIT -1 OFFSET ?`).all(project, day, missing, OTHER, cap) as { dataset: string; file: string }[]
     const where = 'project = ? AND bucket = ? AND dataset = ? AND file = ? AND missing = ?'
-    for (const r of rest) for (const t of ['file_day', 'file_origin_day'] as const) fold(db, t, where, [project, day, r.dataset, r.file, missing], { file: OTHER })
+    yield* each('media files', rest, (r) => { for (const t of ['file_day', 'file_origin_day'] as const) fold(db, t, where, [project, day, r.dataset, r.file, missing], { file: OTHER }) })
   }
   const pairs = stmt(db, `SELECT dataset, file, missing, origin FROM file_origin_day WHERE project = ? AND bucket = ? AND origin <> ? ORDER BY n DESC, bytes DESC, dataset, file, origin LIMIT -1 OFFSET ?`)
     .all(project, day, OTHER, caps.pairs) as { dataset: string; file: string; missing: number; origin: string }[]
-  for (const r of pairs) fold(db, 'file_origin_day', 'project = ? AND bucket = ? AND dataset = ? AND file = ? AND missing = ? AND origin = ?', [project, day, r.dataset, r.file, r.missing, r.origin], { by: OTHER })
+  yield* each('media pairs', pairs, (r) => fold(db, 'file_origin_day', 'project = ? AND bucket = ? AND dataset = ? AND file = ? AND missing = ? AND origin = ?', [project, day, r.dataset, r.file, r.missing, r.origin], { by: OTHER }))
 }
 
-/** Retention (with the other totals) and the caps of the days that are over. Inside the store's transaction. */
-export function compactMedia(db: DatabaseSync, o: { now: number; cut: number; projects: (table: string) => string[]; meta: (k: string) => string | null; setMeta: (k: string, v: string) => void }): void {
-  for (const t of ['file_day', 'file_origin_day'] as const) for (const p of o.projects(t)) stmt(db, `DELETE FROM ${t} WHERE project = ? AND bucket < ?`).run(p, o.cut)
+/** The caps of the days that are over, once a day (retention deletes the old rows with those of the other tables). */
+export function* compactMedia(steps: Steps, o: { now: number; projects: () => string[]; meta: (k: string) => string | null; setMeta: (k: string, v: string) => void }): Work {
   const today = dayOf(o.now)
   const from = Number(o.meta('media_trimmed') ?? 0)
   if (from >= today) return
-  // Once a day: rows of `file_seen` have no index on the day.
-  stmt(db, 'DELETE FROM file_seen WHERE last < ?').run(o.cut)
-  for (const p of o.projects('file_day')) {
+  for (const p of o.projects()) {
     // One day back: a flush at midnight can still have written to the day before.
-    for (const d of stmt(db, 'SELECT DISTINCT bucket FROM file_day WHERE project = ? AND bucket >= ? AND bucket < ?').all(p, from - DAY, today) as { bucket: number }[]) trimMediaDay(db, p, d.bucket)
+    for (const d of stmt(steps.db, 'SELECT DISTINCT bucket FROM file_day WHERE project = ? AND bucket >= ? AND bucket < ?').all(p, from - DAY, today) as { bucket: number }[]) { yield* trimMediaDay(steps, p, d.bucket); yield* steps.breathe() }
   }
-  o.setMeta('media_trimmed', String(today))
+  steps.tx(() => o.setMeta('media_trimmed', String(today)))
 }
 
 // ------------------------------------------------------------------------------------------------ reads
@@ -145,7 +151,8 @@ export function studioTotals(db: DatabaseSync, x: MediaWhere): FileCounts {
   const w = where({ ...x, f: { ...x.f, dims: x.f.dims?.dataset ? { dataset: x.f.dims.dataset } : {} } }, 'file_day', { studio: true })
   return stmt(db, `SELECT ${COLS} FROM file_day WHERE ${w.sql}`).get(...w.args) as unknown as FileCounts
 }
-export function mediaByFile(db: DatabaseSync, x: MediaWhere): (FileCounts & { dataset: string; file: string; missing: number; lastDay: number })[] {
+export type MediaByFile = FileCounts & { dataset: string; file: string; missing: number; lastDay: number }
+export function mediaByFile(db: DatabaseSync, x: MediaWhere): MediaByFile[] {
   const t = tableFor(x.f), w = where(x, t)
   return stmt(db, `SELECT dataset, file, missing, max(bucket) AS lastDay, ${COLS} FROM ${t} WHERE ${w.sql} GROUP BY dataset, file, missing`).all(...w.args) as never
 }
@@ -159,7 +166,8 @@ export function mediaBySource(db: DatabaseSync, x: MediaWhere): (FileCounts & { 
   return stmt(db, `SELECT source, ${COLS} FROM file_day WHERE ${w.sql} GROUP BY source ORDER BY n DESC, source`).all(...w.args) as never
 }
 /** Per website, and per website and file. The filters of the source do not apply: every row is a website's. */
-export function mediaByOrigin(db: DatabaseSync, x: MediaWhere): (FileCounts & { origin: string; dataset: string; file: string; missing: number })[] {
+export type MediaByOrigin = FileCounts & { origin: string; dataset: string; file: string; missing: number }
+export function mediaByOrigin(db: DatabaseSync, x: MediaWhere): MediaByOrigin[] {
   const w = where(x, 'file_origin_day')
   return stmt(db, `SELECT origin, dataset, file, missing, ${COLS} FROM file_origin_day WHERE ${w.sql} GROUP BY origin, dataset, file, missing ORDER BY sum(n) DESC, origin, dataset, file`).all(...w.args) as never
 }

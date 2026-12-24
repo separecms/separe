@@ -6,10 +6,8 @@
 import { toCsv } from '../lib/csv.ts'
 import { redactParam } from '../lib/redact.ts' // TES-687: the one redactor of the logs
 import { SepareError, badRequest } from '../lib/errors.ts'
-import type { Collector } from './collector.ts'
-import type { EffectiveAnalytics } from './settings.ts'
-import { ratio, round, type AnalyticsStore, type CubeDim, type Filter, type Range, type Totals } from './store.ts'
-import type { AlertEvent, AlertStatus } from './alerts.ts'
+import { ratio, round, type AnalyticsStore, type CubeDim, type Filter, type Totals } from './store.ts'
+import type { Thresholds } from './reads.ts' // TES-994
 import { recommend } from './recommend.ts' // TES-358
 import { formatGroq, groqParamNames } from '../query/format.ts' // TES-358
 import { Approx, LOG_ONLY_DIMS, alignOffset, compareOf, previousOf, rangeOut as rangeJson, usedDims, type ResolvedRange } from './filters.ts' // TES-362
@@ -18,8 +16,10 @@ export { RANGES, parseRange } from './filters.ts'
 export type { ResolvedRange } from './filters.ts'
 
 // ------------------------------------------------------------------------------------------------ TES-362: the view
-/** What every report needs: the collector, the reader's filter, the range and where filters could not be applied. */
-export interface View { c: Collector; f: Filter; r: ResolvedRange; approx: Approx }
+/** How long the rollups per minute reach (days) and the statistics per minute (hours). */
+export interface ReadOptions { minuteDays: number; minuteStatsHours: number }
+/** What every report needs: the store it reads, the reader's filter, the range and where filters could not be applied. */
+export interface View { store: AnalyticsStore; opts: ReadOptions; f: Filter; r: ResolvedRange; approx: Approx }
 
 /** True when the filter needs the filterable rollups (any dimension beyond one dataset, group or actor kind). */
 export const filtered = (f: Filter): boolean => !!f.dims && usedDims(f.dims).length > 0
@@ -36,31 +36,31 @@ export function noteCubeCoverage(v: View) {
 
 /** The rollup tables for a range: the 0.31 rollups for unfiltered views, the filterable ones otherwise. */
 function tables(v: View, r: ResolvedRange) {
-  const store = v.c.store()
+  const store = v.store
   if (filtered(v.f)) {
-    const t = store.cubeTable(r, r.step, v.c.opts.minuteStatsHours)
+    const t = store.cubeTable(r, r.step, v.opts.minuteStatsHours)
     return { cube: true as const, table: t, step: Math.max(r.step, t === 'dim_hour' ? 3600 : 60), resolution: t === 'dim_minute' ? 'minute' : 'hour' }
   }
-  const t = store.rollupTable(r, r.step, v.c.opts.minuteDays)
+  const t = store.rollupTable(r, r.step, v.opts.minuteDays)
   return { cube: false as const, table: t, step: Math.max(r.step, t === 'rollup_hour' ? 3600 : 60), resolution: t === 'rollup_minute' ? 'minute' : 'hour' }
 }
 
 export function totalsFor(v: View, r: ResolvedRange = v.r): Totals {
   const t = tables(v, r)
-  return t.cube ? v.c.store().cubeTotals(v.f, r, t.table) : v.c.store().totals(v.f, r, t.table)
+  return t.cube ? v.store.cubeTotals(v.f, r, t.table) : v.store.totals(v.f, r, t.table)
 }
 
 export function seriesFor(v: View, r: ResolvedRange = v.r) {
   const t = tables(v, r)
   const off = alignOffset(r, t.step)
-  return { points: t.cube ? v.c.store().cubeSeries(v.f, r, t.table, t.step, off) : v.c.store().timeseries(v.f, r, t.table, t.step, off), resolution: t.resolution, step: t.step }
+  return { points: t.cube ? v.store.cubeSeries(v.f, r, t.table, t.step, off) : v.store.timeseries(v.f, r, t.table, t.step, off), resolution: t.resolution, step: t.step }
 }
 
 const BY_COL: Record<string, CubeDim | 'project'> = { grp: 'grp', principal: 'principal', dataset: 'dataset', project: 'project' }
 export function breakdownFor(v: View, by: 'grp' | 'principal' | 'dataset' | 'project') {
   const t = tables(v, v.r)
-  if (!t.cube) return v.c.store().breakdown(v.f, v.r, t.table, by)
-  return v.c.store().cubeGroup(v.f, v.r, t.table, [BY_COL[by]] as CubeDim[]).map((x) => ({ key: String(x.key[by]), requests: x.metrics.requests, errors: x.metrics.errors, s5: x.metrics.s5,
+  if (!t.cube) return v.store.breakdown(v.f, v.r, t.table, by)
+  return v.store.cubeGroup(v.f, v.r, t.table, [BY_COL[by]] as CubeDim[]).map((x) => ({ key: String(x.key[by]), requests: x.metrics.requests, errors: x.metrics.errors, s5: x.metrics.s5,
     avgMs: x.metrics.avgMs, p50: x.metrics.p50, p95: x.metrics.p95, bytes: x.metrics.bytes, cacheHitRatio: x.metrics.cacheHitRatio }))
 }
 
@@ -69,8 +69,8 @@ export function breakdownFor(v: View, by: 'grp' | 'principal' | 'dataset' | 'pro
  * that are set, most requests first, at most `limit` each. TES-508: one read of the rows for every list.
  */
 export function topValues(v: View, lists: { dim: CubeDim; limit: number }[]) {
-  const store = v.c.store()
-  const t = store.cubeTable(v.r, v.r.step, v.c.opts.minuteStatsHours)
+  const store = v.store
+  const t = store.cubeTable(v.r, v.r.step, v.opts.minuteStatsHours)
   return store.cubeGroupEach(v.f, v.r, t, lists.map((l) => ({ dim: l.dim, limit: l.limit + 1 }))).map((rows, i) => {
     const { dim, limit } = lists[i]
     return rows.filter((x) => x.key[dim] !== '').slice(0, limit)
@@ -80,12 +80,12 @@ export function topValues(v: View, lists: { dim: CubeDim; limit: number }[]) {
 
 /** Routes in the range: the route statistics tables, or the filterable rollups grouped by method and route. */
 export function routesFor(v: View) {
-  const store = v.c.store()
+  const store = v.store
   if (!filtered(v.f)) {
-    const stats = store.statsTable(v.r, v.c.opts.minuteStatsHours)
+    const stats = store.statsTable(v.r, v.opts.minuteStatsHours)
     return { routes: store.routes(v.f, v.r, stats), resolution: stats as string }
   }
-  const t = store.cubeTable(v.r, v.r.step, v.c.opts.minuteStatsHours)
+  const t = store.cubeTable(v.r, v.r.step, v.opts.minuteStatsHours)
   const routes = store.cubeGroup(v.f, v.r, t, ['method', 'route', 'grp']).map((x) => {
     const m = x.metrics
     return { method: String(x.key.method), route: String(x.key.route), group: String(x.key.grp), requests: m.requests, errors: m.errors, serverErrors: m.s5, errorRate: m.errorRate,
@@ -99,8 +99,8 @@ export function routesFor(v: View) {
  * the fingerprints that matching requests of the (sampled) request log ran, and are reported as approximate.
  */
 export function queriesFor(v: View, opts: { search?: string; searchIn?: 'text' | 'all'; actorKind?: string } = {}) {
-  const store = v.c.store()
-  const stats = store.statsTable(v.r, v.c.opts.minuteStatsHours)
+  const store = v.store
+  const stats = store.statsTable(v.r, v.opts.minuteStatsHours)
   // TES-367: searchIn "all" (the default) also matches queries whose requests match the search (sampled request log).
   const searchFps = opts.search && opts.searchIn !== 'text' ? store.fingerprintsMatching({ ...v.f, dims: { q: { in: [opts.search], not: [] } } }, v.r) : undefined
   let rows = store.queries(v.f, v.r, { ...opts, searchFps }, stats)
@@ -111,6 +111,14 @@ export function queriesFor(v: View, opts: { search?: string; searchIn?: 'text' |
     for (const d of usedDims(v.f.dims!)) v.approx.add(d, 'Queries are matched through the sampled request log (kept for the analytics retention period); their numbers cover every run of the query', 'queries')
   }
   return { rows, resolution: stats as string }
+}
+
+/** The list of the queries: found, sorted, one page of them (`page: null`: all). */
+export function queryList(v: View, o: { search?: string; searchIn: 'text' | 'all'; actorKind?: string; failing: boolean; sort: QuerySort; order: 'asc' | 'desc'; page: { offset: number; pageSize: number } | null }) {
+  const found = queriesFor(v, { search: o.search, searchIn: o.searchIn, actorKind: o.actorKind })
+  const rows = sortQueries(o.failing ? found.rows.filter((x) => x.errors > 0) : found.rows, o.sort, o.order)
+  return { items: o.page ? rows.slice(o.page.offset, o.page.offset + o.page.pageSize) : rows, total: rows.length, resolution: found.resolution,
+    totalMs: round(v.store.queryTotalMs(v.f, v.r, v.store.statsTable(v.r, v.opts.minuteStatsHours))) }
 }
 
 export const rangeOut = (r: ResolvedRange, table?: string) => rangeJson(r, table ? { resolution: table === 'rollup_minute' || table === 'dim_minute' || table === 'minute' ? 'minute' : 'hour' } : {})
@@ -142,8 +150,9 @@ export function sortQueries<T extends Sortable>(list: T[], sort: QuerySort, orde
 
 export interface Insight { level: 'info' | 'warning' | 'critical'; code: string; message: string; hint?: string; link?: { /** A Studio analytics tab: requests or queries. */ tab: string; params?: Record<string, string> } }
 
-export function overview(c: Collector, f: Filter, r: ResolvedRange, s: EffectiveAnalytics, approx = new Approx()) {
-  const v: View = { c, f, r, approx }
+/** The numbers of the overview. The server adds the settings, the alerts and the names of the projects. */
+export function overviewNumbers(v: View, s: Thresholds) {
+  const { store, opts, f, r } = v
   noteCubeCoverage(v)
   const totals = totalsFor(v)
   const p = prev(r)
@@ -155,16 +164,15 @@ export function overview(c: Collector, f: Filter, r: ResolvedRange, s: Effective
   const datasets = breakdownFor(v, 'dataset').filter((d) => d.key)
   const { routes, resolution: stats } = routesFor(v)
   const { rows: queries } = queriesFor(v, f.actorKind ? { actorKind: f.actorKind } : {})
-  const agents = agentReport(c, f, r, approx)
-  const fw = firewallReport(c, f, r, totals)
+  const agents = agentReport(v)
+  const fw = firewallReport(v, totals)
   const slow = sortQueries(queries.filter((q) => q.count >= 3), 'slowest')
   const top = <T>(xs: T[], n = 5) => xs.slice(0, n)
   const queryMs = queries.reduce((a, q) => a + (q.totalMs ?? 0), 0)
-  const t = filtered(f) ? c.store().cubeTable(r, r.step, c.opts.minuteStatsHours) : c.store().rollupTable(r, r.step, c.opts.minuteDays)
+  const t = filtered(f) ? store.cubeTable(r, r.step, opts.minuteStatsHours) : store.rollupTable(r, r.step, opts.minuteDays)
   const [sources, origins, clients, tags, types] = topValues(v, [{ dim: 'source', limit: 7 }, { dim: 'origin', limit: 5 }, { dim: 'client', limit: 5 }, { dim: 'tag', limit: 5 }, { dim: 'types', limit: 5 }])
   return {
     range: { ...rangeOut(r, t), statsResolution: stats },
-    settings: s,
     totals, previous,
     change: { requests: change(totals.requests, previous.requests), p95: change(totals.p95, previous.p95), errorRate: change(totals.errorRate, previous.errorRate) },
     // TES-362: the comparison period the reader asked for (compare=previous|yearAgo or compareFrom/compareTo).
@@ -178,39 +186,16 @@ export function overview(c: Collector, f: Filter, r: ResolvedRange, s: Effective
     agents: { calls: agents.totals.calls, errors: agents.totals.errors, denied: agents.totals.denied, approvals: agents.totals.approvals, tools: top(agents.tools, 3) },
     firewall: { ...fw, filtered: !filtered(f) },
     insights: insights(totals, previous, routes, queries, slow, queryMs, agents.totals, fw, s),
-    alerts: alertSummary(c, f.project, r, f.scope),
-    recentErrors: c.store().requests(f, { limit: 10, since: r.from, until: r.to, failed: true }),
+    recentErrors: store.requests(f, { limit: 10, since: r.from, until: r.to, failed: true }),
+    ...(f.project === null ? { projects: breakdownFor(v, 'project') } : {}),
   }
-}
-
-/** WS-A (TES-253): alerts firing now and the fired / resolved events of the range (one project, or all when null). */
-export function alertSummary(c: Collector, project: string | null, r: Range, scope: string[] | null = null, limit = 10): { firing: (AlertStatus & { project: string; projectName: string })[]; recent: AlertEvent[] } {
-  if (project === '') return { firing: [], recent: [] }
-  try {
-    const projects = project === null ? c.app.admin.listProjects() : [c.app.admin.project(project)].filter((p) => !!p)
-    const names = new Map(projects.map((p) => [p.id, p.name]))
-    // Dataset-scoped readers only see rules limited to one of their datasets (other rules count traffic they cannot read).
-    const visibleRules = scope && project !== null ? new Set(alertVisibleRules(c, project, scope)) : null
-    const firing = projects.flatMap((p) => c.alerts.status(p).filter((x) => x.state === 'firing' && (!visibleRules || visibleRules.has(x.id))).map((x) => ({ ...x, project: p.id, projectName: p.name })))
-    const recent = c.alerts.events(project, { since: r.from, limit: visibleRules ? 500 : limit }).filter((e) => !visibleRules || visibleRules.has(e.rule)).slice(0, limit)
-      .map((e) => (project === null ? { ...e, projectName: names.get(e.project) ?? null } : e))
-    return { firing, recent }
-  } catch {
-    return { firing: [], recent: [] }
-  }
-}
-
-/** Ids of the rules a dataset-scoped reader may see: those limited to one of the reader's datasets. */
-export function alertVisibleRules(c: Collector, project: string, scope: string[]): string[] {
-  const p = c.app.admin.project(project)
-  return (p?.settings.analytics?.alerts?.rules ?? []).filter((r) => r.dataset && scope.includes(r.dataset)).map((r) => r.id)
 }
 
 const slim = (q: any) => ({ fingerprint: q.fingerprint, text: q.text, count: q.count, avgMs: q.avgMs, p95: q.p95, totalMs: q.totalMs, cacheHitRatio: q.cacheHitRatio, errors: q.errors })
 const change = (a: number | null, b: number | null) => (a === null || b === null || !b ? null : Math.round(((a - b) / b) * 1000) / 1000)
 
 function insights(t: Totals, p: Totals, routes: ReturnType<AnalyticsStore['routes']>, queries: any[], slow: any[], queryMs: number,
-  ag: { calls: number; errors: number; denied: number }, fw: { blocked: number; rateLimited: number }, s: EffectiveAnalytics): Insight[] {
+  ag: { calls: number; errors: number; denied: number }, fw: { blocked: number; rateLimited: number }, s: Thresholds): Insight[] {
   const out: Insight[] = []
   const pct = (v: number) => `${Math.round(v * 1000) / 10}%`
   if (!t.requests) {
@@ -253,8 +238,8 @@ function insights(t: Totals, p: Totals, routes: ReturnType<AnalyticsStore['route
 }
 
 /** Agent (MCP) tool calls. TES-362: tool and actor filters apply (calls are kept per tool and credential); others are reported. */
-export function agentReport(c: Collector, f: Filter, r: ResolvedRange, approx?: Approx) {
-  const raw = c.store().mcp(f, r, Math.max(r.step, 3600))
+export function agentReport({ store, f, r, approx }: View) {
+  const raw = store.mcp(f, r, Math.max(r.step, 3600))
   const d = f.dims ?? {}
   const keep = (tool: string, credential: string) => {
     const id = credential.slice(credential.indexOf(':') + 1)
@@ -263,7 +248,7 @@ export function agentReport(c: Collector, f: Filter, r: ResolvedRange, approx?: 
   }
   const narrowed = !!(d.tool || d.actor)
   const all = narrowed ? raw.all.filter((x) => keep(x.tool, x.credential)) : raw.all
-  if (approx) for (const dim of usedDims(d)) if (dim !== 'tool' && dim !== 'actor' && dim !== 'project') approx.add(dim, 'Agent tool calls are counted per tool and credential: this filter does not narrow the agent report', 'agents')
+  for (const dim of usedDims(d)) if (dim !== 'tool' && dim !== 'actor' && dim !== 'project') approx.add(dim, 'Agent tool calls are counted per tool and credential: this filter does not narrow the agent report', 'agents')
   // The series is per outcome only: with a tool or actor filter it is rebuilt from the narrowed rows (hourly totals).
   const series = narrowed ? [] as any[] : raw.series
   const tools = new Map<string, { tool: string; calls: number; errors: number; denied: number; approvals: number; msSum: number; credentials: Set<string> }>()
@@ -287,7 +272,7 @@ export function agentReport(c: Collector, f: Filter, r: ResolvedRange, approx?: 
   const step = Math.max(r.step, 3600)
   const pts = new Map<number, { t: number; ok: number; error: number; denied: number; approval: number }>()
   for (let t = Math.floor(r.from / 1000 / step) * step; t < r.to / 1000; t += step) pts.set(t, { t: t * 1000, ok: 0, error: 0, denied: 0, approval: 0 })
-  if (narrowed) for (const x of c.store().mcpByBucket(f, r, step)) if (keep(x.tool, x.credential)) series.push(x)
+  if (narrowed) for (const x of store.mcpByBucket(f, r, step)) if (keep(x.tool, x.credential)) series.push(x)
   for (const x of series) {
     const p = pts.get(x.t as number)
     if (!p) continue
@@ -303,8 +288,8 @@ export function agentReport(c: Collector, f: Filter, r: ResolvedRange, approx?: 
   }
 }
 
-export function firewallReport(c: Collector, f: Filter, r: ResolvedRange, totals: Totals) {
-  const rows = c.store().firewall(f, r)
+export function firewallReport({ store, f, r }: View, totals: Totals) {
+  const rows = store.firewall(f, r)
   const website = rows.filter((x) => x.source === 'website')
   const rules = new Map<string, { rule: string; action: string; source: string; count: number }>()
   for (const x of rows) {
@@ -344,13 +329,12 @@ const SIZE_BUCKETS: [string, number][] = [['< 1 KB', 1024], ['1–4 KB', 4096], 
  * numbers with the previous period, the formatted query and its parameters, series, actors, datasets (and projects
  * on the instance), cache behaviour, response sizes, errors, recent runs and recommendations.
  */
-export function queryDetail(c: Collector, f: Filter, r: ResolvedRange, fp: string, s: EffectiveAnalytics) {
-  const store = c.store()
-  const stats = store.statsTable(r, c.opts.minuteStatsHours)
+export function queryDetail({ store, opts, f, r }: View, fp: string, s: Pick<Thresholds, 'slowQueryMs'>) {
+  const stats = store.statsTable(r, opts.minuteStatsHours)
   const q = store.queryStat(f, r, fp, stats)
   if (!q) throw new SepareError(404, 'not_found', `No runs of query ${fp} in this range`, { hint: 'Pick a longer range (range=30d) or list fingerprints with GET …/analytics/queries (MCP: list_analytics_queries)' })
   const p = prev(r)
-  const before = store.queryStat(f, p, fp, store.statsTable(p, c.opts.minuteStatsHours))
+  const before = store.queryStat(f, p, fp, store.statsTable(p, opts.minuteStatsHours))
   const step = stats === 'minute' ? Math.max(60, r.step) : Math.max(3600, r.step)
   const totalMs = store.queryTotalMs(f, r, stats)
   // Actors in the range (hourly rows since 0.31); hours recorded before fall back to the all-time list.
@@ -369,7 +353,6 @@ export function queryDetail(c: Collector, f: Filter, r: ResolvedRange, fp: strin
   const pick = (x: NonNullable<typeof q>) => ({ count: x.count, errors: x.errors, errorRate: x.errorRate, p50: x.p50, p95: x.p95, maxMs: x.maxMs, avgMs: x.avgMs, avgBytes: x.avgBytes, cacheHitRatio: x.cacheHitRatio, totalMs: x.totalMs })
   const cur = pick(q), old = before ? pick(before) : null
   const delta = (k: keyof typeof cur) => (old ? change(cur[k] as number | null, old[k] as number | null) : null)
-  const names = f.project === null ? (id: string) => (id ? c.app.admin.storedProject(id)?.name ?? null : '(instance)') : null
   return {
     range: { ...rangeOut({ ...r, step }), resolution: stats },
     slowQueryMs: s.slowQueryMs,
@@ -382,7 +365,8 @@ export function queryDetail(c: Collector, f: Filter, r: ResolvedRange, fp: strin
     actorsInRange: inRange.length > 0,
     actorKinds: [...kinds].sort((a, b) => b[1] - a[1]).map(([actorKind, count]) => ({ actorKind, count, share: ratio(count, actorRuns) })),
     datasets: store.queryBreakdown(f, r, fp, 'dataset', stats).map(({ key, ...x }) => ({ dataset: key, ...x })),
-    ...(names ? { projects: store.queryBreakdown(f, r, fp, 'project', stats).map(({ key, ...x }) => ({ project: key, name: names(key), ...x })) } : {}),
+    // Without their names: the server has those.
+    ...(f.project === null ? { projects: store.queryBreakdown(f, r, fp, 'project', stats).map(({ key, ...x }) => ({ project: key, ...x })) } : {}),
     cache: { hits: q.cacheHits, misses: q.cacheMisses, uncached: q.uncached, errors: q.errors, hitRatio: q.cacheHitRatio,
       sampled: runs.length, notModified: runs.filter((x) => x.status === 304).length },
     sizes: { sampled: sized.length, avgBytes: q.avgBytes, maxBytes: sized.reduce((a, x) => Math.max(a, x.bytes!), 0) || null, buckets: sizes },

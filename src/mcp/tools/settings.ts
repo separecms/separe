@@ -352,7 +352,7 @@ const INSTANCE: Record<string, Section> = {
       return loggingView(c)
     },
     about: 'what the server records: { activity: { retentionDays, archiveEnabled, archiveMonths, categories } (the instance\'s own activity log; merged, null clears a key), ' +
-      'limits: { activity: { maxRetentionDays, requiredCategories, agentReads, exports }, analytics: { maxRetentionDays, logParams } } (the ceiling for every project and organization; the whole object, null resets every limit) }. ' +
+      'limits: { activity: { maxRetentionDays, requiredCategories, agentReads, exports }, analytics: { maxRetentionDays, maxLogGb, logParams } } (the ceiling for every project and organization; the whole object, null resets every limit) }. ' +
       'Lowering a limit applies at once: stored project settings above it are read as the limit. IP addresses are not set here: they follow section clientDetails' },
   // DUP-1 (0.121): the settings only; the status (runs, targets, space, warnings) is get_server_backups.
   backups: { read: '/v1/instance/backups', merge: '/v1/instance/backups/settings', group: 'instance', out: (r) => r?.settings ?? r,

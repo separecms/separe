@@ -17,6 +17,9 @@ import { MAX_DOCUMENT_DEPTH } from '../src/content/write.ts'
 import { MAX_TREE_NODES } from '../src/tree/service.ts'
 import { MAX_FOLDERS, MAX_FOLDER_DEPTH } from '../src/media/folders.ts'
 import { MAX_ZIP_BYTES, MAX_ZIP_ENTRIES } from '../src/media/zip.ts'
+import { LOGGING_LIMIT_DEFAULTS } from '../src/activity/limits.ts'
+import { ANALYTICS_TUNING } from '../src/analytics/settings.ts'
+import { READER_LIMITS } from '../src/analytics/sqlite/reader.ts'
 
 const { MAX_TEMPLATES } = await import('../plugins/seo/studio/lib/templates.js' as string)
 const { RENDER_LIMITS } = await import('../plugins/seo/cards/draw.js' as string)
@@ -67,6 +70,10 @@ const LIMITS: Record<string, string> = {
   'ZIP download': `${n(MAX_ZIP_ENTRIES)} files and ${MAX_ZIP_BYTES / 1024 ** 3} GB`,
   'Open at once on the server': byEnv('SEPARE_LIVE_MAX_CONNECTIONS', ''),
   'Open at once per client': byEnv('SEPARE_LIVE_MAX_PER_CLIENT', ''),
+  'Request logs of all projects together': `${LOGGING_LIMIT_DEFAULTS.analytics.maxLogGb} GB, set in Server admin › Activity › Limits`,
+  'Requests logged one by one': `${ANALYTICS_TUNING.maxLogRate} a second per project`,
+  'Time of one report': `${READER_LIMITS.runMs / 1000} s`,
+  'Reports in line': `${READER_LIMITS.queue}, nobody longer than ${READER_LIMITS.waitMs / 1000} s`,
 }
 
 test('known limits: every limit on the page is the one the code applies', () => {

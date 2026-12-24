@@ -36,10 +36,10 @@ export function registerMedia(http: Http, app: App, h: Helpers) {
   }
   const noStore = (c: Context<Env>) => c.header('Cache-Control', 'private, no-store')
 
-  m.get('/assets/:dataset', (c) => {
+  m.get('/assets/:dataset', async (c) => {
     const ctx = pctx(c)
     noStore(c)
-    return c.json(lib.list(ctx, parseListQuery(c.req.query())))
+    return c.json(await lib.listWithTraffic(ctx, parseListQuery(c.req.query())))
   })
   // RR: storage overview (totals by kind, growth, largest, unused, missing alt, project and quota). Before /:assetId.
   m.get('/assets/:dataset/stats', (c) => {

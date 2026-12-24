@@ -1,6 +1,6 @@
 // TES-508: the day and month rows of the hourly rollups. Reports over long ranges read whole UTC months and days from
 // them and only the edge hours from the hourly tables; the results must be the ones the hourly rows give.
-//  - tierSpans covers exactly the hours of a range, with whole units before the watermark only;
+//  - tierSpans covers exactly the hours of a range, with whole units between the retention cut and the watermark only;
 //  - the dense histogram accumulator gives the strings decode() and encode() give;
 //  - parity on random data: a store that rolled up and one that never did answer every rollup read identically, for
 //    presets, calendar ranges in time zones with DST and half-hour offsets, random ranges with partial first and last
@@ -11,9 +11,11 @@
 //    grouping per dimension.
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { readFileSync } from 'node:fs'
+import { mkdtempSync, readFileSync, rmSync } from 'node:fs'
+import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { AnalyticsStore, CUBE_DIMS, newBatch, SEP, seriesTiers, tierSpans, type Batch, type CubeDim, type Filter, type Range } from '../src/analytics/store.ts'
+import { AnalyticsStore, CUBE_DIMS, newBatch, SEP, seriesTiers, type Batch, type CubeDim, type Filter, type Range } from '../src/analytics/store.ts'
+import { tierSpans } from '../src/analytics/tiers.ts'
 import { accAdd, accEncode, decode, encode, histAcc } from '../src/analytics/hist.ts'
 import { alignOffset, parseRange, type ResolvedRange } from '../src/analytics/filters.ts'
 import { sideDir } from '../src/store/side-migrations.ts'
@@ -28,7 +30,8 @@ test('tierSpans: every hour of the range exactly once, whole days and months bef
     const from = base + Math.floor(rnd() * 420 * DAY) - (i % 3 === 0 ? 0 : Math.floor(rnd() * HOUR))
     const to = from + Math.floor(rnd() * (i % 4 === 0 ? 3 * DAY : 400 * DAY)) + 1
     const until = i % 5 === 0 ? null : Math.floor((from + rnd() * (to - from + 40 * DAY) - 20 * DAY) / HOUR) * HOUR
-    const spans = tierSpans(from, to, until)
+    const first = i % 7 < 3 ? Math.floor((from + rnd() * (to - from + 40 * DAY) - 20 * DAY) / HOUR) * HOUR : 0 // the retention cut
+    const spans = tierSpans(from, to, { from: first, until })
     // the hours the hourly predicate (bucket >= from AND bucket < to) reads
     const want: number[] = []
     for (let h = Math.ceil(from / HOUR) * HOUR; h < to; h += HOUR) want.push(h)
@@ -36,6 +39,7 @@ test('tierSpans: every hour of the range exactly once, whole days and months bef
     for (const s of spans) {
       if (s.tier !== 'hour') {
         assert.ok(until !== null && s.to <= until, 'whole units end before the watermark')
+        assert.ok(s.from >= first, 'and start after the retention cut')
         if (s.tier === 'day') assert.ok(s.from % DAY === 0 && s.to % DAY === 0)
         else { const a = new Date(s.from * 1000), b = new Date(s.to * 1000); assert.ok(a.getUTCDate() === 1 && a.getUTCHours() === 0 && b.getUTCDate() === 1 && b.getUTCHours() === 0) }
       }
@@ -45,8 +49,8 @@ test('tierSpans: every hour of the range exactly once, whole days and months bef
   }
   // A year before a current watermark: months in the middle, days and hours at the edges.
   const now = Date.UTC(2026, 10, 22, 9, 41, 7) / 1000
-  assert.deepEqual(tierSpans(now - 365 * DAY, now, Math.floor(now / HOUR) * HOUR).map((s) => s.tier), ['hour', 'day', 'month', 'day', 'hour'])
-  assert.deepEqual(tierSpans(now - 2 * HOUR, now, Math.floor(now / HOUR) * HOUR), [{ tier: 'hour', from: now - 2 * HOUR, to: now }])
+  assert.deepEqual(tierSpans(now - 365 * DAY, now, { from: 0, until: Math.floor(now / HOUR) * HOUR }).map((s) => s.tier), ['hour', 'day', 'month', 'day', 'hour'])
+  assert.deepEqual(tierSpans(now - 2 * HOUR, now, { from: 0, until: Math.floor(now / HOUR) * HOUR }), [{ tier: 'hour', from: now - 2 * HOUR, to: now }])
 })
 
 test('the dense histogram accumulator: the same strings as decode and encode, also for odd input', () => {
@@ -220,15 +224,14 @@ test('parity: day and month rows give the results of the hourly rows (backfill, 
   // Late writes: hours before the watermark (a late flush, a generated history) add themselves to the day and month rows.
   const late = batchFor(r, [hours[3], hours[Math.floor(hours.length / 2)], Math.floor(NOW / 1000 / HOUR) * HOUR - HOUR, Math.floor(NOW / 1000 / HOUR) * HOUR - 410 * DAY])
   tiered.write(late); hourly.write(late)
-  assert.equal(tiered.getMeta('tiers_late'), '1')
   compare('late writes', 4)
 
-  // Retention: the hourly rows before the cut go, the day and month the cut falls in are rebuilt from what is left.
+  // Retention: the hourly rows before the cut go, the day and month the cut falls in are read from finer rows.
   const cutOf = (now: number) => Math.ceil((now / 1000 - 400 * DAY) / HOUR) * HOUR
   for (const [i, now] of [NOW + 20 * DAY * 1000, NOW + 20 * DAY * 1000 + 600_000, NOW + 21 * DAY * 1000 + 3 * HOUR * 1000].entries()) {
     if (i === 1) {
       // The same hour of the cut as the last run, but a write of hours just before the cut (in the day and the month
-      // the cut falls in) since: the next run must still rebuild them.
+      // the cut falls in) since: the next run removes it again.
       assert.equal(cutOf(now), cutOf(NOW + 20 * DAY * 1000))
       const old = batchFor(r, [cutOf(now) - 5 * HOUR, cutOf(now) - 3 * DAY])
       tiered.write(old); hourly.write(old)
@@ -237,7 +240,6 @@ test('parity: day and month rows give the results of the hourly rows (backfill, 
     tiered.compact(opts); hourly.compact(opts)
     compare(`compacted at ${new Date(now).toISOString()}`, 4)
   }
-  assert.equal(tiered.getMeta('tiers_late'), null)
   const cut = Math.ceil((NOW / 1000 + 21 * DAY + 3 * HOUR - 400 * DAY) / HOUR) * HOUR
   assert.equal(Number((tiered.db.prepare('SELECT count(*) n FROM rollup_day WHERE bucket < ?').get(Math.floor(cut / DAY) * DAY) as { n: number }).n), 0, 'days before the cut are gone')
 
@@ -324,4 +326,32 @@ test('roll-up: a new file starts its watermark at the current hour, one call cat
   assert.equal(s.tiersUntil(), hour + HOUR)
   assert.equal(s.rollUp(NOW + HOUR * 1000), true, 'nothing left')
   s.close()
+})
+
+test('a roll-up in steps: late writes between the steps and restarts in the middle give the hourly results', () => {
+  const r = rng(994)
+  const dir = mkdtempSync(join(tmpdir(), 'separe-tiers-'))
+  const file = join(dir, 'a.db')
+  let tiered = new AnalyticsStore(file)
+  const hourly = new AnalyticsStore(':memory:')
+  try {
+    const hours = dataHours(r).filter((_, i) => i % 3 === 0)
+    for (let i = 0; i < hours.length; i += 400) { const b = batchFor(r, hours.slice(i, i + 400)); tiered.write(b); hourly.write(b) }
+    let steps = 0, restarts = 0
+    for (let done = false; !done;) {
+      tiered.retention.steps.ms = 0 // the smallest steps
+      const work = tiered.retention.rollUp(NOW, 24 * 200)
+      for (let x = work.next(); ; x = work.next()) {
+        if (x.done) { done = x.value; break }
+        steps++
+        // Hours the roll-up has passed, the one it is in and hours it has not reached: each late row counts once.
+        const late = batchFor(r, [pick(r, hours), pick(r, hours), Math.floor(NOW / 1000 / HOUR) * HOUR])
+        tiered.write(late); hourly.write(late)
+        if (steps % 25 === 0) { tiered.close(); tiered = new AnalyticsStore(file); restarts++; break }
+      }
+    }
+    assert.ok(steps > 20 && restarts > 3, `${steps} steps, ${restarts} restarts`)
+    assert.equal(tiered.retention.cursor(), null)
+    for (const range of ranges(r).filter((_, i) => i % 6 === 0)) same(reads(tiered, range), reads(hourly, range), `${range.from}..${range.to}`)
+  } finally { tiered.close(); hourly.close(); rmSync(dir, { recursive: true, force: true }) }
 })

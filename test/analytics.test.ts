@@ -294,13 +294,13 @@ test('retention and compaction; deleted projects lose their data', async () => {
   store.write({ ...emptyBatch(), raw: [{ ts: old, project: pid, dataset: 'production', method: 'GET', route: '/x', grp: 'other', status: 200, ms: 1, bytes: 1, cache: null, principal: 'anonymous', actor: null, actorLabel: null, tool: null, fwAction: null, fwRule: null, ip: null, ua: null, fp: null, params: null, error: null }] })
   const count = () => (store.db.prepare('SELECT count(*) c FROM requests WHERE ts = ?').get(old) as any).c
   assert.equal(count(), 1)
-  c.compact()
+  await c.compact()
   assert.equal(count(), 0, 'older than retentionDays (7)')
   // A deleted project's rows go at the next compaction.
   await call('GET', `/v1/projects/${other}`, { session: owner })
   store.write({ ...emptyBatch(), raw: [{ ts: Date.now(), project: other, dataset: null, method: 'GET', route: '/x', grp: 'other', status: 200, ms: 1, bytes: 1, cache: null, principal: 'user', actor: null, actorLabel: null, tool: null, fwAction: null, fwRule: null, ip: null, ua: null, fp: null, params: null, error: null }] })
   app.admin.deleteProject(other)
-  c.compact()
+  await c.compact()
   assert.equal((store.db.prepare('SELECT count(*) c FROM requests WHERE project = ?').get(other) as any).c, 0)
 })
 

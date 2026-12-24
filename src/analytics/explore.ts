@@ -6,7 +6,7 @@ import { SepareError, badRequest } from '../lib/errors.ts'
 import type { App } from '../server/context.ts'
 import type { Collector } from './collector.ts'
 import { merge, type Hist } from './hist.ts'
-import { metricsOf, ratio, type CubeDim, type CubeRow, type Filter, type Metrics, type Totals } from './store.ts'
+import { metricsOf, ratio, type AnalyticsStore, type CubeDim, type CubeRow, type Filter, type Metrics, type Totals } from './store.ts'
 import { FILTER_DIMS, NONE, OTHER, rangeOut, alignOffset, compareOf, dayKey, filtersOut, monthKey, pageOut, startOfMonth, type FilterDim, type Paging } from './filters.ts'
 import { noteCubeCoverage, type View } from './report.ts'
 
@@ -57,13 +57,13 @@ const NAMES: Partial<Record<FilterDim, Record<string, string>>> = {
 }
 const NONE_NAMES: Partial<Record<FilterDim, string>> = { tag: 'Untagged', origin: 'No origin', client: 'Unknown client', type: 'No document type', cache: 'No cache lookup', tool: 'No tool', dataset: 'No dataset' }
 
-/** A display label for every group value: project and actor names, humanized fixed values, otherwise the value itself. */
+/** A display label for every group value: actor names, humanized fixed values, otherwise the value itself (project ids: the server names them, projectLabel). */
 function labeler(v: View, dims: FilterDim[], rows: CubeRow[]) {
-  const actors = dims.includes('actor') ? v.c.store().actorLabels(v.f.project, [...new Set(rows.map((x) => String(x.key.caller)).filter(Boolean))]) : null
+  const actors = dims.includes('actor') ? v.store.actorLabels(v.f.project, [...new Set(rows.map((x) => String(x.key.caller)).filter(Boolean))]) : null
   return (dim: FilterDim, raw: unknown): string => {
     const value = valueOut(dim, raw)
     if (value === OTHER) return 'Other values'
-    if (dim === 'project') return raw === '' ? 'Instance' : v.c.app.admin.storedProject(String(raw))?.name ?? String(raw)
+    if (dim === 'project') return value
     if (dim === 'actor') return raw === '' ? 'Anonymous' : actors?.get(String(raw))?.label ?? String(raw)
     if (value === NONE) return NONE_NAMES[dim] ?? 'None'
     if (dim === 'status') { const s = STATUS_CODES[Number(value)]; return s ? `${value} ${s}` : value }
@@ -75,11 +75,11 @@ function labeler(v: View, dims: FilterDim[], rows: CubeRow[]) {
  * Explore: metrics over time and as a table, grouped by up to two dimensions, with the same filters as every view.
  * Series cover the `seriesLimit` largest groups (the rest is "(other)"); the table pages every group.
  */
-export function explore(v: View, o: { metrics: MetricName[]; groupBy: FilterDim[]; paging: Paging; seriesLimit: number }) {
-  const store = v.c.store()
+export function exploreNumbers(v: View, o: { metrics: MetricName[]; groupBy: FilterDim[]; paging: Paging; seriesLimit: number }) {
+  const store = v.store
   const r = v.r
   noteCubeCoverage(v)
-  const table = store.cubeTable(r, r.step, v.c.opts.minuteStatsHours)
+  const table = store.cubeTable(r, r.step, v.opts.minuteStatsHours)
   const step = Math.max(r.step, table === 'dim_hour' ? 3600 : 60)
   const off = alignOffset(r, step)
   const cols = o.groupBy.map((d) => GROUP_COLS[d]!) as CubeDim[]
@@ -140,7 +140,7 @@ export function explore(v: View, o: { metrics: MetricName[]; groupBy: FilterDim[
   let compare: Record<string, unknown> | null = null
   const cr = compareOf(r)
   if (cr) {
-    const ct = store.cubeTable(cr, cr.step, v.c.opts.minuteStatsHours)
+    const ct = store.cubeTable(cr, cr.step, v.opts.minuteStatsHours)
     const cstep = Math.max(cr.step, ct === 'dim_hour' ? 3600 : 60)
     const ctot = store.cubeTotals(v.f, cr, ct)
     const crows = cols.length ? store.cubeGroup(v.f, cr, ct, cols) : []
@@ -160,31 +160,37 @@ export function explore(v: View, o: { metrics: MetricName[]; groupBy: FilterDim[
 }
 
 function seriesRowsRaw(v: View, table: 'dim_minute' | 'dim_hour', cols: CubeDim[], step: number, off: number) {
-  return v.c.store().cubeGroupSeries(v.f, v.r, table, cols, step, off).map((x) => ({ t: Number(x.key.t), key: x.key, hist: x.hist, raw: x.raw }))
+  return v.store.cubeGroupSeries(v.f, v.r, table, cols, step, off).map((x) => ({ t: Number(x.key.t), key: x.key, hist: x.hist, raw: x.raw }))
 }
 /** Totals (the overview shape) as metrics. */
 const totalsMetrics = (t: Totals): Metrics => ({ requests: t.requests, errors: t.s4 + t.s5, errorRate: t.requests ? t.errorRate : null, s4: t.s4, s5: t.s5, avgMs: t.avgMs, p50: t.p50, p95: t.p95, p99: t.p99,
   maxMs: t.maxMs, bytes: t.bytes, cacheHitRatio: t.cacheHitRatio, notModified: t.notModified, blocked: t.blocked, rateLimited: t.rateLimited })
 
 /** Facets: the top values of one dimension in the filtered range (the dimension's own filter is left out). */
-export function facets(v: View, dim: FilterDim, limit: number) {
-  const col = GROUP_COLS[dim]
-  if (!col) throw new SepareError(400, 'bad_request', `No facets for "${dim}"`, { details: { dim }, hint: `Facets exist for ${GROUP_DIMS.join(', ')}` })
-  if (dim === 'project' && v.f.project !== null) throw badRequest('Facets of project are only available on the instance analytics')
-  const store = v.c.store()
+export function facetNumbers(v: View, dim: FilterDim, limit: number) {
+  const col = GROUP_COLS[dim]!
+  const store = v.store
   const own = v.f.dims?.[dim]
-  const view: View = { ...v, f: { ...v.f, dims: v.f.dims } }
-  noteCubeCoverage(view)
-  const table = store.cubeTable(v.r, v.r.step, v.c.opts.minuteStatsHours)
+  noteCubeCoverage(v)
+  const table = store.cubeTable(v.r, v.r.step, v.opts.minuteStatsHours)
   const rows = store.cubeGroup(v.f, v.r, table, [col] as CubeDim[], { skipDim: dim })
   const label = labeler(v, [dim], rows)
   const total = rows.reduce((a, x) => a + x.metrics.requests, 0)
   const items = rows.slice(0, limit).map((x) => ({ value: valueOut(dim, x.key[col]), label: label(dim, x.key[col]), count: x.metrics.requests, share: ratio(x.metrics.requests, total), errors: x.metrics.errors, p95: x.metrics.p95 }))
   return {
     dim, filters: filtersOut(v.f.dims ?? {}), range: rangeOut(v.r, { resolution: table === 'dim_minute' ? 'minute' : 'hour' }), resolution: table === 'dim_minute' ? 'minute' : 'hour',
-    approximate: view.approx.list, excluded: own ? dim : null, items, total: rows.length, requests: total,
+    approximate: v.approx.list, excluded: own ? dim : null, items, total: rows.length, requests: total,
   }
 }
+
+/** Is there a facet of this dimension for the reader? */
+export function checkFacet(f: Filter, dim: FilterDim) {
+  if (!GROUP_COLS[dim]) throw new SepareError(400, 'bad_request', `No facets for "${dim}"`, { details: { dim }, hint: `Facets exist for ${GROUP_DIMS.join(', ')}` })
+  if (dim === 'project' && f.project !== null) throw badRequest('Facets of project are only available on the instance analytics')
+}
+
+/** The name of a project in a group or facet. */
+export const projectLabel = (app: App, value: string): string => (value === '-' ? 'Instance' : value === OTHER ? 'Other values' : app.admin.storedProject(value)?.name ?? value)
 
 // ------------------------------------------------------------------------------------------------ usage (TES-363)
 /** Count documents, assets and asset bytes per dataset of a project (one content snapshot). */
@@ -205,13 +211,12 @@ export function contentSnapshot(app: App, projectId: string) {
 }
 
 /** Take today's content snapshot of each project that has none yet (the daily job; also before a usage read). */
-export function snapshotContent(c: Collector, projectIds?: string[], now = Date.now()) {
+export async function snapshotContent(c: Collector, projectIds?: string[], now = Date.now()): Promise<void> {
   if (c.writesPaused()) return // TES-460: heavy maintenance holds analytics.db; today's snapshot is taken later
-  const store = c.store()
   const day = dayKey(now, 'UTC')
   const ids = projectIds ?? c.app.admin.listProjects().map((p) => p.id)
   for (const pid of ids) {
-    try { if (!store.hasContentDay(pid, day)) store.setContentDay(pid, day, contentSnapshot(c.app, pid), now) } catch { /* a project that disappeared */ }
+    try { if (!(await c.engine.read('hasContentDay', { project: pid, day }))) await c.engine.setContentDay(pid, day, contentSnapshot(c.app, pid), now) } catch { /* a project that disappeared */ }
   }
 }
 
@@ -219,10 +224,13 @@ export function snapshotContent(c: Collector, projectIds?: string[], now = Date.
  * Usage per month (like Sanity's project Usage page): requests (all, and by source), the cached share (query cache
  * hits and 304s), bytes out and MCP calls; plus documents, assets and asset bytes per dataset from the daily snapshot.
  */
-export function usage(c: Collector, f: Filter, months: number, tz: string, now = Date.now()) {
+export async function usage(c: Collector, f: Filter, months: number, tz: string, now = Date.now()) {
   if (!Number.isInteger(months) || months < 1 || months > 25) throw badRequest('months must be 1 to 25', { months }, 'Pass months=13 for a year and the current month')
-  snapshotContent(c, f.project === null ? undefined : f.project ? [f.project] : [], now)
-  const store = c.store()
+  await snapshotContent(c, f.project === null ? undefined : f.project ? [f.project] : [], now)
+  return c.read('usage', { f, months, tz, now })
+}
+
+export function usageNumbers(store: AnalyticsStore, { f, months, tz, now }: { f: Filter; months: number; tz: string; now: number }) {
   const starts: number[] = [startOfMonth(now, tz)]
   for (let i = 1; i < months; i++) starts.unshift(startOfMonth(starts[0] - 1, tz))
   const range = { from: starts[0], to: now }

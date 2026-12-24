@@ -382,11 +382,11 @@ export function registerProjects(http: Http, app: App, h: Helpers) {
   http.get('/v1/projects/:pid/datasets', (c) => { const a = access(c, c.req.param('pid')); need(a, 'content:read'); return c.json({ datasets: app.admin.datasets(a.projectId).filter((d) => inDatasetScope(a, d.name)).map((d) => apiDataset(d, can(a, 'admin'))) }) }) // 0.12: dataset-scoped credentials see only their datasets; TES-536: frozen (in effect)
   // Dataset detail: counts from the store's indexes, endpoints, access and the operations the caller may run.
   // content:read on the dataset (a scoped credential gets 403 for other datasets, whether they exist or not).
-  http.get('/v1/projects/:pid/datasets/:name', (c) => {
+  http.get('/v1/projects/:pid/datasets/:name', async (c) => {
     const a = access(c, c.req.param('pid')); need(a, 'content:read', c.req.param('name'))
     const ds = app.dataset(app.project(a.projectId), c.req.param('name'))
     c.header('Cache-Control', 'private, no-store')
-    return c.json(datasetDetail(app, a, ds))
+    return c.json(await datasetDetail(app, a, ds))
   })
   // Change a dataset: { visibility?: "public" | "private", default?: true, frozen?: boolean, note?: string }. `default: true`
   // makes it the project's default dataset (the previous default stays as it is); `frozen` (TES-536) makes it read-only

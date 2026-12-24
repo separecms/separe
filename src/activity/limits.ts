@@ -8,9 +8,11 @@
 //   activity.exports             whether the activity log may be exported or its archives downloaded (instance admins
 //                                always may)
 //   analytics.maxRetentionDays   raw request log retention of every project (1–90)
+//   analytics.maxLogGb           size of the request logs of all projects together, in GB (1–1000). Above it the oldest requests
+//                                of the largest projects are deleted (src/analytics/sqlite/request-log.ts)
 //   analytics.logParams          whether projects may store GROQ parameter values (settings.analytics.logParams)
 //
-// The defaults limit nothing; the defaults of the settings themselves keep personal data to a minimum (no parameter
+// The defaults limit nothing but the size of the request log; the defaults of the settings themselves keep personal data to a minimum (no parameter
 // values, no agent reads, 90 and 7 days). TES-823: IP addresses are not a logging setting: they follow the client
 // details policy (src/client-details/settings.ts addressMode), the one IP setting of the server. A value above a limit is refused when it is written
 // (400 logging_limit_exceeded) and clamped when it is read, so lowering a limit takes effect at once.
@@ -26,15 +28,15 @@ export const ALWAYS_RECORDED: Category[] = ['security', 'access']
 
 export interface LoggingLimits {
   activity: { maxRetentionDays: number; requiredCategories: Category[]; agentReads: boolean; exports: boolean }
-  analytics: { maxRetentionDays: number; logParams: boolean }
+  analytics: { maxRetentionDays: number; maxLogGb: number; logParams: boolean }
 }
 export const LOGGING_LIMIT_DEFAULTS: LoggingLimits = {
   activity: { maxRetentionDays: 3650, requiredCategories: [...ALWAYS_RECORDED], agentReads: true, exports: true },
-  analytics: { maxRetentionDays: 90, logParams: true },
+  analytics: { maxRetentionDays: 90, maxLogGb: 5, logParams: true },
 }
 export type LoggingLimitsInput = { activity?: Partial<LoggingLimits['activity']>; analytics?: Partial<LoggingLimits['analytics']> }
 
-const HINT = 'Example: { "activity": { "maxRetentionDays": 365, "requiredCategories": ["security", "access", "settings"], "agentReads": false, "exports": true }, "analytics": { "maxRetentionDays": 30, "logParams": false } }. See docs/guides/activity.md#what-is-recorded-settings-and-limits'
+const HINT = 'Example: { "activity": { "maxRetentionDays": 365, "requiredCategories": ["security", "access", "settings"], "agentReads": false, "exports": true }, "analytics": { "maxRetentionDays": 30, "maxLogGb": 5, "logParams": false } }. See docs/guides/activity.md#what-is-recorded-settings-and-limits'
 const invalid = (message: string) => new SepareError(400, 'invalid_logging_limits', message, { hint: HINT })
 
 /** Validate the limits an instance admin sends (400 invalid_logging_limits). null resets them. */
@@ -70,10 +72,11 @@ export function normalizeLoggingLimits(v: unknown): LoggingLimitsInput | null {
   if (v.analytics !== undefined && v.analytics !== null) {
     if (!isObj(v.analytics)) throw invalid('analytics must be an object')
     const a = v.analytics
-    const extraA = Object.keys(a).filter((k) => !['maxRetentionDays', 'logParams'].includes(k))
-    if (extraA.length) throw invalid(`Unknown analytics limit: ${extraA.join(', ')} (allowed: maxRetentionDays, logParams)`)
+    const extraA = Object.keys(a).filter((k) => !['maxRetentionDays', 'maxLogGb', 'logParams'].includes(k))
+    if (extraA.length) throw invalid(`Unknown analytics limit: ${extraA.join(', ')} (allowed: maxRetentionDays, maxLogGb, logParams)`)
     const o: Partial<LoggingLimits['analytics']> = {}
     if (a.maxRetentionDays !== undefined) o.maxRetentionDays = int(a, 'maxRetentionDays', 1, 90, 'analytics')
+    if (a.maxLogGb !== undefined) o.maxLogGb = int(a, 'maxLogGb', 1, 1000, 'analytics')
     if (a.logParams !== undefined) o.logParams = bool(a, 'logParams', 'analytics')
     out.analytics = o
   }

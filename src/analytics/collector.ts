@@ -2,10 +2,9 @@
 // buffer about once per second (and on shutdown) into analytics.db in one transaction. Everything that costs more than
 // a property write (settings lookups, sampling, IP truncation/hashing, query fingerprints, rollup aggregation) happens
 // at flush time, off the request path. Nested in-process requests (MCP management tools) are not counted twice.
-import { loggingLimits } from '../activity/limits.ts' // TES-485
-import { writePause } from '../store/maintenance/pause.ts' // TES-460
-import { join } from 'node:path'
-import { existsSync } from 'node:fs'
+import { loggingLimits, storedLoggingLimits } from '../activity/limits.ts' // TES-485
+import { maintenanceInProgress, writePause } from '../store/maintenance/pause.ts' // TES-460
+import { performance } from 'node:perf_hooks'
 import type { Context, MiddlewareHandler } from 'hono'
 import type { App } from '../server/context.ts'
 import type { Ctx, QueryObservation } from '../content/service.ts'
@@ -15,10 +14,16 @@ import { internalPrincipal } from '../mcp/dispatch.ts'
 import { effectiveAnalytics, instanceAnalytics, type EffectiveAnalytics, type InstanceAnalytics } from './settings.ts'
 import { privateIp } from '../lib/ip-privacy.ts'
 import { fingerprint } from './fingerprint.ts'
-import { AnalyticsStore, SEP, emptyRollup, newBatch, type Batch, type CubeAgg, type Rollup } from './store.ts'
+import { SEP, emptyRollup, newBatch, type Batch, type CubeAgg, type Rollup } from './batch.ts'
+import { then, type AnalyticsEngine, type Awaitable, type EngineOptions, type HourNames, type Known, type KnownRequest } from './engine.ts' // TES-994
+import type { LogState, ReadInput, ReadName, ReadOutput } from './reads.ts'
+import type { Approx } from './filters.ts'
+import { SqliteEngine } from './sqlite/engine.ts'
+import type { AnalyticsStore } from './store.ts'
 import { BUCKETS, bucketOf, type Hist } from './hist.ts'
 import { Alerts } from './alerts.ts'
 import { moduleEnabled } from '../modules.ts' // 0.17 (WS-C)
+import { SepareError } from '../lib/errors.ts'
 import { redactPath, redactQuery, redactText, refererOrigin } from '../lib/redact.ts' // TES-357, TES-679
 import { MAX_TYPES, joinTypes, normalizeClient, originOf, queryTypes, sourceOf, tagOf, uaClient } from './dims.ts' // TES-361
 import { isProbePath, isStrayPath } from '../firewall/classify.ts' // TES-764: scanner traffic
@@ -99,6 +104,8 @@ function skipped(method: string, path: string): boolean {
 
 /** A Referer that is a Studio page (its origin is checked against the CMS's own separately). */
 const STUDIO_REFERER = /^https?:\/\/[^/?#]+\/admin(?:[/?#]|$)/
+/** A log this far over its size limit is trimmed before the next retention run, at most this often. */
+const OVER_LIMIT = 1.05, OVER_LIMIT_MS = 30_000
 const PROJECT_IN_PATH = /^\/(?:p|v1\/projects|images|files|thumbs)\/([^/]+)/
 
 export class Collector {
@@ -116,7 +123,9 @@ export class Collector {
   #mcp: McpNote[] = []
   #fw: FwNote[] = []
   #timer: NodeJS.Timeout | null = null
-  #store: AnalyticsStore | null = null
+  /** TES-994: the database behind the analytics; nothing outside this class asks it directly. */
+  readonly engine: AnalyticsEngine
+  #flushing: Promise<void> | null = null
   #lastFlush = Date.now()
   #warned = false
   /** TES-679: the stop functions of the recording jobs (startJobs); empty while nothing records. */
@@ -129,27 +138,35 @@ export class Collector {
   /** TES-362: caller labels seen since the last flush (key project, caller). */
   #labels = new Map<string, { kind: string; label: string | null; last: number }>()
   /** TES-362: distinct capped values per project and hour (origin, client, tag, caller, types). */
-  #caps = new Map<string, Record<'origin' | 'client' | 'tag' | 'caller' | 'types', Set<string>>>()
+  #caps = new Map<string, HourNames>()
   /** TES-363: the live request stream (SSE subscribers of …/analytics/live). */
   readonly live: LiveHub = new LiveHub(this)
   /** TES-983: requests of the media library's files. */
   #media = new MediaCells()
   #mediaResolver: MediaResolver
 
-  constructor(app: App, opts = instanceAnalytics()) {
+  constructor(app: App, opts = instanceAnalytics(), engine: (o: EngineOptions) => AnalyticsEngine = (o) => new SqliteEngine(o)) {
     this.app = app
     this.opts = opts
+    this.engine = engine({ dataDir: app.config.dataDir, minuteDays: opts.minuteDays, minuteStatsHours: opts.minuteStatsHours, paused: () => this.#paused() })
     this.alerts = new Alerts(this)
     this.#mediaResolver = new MediaResolver(app)
   }
 
-  get file(): string {
-    return join(this.app.config.dataDir, 'analytics.db')
+  /** The SQLite store itself: the generated demo history, tests and the benchmark. The server uses `read` and the methods below. */
+  store(): AnalyticsStore {
+    if (!(this.engine instanceof SqliteEngine)) throw new Error(`Analytics are kept in ${this.engine.name}, not in a SQLite file`)
+    return this.engine.store()
   }
 
-  /** The store, opened on first use (instances that never record never create the file). */
-  store(): AnalyticsStore {
-    return (this.#store ??= new AnalyticsStore(this.file))
+  /**
+   * TES-994: ask for a read of the contract (./reads.ts). The answer includes every request counted before the call. What a
+   * filter could not do is added to `approx`.
+   */
+  async read<K extends ReadName>(name: K, input: ReadInput<K>, approx?: Approx): Promise<ReadOutput<K>> {
+    if (this.closed) throw new SepareError(503, 'analytics_unavailable', 'Analytics is closed', { hint: 'The server is shutting down' })
+    await this.flush()
+    return this.engine.read(name, input, approx)
   }
 
   /**
@@ -163,11 +180,11 @@ export class Collector {
   startJobs() {
     this.stopJobs()
     const jobs = this.app.jobs
-    const open = () => !this.closed && this.#store !== null
+    const open = () => !this.closed && this.engine.active()
     this.#jobs = [
-      jobs.every('analytics-compaction', { intervalMs: 10 * 60_000, firstMs: 30_000, module: 'analytics', run: () => { if (open()) this.compact() } }),
-      jobs.every('analytics-alerts', { intervalMs: this.opts.alertMs, module: 'analytics', run: () => { if (open()) { this.flush(); this.alerts.maybeEvaluate() } } }),
-      jobs.every('analytics-snapshot', { intervalMs: 3600_000, firstMs: 60_000, module: 'analytics', run: () => { if (open()) snapshotContent(this) } }),
+      jobs.every('analytics-compaction', { intervalMs: 10 * 60_000, firstMs: 30_000, module: 'analytics', run: () => (open() ? this.compact() : undefined) }),
+      jobs.every('analytics-alerts', { intervalMs: this.opts.alertMs, module: 'analytics', run: async () => { if (open()) { await this.flush(); this.alerts.maybeEvaluate() } } }),
+      jobs.every('analytics-snapshot', { intervalMs: 3600_000, firstMs: 60_000, module: 'analytics', run: () => (open() ? snapshotContent(this) : undefined) }),
     ]
   }
 
@@ -412,10 +429,20 @@ export class Collector {
     if (this.#settings.size > 1000) this.#settings.clear()
     return s
   }
+  /** Is anything of a project stored? Not while its analytics are being erased, so nothing from before survives the erase. */
+  #records(pid: string): boolean { return !this.engine.erasing(pid) && !!this.settingsFor(pid)?.enabled }
   /** Forget cached settings (after a settings change). */
   invalidate(pid?: string) { if (pid) this.#settings.delete(pid); else this.#settings.clear() }
 
-  flush() {
+  /** Write what is buffered. Done when it returns, or when the promise resolves on an engine that is not in this process. */
+  flush(): Awaitable<void> {
+    // One at a time: a flush that waits for the database takes what came meanwhile afterwards.
+    if (this.#flushing) return this.#flushing.then(() => this.flush())
+    const done = this.#flush()
+    if (done instanceof Promise) return (this.#flushing = done.finally(() => { this.#flushing = null }))
+  }
+
+  #flush(): Awaitable<void> {
     if (this.#timer) { clearTimeout(this.#timer); this.#timer = null }
     // TES-460: heavy maintenance of analytics.db holds its write lock: keep the buffer (its caps still apply) and try later.
     if (!this.closed && !this.#closing && this.#paused()) { this.#schedule(); return }
@@ -428,29 +455,57 @@ export class Collector {
     const now = Date.now()
     const seconds = Math.max(1, (now - this.#lastFlush) / 1000)
     this.#lastFlush = now
+    const failed = (e: unknown) => { if (!this.#warned) { this.#warned = true; console.error('[separe] analytics flush failed (further errors are not logged):', (e as Error).message) } }
     try {
-      const store = this.store()
       if (overflow.length) cells.set('\u0000overflow', overflow)
-      const batch = this.#aggregate(cells, qcells, raw, mcp, fw, store, seconds)
-      for (const [k, l] of labels) { const pid = k.split(SEP)[0]; if (!pid || this.settingsFor(pid)?.enabled) batch.labels!.set(k, l) }
-      // Its own guard: a dataset that cannot be read costs its media numbers, not the whole batch.
-      if (media.length) try { batch.media = this.#mediaResolver.resolve(media, store, (pid) => !!this.settingsFor(pid)?.enabled) } catch { this.dropped += media.length }
-      store.write(batch)
-      if (this.live.size && batch.raw.length) this.live.publish(batch.raw) // TES-363: rows carry their ids now
-      this.alerts.maybeEvaluate(now)
-    } catch (e) {
-      if (!this.#warned) { this.#warned = true; console.error('[separe] analytics flush failed (further errors are not logged):', (e as Error).message) }
-    }
+      const need = this.#unknown(cells, raw, media)
+      const done = then(this.engine.known(need), (known) => {
+        this.#learn(need, known)
+        const batch = this.#aggregate(cells, qcells, raw, mcp, fw, known.secret, seconds)
+        for (const [k, l] of labels) { const pid = k.split(SEP)[0]; if (!pid || this.#records(pid)) batch.labels!.set(k, l) }
+        // Its own guard: a dataset that cannot be read costs its media numbers, not the whole batch.
+        if (media.length) try { batch.media = this.#mediaResolver.resolve(media, (pid) => this.#records(pid)) } catch { this.dropped += media.length }
+        return then(this.engine.write(batch), () => {
+          if (this.live.size && batch.raw.length) this.live.publish(batch.raw) // TES-363: rows carry their ids now
+          this.alerts.maybeEvaluate(now)
+          this.#checkLogSize(now)
+        })
+      })
+      return done instanceof Promise ? done.catch(failed) : done
+    } catch (e) { failed(e) }
   }
 
-  #aggregate(cells: Map<string, Cell[]>, qcells: Map<string, Map<string, QCell>>, raw: Rec[], mcp: McpNote[], fw: FwNote[], store: AnalyticsStore, seconds: number): Batch {
+  /** The project a counted request belongs to: unknown project ids are instance traffic (a scanner cannot create projects here). */
+  #owner(pid: string | null): string { return pid && this.settingsFor(pid) ? pid : '' }
+  /** The hours and days of a flush whose names this process has not seen, and whether addresses are hashed. */
+  #unknown(cells: Map<string, Cell[]>, raw: Rec[], media: Parameters<MediaResolver['resolve']>[0]): KnownRequest {
+    const hours = new Map<string, KnownRequest['hours'][number]>()
+    for (const list of cells.values()) for (const x of list) {
+      const project = this.#owner(x.project || null), hour = Math.floor(x.minute / 3600) * 3600, k = project + SEP + hour
+      if (!this.#caps.has(k) && !hours.has(k)) hours.set(k, { project, hour })
+    }
+    const secret = [...new Set(raw.map((r) => this.#owner(r.project)))].some((pid) => this.#ipMode(pid) === 'hash')
+    return { hours: [...hours.values()], days: this.#mediaResolver.unknown(media, (pid) => this.#records(pid)), secret }
+  }
+  #learn(need: KnownRequest, known: Known) {
+    if (this.#caps.size > 2000) this.#caps.clear()
+    need.hours.forEach(({ project, hour }, i) => {
+      for (const key of this.#caps.keys()) if (Number(key.split(SEP)[1]) < hour - 3600) this.#caps.delete(key)
+      this.#caps.set(project + SEP + hour, known.hours[i])
+    })
+    this.#mediaResolver.learn(need.days, known.days)
+  }
+  /** TES-823: addresses as the client details policy of the project (or the instance) says, the activity log's mode. */
+  #ipMode(pid: string) { return this.app.activity?.ipMode?.(pid || null) ?? 'truncate' }
+
+  #aggregate(cells: Map<string, Cell[]>, qcells: Map<string, Map<string, QCell>>, raw: Rec[], mcp: McpNote[], fw: FwNote[], secret: string | null, seconds: number): Batch {
     const b = newBatch()
     const instance = effectiveAnalytics(null)
     const resolve = (pid: string | null): { pid: string; s: EffectiveAnalytics } | null => {
       if (!pid) return { pid: '', s: instance }
       const s = this.settingsFor(pid)
       if (!s) return { pid: '', s: instance } // unknown project ids are instance traffic (a scanner cannot create projects here)
-      return s.enabled ? { pid, s } : null
+      return this.#records(pid) ? { pid, s } : null
     }
     const groups = new Map<string, string>()
     const grpOf = (route: string) => { let g = groups.get(route); if (!g) groups.set(route, (g = groupOf(route))); return g }
@@ -466,7 +521,7 @@ export class Collector {
         mergeCell(r, x)
       }
       // TES-362: the filterable rollups, with the capped dimensions bounded per project and hour.
-      const caps = this.#capsFor(t.pid, hour, store)
+      const caps = this.#capsFor(t.pid, hour)
       const dk = SEP + x.dataset + SEP + grp + SEP + x.principal + SEP + x.source + SEP + capped(caps.origin, x.origin) + SEP + capped(caps.client, x.client) + SEP + capped(caps.tag, x.tag)
         + SEP + x.method + SEP + x.route + SEP + x.status + SEP + x.cache + SEP + x.fw + SEP + x.tool + SEP + capped(caps.caller, x.caller) + SEP + capped(caps.types, x.types)
       for (const [map, bucket] of [[b.dimHour!, hour], [b.dimMinute!, x.minute]] as const) {
@@ -493,7 +548,6 @@ export class Collector {
     // Raw log: sampled, capped per project and second; never bodies, headers or secrets.
     const cap = Math.max(1, Math.round(this.opts.maxLogRate * seconds))
     const logged = new Map<string, number>()
-    let secret: string | null = null
     const day = new Date().toISOString().slice(0, 10)
     for (const r of raw) {
       const t = resolve(r.project)
@@ -505,13 +559,10 @@ export class Collector {
       if (!s.logReads && (r.method === 'GET' || r.method === 'HEAD' || r.method === 'OPTIONS' || grpOf(r.route) === 'query')) continue
       if (!s.logAgents && (r.principal === 'agent' || r.source === 'mcp')) continue
       logged.set(pid, n + 1)
-      // TES-823: addresses as the client details policy of the project (or the instance) says, the activity log's mode.
-      const ipMode = this.app.activity?.ipMode?.(pid || null) ?? 'truncate'
-      if (ipMode === 'hash' && secret === null) secret = store.secret()
       b.raw.push({
         ts: r.ts, project: pid, dataset: r.dataset, method: r.method, route: r.route, grp: grpOf(r.route), status: r.status, ms: r.ms, bytes: r.bytes, cache: r.cache,
         principal: r.principal, actor: r.actor, actorLabel: r.actorLabel, tool: r.tool, fwAction: r.fw?.action ?? null, fwRule: r.fw?.ruleId ?? null,
-        ip: privateIp(r.ip, ipMode, secret, day), ua: r.ua ? r.ua.slice(0, 200) : null, fp: r.query !== null ? fingerprint(r.query).id : null,
+        ip: privateIp(r.ip, this.#ipMode(pid), secret, day), ua: r.ua ? r.ua.slice(0, 200) : null, fp: r.query !== null ? fingerprint(r.query).id : null,
         params: s.logParams && r.params && Object.keys(r.params).length ? JSON.stringify(r.params).slice(0, 2000) : null, error: r.err?.code ?? r.error,
         ...alwaysOn(r),
         tag: r.tag, client: r.client, origin: r.origin, source: r.source, types: r.types ? joinTypes(r.types) : null, // TES-361
@@ -558,58 +609,96 @@ export class Collector {
     return b
   }
 
-  /** TES-362: the capped values of one project hour (seeded from the database after a restart). */
-  #capsFor(pid: string, hour: number, store: AnalyticsStore) {
+  /** TES-362: the capped values of one project hour (#learn has them from the database after a restart). */
+  #capsFor(pid: string, hour: number): HourNames {
     const k = pid + SEP + hour
     let c = this.#caps.get(k)
-    if (!c) {
-      if (this.#caps.size > 2000) this.#caps.clear()
-      for (const key of this.#caps.keys()) if (Number(key.split(SEP)[1]) < hour - 3600) this.#caps.delete(key)
-      try { c = store.cubeValues(pid, hour) } catch { c = { origin: new Set(), client: new Set(), tag: new Set(), caller: new Set(), types: new Set() } }
-      this.#caps.set(k, c)
-    }
+    if (!c) this.#caps.set(k, (c = { origin: new Set(), client: new Set(), tag: new Set(), caller: new Set(), types: new Set() }))
     return c
   }
 
+  // ---------------------------------------------------------------------------------------------- maintenance (TES-994)
+  #sizeChecked = 0
+
   /**
    * TES-517 (B14): personal data never outlives its limit. While nothing records (the module off, analytics disabled,
-   * a restart since), an existing analytics.db is still opened and compacted by the hourly retention job (not tied to
+   * a restart since), the numbers of an earlier time are still compacted by the hourly retention job (not tied to
    * the module); nothing else starts.
    */
-  compactIdle() {
+  async compactIdle(): Promise<void> {
     if (this.closed) return
-    if (this.#store && this.#jobs.length && moduleEnabled(this.app, 'analytics')) return // recording: analytics-compaction compacts
-    if (!this.#store) { if (!existsSync(this.file)) return; this.#store = new AnalyticsStore(this.file) }
-    this.compact()
-  }
-
-  /** TES-925: a project in the trash keeps its analytics (a restore finds them), with its own limit for raw requests. */
-  compact() {
-    if (!this.#store || this.#paused()) return
-    try {
-      this.#store.compact({
-        now: Date.now(), minuteDays: this.opts.minuteDays, hourDays: this.opts.hourDays, minuteStatsHours: this.opts.minuteStatsHours,
-        rawDays: (pid) => (pid === '' ? 7 : this.app.admin.storedProject(pid) ? effectiveAnalytics(this.app.admin.storedProject(pid)!.settings.analytics, loggingLimits(this.app.admin.db)).retentionDays : null),
-      })
-    } catch (e) {
-      if (!this.#warned) { this.#warned = true; console.error('[separe] analytics compaction failed:', (e as Error).message) }
-    }
-    this.#rollUp()
+    if (this.engine.active() && this.#jobs.length && moduleEnabled(this.app, 'analytics')) return // recording: analytics-compaction compacts
+    if (await this.engine.exists()) await this.compact()
   }
 
   /**
-   * TES-508: the hours that have ended go into the day and month rows (long reports read those). An older file's
-   * history is rolled up two days per step, with the event loop free between steps, until the watermark is current.
+   * One retention run: every table, the size limit of the request log, then the day and month rows. Resolves when it has
+   * caught up (or the server stopped; the next run goes on). A second call while one runs gets the same run.
    */
-  /** Its own flag: a flush or compaction failure logged before must not hide a roll-up failure. */
-  #rollUpWarned = false
-  #rollUp() {
-    if (!this.#store || this.closed || this.#paused()) return
-    try {
-      if (!this.#store.rollUp(Date.now())) setTimeout(() => this.#rollUp(), 10).unref()
-    } catch (e) {
-      if (!this.#rollUpWarned) { this.#rollUpWarned = true; console.error('[separe] analytics roll-up failed:', (e as Error).message) }
-    }
+  async compact(): Promise<void> {
+    if (this.closed || this.#paused()) return
+    const db = this.app.admin.db, limits = loggingLimits(db)
+    await this.engine.retain({
+      now: Date.now(), minuteDays: this.opts.minuteDays, minuteStatsHours: this.opts.minuteStatsHours, hourDays: this.opts.hourDays, log: this.logLimit(),
+      // TES-925: a project in the trash keeps its analytics (a restore finds them), with its own limit for raw requests.
+      requestDays: (pid) => { const p = pid === '' ? null : this.app.admin.storedProject(pid); return pid === '' ? 7 : p ? effectiveAnalytics(p.settings.analytics, limits).retentionDays : null },
+    })
+    if (!this.closed) await this.#noteLogLimit()
+  }
+
+  /**
+   * Erase a project's analytics. Resolves to true when all of it is gone, false when the server stopped first (the next
+   * start goes on with it). Requests of the project that arrive meanwhile are not recorded.
+   */
+  async erase(pid: string): Promise<boolean> {
+    if (this.engine.erasing(pid)) return this.engine.erase(pid)
+    const pause = this.#paused() ? writePause(this.app) : null
+    if (pause) throw maintenanceInProgress(pause)
+    await this.flush() // what is counted already is erased too
+    const done = this.engine.erase(pid)
+    this.#caps.clear()
+    return done
+  }
+  /** Is an erase of the project not finished? */
+  erasing(pid: string): boolean { return this.engine.erasing(pid) }
+
+  /**
+   * What the request log takes and how far back it is complete, of a project (or of all): `keptDays` is its retention.
+   * `limitedBy` is size when the limit of the server removed requests that the retention would have kept.
+   */
+  async logReach(project: string | null, keptDays: number | null) {
+    const log = await this.read('log', { project })
+    const kept = keptDays === null ? null : Date.now() - keptDays * 86400_000
+    const bySize = log.cutBySize !== null && log.cutBySize >= (kept ?? 0)
+    const since = bySize ? log.cutBySize! + 1 : kept
+    return { bytes: log.bytes, since, completeSince: since === null ? null : new Date(since).toISOString(), limitedBy: bySize ? 'size' as const : 'retention' as const, deletesFrom: log.limitFrom }
+  }
+
+  /** The size limit of the request log, and whether an admin chose it. */
+  logLimit(): { maxBytes: number; chosen: boolean } {
+    const db = this.app.admin.db
+    return { maxBytes: loggingLimits(db).analytics.maxLogGb * 1024 ** 3, chosen: storedLoggingLimits(db).analytics?.maxLogGb !== undefined }
+  }
+  /** After a flush: a log well over its limit does not wait for the next retention run. */
+  #checkLogSize(now: number) {
+    if (!this.#jobs.length || now - this.#sizeChecked < OVER_LIMIT_MS) return
+    this.#sizeChecked = now
+    const { maxBytes, chosen } = this.logLimit()
+    void this.engine.read('log', { project: null }).then((log) => {
+      if (log.serverBytes > maxBytes * OVER_LIMIT && (chosen || now >= (log.limitFrom ?? 0))) return this.compact()
+    }).catch(() => { /* the next retention run looks again */ })
+  }
+  /** An upgraded server whose log is above the default limit says so once, before the first rows go. */
+  #warnedOfLog = false
+  async #noteLogLimit() {
+    const { maxBytes, chosen } = this.logLimit()
+    if (chosen || this.#warnedOfLog) return
+    let log: LogState
+    try { log = await this.engine.read('log', { project: null }) } catch { return }
+    if (log.limitFrom === null || Date.now() >= log.limitFrom || log.serverBytes <= maxBytes) return
+    this.#warnedOfLog = true
+    const gb = (n: number) => `${Math.round(n / 1024 ** 3 * 10) / 10} GB`
+    console.warn(`[separe] The analytics request log takes about ${gb(log.serverBytes)}; the limit is ${gb(maxBytes)}. From ${new Date(log.limitFrom).toISOString()} on, the oldest requests are deleted (charts and counts stay). To keep more, raise the limit in Server admin › Activity › Limits`)
   }
 
   #closing = false
@@ -618,19 +707,18 @@ export class Collector {
   writesPaused(): boolean { return this.#paused() }
 
   /** Flush what is buffered and close the database (server shutdown). */
-  close() {
+  close(): Awaitable<void> {
     // TES-460: during heavy maintenance of analytics.db the last buffer is not written (it would wait for the lock).
     if (this.#paused()) { if (this.#cellCount || this.#raw.length) console.error(`[separe] analytics: ${this.#cellCount + this.#raw.length} buffered entries were not written at shutdown (analytics.db was locked by maintenance)`) }
     else { this.#closing = true; this.flush() }
     this.closed = true
     this.live.close() // TES-363: ends every live stream (nothing keeps the process alive)
     this.stopJobs()
-    this.#store?.close()
-    this.#store = null
+    return this.#flushing ? this.#flushing.then(() => this.engine.close()) : this.engine.close()
   }
 
   /** In-memory state, for the settings page and tests. */
-  status() { return { cells: this.#cellCount, rawBuffered: this.#raw.length, dropped: this.dropped, file: this.file, flushMs: this.opts.flushMs, maxLogRate: this.opts.maxLogRate } }
+  status() { return { cells: this.#cellCount, rawBuffered: this.#raw.length, dropped: this.dropped, engine: this.engine.name, flushMs: this.opts.flushMs, maxLogRate: this.opts.maxLogRate } }
 }
 
 /** TES-362: a capped dimension value: kept while the hour has fewer than DIM_CAP distinct values, else "(other)". */

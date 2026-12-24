@@ -111,10 +111,10 @@ async function blockCli(sub: 'block' | 'unblock', positionals: string[], values:
     if (!target) { printError(new CliError(`separe firewall ${sub} needs an address or a range`, { code: 'bad_request', hint: `separe firewall ${sub} 203.0.113.7${sub === 'block' ? ' --duration 24h --reason "scraper"' : ''}` })); return 1 }
     const input = blockInput(app, { target, scope: values.scope, ...(sub === 'block' ? { duration: values.duration, reason: values.reason, mode: values.mode } : {}), dryRun: !!values['dry-run'] }, { duration: sub === 'block' })
     const cli = { kind: 'anonymous' } as const // the server CLI: recorded as the system (cli)
-    const r = sub === 'block' ? blockClient(app, input, cli) : unblockClient(app, input, cli)
+    const r = sub === 'block' ? await blockClient(app, input, cli) : unblockClient(app, input, cli)
     if (values.json) { console.log(JSON.stringify(r, null, 2)); return 0 }
     if (sub === 'block') {
-      const b = r as ReturnType<typeof blockClient>
+      const b = r as Awaited<ReturnType<typeof blockClient>>
       console.log(`${b.dryRun ? 'Dry run: would block' : 'Blocked'} ${b.plan.target} in ${b.plan.scope}${b.plan.until ? ` until ${b.plan.until}` : ' (blocked-clients rule)'}`)
       console.log(`  last 24 hours: ${b.preview.securityEvents} security events${b.preview.requests !== null ? `, ${b.preview.requests} logged requests` : ''}`)
       if ('warning' in b && b.warning) console.log(`  ${b.warning}`)

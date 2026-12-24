@@ -185,6 +185,8 @@ export const ANALYTICS_TUNING = {
   minuteStatsHours: 48,
   /** WS-A (TES-253): alert rules are evaluated at most this often, in ms. */
   alertMs: 30_000,
+  /** How long the answer to "Erase analytics" waits for all of it to be gone; a larger erase goes on after it (ms). */
+  eraseWaitMs: 15_000,
 }
 
 /** Instance settings (a copy, read on every collector start). */

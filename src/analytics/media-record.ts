@@ -13,8 +13,8 @@ import type { Context } from 'hono'
 import type { App } from '../server/context.ts'
 import type { Dataset } from '../store/types.ts'
 import { OTHER } from './filters.ts'
-import { DAY, MEDIA_CAPS, addCounts, dayOf, mediaNames, noCounts, type FileCounts, type FileRow, type MediaBatch } from './media-store.ts'
-import type { AnalyticsStore } from './store.ts'
+import { DAY, MEDIA_CAPS, addCounts, dayOf, noCounts, type FileCounts, type FileRow, type MediaBatch } from './media-store.ts'
+import type { DayNames, KnownRequest } from './engine.ts'
 import { publicCopies } from '../media/private.ts'
 
 /** An image answered without a size is worth a finding from this many bytes on. */
@@ -94,29 +94,41 @@ export function holderOf(app: App, pid: string, named: string, sha: string): { d
   return open ? { dataset: open } : datasets.some(holds) ? 'closed' : null
 }
 
-type Names = ReturnType<typeof mediaNames>
 /** The names a project day has, bounded: a name that does not fit any more is "(other)". */
 const fits = (set: Set<string>, v: string, cap: number): boolean => { if (set.has(v)) return true; if (set.size >= cap) return false; set.add(v); return true }
 
 /** Turns the cells of a flush into rows: files that exist by their content hash, the rest as missing addresses. */
 export class MediaResolver {
   #app: App
-  #names = new Map<string, Names>()
+  #names = new Map<string, DayNames>()
   constructor(app: App) { this.#app = app }
 
-  #namesOf(store: AnalyticsStore, pid: string, day: number): Names {
+  #projectOf(x: Cell): string { return (PATH.exec(x.path) ?? x.path.split('/'))[2] ?? '' }
+  /** The project days of a flush whose names this process does not have (the first one, or a restart in the middle). */
+  unknown(cells: Cell[], records: (pid: string) => boolean): KnownRequest['days'] {
+    const out = new Map<string, KnownRequest['days'][number]>()
+    for (const x of cells) {
+      const project = this.#projectOf(x), k = `${project} ${x.day}`
+      if (project && !this.#names.has(k) && !out.has(k) && records(project)) out.set(k, { project, day: x.day })
+    }
+    return [...out.values()]
+  }
+  learn(days: KnownRequest['days'], names: DayNames[]) {
+    if (this.#names.size >= 200) this.#names.clear()
+    days.forEach(({ project, day }, i) => {
+      for (const old of this.#names.keys()) if (Number(old.split(' ')[1]) < day - DAY) this.#names.delete(old)
+      this.#names.set(`${project} ${day}`, names[i])
+    })
+  }
+  #namesOf(pid: string, day: number): DayNames {
     const k = `${pid} ${day}`
     let n = this.#names.get(k)
-    if (!n) {
-      if (this.#names.size >= 200) this.#names.clear()
-      for (const old of this.#names.keys()) if (Number(old.split(' ')[1]) < day - DAY) this.#names.delete(old)
-      this.#names.set(k, (n = mediaNames(store.db, pid, day)))
-    }
+    if (!n) this.#names.set(k, (n = { files: new Set(), missing: new Set(), origins: new Set(), pairs: new Set() }))
     return n
   }
 
   /** `records` says whether a project exists and records. */
-  resolve(cells: Cell[], store: AnalyticsStore, records: (pid: string) => boolean): MediaBatch {
+  resolve(cells: Cell[], records: (pid: string) => boolean): MediaBatch {
     const days = new Map<string, FileRow>(), origins = new Map<string, FileRow>(), seen = new Map<string, MediaBatch['seen'][number]>()
     const add = (to: Map<string, FileRow>, row: Omit<FileRow, keyof FileCounts>, x: FileCounts) => {
       const k = `${row.project} ${row.bucket} ${row.dataset} ${row.file} ${row.missing ? 1 : 0} ${row.by}`
@@ -127,7 +139,7 @@ export class MediaResolver {
     for (const x of cells) {
       const [, kind, pid, dataset, name] = PATH.exec(x.path) ?? x.path.split('/') as string[]
       if (!pid || !records(pid)) continue
-      const caps = this.#namesOf(store, pid, x.day)
+      const caps = this.#namesOf(pid, x.day)
       const sha = name ? FILE.exec(name)?.[1] : undefined
       let row: { dataset: string; file: string; missing: boolean }
       let holder: ReturnType<typeof holderOf> = null

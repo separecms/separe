@@ -194,7 +194,7 @@ test('p95 and minRequests: quiet windows never fire', async () => {
   // An empty future minute of its own, 5 s into the minute: evaluating at t + 2 s must not cross into the next minute bucket.
   const t = Math.floor((Date.now() + 3 * 3600_000) / 60_000) * 60_000 + 5_000
   inject(other, [{ status: 200, ms: 900, n: 10 }], t)
-  assert.equal(c.alerts.measure(other, { id: 'slow', metric: 'p95', threshold: 200, minRequests: 30, windowMinutes: 1 }, t + 1000), null)
+  assert.equal(await c.alerts.measure(other, { id: 'slow', metric: 'p95', threshold: 200, minRequests: 30, windowMinutes: 1 }, t + 1000), null)
   assert.deepEqual((await c.alerts.evaluate(t + 1000)).filter((e) => e.project === other), [])
   inject(other, [{ status: 200, ms: 900, n: 30 }], t)
   const fired = (await c.alerts.evaluate(t + 2000)).filter((e) => e.project === other)
@@ -277,7 +277,7 @@ test('per-minute route and query statistics for ranges up to 6 hours (TES-255)',
   assert.equal(pick('minute'), pick('hour'))
   // Minute statistics are kept for ANALYTICS_TUNING.minuteStatsHours (48).
   c.store().db.prepare('INSERT INTO route_minute VALUES (?,?,?,?,?,?,1,0,0,1,1,1,0,0,?)').run(pid, Math.floor(Date.now() / 1000) - 50 * 3600, 'production', 'GET', '/old', 'other', '{}')
-  c.compact()
+  await c.compact()
   assert.equal((c.store().db.prepare("SELECT count(*) c FROM route_minute WHERE route = '/old'").get() as any).c, 0)
 })
 

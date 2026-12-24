@@ -6,6 +6,7 @@ import assert from 'node:assert/strict'
 import sharp from 'sharp'
 import { securityHarness } from './security-helpers.ts'
 import { PRIVATE_MEDIA } from '../src/auth/permissions.ts'
+import { Steps, drain } from '../src/analytics/sqlite/steps.ts'
 import { analytics } from '../src/analytics/index.ts'
 import { DAY, dayOf, mediaByFile, mediaSeen, noCounts, trimMediaDay, writeMedia, type FileRow } from '../src/analytics/media-store.ts'
 import { OTHER } from '../src/analytics/filters.ts'
@@ -94,7 +95,7 @@ test('the cap of a day keeps the busiest files; the last day of the others stays
   const row = (i: number, by = 'website'): FileRow => ({ ...noCounts(), project: 'capped', bucket: day, dataset: 'production', file: `f${i}`, missing: false, by, n: i, bytes: i * 10 })
   const rows = Array.from({ length: 30 }, (_, i) => row(i + 1))
   writeMedia(store.db, { days: [...rows, row(500, 'studio')].map((r) => (r.by === 'studio' ? { ...r, file: 'f1' } : r)), origins: rows.map((r) => ({ ...r, by: 'https://a.test' })), seen: rows.map((r) => ({ project: 'capped', dataset: 'production', file: r.file, last: day })) })
-  trimMediaDay(store.db, 'capped', day, { files: 10, missing: 5, pairs: 4 })
+  drain(trimMediaDay(new Steps(store.db), 'capped', day, { files: 10, missing: 5, pairs: 4 }))
   const got = mediaByFile(store.db, { f: { project: 'capped', scope: null }, r: { from: day * 1000, to: (day + DAY) * 1000 } })
   assert.equal(got.length, 11)
   assert.equal(got.find((x) => x.file === OTHER)!.n, 210, 'f1 to f20: the Studio does not make f1 busy')
@@ -105,12 +106,12 @@ test('the cap of a day keeps the busiest files; the last day of the others stays
   assert.equal(mediaSeen(store.db, 'capped', 'production').size, 30)
 })
 
-test('retention, a purge and the project sizes include the media tables', () => {
+test('retention, a purge and the project sizes include the media tables', async () => {
   const c = analytics(app), store = c.store(), now = Date.now()
   const old = dayOf(now) - 800 * DAY
   writeMedia(store.db, { days: [{ ...noCounts(), project: pid, bucket: old, dataset: 'production', file: 'a'.repeat(40), missing: false, by: 'website', n: 1 }], origins: [], seen: [{ project: pid, dataset: 'production', file: 'a'.repeat(40), last: old }] })
   store.setMeta('media_trimmed', '0')
-  c.compact()
+  await c.compact()
   const n = (t: string, p: string) => (store.db.prepare(`SELECT count(*) AS n FROM ${t} WHERE project = ? AND ${t === 'file_seen' ? 'last' : 'bucket'} <= ?`).get(p, old) as { n: number }).n
   assert.equal(n('file_day', pid), 0)
   assert.equal(n('file_seen', pid), 0)
@@ -222,7 +223,7 @@ test('missing files: a scan is capped, only possible addresses are named, nothin
   const day = dayOf(Date.now())
   const sum = () => (db.prepare('SELECT sum(n) AS n, sum(errors) AS e FROM file_day WHERE project = ?').get(pid) as { n: number; e: number })
   const before = sum()
-  trimMediaDay(db, pid, day)
+  drain(trimMediaDay(new Steps(db), pid, day))
   assert.deepEqual(sum(), before)
   assert.equal((db.prepare('SELECT count(DISTINCT file) AS n FROM file_day WHERE project = ? AND missing = 1 AND file <> ?').get(pid, OTHER) as { n: number }).n, 100)
 })

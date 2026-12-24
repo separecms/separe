@@ -20,6 +20,9 @@ import type { Reader } from './analytics.ts'
 import { logQuery } from './analytics.ts'
 import { principalRecheck, sseStream } from '../sse.ts'
 
+/** Requests kept for a stream while its backlog is read; the oldest go first. */
+const MAX_HELD = 5000
+
 /** Who a stream counts against (the per-user cap). */
 const keyOf = (p: Principal): string =>
   p.kind === 'user' ? `user:${p.user.id}` : p.kind === 'token' ? `token:${p.token.id}` : p.kind === 'personal' ? `personal:${p.credential.id}` : p.kind === 'organization' ? `org:${p.token.id}` : p.kind === 'instance' ? `token:${p.token.id}` : 'anonymous'
@@ -55,17 +58,25 @@ export function registerAnalyticsLive(http: Http, app: App, h: Helpers, reader: 
     return sseStream(c, {
       slot, maxAgeMs: LIVE.maxAgeMs, check,
       open: (sink) => {
-        const sub: LiveSubscriber = { project: rd.filter.project, scope: rd.filter.scope, dims: liveDims(rd), send: sink.send, beat: sink.beat, close: sink.close }
+        // What happens while the backlog is read waits until it is sent. A request in both is sent once.
+        let held: Parameters<typeof sink.send>[] | null = []
+        const sub: LiveSubscriber = { project: rd.filter.project, scope: rd.filter.scope, dims: liveDims(rd), beat: sink.beat, close: sink.close,
+          send: (event, data, id) => { if (!held) sink.send(event, data, id); else if (event === 'request' && held.push([event, data, id]) > MAX_HELD) held.shift() } }
         const unsubscribe = hub.subscribe(sub)
-        // Resume: the logged requests newer than `after` (oldest first), then the stream.
-        collector.flush()
-        const store = collector.store()
-        const backlog = after ? store.requestsPage(rd.filter, { ...logQuery({}), since: undefined }, { offset: 0, pageSize: 500, sort: 'time', order: 'desc', after }).items : []
-        const latest = store.requestsPage(rd.filter, { ...logQuery({}), since: undefined }, { offset: 0, pageSize: 1, sort: 'time', order: 'desc' }).items[0]?.id ?? null
-        sink.send('welcome', { type: 'welcome', filters: filtersOut(rd.filter.dims ?? {}), project: rd.filter.project, lastId: latest, statsEverySeconds: LIVE.statsMs / 1000,
-          heartbeatSeconds: LIVE.heartbeatMs / 1000, maxStreams: LIVE.maxPerUser, at: new Date().toISOString() })
-        for (const r of [...backlog].reverse()) sink.send('request', r, r.id)
-        sink.send('stats', hub.stats(sub))
+        const q0 = { ...logQuery({}), since: undefined }
+        const page = (pageSize: number, from?: number) => collector.read('requests', { f: rd.filter, q: q0, page: { offset: 0, pageSize, sort: 'time', order: 'desc', after: from } })
+        const start = async () => {
+          // Resume: the logged requests newer than `after` (oldest first), then the stream.
+          const [backlog, latest] = await Promise.all([after ? page(500, after).then((x) => x.items) : [], page(1).then((x) => x.items[0]?.id ?? null)])
+          sink.send('welcome', { type: 'welcome', filters: filtersOut(rd.filter.dims ?? {}), project: rd.filter.project, lastId: latest, statsEverySeconds: LIVE.statsMs / 1000,
+            heartbeatSeconds: LIVE.heartbeatMs / 1000, maxStreams: LIVE.maxPerUser, at: new Date().toISOString() })
+          for (const r of [...backlog].reverse()) sink.send('request', r, r.id)
+          const sent = new Set(backlog.map((r) => r.id)), rest = held!
+          held = null
+          for (const x of rest) if (!sent.has(Number(x[2]))) sink.send(...x)
+          sink.send('stats', hub.stats(sub))
+        }
+        start().catch(() => sink.end('reconnect', { reason: 'busy' })) // the client comes back with its last id
         return unsubscribe
       },
     })

@@ -771,19 +771,19 @@ test('TES-766, TES-764: Analytics has slow requests for the Slow chip and scanne
   assert.ok(count("source = 'scanner' AND path = '/.env'") > 0)
 })
 
-test('TES-983: Analytics › Media has traffic per file: busy files, downloads, websites and a file that is gone', () => {
+test('TES-983: Analytics › Media has traffic per file: busy files, downloads, websites and a file that is gone', async () => {
   const col = analytics(app)
   const report = (list: 'files' | 'large' | 'missing' | 'origins') => mediaReport({ c: col, f: { project: pid, scope: null }, r: parseRange({ range: '30d' }), approx: new Approx(), access: ctx.access },
     { list, paging: parsePaging({}, { sorts: ['requests'], sort: 'requests' }) })
-  const files = report('files')
+  const files = await report('files')
   assert.ok(files.totals.requests > 5000 && files.totals.downloads > 20, JSON.stringify(files.totals))
   assert.ok(files.lists.files > 20)
   assert.equal(files.unnamed.requests, 0, 'every file of the demo traffic is in the library')
   assert.ok(files.previous, 'the period before is covered too')
-  assert.deepEqual(report('missing').items.map((x) => (x as { requests: number }).requests > 5), [true])
+  assert.deepEqual((await report('missing')).items.map((x) => (x as { requests: number }).requests > 5), [true])
   assert.ok(files.findings.some((f) => f.code === 'missing_files'))
-  assert.equal(report('origins').total, 3)
-  const lib = mediaLibrary(app).list(ctx, parseListQuery({ sort: 'requests', order: 'desc' }))
+  assert.equal((await report('origins')).total, 3)
+  const lib = await mediaLibrary(app).listWithTraffic(ctx, parseListQuery({ sort: 'requests', order: 'desc' }))
   assert.equal((lib as { traffic: { complete: boolean } }).traffic.complete, true, 'the sort covers 90 days')
   assert.ok((lib.assets[0] as { requests: number }).requests > 1000)
   assert.equal(lib.assets.filter((a) => a.visibility === 'private' && (a as { requests?: number }).requests).length, 0, 'no traffic for private files')

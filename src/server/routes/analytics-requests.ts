@@ -3,7 +3,7 @@
 //   …and the same under /v1/instance/analytics/… for instance admins (the instance view).
 import type { Context } from 'hono'
 import type { App } from '../context.ts'
-import type { Filter } from '../../analytics/store.ts'
+import type { Filter } from '../../analytics/reads.ts'
 import type { EffectiveAnalytics } from '../../analytics/settings.ts'
 import { SepareError } from '../../lib/errors.ts'
 import { analytics } from '../../analytics/index.ts'
@@ -34,14 +34,12 @@ export function registerAnalyticsRequests(http: Http, app: App, h: Helpers, read
   })
 
   // ---------------------------------------------------------------------------------------------- detail
-  const detail = (c: Context<Env>, pid: string | null) => {
+  const detail = async (c: Context<Env>, pid: string | null) => {
     const { filter } = reader(c, pid)
-    const collector = col()
-    collector.flush()
     const id = rowId(c)
-    const store = collector.store()
-    const row = store.request(filter, id)
-    if (!row) throw missing(id)
+    const found = await col().read('request', { f: filter, q: requestPeriod(c.req.query()), id })
+    if (!found) throw missing(id)
+    const { row, stored, navigation, related } = found
     const admin = scopeAdmin(c, pid)
     // Internal error messages and stack traces are for admins; other readers see what the client saw.
     if (!admin) {
@@ -51,7 +49,6 @@ export function registerAnalyticsRequests(http: Http, app: App, h: Helpers, read
     let query: Record<string, unknown> | null = null
     const q = queryOfRequest(row)
     if (q || row.fingerprint) {
-      const stored = row.fingerprint && row.project ? store.queryText(row.project, row.fingerprint) : null
       query = {
         fingerprint: row.fingerprint ?? (q ? fingerprint(q.text).id : null),
         text: q?.text ?? stored?.sample ?? null, params: q?.params ?? (row.params as Record<string, unknown> | null) ?? null,
@@ -61,8 +58,7 @@ export function registerAnalyticsRequests(http: Http, app: App, h: Helpers, read
     return c.json({
       request: row,
       query,
-      navigation: store.neighbours(filter, requestPeriod(c.req.query()), id),
-      related: store.related(filter, row),
+      navigation, related,
     })
   }
 

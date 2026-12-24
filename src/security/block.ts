@@ -50,8 +50,11 @@ export function blockInput(app: App, b: Record<string, unknown>, o: { duration: 
 
 const settingsOf = (app: App, scope: ScopeKey) => (scope === '*' ? firewall(app).instanceSettings() : firewall(app).projectSettings(scope))
 
+/** How long a block waits for the requests of its target (ms). */
+const PREVIEW_MS = 5000
+
 /** What the target did in the last 24 hours (security log; analytics requests where analytics keeps full addresses). */
-export function blockPreview(app: App, target: string) {
+export async function blockPreview(app: App, target: string) {
   const since = Date.now() - 86_400_000
   const log = securityLog(app)
   log.flush()
@@ -61,8 +64,9 @@ export function blockPreview(app: App, target: string) {
   try {
     const col = analytics(app)
     if (!col.closed && col.opts.enabled) {
-      col.flush()
-      requests = col.store().requestsPage({ project: null, scope: null, dims: { ip: { in: [target], not: [] } } }, { since, until: Date.now() }, { offset: 0, pageSize: 1, sort: 'time', order: 'desc' }).total
+      const count = col.read('requests', { f: { project: null, scope: null, dims: { ip: { in: [target], not: [] } } }, q: { since, until: Date.now() }, page: { offset: 0, pageSize: 1, sort: 'time', order: 'desc' } }).then((x) => x.total)
+      // A block does not wait for a long report: without the number after PREVIEW_MS.
+      requests = await Promise.race([count, new Promise<null>((done) => setTimeout(() => done(null), PREVIEW_MS).unref())])
     }
   } catch { requests = null }
   return { since: new Date(since).toISOString(), securityEvents: events, requests,
@@ -100,9 +104,9 @@ function saveSettings(app: App, scope: ScopeKey, patch: Record<string, unknown>,
 }
 
 /** Block a client: a ban for a duration, or the blocked-clients rule for good. */
-export function block(app: App, i: BlockInput, caller: Principal) {
+export async function block(app: App, i: BlockInput, caller: Principal) {
   const fw = firewall(app)
-  const preview = blockPreview(app, i.target)
+  const preview = await blockPreview(app, i.target)
   const cur = settingsOf(app, i.scope)
   const mode = i.mode && cur.mode !== 'enforce' ? i.mode : cur.mode
   const seconds = DURATIONS[i.duration]

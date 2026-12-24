@@ -1,0 +1,92 @@
+// TES-994: the contract between Separe and the database that keeps the analytics. The collector (collector.ts) is the only
+// caller: everything else in the server asks the collector, so nothing outside src/analytics/ knows where the numbers are.
+//
+//   AnalyticsEngine   what an engine does: record, answer reads, keep the retention, erase, close
+//   Reads             every read with its input and output (./reads.ts)
+//   Batch             what one flush writes (./batch.ts)
+//
+// The methods say what must be true afterwards, never how: "nothing older than this is left", "the log takes at most this
+// many bytes". The SQLite engine deletes rows in short steps for it; an engine with partitions drops them.
+//
+// `Awaitable`: an engine in the same process may answer at once, one behind a connection with a promise. The collector
+// takes both. A read is always a promise.
+import type { Batch } from './batch.ts'
+import type { AlertEventRow, AlertStateRow, AnalyticsRead } from './reads.ts'
+
+export type Awaitable<T> = T | Promise<T>
+/** Go on with a value now, or when it is there: a flush of an engine that answers at once stays synchronous. */
+export const then = <T, R>(v: Awaitable<T>, go: (v: T) => Awaitable<R>): Awaitable<R> => (v instanceof Promise ? v.then(go) : go(v))
+
+/** The names a project has already in one hour (dimensions) or one day (media). New ones above a cap are counted as "(other)". */
+export type HourNames = Record<'origin' | 'client' | 'tag' | 'caller' | 'types', Set<string>>
+export interface DayNames { files: Set<string>; missing: Set<string>; origins: Set<string>; pairs: Set<string> }
+/** What the first flush of an hour or a day has to know (a restart in the middle of it). Buckets are epoch seconds. */
+export interface KnownRequest { hours: { project: string; hour: number }[]; days: { project: string; day: number }[]; secret: boolean }
+export interface Known { hours: HourNames[]; days: DayNames[]; /** The key of the address hashes of this server, made once. */ secret: string | null }
+
+/** What is kept. Everything else is gone when `retain` resolves. */
+export interface RetentionPolicy {
+  now: number
+  /** Days the requests of a project are kept. null: the project is deleted, nothing of it is kept in any table. */
+  requestDays: (project: string) => number | null
+  /** Days the counters per minute are kept; the statistics of routes, queries and dimensions per minute, in hours. */
+  minuteDays: number
+  minuteStatsHours: number
+  /** Days the counters per hour are kept, and everything made of them (days, months, alerts, media traffic, usage). */
+  hourDays: number
+  /**
+   * The request log of all projects together takes at most this many bytes: above it the oldest requests of the largest
+   * projects go. `chosen`: an admin set it; a default waits a day on a log that was larger before there was a limit.
+   */
+  log: { maxBytes: number; chosen: boolean }
+}
+
+export interface AnalyticsEngine {
+  /** `sqlite`: a file of this server (analytics.db). */
+  readonly name: string
+
+  // ---------------------------------------------------------------------------------------------- recording
+  /** Is anything stored? Answers without creating a database. */
+  exists(): Awaitable<boolean>
+  /** Has this process used the database? The periodic work leaves a server that never recorded alone. */
+  active(): boolean
+  known(need: KnownRequest): Awaitable<Known>
+  /** Store one flush, all or nothing. Sets `id` on the rows of the request log (the live stream sends them). */
+  write(b: Batch): Awaitable<void>
+  setAlertState(r: AlertStateRow): Awaitable<void>
+  /** Forget the state of the rules of a project that are not in `keep`. */
+  keepAlertStates(project: string, keep: string[]): Awaitable<void>
+  addAlertEvent(e: Omit<AlertEventRow, 'id'>): Awaitable<number>
+  setAlertNotified(id: number, notified: string): Awaitable<void>
+  /** The content of a project on a day (YYYY-MM-DD), for the usage by month. */
+  setContentDay(project: string, day: string, rows: ContentDay[], now: number): Awaitable<void>
+  /** A note the server keeps next to the numbers (the demo marks the projects it generated a history for). */
+  mark(key: string): Awaitable<string | null>
+  setMark(key: string, value: string): Awaitable<void>
+
+  // ---------------------------------------------------------------------------------------------- reading
+  read: AnalyticsRead
+
+  // ---------------------------------------------------------------------------------------------- keeping
+  /**
+   * Bring the data to the policy, and prepare what long reports read (day and month sums). The server goes on answering
+   * meanwhile. A call while one runs gets the same run. Resolves when it is done, or the engine closed (the next run goes on).
+   */
+  retain(p: RetentionPolicy): Promise<void>
+  /**
+   * Remove everything of a project. True when nothing is left; false when the engine closed first: the next start goes on
+   * with it by itself. While `erasing`, the caller records nothing of the project.
+   */
+  erase(project: string): Promise<boolean>
+  erasing(project: string): boolean
+  close(): Awaitable<void>
+}
+
+export interface ContentDay { dataset: string; documents: number; assets: number; assetBytes: number }
+/** What the collector gives an engine. */
+export interface EngineOptions {
+  dataDir: string
+  minuteDays: number; minuteStatsHours: number
+  /** Heavy maintenance holds the database: `retain` stops and an erase waits. */
+  paused: () => boolean
+}

@@ -18,6 +18,8 @@ import { add as addHist } from './hist.ts'
 import { demoMediaTraffic, type DemoMediaFile } from './demo-media.ts' // TES-983
 import { AnalyticsStore, SEP, addTo, emptyRollup, newBatch, type Batch } from './store.ts'
 import { addCallerHour, addQueryError, groupOf } from './collector.ts'
+import { analytics } from './index.ts'
+import type { App } from '../server/context.ts'
 import { joinTypes, queryTypes, sourceOf } from './dims.ts' // TES-361
 import { parse } from '../query/parser.ts'
 import { ANALYTICS_DEFAULTS } from './settings.ts'
@@ -85,6 +87,14 @@ interface DemoOptions {
 
 /** The mark in the analytics database of a project whose demo history was written (src/cli/seed/made.ts knows an older Demo site by it). */
 export const demoHistoryMark = (projectId: string) => `demo:${projectId}`
+
+/** The demo history of a project, in the analytics of this server. Nothing records in this process afterwards. */
+export async function writeDemoAnalytics(app: App, o: DemoOptions): Promise<number> {
+  const c = analytics(app)
+  const n = generateDemoHistory(c.store(), o)
+  await c.close()
+  return n
+}
 
 /** Write the demo history into `store`. Returns the number of synthetic requests. */
 export function generateDemoHistory(store: AnalyticsStore, o: DemoOptions): number {

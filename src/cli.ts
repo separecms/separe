@@ -100,7 +100,7 @@ switch (cmd) {
     // shares a name with the demo is not one of them (src/cli/seed/made.ts).
     const { demoProjects, DEMO_SITE } = await import('./cli/seed/made.ts')
     const { USE_CASES } = await import('./cli/seed/use-cases/index.ts')
-    const kept = organization === undefined ? demoProjects(app) : []
+    const kept = organization === undefined ? await demoProjects(app) : []
     const site = kept.find((p) => p.key === DEMO_SITE)
     const missing = USE_CASES.map((u) => u.key).filter((key) => !kept.some((p) => p.key === key))
     const earlier = app.admin.listProjects().filter((p) => p.name === 'Demo site')

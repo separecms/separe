@@ -38,8 +38,8 @@ export interface LibraryTraffic {
 export interface MediaTraffic {
   /** Why the caller gets no traffic, or null. */
   refusal(app: App, ctx: Ctx): SepareError | null
-  library(app: App, ctx: Ctx): LibraryTraffic
-  file(app: App, ctx: Ctx, docs: Doc[]): FileTraffic
+  library(app: App, ctx: Ctx): Promise<LibraryTraffic>
+  file(app: App, ctx: Ctx, docs: Doc[]): Promise<FileTraffic>
 }
 
 let traffic: MediaTraffic | null = null

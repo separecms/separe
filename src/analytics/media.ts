@@ -22,10 +22,10 @@ import { previewOrigins } from '../preview/preview.ts'
 import { analytics } from './index.ts'
 import type { Collector } from './collector.ts'
 import { holderOf } from './media-record.ts'
-import { DAY, MEDIA_CAPS, addCounts, dayOf, mediaByDay, mediaByFile, mediaByOrigin, mediaBySource, mediaSeen, mediaSince, mediaTotals, noCounts, studioTotals, unfilteredDims, type FileCounts, type MediaWhere } from './media-store.ts'
+import { DAY, MEDIA_CAPS, addCounts, dayOf, noCounts, unfilteredDims, type FileCounts, type MediaByFile, type MediaByOrigin } from './media-store.ts'
 import { OTHER, sortPage, type Approx, type Paging, type ResolvedRange } from './filters.ts'
 import type { Insight } from './report.ts'
-import type { Filter, Range } from './store.ts'
+import type { Filter, Range } from './reads.ts'
 import { effectiveAnalytics } from './settings.ts'
 
 /** The lists of the report. */
@@ -106,7 +106,7 @@ const noRow = (): Row => ({ ...noCounts(), lastDay: 0 })
 const addRow = <T extends Row>(into: T, x: Row): T => { addCounts(into, x); into.lastDay = Math.max(into.lastDay, x.lastDay); return into }
 
 /** Every row of the period, by what the reader may know about it. */
-function sortRows(app: App, pid: string, names: Names, rows: ReturnType<typeof mediaByFile>): Sorted {
+function sortRows(app: App, pid: string, names: Names, rows: MediaByFile[]): Sorted {
   const files = new Map<string, FileLine>(), out: Sorted = { files: [], missing: [], unnamed: noRow(), other: noRow(), missingOther: noRow(), missingAll: noRow() }
   const line = (x: Named) => { const k = `${x.dataset}/${x.doc._id}`; let l = files.get(k); if (!l) files.set(k, (l = { ...noRow(), file: x })); return l }
   for (const r of rows) {
@@ -142,7 +142,7 @@ function isKnown(origin: string, known: Set<string>): boolean | null {
 }
 
 interface OriginLine extends FileCounts { origin: string; known: boolean | null; files: number }
-function originLines(app: App, pid: string, rows: ReturnType<typeof mediaByOrigin>): OriginLine[] {
+function originLines(app: App, pid: string, rows: MediaByOrigin[]): OriginLine[] {
   const known = knownHosts(app, pid)
   const out = new Map<string, OriginLine>()
   for (const r of rows) {
@@ -211,39 +211,34 @@ function searched(lines: any[], f: Filter): any[] {
   return lines.filter((l) => { const t = text(l); return words.some((w) => t.includes(w)) })
 }
 
-function read(v: View) {
-  const db = v.c.store().db, pid = v.f.project!
+async function read(v: View) {
+  const pid = v.f.project!
   const days = wholeDays(v.r)
-  const w: MediaWhere = { f: v.f, r: days }
+  // The period before (or the one asked for) counts only when the recording covers it.
+  const before = v.r.compare ? wholeDays(v.r.compare) : { from: days.from - (days.to - days.from), to: days.from }
+  const x = await v.c.read('media', { f: v.f, r: days, before })
   const names = new Names(v.c.app, v.access, pid, v.f.scope)
-  const sorted = sortRows(v.c.app, pid, names, mediaByFile(db, w))
-  const originRows = mediaByOrigin(db, w)
-  return { db, pid, days, w, names, sorted, originRows, origins: originLines(v.c.app, pid, originRows), since: mediaSince(db, pid) }
+  return { ...x, pid, period: days, before, names, sorted: sortRows(v.c.app, pid, names, x.files), lines: originLines(v.c.app, pid, x.origins) }
 }
 
 /** The findings alone, for the overview. */
-export function mediaFindings(v: View): Insight[] {
-  const x = read(v)
-  return findings(x.sorted, x.origins)
+export async function mediaFindings(v: View): Promise<Insight[]> {
+  const x = await read(v)
+  return findings(x.sorted, x.lines)
 }
 
-export function mediaReport(v: View, o: { list: MediaList; paging: Paging; all?: boolean }) {
+export async function mediaReport(v: View, o: { list: MediaList; paging: Paging; all?: boolean }) {
   const { app } = v.c
-  const x = read(v)
-  const { db, days, sorted, origins, since } = x
-  const totals = mediaTotals(db, x.w)
-  const studio = studioTotals(db, x.w)
+  const x = await read(v)
+  const { period: days, sorted, lines: origins, since, totals, studio, before, previous: prev } = x
   noteLimits(v, since, days, sorted.other.n > 0)
-  // The period before (or the one asked for) counts only when the recording covers it.
-  const before = v.r.compare ? wholeDays(v.r.compare) : { from: days.from - (days.to - days.from), to: days.from }
-  const prev = since !== null && since <= before.from ? mediaTotals(db, { f: v.f, r: before }) : null
-  const byDay = new Map(mediaByDay(db, x.w).map((d) => [d.bucket * 1000, d]))
+  const byDay = new Map(x.days.map((d) => [d.bucket * 1000, d]))
   const series = []
   for (let t = days.from; t < days.to; t += DAY * 1000) series.push({ t, ...countsOut(byDay.get(t) ?? noCounts()) })
 
   // The websites of each line: the three that ask most.
   const websites = new Map<string, { origin: string; requests: number }[]>()
-  for (const r of x.originRows) {
+  for (const r of x.origins) {
     const f = !r.missing && r.file !== OTHER ? x.names.find(r.dataset, r.file) : null
     const k = f ? `${f.dataset}/${f.doc._id}` : `${r.dataset}/${r.file}`
     const l = websites.get(k) ?? []
@@ -280,13 +275,13 @@ export function mediaReport(v: View, o: { list: MediaList; paging: Paging; all?:
 
 /** Explore grouped by file: the same shape as the other groups, from the daily rows. */
 const FILE_METRICS = ['requests', 'errors', 'errorRate', 'bytes', 'notModified', 'downloads', 'plays'] as const
-export function exploreFiles(v: View, o: { metrics: string[]; paging: Paging }) {
+export async function exploreFiles(v: View, o: { metrics: string[]; paging: Paging }) {
   const asked = o.metrics.filter((m) => (FILE_METRICS as readonly string[]).includes(m))
   const left = o.metrics.filter((m) => !asked.includes(m))
   const metrics = [...new Set([...asked, 'downloads', 'plays'])]
   const sort = o.paging.sort === 'key' ? 'name' : o.paging.sort
   if (!(MEDIA_SORTS as readonly string[]).includes(sort)) throw badRequest(`Files cannot be sorted by ${o.paging.sort}`, { sort: o.paging.sort }, 'With groupBy=file sort by requests, errors, bytes or key')
-  const r = mediaReport(v, { list: 'files', paging: { ...o.paging, sort } })
+  const r = await mediaReport(v, { list: 'files', paging: { ...o.paging, sort } })
   if (left.length) v.approx.add('metrics', `Media traffic has no ${left.join(', ')}`, 'media')
   const pick = (x: Record<string, any>) => Object.fromEntries(metrics.map((m) => [m, m === 'errorRate' ? (x.requests ? Math.round((x.errors / x.requests) * 10000) / 10000 : null) : x[m]]))
   return {
@@ -300,17 +295,15 @@ export function exploreFiles(v: View, o: { metrics: string[]; paging: Paging }) 
 // ------------------------------------------------------------------------------------------------ the media library
 /** The numbers of a dataset's files for the library's sort and filter: kept a moment when there are many, since the list is read page by page. */
 const cached = new WeakMap<Collector, Map<string, { at: number; n: Map<string, number>; seen: Map<string, number>; since: number | null }>>()
-function libraryNumbers(c: Collector, pid: string, dataset: string) {
+async function libraryNumbers(c: Collector, pid: string, dataset: string) {
   let m = cached.get(c)
   if (!m) cached.set(c, (m = new Map()))
   const k = `${pid}/${dataset}`, now = Date.now()
   const hit = m.get(k)
   if (hit && now - hit.at < 15_000) return hit
-  const db = c.store().db
   const r = { from: (dayOf(now) - (LIBRARY_DAYS - 1) * DAY) * 1000, to: (dayOf(now) + DAY) * 1000 }
-  const n = new Map<string, number>()
-  for (const x of mediaByFile(db, { f: { project: pid, scope: null, dataset }, r })) if (!x.missing && x.file !== OTHER) n.set(x.file, x.n)
-  const next = { at: now, n, seen: mediaSeen(db, pid, dataset), since: mediaSince(db, pid) }
+  const x = await c.read('mediaFiles', { project: pid, dataset, r })
+  const next = { at: now, n: x.requests, seen: x.seen, since: x.since }
   // Small projects are read each time: nothing to save, and the numbers are of this second.
   if (next.seen.size > 1000) { if (m.size >= 100) m.clear(); m.set(k, next) }
   return next
@@ -322,10 +315,8 @@ export const LIBRARY_TRAFFIC: MediaTraffic = {
     if (!moduleEnabled(app, 'analytics', ctx.project.id)) return moduleOff(app, 'analytics', ctx.project.id)
     return can(ctx.access, 'analytics:read', ctx.ds.name) ? null : forbidden('analytics:read')
   },
-  library(app, ctx) {
-    const c = analytics(app)
-    c.flush()
-    const x = libraryNumbers(c, ctx.project.id, ctx.ds.name)
+  async library(app, ctx) {
+    const x = await libraryNumbers(analytics(app), ctx.project.id, ctx.ds.name)
     const covered = x.since === null ? 0 : Math.min(LIBRARY_DAYS, Math.floor((dayOf(Date.now()) * 1000 - x.since) / (DAY * 1000)) + 1)
     const cut = Date.now() - LIBRARY_DAYS * DAY * 1000
     const hashes = (docs: Doc[]) => docs.map((d) => String(d.assetId))
@@ -335,26 +326,18 @@ export const LIBRARY_TRAFFIC: MediaTraffic = {
       quiet: (docs) => hashes(docs).every((h) => (x.seen.get(h) ?? 0) < cut),
     }
   },
-  file(app, ctx, docs): FileTraffic {
-    const c = analytics(app)
-    c.flush()
-    const db = c.store().db, now = Date.now()
+  async file(app, ctx, docs): Promise<FileTraffic> {
+    const now = Date.now()
     const r = { from: (dayOf(now) - (LIBRARY_DAYS - 1) * DAY) * 1000, to: (dayOf(now) + DAY) * 1000 }
-    const w: MediaWhere = { f: { project: ctx.project.id, scope: null }, r, file: { dataset: ctx.ds.name, hashes: docs.map((d) => String(d.assetId)) } }
-    const byDay = new Map(mediaByDay(db, w).map((d) => [d.bucket * 1000, d]))
+    const { days, origins, sources, last, since, totals } = await analytics(app).read('mediaFile', { project: ctx.project.id, dataset: ctx.ds.name, hashes: docs.map((d) => String(d.assetId)), r })
+    const byDay = new Map(days.map((d) => [d.bucket * 1000, d]))
     const series = []
     for (let t = r.from; t < r.to; t += DAY * 1000) series.push({ t, ...countsOut(byDay.get(t) ?? noCounts()) })
-    const origins = new Map<string, number>()
-    for (const o of mediaByOrigin(db, w)) origins.set(o.origin, (origins.get(o.origin) ?? 0) + o.n)
-    const seen = mediaSeen(db, ctx.project.id, ctx.ds.name)
-    const last = Math.max(0, ...docs.map((d) => seen.get(String(d.assetId)) ?? 0))
-    const since = mediaSince(db, ctx.project.id)
-    const totals = mediaTotals(db, w)
     return {
       days: LIBRARY_DAYS, since: since === null ? null : iso(since), counts: 'requests_that_reached_separe', mediaHost: app.config.mediaUrl ?? null,
       totals: countsOut(totals), lastDay: last ? iso(last).slice(0, 10) : null, large: totals.large ? { requests: totals.large, bytes: totals.largeBytes } : null, series,
-      sources: mediaBySource(db, w).map((s) => ({ source: s.source, requests: s.n })),
-      origins: [...origins].map(([origin, requests]) => ({ origin, requests })).sort((a, b) => b.requests - a.requests).slice(0, 10),
+      sources: sources.map((s) => ({ source: s.source, requests: s.n })),
+      origins: origins.map(({ origin, n }) => ({ origin, requests: n })).sort((a, b) => b.requests - a.requests).slice(0, 10),
       versions: docs.length,
     }
   },

@@ -126,7 +126,7 @@ export function registerSecurity(http: Http, app: App, h: Helpers) {
   // ---------------------------------------------------------------- blocking (firewall module)
   fw.post(`${F}/block`, { dryRun: true }, async (c) => {
     instanceAdmin(c)
-    const r = block(app, blockInput(app, await body<Record<string, unknown>>(c), { duration: true }), c.get('principal'))
+    const r = await block(app, blockInput(app, await body<Record<string, unknown>>(c), { duration: true }), c.get('principal'))
     return c.json(r, r.dryRun ? 200 : 201)
   })
   fw.post(`${F}/unblock`, { dryRun: true }, async (c) => { instanceAdmin(c); return c.json(unblock(app, blockInput(app, await body<Record<string, unknown>>(c), { duration: false }), c.get('principal'))) })

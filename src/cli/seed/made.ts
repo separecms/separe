@@ -4,11 +4,9 @@
 // A name proves nothing: a person's own "Company website" is never taken for the demo's, and a demo project someone
 // renamed is still the demo's. Only the plain demo records its projects; the demo of `--organization` is found by its
 // organization (../seed-refresh.ts).
-import { existsSync } from 'node:fs'
 import type { App } from '../../server/context.ts'
 import { analytics } from '../../analytics/index.ts'
 import { demoHistoryMark } from '../../analytics/demo.ts'
-import { AnalyticsStore } from '../../analytics/store.ts'
 import { USE_CASES } from './use-cases/index.ts'
 
 const KEY = 'demo.projects'
@@ -25,8 +23,8 @@ export function recordDemoProject(app: App, projectId: string, key: string): voi
 }
 
 /** The projects of the plain demo that exist (one deleted, or in the trash, does not), the oldest first. */
-export function demoProjects(app: App): DemoProject[] {
-  const keys = { ...unrecorded(app), ...recorded(app) }
+export async function demoProjects(app: App): Promise<DemoProject[]> {
+  const keys = { ...(await unrecorded(app)), ...recorded(app) }
   return app.admin.listProjects().filter((p) => keys[p.id]).map((p) => ({ key: keys[p.id], projectId: p.id, name: p.name }))
 }
 
@@ -38,22 +36,18 @@ const ONE_RUN_MS = 15 * 60_000
  * (its mark in the analytics database), in the default organization, where the plain demo goes. Its use-case projects:
  * those with the seed's names in the same organization, made in the minutes after it by the same run.
  */
-function unrecorded(app: App): Record<string, string> {
+async function unrecorded(app: App): Promise<Record<string, string>> {
   const out: Record<string, string> = {}
   const projects = app.admin.listProjects(), known = recorded(app), home = app.admin.defaultOrganizationId()
   const candidates = projects.filter((p) => !known[p.id] && p.organizationId === home)
-  const file = analytics(app).file
-  if (!candidates.length || !existsSync(file)) return out
-  const store = new AnalyticsStore(file)
-  try {
-    for (const site of candidates.filter((p) => store.getMeta(demoHistoryMark(p.id)))) {
-      out[site.id] = DEMO_SITE
-      const from = Date.parse(site.createdAt)
-      for (const u of USE_CASES) for (const p of candidates) {
-        const after = Date.parse(p.createdAt) - from
-        if (p.name === u.name && after >= 0 && after < ONE_RUN_MS) out[p.id] = u.key
-      }
+  for (const site of candidates) {
+    if (!(await analytics(app).engine.mark(demoHistoryMark(site.id)))) continue
+    out[site.id] = DEMO_SITE
+    const from = Date.parse(site.createdAt)
+    for (const u of USE_CASES) for (const p of candidates) {
+      const after = Date.parse(p.createdAt) - from
+      if (p.name === u.name && after >= 0 && after < ONE_RUN_MS) out[p.id] = u.key
     }
-  } finally { store.close() }
+  }
   return out
 }
