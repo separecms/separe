@@ -15,9 +15,9 @@ import { ReportLine } from '../runs/RunReport'
 import { runPath } from '../runs/RunTimeline'
 
 /** What the Can / Asks first / Cannot list (./Abilities.tsx) does not say: its role, its quiet hours and its budget. */
-export function settingsLine(a: Pick<AgentView, 'role' | 'budget' | 'limits' | 'quietHours'>): string {
+export function settingsLine(a: Pick<AgentView, 'writeLimit' | 'role' | 'budget' | 'limits' | 'quietHours'>): string {
   const budget = a.budget ? `${fmtUsd(a.budget.limitUsd)} a ${a.budget.period}` : 'the project’s budget'
-  return [a.role ? `${ROLE_LABEL[a.role]} role` : null, a.quietHours ? `quiet ${a.quietHours.from}–${a.quietHours.to}` : null, `${budget}, at most ${fmtUsd(a.limits.maxRunUsd)} a run`].filter(Boolean).join(' · ')
+  return [a.role ? `${ROLE_LABEL[a.role]} role` : null, a.writeLimit ? `changes only ${a.writeLimit.replace(/^only /, '')}` : null, a.quietHours ? `quiet ${a.quietHours.from}–${a.quietHours.to}` : null, `${budget}, at most ${fmtUsd(a.limits.maxRunUsd)} a run`].filter(Boolean).join(' · ')
 }
 
 export function AgentActivity({ agent }: { agent: AgentView }) {

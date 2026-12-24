@@ -93,7 +93,7 @@ export function buildApis(host: ApiHost, lp: ApiPlugin, project: Project, ds: Da
   const reaches = (id: string, dataset: string | null) => {
     if (!access || !hasWriteScope(access)) return true
     if (!ctx || (dataset && dataset !== ctx.ds.name)) return false
-    return documentsInScope(ctx, id === '*' ? null : Object.values(versionsOf(app.content.store.load(ctx.ds), id)))
+    return documentsInScope(app.schemas.get(pid), ctx, id === '*' ? null : Object.values(versionsOf(app.content.store.load(ctx.ds), id)))
   }
   const canDo = (perm: Permission | string, scope?: { dataset?: string | null; type?: string | null; id?: string | null }) =>
     !!access && (!isObj(scope) || typeof scope.id !== 'string' || !scope.id || reaches(scope.id, typeof scope.dataset === 'string' ? scope.dataset : null)) && can(access, perm as Permission, (isObj(scope) && typeof scope.dataset === 'string' && scope.dataset) || ds?.name, isObj(scope) && typeof scope.type === 'string' && scope.type ? scope.type : undefined)

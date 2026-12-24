@@ -65,8 +65,8 @@ export function ApprovalRequests() {
  * One held call: what it would do, who asked, when it expires, the approvals so far, Approve and Reject while it waits.
  * `to` links the preview's subject into the project (left out outside projects); `where` names the level it waits at.
  */
-/** An approved call runs with the agent's access, so a person with a limit on changes decides none (the server refuses it). */
-export const LIMITED_APPROVER = 'Your role can change only some documents or fields, so somebody else decides an agent’s call.'
+/** An approved call runs with the agent's access, so a person with a limit on changes decides only those of an agent held to the same limits (`canDecide`). */
+export const LIMITED_APPROVER = 'This agent may change more than your role allows you, so somebody else decides its call.'
 export function HeldCallCard({ t, busy, onDecide, to, dataset, where, limited }: { /** The person has a limit on changes */ limited?: boolean; t: Task; busy: string | null; onDecide: (verdict: 'approve' | 'reject') => void; to?: To; /** The dataset the Studio shows (document links) */ dataset?: string; where?: string }) {
   const a = callOf(t)
   return (

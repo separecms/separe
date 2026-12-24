@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-23
+updated: 2026-12-24
 ---
 
 # Agent policies, AI actions and Tasks
@@ -67,7 +67,7 @@ A client without OAuth uses a personal agent token with the same choices, laid o
 1. Open **Account › Connections › New agent token** (`/admin/account/connections`).
 2. Choose **All my projects**, or organizations with all or some of their projects.
 3. Choose the permissions: **At most these** (read and drafts by default), or **Same as my role in each project**. Each permission is said in words, with its code. The ones that change what is live or how the project runs say so.
-4. Choose an expiry and an agent policy.
+4. Choose an expiry and an agent policy. Optional: tick what it may change under **Limit on changes** ([Limits on changes](#limits-on-changes)).
 5. An instance admin whose token reaches the whole server (all projects) confirms it is them first, and every instance admin gets an email notice. The same goes for an OAuth connection an instance admin gives every project.
 6. Copy the `tsu_…` secret (shown once), or the ready Claude Code command:
 
@@ -629,18 +629,36 @@ A token's **type scope** (`types: { read, write }`) restricts which document typ
 
 ### Limits on changes
 
-A project token can also be limited to some documents and fields with a [write scope](../reference/permissions.md#write-scope):
+An agent can also be limited to some documents, fields and languages with a [write scope](../reference/permissions.md#write-scope). It hides nothing: the agent still reads what its scope allows.
+
+Where to set it, always under **Limit on changes**:
+
+- **Your personal agent token:** in its form, under **Account › Connections**.
+- **An app you connected:** **Limit** next to it, under **Account › Connections**. Connecting the app again keeps the limit.
+- **A project token, or an app connected to one project:** **Settings › API › Connections › Agent permissions**.
+- **A custom AI agent:** on its page ([What it may change](custom-agents.md#what-it-may-change)).
+
+For example, only documents of one website:
 
 ```json
-{ "writeScope": { "filter": "_sites[0] == \"brand-a\" && count(_sites) == 1", "fields": null } }
+{ "writeScope": { "filter": "_sites[0] == \"brand-a\" && count(_sites) == 1" } }
 ```
 
-- An agent that acts for a person carries the limit of the person's role. A token linked to an AI agent keeps its own.
+Or only the German texts:
+
+```json
+{ "writeScope": { "locales": ["de"] } }
+```
+
+Good to know:
+
+- A limit only narrows. An agent that acts for a person is also held to the limit of the person's role.
+- With a limit, an agent that acts for you does no admin work and changes no schema or automations. These come back when you remove the limit.
 - `get_project_context` returns the limits in `scope.writeScopes`, and in `scope.create` the types the agent can create with their start values.
-- `get_document` returns `writeScope` for the document: whether the agent can edit and publish it, and the fields that stay read-only.
+- `get_document` returns `writeScope` for the document: whether the agent can edit and publish it, the fields that stay read-only, and the languages it can write.
 - A refused write says what to do: `document_out_of_scope`, `field_not_writable` or `publish_out_of_scope`.
-- A person whose role has a limit on changes cannot approve an agent's waiting call. The call runs with the agent's access, so somebody without a limit decides it.
-- AI actions on a field or document outside the limit are refused before the model is called.
+- A waiting call runs with the agent's access. A person with a limit approves it only when the agent may change nothing more than they may.
+- AI actions on a field, document or language outside the limit are refused before the model is called.
 
 ## Security notes
 

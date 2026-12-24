@@ -13,7 +13,7 @@ import { existsSync, readFileSync } from 'node:fs'
 import { addedEnvRefs, withoutAddedEnvRefs } from '../content/project-settings.ts' // review of 0.76
 import type { App } from '../server/context.ts'
 import type { Doc } from '../query/index.ts'
-import type { Dataset, Project, PreparedWrite } from '../store/types.ts'
+import type { Dataset, Project, PreparedWrite, WriteScope } from '../store/types.ts'
 import { ASSET_TYPES } from '../schema/builtins.ts'
 import { expand, UNRESTRICTED, type Access } from '../auth/permissions.ts'
 import { NO_WRITE_SCOPES } from '../auth/write-scope.ts' // TES-583
@@ -66,7 +66,7 @@ export function stripSecrets<T>(v: T): T {
 }
 
 // ------------------------------------------------------------------ WS-B custom roles + audit log
-export interface PortableRole { name: string; description: string; permissions: string[]; datasets: string[] | null; /** C15 */ types: { read: string[] | null; write: string[] | null }; /** TES-583 */ writeScope: { filter: string | null; fields: string[] | null } | null }
+export interface PortableRole { name: string; description: string; permissions: string[]; datasets: string[] | null; /** C15 */ types: { read: string[] | null; write: string[] | null }; /** TES-583 */ writeScope: WriteScope | null }
 
 const PORTABLE_ROLE_KEYS: ReadonlySet<string> = new Set(['name', 'description', 'permissions', 'datasets', 'types', 'writeScope'])
 
@@ -74,7 +74,7 @@ const PORTABLE_ROLE_KEYS: ReadonlySet<string> = new Set(['name', 'description', 
 export function projectRoles(app: App, projectId: string): PortableRole[] {
   try {
     return app.identity.store.roles(projectId).map((r) => ({ name: r.name, description: r.description ?? '', permissions: [...r.permissions], datasets: r.datasets ?? null, types: { read: r.types.read, write: r.types.write },
-      writeScope: r.writeScope && { filter: r.writeScope.filter, fields: r.writeScope.fields } }))
+      writeScope: r.writeScope && { filter: r.writeScope.filter, fields: r.writeScope.fields, locales: r.writeScope.locales } }))
   } catch { return [] }
 }
 

@@ -7,7 +7,7 @@
 import { InvalidValue } from './InvalidValue' // TES-514
 import { createContext, useContext, useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react'
 import { AlertCircle, AlertTriangle, ChevronRight, CopyPlus, Globe, Link2, Link2Off, Lock } from 'lucide-react'
-import { kindOf, fieldTitle, isRequired, localeMap, isEmpty, clone, nestedLocales, validationRules } from '@/lib/schema'
+import { kindOf, fieldTitle, isRequired, localeMap, isEmpty, clone, hasLocalizedFields, nestedLocales, validationRules } from '@/lib/schema'
 import { WIDTH_CLASS, WIDTH_CLASS_COMPACT, widthOf, type FieldWidth } from '@/lib/fieldtypes'
 import type { DocumentWriteInfo, FieldDef, Fieldset, ValidationIssue } from '@/lib/types'
 import { Badge } from '@/components/ui/badge'
@@ -146,7 +146,11 @@ export function Field({ field, value, onChange, path, top, level = 0, scope, tab
   const synced = !!top && !!f.sync?.fields.includes(field.name)
   const syncLinked = synced && !f.sync!.unlinked.includes(field.name) as boolean
   const limited = !!top && !!f.limit?.readOnlyFields.includes(field.name) // TES-583
-  const readOnly = f.readOnly || field.readOnly === true || lockedIf || syncLinked
+  // TES-583: with a limit on languages only the texts in those languages are the person's. A field that holds such texts
+  // deeper (the SEO object, page sections) keeps its own shape read-only and leaves the decision to the fields inside.
+  const holdsTexts = !!f.languages && !localized && hasLocalizedFields({ fields: [field] }, f.schema)
+  const otherLanguage = !!f.languages && (localized ? !f.languages.includes(f.locale) : !holdsTexts)
+  const readOnly = f.readOnly || field.readOnly === true || lockedIf || syncLinked || otherLanguage
   // TES-748: the marker says what blocks publishing, as the server decides it. The type's published date field
   // (options.dates.published) is filled by the first publish, so a draft may leave it empty (not a release's version).
   // A field inside an object that is not there (an image not chosen yet) is not checked until the object is.
@@ -162,9 +166,9 @@ export function Field({ field, value, onChange, path, top, level = 0, scope, tab
   // languages have content.
   const perLocale = top && !localized && !synced && !f.oneLanguage && f.locales.length > 1 && isGroup
     ? nestedLocales(field, value, f.schema, f.locales.map((l) => l.id), f.defaultLocale) : null
-  const ownInput = hiddenValue ? <HiddenValue /> : <FieldInput field={field} value={inner} onChange={setInner} path={innerPath} id={id} readOnly={readOnly} level={level} />
+  const ownInput = hiddenValue ? <HiddenValue /> : <FieldInput field={field} value={inner} onChange={setInner} path={innerPath} id={id} readOnly={readOnly || holdsTexts} level={level} />
   // What is inside a read-only field is read-only too: the fields of an object, an image's alt text, the items of an array.
-  const input = <FormCtx.Provider value={readOnly && !f.readOnly ? { ...f, readOnly: true } : f}>{ownInput}</FormCtx.Provider>
+  const input = <FormCtx.Provider value={readOnly && !f.readOnly ? { ...f, readOnly: true } : f.languages && localized ? { ...f, languages: undefined } : f}>{ownInput}</FormCtx.Provider>
   // TES-514: a stored value that does not fit this field (of the shown language, or the whole localized value). The
   // country input shows an unknown stored code itself ("Unknown code QQ", replaceable in place), so it keeps its input;
   // the editor's "Invalid values" panel still lists the value.
@@ -177,7 +181,7 @@ export function Field({ field, value, onChange, path, top, level = 0, scope, tab
     const compact = !plugin && pk !== 'other' && pk !== 'image' && !entry?.bare
     const cell = hiddenValue ? <HiddenValue /> : compact
       ? <div className="min-w-0">
-          <FieldInput field={field} value={inner} onChange={setInner} path={innerPath} id={id} readOnly={readOnly} level={level} variant="property" autoFocus={autoFocus} />
+          <FieldInput field={field} value={inner} onChange={setInner} path={innerPath} id={id} readOnly={readOnly || holdsTexts} level={level} variant="property" autoFocus={autoFocus} />
         </div>
       : <PropertySheet field={field} value={value} onChange={onChange} path={path} id={id} autoFocus={autoFocus} invalid={hasError} />
     if (cellOnly) return cell
@@ -221,7 +225,7 @@ export function Field({ field, value, onChange, path, top, level = 0, scope, tab
         )}
         {/* TES-825: only localized fields are marked (the language badge); a field without one has one value for every language. */}
         {field.deprecated && <ToneBadge tone="warn" className="h-5 px-1.5 text-[10px]">deprecated</ToneBadge>}
-        {readOnly && !f.readOnly && !syncLinked && kind !== 'inverse' && kind !== 'rollup' && kind !== 'formula' && <Tooltip><TooltipTrigger asChild><Lock className="size-3 text-muted-foreground" aria-label="read-only" /></TooltipTrigger><TooltipContent className="max-w-72">{limited ? limitReason(f.limit!, field.name) : lockedIf ? 'Read-only because of another field' : 'Read-only'}</TooltipContent></Tooltip>}
+        {(readOnly || holdsTexts) && !f.readOnly && !syncLinked && kind !== 'inverse' && kind !== 'rollup' && kind !== 'formula' && <Tooltip><TooltipTrigger asChild><Lock className="size-3 text-muted-foreground" aria-label="read-only" /></TooltipTrigger><TooltipContent className="max-w-72">{limited || otherLanguage ? limitReason(f.limit!, field.name) : holdsTexts && !readOnly ? `You can change only its texts in ${f.languages!.map((l) => f.locales.find((x) => x.id === l)?.title ?? l).join(', ')}.` : lockedIf ? 'Read-only because of another field' : 'Read-only'}</TooltipContent></Tooltip>}
         {!readOnly && <AgentFieldButton field={field} path={path} kind={kind} locale={localized ? f.locale : undefined} />}
         {top && !tableCell && <FieldCommentButton path={path} title={fieldTitle(field)} />}{/* TES-521 */}
       </div>

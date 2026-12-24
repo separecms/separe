@@ -245,3 +245,8 @@ export function takeTicket(): string | null {
   }
   return t
 }
+
+/** TES-583: a limit on changes in words without a project (an organization role, a credential for several projects): the names as they are written. */
+export const plainLimit = (s: WriteScope | null | undefined): string | undefined => (!s ? undefined : s.unreadable ? 'nothing: the limit cannot be read'
+  : [s.filter && `documents where ${s.filter}`, s.fields && `only the field${s.fields.length === 1 ? '' : 's'} ${s.fields.join(', ')}`,
+    s.locales && `only the language${s.locales.length === 1 ? '' : 's'} ${s.locales.join(', ')}`].filter(Boolean).join(', '))

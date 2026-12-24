@@ -20,7 +20,7 @@ export type Autonomy = 'suggest' | 'approve' | 'auto'
 export type AgentRole = 'viewer' | 'contributor' | 'editor'
 export interface AgentLimits { maxSteps: number; maxToolCalls: number; maxOutputTokens: number; maxRunMinutes: number; maxWritesPerRun: number; runsPerDay: number; maxRunUsd: number; /** TES-551 (M6): delegations per run, 0 to 3 */ maxDelegations: number }
 export interface AgentTools { toolsets: string[]; allow?: string[]; deny?: string[] }
-export interface AgentScope { datasets?: string[]; types?: { read?: string[]; write?: string[] } }
+export interface AgentScope { datasets?: string[]; types?: { read?: string[]; write?: string[] }; /** TES-583 */ writeScope?: import('./types').WriteScope | null }
 export interface AgentSpend { period: BudgetPeriod; start: string; resetsAt: string; spentUsd: number; reservedUsd: number; runs: number; limitUsd: number | null; remainingUsd: number | null }
 export interface AgentView {
   id: string; slug: string; name: string; description: string; icon: string | null; kind: AgentKind; builtin: boolean; enabled: boolean
@@ -28,6 +28,7 @@ export interface AgentView {
   budget: { limitUsd: number; period: BudgetPeriod } | null; limits: AgentLimits; version: number; createdAt: string; updatedAt: string
   role: AgentRole | null; paused: { code: string; message: string; at: string } | null
   owner: { kind: string; id: string | null; label: string } | null; credential: { id: string; label: string } | null
+  /** TES-583: its write limit in words, and advice about it. */ writeLimit?: string; warnings?: string[]
   instructions?: string
   /** TES-773: how it acts per action, and the hours automatic runs wait. */
   trust?: Record<string, TrustLevel>; quietHours?: QuietHours | null

@@ -12,6 +12,7 @@
 // and the `agents` module. Every save is a version (ai_agent_versions), like automations.
 import type { App } from '../server/context.ts'
 import type { Access } from '../auth/permissions.ts'
+import type { WriteScope } from '../store/types.ts'
 import { SepareError } from '../lib/errors.ts'
 import { newId, nowIso } from '../lib/ids.ts'
 import { stmt } from '../store/sqlite/db.ts'
@@ -40,7 +41,8 @@ export interface AgentProfile {
   enabled: boolean
   identity: 'delegated' | 'own'; credentialId: string | null
   tools: { toolsets: string[]; allow?: string[]; deny?: string[] }
-  scope: { datasets?: string[]; types?: { read?: string[]; write?: string[] } }
+  /** writeScope (TES-583): the documents, fields and languages its runs may change. */
+  scope: { datasets?: string[]; types?: { read?: string[]; write?: string[] }; writeScope?: WriteScope }
   models: unknown[] | null
   autonomy: Autonomy
   requireApproval: string[]

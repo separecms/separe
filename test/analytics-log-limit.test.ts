@@ -129,6 +129,13 @@ test('people and agents see the limit: the server settings, the project settings
     const settings = `/v1/projects/${pid}/analytics/settings`, log = `/v1/projects/${pid}/analytics/requests?range=7d`
     assert.equal(ok(await h.call('GET', settings)).storage.log.limitedBy, 'retention')
     assert.deepEqual(ok(await h.call('GET', log)).approximate.filter((a: { filter: string }) => a.filter === 'range'), [])
+    // A log that answers slowly: the retention ends a little later than the asked range starts, which is no gap.
+    const reach = c.logReach.bind(c)
+    c.logReach = async (...a) => { const r = await reach(...a); return { ...r, since: r.since! + 2_000 } }
+    assert.deepEqual(ok(await h.call('GET', log)).approximate.filter((a: { filter: string }) => a.filter === 'range'), [], 'a slow answer is no gap')
+    c.logReach = async (...a) => { const r = await reach(...a); return { ...r, since: r.since! + 3_600_000 } }
+    assert.equal(ok(await h.call('GET', log)).approximate.filter((a: { filter: string }) => a.filter === 'range').length, 1, 'an hour that is gone is one')
+    c.logReach = reach
 
     // The limit cannot be set this low through the API; the engine takes any.
     await c.engine.retain({ now, requestDays: () => 7, minuteDays: 30, minuteStatsHours: 48, hourDays: 400, log: { maxBytes: before.requestLog.bytes / 2, chosen: true } })

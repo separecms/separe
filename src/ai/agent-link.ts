@@ -15,14 +15,13 @@
 // (ON DELETE SET NULL). The agent's own credential (api_tokens.agent_id) is never linked; it has no usable secret.
 import type { App } from '../server/context.ts'
 import type { Access } from '../auth/permissions.ts'
-import { joinWriteScopes } from '../auth/write-scope.ts' // TES-583
 import type { ApiToken } from '../store/types.ts'
 import { intersectScope } from '../auth/permissions.ts'
 import { SepareError } from '../lib/errors.ts'
 import { stmt } from '../store/sqlite/db.ts'
 import { requireModule } from '../modules.ts'
 import { agentOfProject, type AgentProfile } from './agents.ts'
-import { agentAccess, ownerProblem, pauseAgent } from './custom-agents.ts'
+import { agentAccess, heldTo, ownerProblem, pauseAgent } from './custom-agents.ts'
 import { agentsStopped } from './kill.ts'
 import { agentDisabled, credentialMissing } from './runtime/runner.ts'
 
@@ -60,11 +59,10 @@ export function linkedAccess(app: App, access: Access): Access {
   const agent = linkedAgent(app, p.token)!
   const acc = agentAccess(app, agent)!
   return {
-    ...access,
+    ...heldTo(access, acc), // TES-583
     perms: new Set([...access.perms].filter((x) => acc.perms.has(x))),
     datasets: intersectScope(access.datasets, acc.datasets),
     extraTypes: [...(access.extraTypes ?? []), acc.types, ...(acc.userTypes ? [acc.userTypes] : [])],
-    writeScopes: joinWriteScopes(access.writeScopes, acc.writeScopes), // TES-583
     ...(access.agent ? { agent: { ...access.agent, agentId: agent.id, agentName: agent.name } } : {}),
   }
 }

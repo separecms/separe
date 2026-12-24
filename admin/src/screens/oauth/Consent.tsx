@@ -23,11 +23,12 @@ import { useEffect, useMemo, useState, type ReactNode } from 'react'
 import { useLocation } from 'react-router'
 import { useSearchParams } from '@/lib/search-params'
 import { useQuery } from '@tanstack/react-query'
-import { Check, CornerDownLeft, ExternalLink, Globe, Link2, Loader2, LogOut, ShieldAlert, ShieldCheck, Terminal, TriangleAlert } from 'lucide-react'
+import { Check, CornerDownLeft, ExternalLink, Globe, Link2, Loader2, Lock, LogOut, ShieldAlert, ShieldCheck, Terminal, TriangleAlert } from 'lucide-react'
 import { oauthApi, type ConsentInfo } from '@/lib/agent'
 import { ChoiceOption, PermissionList, ReachChooser, reachAll, reachInput, reachProjects, reachValid, type Reach } from '@/components/agent/AccessChooser' // TES-446, TES-755; TES-758: shared with the agent token dialog
 import { approveBody, datasetChoice, datasetsOfExisting, datasetSummary, offeredPresets, offersCustom, presetOf, presetScopes, presetUsable, reachOfExisting, reachSummary, rememberedPreset, rememberPreset, type ConsentPreset, type PresetId } from '@/lib/consent'
 import { storage } from '@/lib/hooks'
+import { plainLimit } from '@/lib/identity' // TES-583
 import { describeError } from '@/lib/api'
 import { useAuth } from '@/lib/auth'
 import { Button } from '@/components/ui/button'
@@ -306,6 +307,9 @@ function ClientPanel({ info, email, onSignOut, leaving }: { info: ConsentInfo; e
             <Fact icon={<Link2 />} term="Replaces your connection" testId="consent-existing">
               Connected <TimeAgo date={info.existing.createdAt} className="font-medium text-foreground" />{info.existing.replaces > 1 ? `, with ${info.existing.replaces - 1} earlier ${info.existing.replaces === 2 ? 'one' : 'ones'}` : ''}. Allow replaces it once the app has its new access, so you keep one connection of it.
             </Fact>
+          )}
+          {info.existing?.writeScope && (
+            <Fact icon={<Lock />} term="Keeps its limit" testId="consent-limit">Changes only {plainLimit(info.existing.writeScope)?.replace(/^only /, '')}. You set this in Account › Connections, and change it there.</Fact>
           )}
           {c.verifiedHost
             ? <Fact icon={<ShieldCheck className="text-success" />} term="Verified app" testId="consent-verified">Published by <span className="font-medium text-foreground [overflow-wrap:anywhere]">{c.verifiedHost}</span></Fact>

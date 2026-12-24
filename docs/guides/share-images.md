@@ -179,7 +179,7 @@ Networks keep a picture by its address. **Redraw** gives a card an address it ne
 - **One page:** its **Share image** tab › **Redraw**.
 - **A type, a website or everything:** **SEO › Share images › Redraw…**. The dialog says how many published pages change before you click.
 
-Who may: everybody who may publish the pages. For a website, that is every type with cards. Somebody with a [limit on changes](access-control/members.md#limit-a-role-to-some-documents-or-fields) to some documents redraws only those, page by page.
+Who may: everybody who may publish the pages. For a website, that is every type with cards. Somebody with a [limit on changes](access-control/members.md#limit-a-role-to-some-documents-fields-or-languages) to some documents redraws only those, page by page.
 
 Good to know:
 

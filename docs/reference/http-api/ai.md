@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-23
+updated: 2026-12-24
 ---
 
 # HTTP API: agents and AI actions
@@ -27,6 +27,7 @@ AI is the `ai` [module](../../self-hosting/modules.md#ai-ai-on-by-default), on b
 | GET | `/v1/auth/agent-access` | S | Your agent tokens, OAuth apps and scopable projects. |
 | POST | `/v1/auth/agent-tokens` | S | Create a personal agent token. |
 | PATCH, DELETE | `/v1/auth/agent-tokens/:id` | S | Change or revoke one of your agent tokens (revoking an OAuth-backed one disconnects the app). |
+| PATCH | `/v1/auth/agent-grants/:id` | S | Limit what one of your OAuth apps may change. |
 | DELETE | `/v1/auth/agent-grants/:id` | S | Disconnect one of your OAuth apps. |
 
 - **GET `/v1/auth/agent-access`**:
@@ -44,7 +45,7 @@ AI is the `ai` [module](../../self-hosting/modules.md#ai-ai-on-by-default), on b
 
   ```text
   { label, organizations?, projects?, permissions?, datasets?, projectDatasets?, types?,
-    policy?, rateLimit?, expiresInDays? }
+    writeScope?, policy?, rateLimit?, expiresInDays? }
   → 201 { token, secret, mcp }
   ```
 
@@ -60,6 +61,8 @@ AI is the `ai` [module](../../self-hosting/modules.md#ai-ai-on-by-default), on b
   - `datasets` is a map `{ "<projectId>": [names], "*": [names] }`: `"*"` names the datasets of every other project. `null` is every dataset. `projectDatasets` is the map without `"*"`.
   - `types` is the [type scope](../permissions.md#type-scope), held within your own role in each project. The default `{ "read": ["*"] }` reads no private content; `{ "read": null }` reads everything you read (**Read private data** in the Studio).
   - Map keys must be your projects (`403`), and the names existing datasets there (`400`).
+  - `writeScope` is the token's own [write scope](../permissions.md#write-scope), on top of your role's. It does not go with `admin`, `schema:write` or `automations:write` in `permissions` (`422 write_scope_not_available`). Without `permissions` (same as your role), these are left out while the limit is there: `granted` keeps what you chose, `permissions` is what holds now.
+- **PATCH `/v1/auth/agent-grants/:id`**: `{ writeScope }` → `{ grant }`. The limit on what the app may change, on top of your own; `null` removes it. Connecting the app again keeps it. Removing the limit of an app that then administers needs a [step-up confirmation](accounts.md#step-up-confirmation) (`403 reauth_required`). Activity: `oauth.grant_updated`.
 - **GET `/p/:projectId/v1/agent/status`**:
 
   ```text
@@ -760,7 +763,7 @@ The `versions` and `restore` routes exist under all three prefixes (`/v1/instanc
 
   - `tools` picks toolsets, with `allow` (tool names) and `deny` (tool names, policy groups or `writes`). `decide_task` and `call_tool` are never offered, and `call_api` is limited to the agent's toolsets ([The HTTP API for agents](../../guides/custom-agents.md#the-http-api-for-agents)).
   - New agents start off, with autonomy `approve`, `requireApproval` `["content.publish", "admin", "media", "automations"]`, a budget of 5 USD a day and the per-run limits `{ maxSteps: 40, maxToolCalls: 120, maxOutputTokens: 12000, maxRunMinutes: 20, maxWritesPerRun: 20, runsPerDay: 20, maxRunUsd: 0.5, maxDelegations: 3 }`.
-  - The agent gets its own credential: a project token with the agent's `role`, datasets and type scope (`scope`). It has no usable secret, is not listed under tokens and cannot be changed or deleted as a token (`409 agent_credential`).
+  - The agent gets its own credential: a project token with the agent's `role`, datasets, type scope and [write scope](../permissions.md#write-scope) (`scope: { datasets?, types?, writeScope? }`). With a write scope, the agent's read has `writeLimit`, the limit in words, and `warnings`. It has no usable secret, is not listed under tokens and cannot be changed or deleted as a token (`409 agent_credential`).
   - Its role and scope must stay within your own access (`403 ai_agent_exceeds_owner`). You become its owner.
   - `autonomy: "auto"` needs `role: "editor"` (`422 ai_autonomy_not_allowed`). `models` is for instance admins only.
   - `instructions` is the agent's always-on text (an agent-level instruction, at most 8,000 characters).

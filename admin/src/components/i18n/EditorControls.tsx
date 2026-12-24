@@ -108,8 +108,10 @@ function SitesPicker({ doc, canWrite, onField, open, onOpenChange }: Props & { o
 }
 
 /** Language badge + menu listing every locale: open an existing translation or create a linked draft. */
-function TranslationsMenu({ typeDef, id, doc, canWrite }: Props) {
+function TranslationsMenu({ typeDef, id, doc }: Props) {
   const p = useProject()
+  // A translation is a document of its own: who may make one is not decided by the document that is open (TES-583).
+  const canMake = (l: string) => p.can('content:write') && p.canCreateType(typeDef.name) && p.canWriteLocale(l)
   const qc = useQueryClient()
   const navigate = useNavigate()
   const api = i18nApi(p.papi)
@@ -160,19 +162,19 @@ function TranslationsMenu({ typeDef, id, doc, canWrite }: Props) {
               <span className="text-[10px] text-muted-foreground">{current ? 'this' : state === 'outdated' ? 'outdated' : cell.status}</span>
             </DropdownMenuItem>
           ) : (
-            <DropdownMenuItem key={locale.id} disabled={!canWrite || !!busy} onSelect={(e) => { e.preventDefault(); create(locale.id, false) }}>
+            <DropdownMenuItem key={locale.id} disabled={!canMake(locale.id) || !!busy} onSelect={(e) => { e.preventDefault(); create(locale.id, false) }}>
               <span className={cn('size-2 shrink-0 rounded-full', stateDot('missing'))} />
               <span className="w-7 font-mono text-xs font-semibold uppercase">{locale.id}</span>
               <span className="flex-1 text-muted-foreground">{locale.title}</span>
-              {busy === locale.id ? <Loader2 className="animate-spin" /> : <span className="flex items-center gap-1 text-xs"><Plus className="size-3" />Create</span>}
+              {busy === locale.id ? <Loader2 className="animate-spin" /> : canMake(locale.id) && <span className="flex items-center gap-1 text-xs"><Plus className="size-3" />Create</span>}
             </DropdownMenuItem>
           )
         })}
-        {canWrite && cells.some((c) => !c.cell) && <>
+        {cells.some((c) => !c.cell && canMake(c.locale.id)) && <>
           <DropdownMenuSeparator />
           <DropdownMenuLabel className="text-xs font-normal text-muted-foreground">Start from the source text instead</DropdownMenuLabel>
           <div className="flex flex-wrap gap-1 px-2 pb-2">
-            {cells.filter((c) => !c.cell).map((c) => (
+            {cells.filter((c) => !c.cell && canMake(c.locale.id)).map((c) => (
               <Button key={c.locale.id} size="xs" variant="outline" disabled={!!busy} className="font-mono uppercase" onClick={() => create(c.locale.id, true)}>{c.locale.id}</Button>
             ))}
           </div>

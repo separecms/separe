@@ -53,7 +53,7 @@ export const TRACKED_COLUMNS: Record<string, string[]> = {
   // TES-680: every column but last_used_at (stamped once a minute per token in use). The code that stamps a token drops
   // the cache entries that hold its row (cache.delete), so lists and the next stamp see the new time; nothing else.
   api_tokens: ['id', 'project_id', 'label', 'token_hash', 'token_prefix', 'permissions', 'datasets', 'created_by', 'created_at', 'expires_at', 'rate_limit', 'types', 'agent_policy', 'origin', 'role', 'agent_id', 'acts_as_agent_id', 'write_scope'],
-  personal_tokens: ['id', 'user_id', 'kind', 'label', 'token_hash', 'token_prefix', 'permissions', 'projects', 'datasets', 'types', 'agent_policy', 'rate_limit', 'created_at', 'expires_at', 'project_datasets', 'organization_id', 'org_scope'],
+  personal_tokens: ['id', 'user_id', 'kind', 'label', 'token_hash', 'token_prefix', 'permissions', 'projects', 'datasets', 'types', 'agent_policy', 'rate_limit', 'created_at', 'expires_at', 'project_datasets', 'organization_id', 'org_scope', 'write_scope'],
   organization_tokens: ['id', 'organization_id', 'label', 'role', 'token_hash', 'token_prefix', 'created_by', 'created_at', 'expires_at', 'agent_policy', 'rate_limit'],
   oauth_grants: ['id', 'client_id', 'user_id', 'project_id', 'api_token_id', 'personal_token_id', 'resource', 'created_at'],
   oauth_clients: ['id', 'secret_hash', 'name', 'redirect_uris', 'grant_types', 'auth_method', 'scope', 'client_uri', 'logo_uri', 'software_id', 'software_version', 'source', 'registered_ip', 'created_at', 'updated_at'],

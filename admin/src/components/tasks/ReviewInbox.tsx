@@ -395,7 +395,7 @@ function CallItem(props: ItemProps) {
     <Item {...props}>
       <ApprovalCard icon={Hand} data-testid="ai-call-task" data-id={t.id} data-status={t.status} data-tool={d.tool} aria-label={t.title}
         header={<><span className="min-w-0 text-sm font-medium break-words" data-testid="approval-headline">{question ? `${d.agent?.name ?? 'An agent'} asks you a question` : callHeadline(d.preview, d.tool)}</span>{d.preview && <EffectBadges preview={d.preview} />}{t.status !== 'open' && <ApprovalBadge status={t.status} />}</>}
-        actions={<Buttons {...props} cannot={p.limited ? LIMITED_APPROVER : undefined} testIds={{ approve: 'ai-call-approve', reject: 'ai-call-reject' }} />}>
+        actions={<Buttons {...props} cannot={p.limited && !t.canDecide ? LIMITED_APPROVER : undefined} testIds={{ approve: 'ai-call-approve', reject: 'ai-call-reject' }} />}>
         <p className="text-xs text-foreground/80" data-testid="ai-call-reason">{holdReason(d.reason, d.because)}.</p>
         {d.preview ? <CallPreview preview={d.preview} to={p.to} dataset={p.ds} /> : t.summary && <p className={cn('whitespace-pre-wrap [overflow-wrap:anywhere]', question ? 'text-sm' : 'text-xs text-muted-foreground')}>{t.summary}</p>}
         <Meta>

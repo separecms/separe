@@ -218,19 +218,27 @@ Roles, API tokens, personal agent tokens, OAuth connections and instance tokens 
 
 ### Write scope
 
-Custom roles, organization roles and project tokens can limit which **documents** and which **fields** their holder changes. The type scope decides the types; the write scope narrows the changes inside them. In the Studio it is called **Limit on changes**.
+A write scope limits which **documents**, which **fields** and which **languages** its holder changes. The type scope decides the types; the write scope narrows the changes inside them. In the Studio it is called **Limit on changes**.
+
+These can have one:
+
+- custom roles and organization roles;
+- project tokens;
+- personal agent tokens and connected apps (OAuth);
+- custom AI agents.
 
 ```json
-{ "writeScope": { "filter": "office._ref == \"office-north\"", "fields": ["title", "body"] } }
+{ "writeScope": { "filter": "office._ref == \"office-north\"", "fields": ["title", "body"], "locales": ["de"] } }
 ```
 
 - **`filter`**: a condition a document must match, or `null` for every document ([The filter](#the-filter)).
 - **`fields`**: the top-level fields that may change, or `null` for every field. An empty list allows none.
-- **`writeScope: null`**, the default, is no limit. Both keys at once apply together.
+- **`locales`**: the languages that may change, or `null` for every language ([Languages](#languages)). An empty list allows none.
+- **`writeScope: null`**, the default, is no limit. A key left out is no limit of that kind. Several keys at once apply together: all of them must allow the change.
 
 A write scope hides nothing. Its holder reads what the [type scope](#type-scope) lets them read.
 
-Guide: [Limit a role to some documents or fields](../guides/access-control/members.md#limit-a-role-to-some-documents-or-fields).
+Guide: [Limit a role to some documents, fields or languages](../guides/access-control/members.md#limit-a-role-to-some-documents-fields-or-languages).
 
 #### The filter
 
@@ -238,7 +246,7 @@ A [GROQ-lite](groq-lite.md) condition on the document's own fields, at most 1,00
 
 - **Operators:** `==`, `!=`, `<`, `<=`, `>`, `>=`, `in`, `&&`, `||`, `!`.
 - **Functions:** `defined`, `coalesce`, `count`, `length`, `lower`, `upper`, `references` and `identity`. `references` can be asked five times.
-- **`identity()`** is the person who holds the role. A project token belongs to nobody, so for it `identity()` matches nothing.
+- **`identity()`** is the person who holds the role, or the person a personal agent token or a connected app acts for. A project token and an AI agent belong to nobody, so a limit of theirs that asks for `identity()` is refused (`422 invalid_write_filter`).
 - **Not allowed:** `->`, sub-queries and parameters, because another document would decide who may edit this one. Fields that change with every save (`_rev`, `_updatedAt`) are refused too.
 
 ```groq
@@ -248,6 +256,16 @@ _sites[0] == "brand-a" && count(_sites) == 1
 ```
 
 `"brand-a" in _sites` also matches documents that are on more websites. The third example matches only documents of one website.
+
+#### Languages
+
+What `locales` allows depends on how a type keeps its languages ([Localization](../guides/localization.md)):
+
+- **One document per language:** a document is inside the limit when its language is in the list. Its holder creates, edits, publishes and deletes documents in these languages, and no others.
+- **All languages in one document:** only the texts in these languages may change, also inside blocks, lists and objects. Everything else stays as it is: other languages, fields without languages, and the number and order of blocks.
+- **No translated text at all:** nothing may change.
+
+A language the project does not have is a warning, not an error. The limit then allows nothing for it.
 
 #### What it checks
 
@@ -265,21 +283,32 @@ With `fields`:
 - Deleting a document and creating it again in one request is refused as well.
 - Publishing is refused while the draft holds changes to other fields (`403 publish_out_of_scope`). `details.fields` names them.
 
-Fields the server or a plugin fills on save, for example a slug or a date, are not counted as the caller's changes.
+With `locales`:
+
+- A document in another language is refused (`403 document_out_of_scope`).
+- In a type with all languages in one document, a change to anything else is refused (`403 field_not_writable`). `details.paths` names the places, for example `title.en`.
+- Such a document cannot be created, unpublished, deleted or shared by its holder, as with `fields`.
+- Publishing is refused while the draft holds changes in other languages (`403 publish_out_of_scope`).
+- A translation job and the AI translation leave out the other languages and say so (`skipped`, reason `out_of_scope`).
+
+Changes the server makes are not counted as the caller's: fields that the server or a plugin fills on save, for example a slug or a date, shared fields copied to translations, and translations that follow a moved page.
 
 #### Where it applies
 
 - **Every write of content**, on every path: mutations, actions, bulk actions, imports, upserts, history restores, the Trash, releases, schedules, AI actions and proposals, MCP tools, and form submissions edited in the Studio.
 - **Schedules and planned releases** are checked again when they are due, against the person who planned them. A plan its owner may not publish waits for a person.
-- **Several limits add up.** A token that acts as an AI agent, a personal agent token, an OAuth connection and an agent acting for a person are held to every limit involved. None of them can widen another.
+- **Several limits add up.** A credential that acts for a person is held to its own limit and to the person's. A run of an AI agent is held to the agent's limit and to the limit of whoever started it. A token linked to an AI agent is held to both. None of them can widen another.
 - **A stored write scope that cannot be read allows no changes** until an admin sets it again.
 
 #### Rules
 
 - Not together with `admin`, `schema:write`, `automations:write` or `content:create` (`422 write_scope_not_available`). With these permissions the limit could be changed or avoided. The built-in roles have no write scope.
-- Personal agent tokens, OAuth connections, organization tokens and instance tokens have no write scope of their own. They carry the limit of their person's role.
+- Where the permissions come from a person's role or a consent screen, the limit is accepted and these permissions are left out for as long as it is there. That is so for connected apps and for a personal agent token that is **Same as my role**.
+- Removing the limit from a token or an app that then administers again needs a [step-up confirmation](../self-hosting/security.md#step-up-confirmation) (`403 reauth_required`), and a security notice goes out.
+- Organization tokens and instance tokens have no write scope.
+- A person sets the limit of a credential or an agent. An agent never changes one ([Agent boundaries](#agent-boundaries)).
 - A changed limit applies to the next request. Nobody signs in again. A translation job that is already running ends with the limit it started with.
-- Its holder cannot decide an agent's call that waits for approval, because the call runs with the agent's access. They can decide an agent's drafts and proposals inside their limit.
+- An agent's call that waits for approval runs with the agent's access. So its holder approves it only when the agent may change nothing they may not, for example their own agent. Drafts and proposals inside their limit are theirs to decide.
 
 #### What stays possible
 
@@ -291,7 +320,8 @@ A write scope covers content. Its holder can still, with the permission for it:
 - change the UI dictionary and redirects;
 - start an automation with `automations:run`. It writes with its own credential;
 - change a document inside the limit that shows in other places, for example an author on many pages;
-- change the fields that translations share: saving the source document updates its translations, also those outside the filter, such as `_lang == "en"`.
+- change the fields that translations share: saving the source document updates its translations, also those outside the limit;
+- change the addresses below a page: a new slug of a page inside the limit moves the addresses of the pages under it.
 
 Leave these permissions out of the role to close them.
 
@@ -320,7 +350,7 @@ In the Studio, **Settings › API › Tokens › New token** asks for the role f
 - **`prefix`**: the first 12 characters of the secret, for recognising it in lists.
 - **`rateLimit`**: requests per minute. `null` means no limit. Exceeding it returns `429 rate_limited` with `Retry-After`.
 - **`types`**: the [type scope](#type-scope) `{ read, write }`. Set it on creation or with `PATCH …/tokens/:id`. See [Forms](../guides/access-control/private-content.md#tokens-and-private-data).
-- **`writeScope`**: an optional [write scope](#write-scope) `{ filter, fields }`: the documents and fields the token may change.
+- **`writeScope`**: an optional [write scope](#write-scope) `{ filter, fields, locales }`: the documents, fields and languages the token may change.
 - **`agentPolicy`**: an optional [agent policy](#agent-credentials-and-policies). It says which MCP tools wait for a person's approval.
 
 ### Creating and changing tokens

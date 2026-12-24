@@ -48,6 +48,7 @@ import { RadioGroup, RadioGroupItem } from '@/components/ui/radio-group'
 import { Skeleton } from '@/components/ui/skeleton'
 import { Switch } from '@/components/ui/switch'
 import { Textarea } from '@/components/ui/textarea'
+import { WriteScopeEditor, limitOf, limitProblem, type WriteLimit } from '@/components/access/WriteScopeEditor' // TES-583
 import { SectionCard } from '@/components/app/common'
 import { BackLink, DetailHeader, DetailMissing, DetailSkeleton, IdRow } from '@/components/app/detail-page'
 import { confirmDialog } from '@/components/app/confirm'
@@ -69,7 +70,7 @@ interface Draft {
   slug: string; slugTouched: boolean; name: string; description: string; enabled: boolean; role: AgentRole; instructions: string
   toolsets: string[]; allow: string[]; deny: string[]; datasets: string[]; readTypes: string[]; writeTypes: string[]
   autonomy: Autonomy; requireApproval: string[]; ownBudget: boolean; budgetLimit: string; budgetPeriod: BudgetPeriod
-  limits: LimitsText
+  limits: LimitsText; /** TES-583 */ writeLimit: WriteLimit
   /** TES-935: the role before “Publish too” made it Editor (lib/ai-agents.ts withLevel). */ roleBefore: AgentRole | null
   /** TES-773 */ trust: Record<string, TrustLevel>; quietOn: boolean; quietFrom: string; quietTo: string; quietTz: string
 }
@@ -85,7 +86,7 @@ const slugOf = (name: string) => slugify(name, 40)
 function draftOf(a: AgentView | null): Draft {
   if (!a) {
     return { slug: '', slugTouched: false, name: '', description: '', enabled: true, role: 'contributor', instructions: '', toolsets: ['core'], allow: [], deny: [], datasets: [], readTypes: [], writeTypes: [],
-      autonomy: 'approve', requireApproval: [...DEFAULT_REQUIRE_APPROVAL], ownBudget: true, budgetLimit: '5', budgetPeriod: 'day', limits: limitsText(DEFAULT_LIMITS),
+      autonomy: 'approve', requireApproval: [...DEFAULT_REQUIRE_APPROVAL], ownBudget: true, budgetLimit: '5', budgetPeriod: 'day', limits: limitsText(DEFAULT_LIMITS), writeLimit: limitOf(null),
       roleBefore: null, trust: {}, quietOn: false, quietFrom: '20:00', quietTo: '07:00', quietTz: localTz() }
   }
   // "*" is every type without its private content: alone it is the empty choice, next to private types it stays.
@@ -95,7 +96,7 @@ function draftOf(a: AgentView | null): Draft {
     slug: a.slug, slugTouched: true, name: a.name, description: a.description, enabled: a.enabled, role: a.role ?? 'contributor', instructions: a.instructions ?? '',
     toolsets: a.tools.toolsets, allow: a.tools.allow ?? [], deny: a.tools.deny ?? [], datasets: a.scope.datasets ?? [], readTypes: read, writeTypes: a.scope.types?.write ?? [],
     autonomy: a.autonomy, requireApproval: a.requireApproval, ...budgetText(a.budget),
-    limits: limitsText({ ...DEFAULT_LIMITS, ...a.limits }),
+    limits: limitsText({ ...DEFAULT_LIMITS, ...a.limits }), writeLimit: limitOf(a.scope.writeScope),
     roleBefore: null, trust: a.trust ?? {}, quietOn: !!a.quietHours, quietFrom: a.quietHours?.from ?? '20:00', quietTo: a.quietHours?.to ?? '07:00', quietTz: a.quietHours?.timezone ?? localTz(),
   }
 }
@@ -108,6 +109,7 @@ function problems(d: Draft, creating: boolean): Record<string, string> {
   const slug = d.slug || slugOf(d.name)
   if (creating && slug && (!SLUG_RE.test(slug) || ['assistant', 'actions', 'new', 'runs', 'pause', 'all'].includes(slug))) out.slug = '2 to 40 lowercase letters, digits and dashes, starting with a letter (not assistant, actions or new).'
   if (d.instructions.length > 8000) out.instructions = 'At most 8,000 characters.'
+  if (d.role !== 'viewer' && limitProblem(d.writeLimit, [])) out['write-limit'] = `${limitProblem(d.writeLimit, [])}.`
   Object.assign(out, budgetLimitProblems(d))
   if (d.autonomy === 'auto' && d.role !== 'editor') out.autonomy = '“Publish too” needs the Editor role (Advanced).'
   if (d.quietOn && (!/^\d\d:\d\d$/.test(d.quietFrom) || !/^\d\d:\d\d$/.test(d.quietTo) || d.quietFrom === d.quietTo)) out.quietHours = 'Pick a start and an end that differ.'
@@ -120,7 +122,7 @@ function inputOf(d: Draft, creating: boolean): AgentInput {
     ...(creating ? { slug: d.slug || slugOf(d.name) } : {}),
     name: d.name.trim(), description: d.description.trim(), enabled: d.enabled, role: d.role, instructions: d.instructions,
     tools: { toolsets: d.toolsets.length ? d.toolsets : ['core'], ...(d.allow.length ? { allow: d.allow } : {}), ...(d.deny.length ? { deny: d.deny } : {}) },
-    scope: { ...(d.datasets.length ? { datasets: d.datasets } : {}), ...(types ? { types } : {}) },
+    scope: { ...(d.datasets.length ? { datasets: d.datasets } : {}), ...(types ? { types } : {}), ...(d.role !== 'viewer' && d.writeLimit.scope ? { writeScope: d.writeLimit.scope } : {}) },
     autonomy: d.autonomy, requireApproval: d.requireApproval,
     budget: budgetOf(d),
     limits: limitsOf(d.limits),
@@ -163,6 +165,7 @@ function Editor({ agent, back }: { agent: AgentView | null; back: ReactNode }) {
   const canWrite = p.can('admin') && !p.project.archivedAt
   const saved = useMemo(() => draftOf(agent), [agent])
   const [d, setD] = useState<Draft>(saved)
+  const [undone, setUndone] = useState(0) // TES-583: the limit form starts again from the saved limit
   const set = (patch: Partial<Draft>) => setD((cur) => ({ ...cur, ...patch }))
   const dirty = JSON.stringify(d) !== JSON.stringify(saved)
   useUnsavedChangesGuard(dirty && canWrite, `The changes to ${agent?.name ?? 'the new agent'} are not saved. Leave without saving?`)
@@ -283,6 +286,7 @@ function Editor({ agent, back }: { agent: AgentView | null; back: ReactNode }) {
   // A viewer does not read form submissions, so naming a form would open nothing.
   const openable = (abilities?.unreadable ?? []).filter((t) => !(t.form && d.role === 'viewer') && !d.readTypes.includes(t.type))
   const disabled = !canWrite
+  const limitTypes = useMemo(() => ({ read: d.readTypes.length ? d.readTypes : ['*'], write: d.writeTypes.length ? d.writeTypes : null }), [d.readTypes, d.writeTypes])
   const title = creating ? (d.name.trim() || 'New agent') : agent!.name
   const limitErrors = LIMIT_FIELDS.some((f) => err(`limits.${f.key}`))
   // TES-932: ?limit=<key> (from a run stopped at it) opens the limits and goes to that field; "budget" goes to the budget.
@@ -308,7 +312,7 @@ function Editor({ agent, back }: { agent: AgentView | null; back: ReactNode }) {
   const [singleOpen, setSingleOpen] = useState(() => !!(saved.allow.length || saved.deny.length))
   const limitsSummary = `${d.limits.maxSteps} model calls · ${d.limits.maxToolCalls} tool calls · ${d.limits.maxRunMinutes} min · ${Number.isFinite(Number(d.limits.maxRunUsd)) ? fmtUsd(Number(d.limits.maxRunUsd)) : d.limits.maxRunUsd} a run · ${d.limits.runsPerDay} runs a day`
   const advancedSummary = [`${ROLE_LABEL[d.role]} role`, d.toolsets.length ? toolsetOptions.filter((o) => d.toolsets.includes(o.value)).map((o) => o.label).join(', ') || d.toolsets.join(', ') : 'Core tools',
-    d.ownBudget ? `${Number.isFinite(Number(d.budgetLimit)) ? fmtUsd(Number(d.budgetLimit)) : d.budgetLimit} a ${d.budgetPeriod}` : 'the project’s budget', d.quietOn && `quiet ${d.quietFrom}–${d.quietTo}`].filter(Boolean).join(' · ')
+    d.ownBudget ? `${Number.isFinite(Number(d.budgetLimit)) ? fmtUsd(Number(d.budgetLimit)) : d.budgetLimit} a ${d.budgetPeriod}` : 'the project’s budget', d.quietOn && `quiet ${d.quietFrom}–${d.quietTo}`, d.role !== 'viewer' && d.writeLimit.scope && 'limited changes'].filter(Boolean).join(' · ')
   const singleSummary = d.allow.length || d.deny.length
     ? [d.allow.length && `${d.allow.length} also allowed`, d.deny.length && `${d.deny.length} never allowed`].filter(Boolean).join(' · ')
     : 'Allow or block one tool on top of the toolsets'
@@ -431,6 +435,13 @@ function Editor({ agent, back }: { agent: AgentView | null; back: ReactNode }) {
                 {d.role === 'viewer' && <p className="text-xs text-muted-foreground">A viewer writes nothing.</p>}
               </div>
             </div>
+            {d.role !== 'viewer' && (
+              <div id={fid('write-limit')} tabIndex={-1} className="space-y-2 outline-none" data-testid="agent-write-limit">
+                <WriteScopeEditor key={`${agent?.version ?? 'new'}-${undone}`} subject="agent" value={d.writeLimit} onChange={(writeLimit) => set({ writeLimit })} permissions={[]}
+                  types={limitTypes} idPrefix="agent-limit" disabled={disabled} />
+                {err('write-limit') && <p className="text-xs text-destructive">{err('write-limit')}</p>}
+              </div>
+            )}
             {err('scope') && <p className="text-xs text-destructive">{err('scope')}</p>}
           </div>
         </SectionCard>
@@ -530,7 +541,7 @@ function Editor({ agent, back }: { agent: AgentView | null; back: ReactNode }) {
           <div className="sticky bottom-0 z-10 -mx-1 flex flex-wrap items-center gap-2 rounded-xl border bg-background/95 px-3 py-2.5 shadow-lg backdrop-blur supports-[backdrop-filter]:bg-background/80" data-testid="agent-savebar">
             <CheckLine check={check} reqKey={reqKey} local={local} shownLocal={shownLocal} refused={refused} serverField={serverField} creating={creating} />
             <span className="flex-1" />
-            {!creating && <Button type="button" variant="ghost" size="sm" onClick={() => setD(saved)} disabled={saving}><RotateCcw />Undo</Button>}
+            {!creating && <Button type="button" variant="ghost" size="sm" onClick={() => { setD(saved); setUndone((n) => n + 1) }} disabled={saving}><RotateCcw />Undo</Button>}
             {creating && <Button type="button" variant="ghost" size="sm" asChild><Link to={p.to('settings', 'ai', 'agents')}>Cancel</Link></Button>}
             <Button type="submit" size="sm" disabled={saving || (!Object.keys(local).length && !ready)} data-testid="agent-save">{saving ? <Loader2 className="animate-spin" /> : <Save />}{creating ? 'Create agent' : 'Save'}</Button>
           </div>
