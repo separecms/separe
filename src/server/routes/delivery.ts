@@ -1,9 +1,8 @@
 // MCP endpoint, asset CDN (images with transforms, files) and the Studio SPA.
 import { type Context } from 'hono'
 import { env } from '../../config.ts'
-import { createReadStream, statSync, existsSync, readFileSync } from 'node:fs'
+import { statSync, existsSync, readFileSync } from 'node:fs'
 import { join, resolve, extname } from 'node:path'
-import { Readable } from 'node:stream'
 import { createHash } from 'node:crypto'
 import { brotliCompressSync, gzipSync, constants as zlibConstants } from 'node:zlib'
 import type { App } from '../context.ts'
@@ -16,7 +15,8 @@ import { parseToolsets, unknownToolsets, validToolsets } from '../../mcp/toolset
 import { live, liveCapKey } from '../../live/index.ts'
 import { principalRecheck } from '../sse.ts'
 import { noteMcpClient } from '../../analytics/collector.ts' // TES-361
-import { parseTransform, transformImage, cachedTransform, isTransformBusy, noteTransformFallback, noteInterimAnswer, transformInBackground, canonicalTransform, storedImageSize, MIME_BY_EXT, assetSecurityHeaders, safeDownloadName, blobLocalPath, type TransformParams } from '../../media/media.ts'
+import { serveFile, attachmentNamed } from '../../media/serve.ts'
+import { parseTransform, transformImage, cachedTransform, isTransformBusy, noteTransformFallback, noteInterimAnswer, transformInBackground, canonicalTransform, storedImageSize, MIME_BY_EXT, safeDownloadName, blobLocalPath, type TransformParams } from '../../media/media.ts'
 import { type Env, type Http, type Helpers, ROOT } from './shared.ts'
 import { agents } from '../../agent/index.ts'
 import { mcpCredential, withDefaultProject, credentialFromRef } from '../../mcp/credential.ts'
@@ -121,28 +121,6 @@ export function registerDelivery(http: Http, app: App, h: Helpers) {
   http.delete('/mcp', (c) => c.body(null, 405))
 
   // ---------------------------------------------------------------- CDN: images (with transforms) & files
-  const serveFile = (c: Context<Env>, path: string, contentType: string, extra: Record<string, string> = {}) => {
-    const st = statSync(path)
-    const range = c.req.header('range')
-    const headers: Record<string, string> = { 'content-type': contentType, 'cache-control': 'public, max-age=31536000, immutable', 'accept-ranges': 'bytes', ...assetSecurityHeaders(contentType), ...extra }
-    if (range) {
-      // The first range of `bytes=start-end`, `bytes=start-` or `bytes=-suffix` (OO: a suffix longer than the file is the
-      // whole file; a range past the end is 416 with the size, as RFC 9110 says, instead of the whole file).
-      const m = /^bytes=(\d*)-(\d*)/.exec(range.trim())
-      if (m && (m[1] || m[2])) {
-        const start = m[1] ? Number(m[1]) : Math.max(0, st.size - Number(m[2]))
-        const end = m[1] && m[2] ? Math.min(Number(m[2]), st.size - 1) : st.size - 1
-        if (start <= end && start < st.size && !(!m[1] && Number(m[2]) === 0)) {
-          headers['content-range'] = `bytes ${start}-${end}/${st.size}`
-          headers['content-length'] = String(end - start + 1)
-          return new Response(Readable.toWeb(createReadStream(path, { start, end })) as ReadableStream, { status: 206, headers })
-        }
-        if (!m[1] || start >= st.size) return new Response(null, { status: 416, headers: { ...headers, 'content-range': `bytes */${st.size}` } })
-      }
-    }
-    headers['content-length'] = String(st.size)
-    return new Response(Readable.toWeb(createReadStream(path)) as ReadableStream, { status: 200, headers })
-  }
   const blobPath = async (pid: string, kind: 'images' | 'files' | 'thumbs', file: string) => {
     if (!/^[a-f0-9]{40}(-\d+x\d+)?\.[a-z0-9]{1,8}$/.test(file)) throw notFound('Asset')
     if (!app.admin.project(pid)) throw notFound('Asset')
@@ -265,16 +243,13 @@ export function registerDelivery(http: Http, app: App, h: Helpers) {
     const ext = extname(file).slice(1)
     const dl = c.req.query('dl')
     const type = MIME_BY_EXT[ext] ?? 'application/octet-stream'
-    // WS-P: the quoted filename is WS-S's safe ASCII fallback; RFC 6266 filename* keeps non-ASCII names (Výroční zpráva.pdf).
     const raw = dl && dl !== '1' ? dl : file
-    const utf = raw.replace(/[\u0000-\u001f"\\/]/g, '').slice(0, 200)
-    const star = /[^\x20-\x7e]/.test(utf) ? `; filename*=UTF-8''${encodeURIComponent(utf).replace(/['()*]/g, (ch) => '%' + ch.charCodeAt(0).toString(16).toUpperCase())}` : ''
     // Unknown types (HTML, XML, executables end up here) are never shown inline.
     // WS-S (S-40): a PDF cannot carry a CSP (browsers' PDF viewers break under object-src/sandbox), and a PDF opened on
     // the CMS origin runs in a viewer next to the Studio session. PDFs are shown inline only to the Studio's own viewer
     // (same-origin frame or tab) or when the project opts in (settings.media.inlinePdf); otherwise they download.
     const pdfInline = type === 'application/pdf' && !dl && (isStudioRequest(c) || app.admin.project(c.req.param('pid'))?.settings.media?.inlinePdf === true)
-    const disposition = dl || type === 'application/octet-stream' || (type === 'application/pdf' && !pdfInline) ? `attachment; filename="${safeDownloadName(raw)}"${star}` : 'inline'
+    const disposition = dl || type === 'application/octet-stream' || (type === 'application/pdf' && !pdfInline) ? attachmentNamed(raw) : 'inline'
     // TES-386: a public video and its WebVTT tracks play on websites with <video crossorigin> (cross-origin <track>s need
     // CORS), as on the media host. Files of private datasets never get it.
     const cors: Record<string, string> = !priv ? { 'access-control-allow-origin': '*' } : {}
