@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-23
+updated: 2026-12-24
 ---
 
 # Work with lists, filters and views
@@ -10,8 +10,9 @@ Show only the posts you need, save that list for later, and change several posts
 
 1. Open **Content** and choose a list, for example **Blog posts**.
 2. Click **Filter**. Choose what to filter by, for example **Status**, then the value, for example **Draft**.
-3. Add more filters if you need them. Each one shows above the list. Click its **x** to take it away, or **Clear all**.
-4. Click **Display** to change the order, and to choose the columns.
+3. For a field such as **Categories**, choose **Is any of** or **Is none of**, tick the values and click **Apply**. **Not set** finds posts where the field is empty.
+4. Add more filters if you need them. Each one shows above the list. Click its **x** to take it away, or **Clear all**.
+5. Click **Display** to change the order, and to choose the columns.
 
 ![A list of blog posts with the filter Status is Draft](../images/manual/list-filter.webp)
 
@@ -33,8 +34,10 @@ To change a view, set the filters, then open the **⋯** menu next to the tab:
 
 ## Change several posts at once
 
-1. Tick the posts in the list.
+1. Tick the posts in the list. No boxes to tick, because a post is open next to the list? Open the **⋯** menu above the list and choose **Select documents…**.
 2. A bar opens at the bottom. Click **Publish**, or **Actions** for more: **Unpublish**, **Add to release…**, **Set a field…** and **Move to Trash…**.
+3. Read the check. It says how many posts will change and which ones are skipped, with the reason. Nothing has changed yet.
+4. Click the button to do it. The **x** in the bar ends the selection.
 
 You see only what your role may do.
 
