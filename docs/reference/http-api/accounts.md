@@ -772,6 +772,6 @@ curl -X POST "$SEPARE/v1/see-as" \
 While the mode is on:
 
 - `GET /v1/auth/me` returns the user being seen as, their projects and organizations, and `seeAs`.
-- Writes answer `403 see_as_read_only` until changes are allowed. `POST …/data/query` and `…/data/validate` still run.
+- Writes answer `403 see_as_read_only` until changes are allowed. [`POST` requests that only read](../http-api.md#post-requests-that-only-read) still answer.
 - The user's account routes (`/v1/auth/*` except `me`, `status`, `session` and `logout`), OAuth approval and token creation answer `403 see_as_account_protected`. So does any route that asks for a password confirmation.
 - After the time limit one request answers `403 see_as_expired`. The session is the admin again from the next request.

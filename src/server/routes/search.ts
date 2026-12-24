@@ -69,7 +69,7 @@ export function registerSearch(http: Http, app: App, h: Helpers) {
     for (const [k, v] of new URL(c.req.url).searchParams) raw[k] = v
     return run(c, raw)
   })
-  r.post('/search/:dataset', async (c) => run(c, await body(c)))
+  r.post('/search/:dataset', { reads: true }, async (c) => run(c, await body(c)))
 
   /** The status of the datasets the caller may see: numbers only for callers who read all of a dataset, database messages only for admins. */
   const statusFor = (a: ReturnType<typeof access>, datasets?: string[]) => {
@@ -101,7 +101,7 @@ export function registerSearch(http: Http, app: App, h: Helpers) {
     for (const [k, v] of new URL(c.req.url).searchParams) raw[k] = v
     return runEverywhere(c, raw)
   })
-  http.post('/v1/search', async (c) => runEverywhere(c, await body(c)))
+  http.post('/v1/search', { reads: true }, async (c) => runEverywhere(c, await body(c)))
 
   http.post('/v1/projects/:pid/search/reindex', async (c) => {
     const a = access(c, c.req.param('pid')); need(a, 'admin')

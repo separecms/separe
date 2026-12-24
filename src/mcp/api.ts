@@ -12,7 +12,7 @@ import type { App } from '../server/context.ts'
 import type { ToolContext, Tool, ApiLimit, GlobalTool } from './registry.ts'
 import { ANN, toolHelpers, registerGlobalToolProvider } from './registry.ts'
 import { noteUntrusted } from '../lib/read-tracker.ts'
-import { callApi, routeFor, routeTable, type ApiCall } from './dispatch.ts'
+import { callApi, readsAt, routeFor, routeTable, type ApiCall } from './dispatch.ts'
 import { SepareError } from '../lib/errors.ts'
 import { routePath } from '../lib/route-path.ts'
 import { changesPublished } from './policy.ts'
@@ -106,8 +106,12 @@ const DESTRUCTIVE_POSTS = /^\/(transfer|hooks\/[^/]+\/secret|automations\/[^/]+\
  * a person out, restoring a server backup. Every instance DELETE, PUT and PATCH needs confirm too.
  */
 const INSTANCE_DESTRUCTIVE_POSTS = /^\/(email\/(test|messages\/[^/]+\/resend)|plugins\/[^/]+\/(install|uninstall)|database\/maintenance|users\/[^/]+\/sessions\/revoke|backups\/(archives\/[^/]+\/restore|restore\/confirm))$/
-/** TES-712: instance POSTs that only read or check (a body with the question, nothing saved). */
-const INSTANCE_READ_POSTS = /^\/(email\/domain-check|ai\/models|site-address\/check|firewall\/(test|lists\/check)|backups\/settings\/preview|plugins\/[^/]+\/test)$/
+/**
+ * POSTs that save nothing but reach outside Separe to answer (DNS, a provider, a list, an address): no `reads` fact, so
+ * the HTTP guards refuse them like writes. For an agent they are reads; an unlimited call_api asks for the outbound ones.
+ */
+const ASKS_OUTSIDE = /^\/email\/domain-check$/
+const INSTANCE_ASKS_OUTSIDE = /^\/(email\/domain-check|ai\/models|site-address\/check|firewall\/lists\/check|plugins\/[^/]+\/test)$/ // TES-712
 /** Does this call need confirm: true? */
 export function needsConfirm(p: ParsedCall): boolean {
   if (p.account) return p.method === 'DELETE' // TES-645: one's own email switches
@@ -137,8 +141,8 @@ function instanceFacts(rest: string, method: Method): { group: string; also?: st
 }
 /** TES-645: the routes of the person the connection acts for: their email notifications (Account › Notifications). */
 const ACCOUNT_PATHS = /^\/v1\/auth\/notifications$/
-/** Read-only calls besides GET (queries and validation take a POST body). */
-const READ_POSTS = /^\/files\/zip$|^\/data\/(query|graphql|validate)\b|^\/automations\/validate$|^\/forms\/from-html$|^\/email\/domain-check$|^\/datasets\/[^/]+\/views\/[^/]+\/(rows|export)$|^\/data\/integrity\/[^/]+\/check$|^\/schema\/typescript\/queries\b|^\/schema\/types\/[^/]+\/computed-preview$|^\/firewall\/test\b/
+/** Does the call only read? A GET, a route that says so (the `reads` fact), or a check outside Separe. */
+const onlyReads = (method: Method, raw: string, rest: string, asks = ASKS_OUTSIDE) => method === 'GET' || readsAt(method, raw) || (method === 'POST' && asks.test(rest))
 
 /**
  * 0.18 (WS-O1): `organizationId` is set for organization routes (/v1/organizations/<id>/…), which call_api reaches for
@@ -166,7 +170,7 @@ export function parseCall(a: { method?: unknown; path?: unknown; body?: unknown;
   if (im) {
     const rest = im[1] ?? ''
     const f = instanceFacts(rest, method)
-    const readOnly = method === 'GET' || (method === 'POST' && INSTANCE_READ_POSTS.test(rest))
+    const readOnly = onlyReads(method, raw, rest, INSTANCE_ASKS_OUTSIDE)
     return { method, path: raw, projectId: '', instance: true, rest, group: f.group, readOnly, ...(f.also && !readOnly ? { also: f.also } : {}) }
   }
   // TOOL-2 (0.121): the routes of the project that live outside its namespace: saved views (scope project:<id>), the
@@ -189,7 +193,7 @@ export function parseCall(a: { method?: unknown; path?: unknown; body?: unknown;
   if (om) {
     // 0.18 (WS-O1): organization routes: reads are "organizations" reads; members, tokens, modules and settings are writes.
     // TES-715 (HTTP-3): the sender domain check reads DNS, like the project's and the server's.
-    return { method, path: raw, projectId: '', organizationId: decodeURIComponent(om[1]), rest: om[2] ?? '', group: 'organizations', readOnly: method === 'GET' || (method === 'POST' && om[2] === '/email/domain-check') }
+    return { method, path: raw, projectId: '', organizationId: decodeURIComponent(om[1]), rest: om[2] ?? '', group: 'organizations', readOnly: onlyReads(method, raw, om[2] ?? '') }
   }
   const m = /^\/v1\/projects\/([^/]+)(\/.*)?$/.exec(raw) ?? /^\/p\/([^/]+)\/v[^/]+(\/.*)?$/.exec(raw)
   if (!m) throw new SepareError(403, 'path_not_allowed', 'call_api reaches the routes of one project: /v1/projects/<project>/… (management), /p/<project>/<version>/… (content), its saved views, dashboards and plugin routes, of its organization: /v1/organizations/<organization>/…, and with an instance admin\'s credential /v1/instance/…', { hint: 'describe_api lists the routes this credential reaches; other projects are reached with the "project" argument' })
@@ -246,7 +250,7 @@ export function parseCall(a: { method?: unknown; path?: unknown; body?: unknown;
     const b = a.body && typeof a.body === 'object' && !Array.isArray(a.body) ? a.body as Record<string, unknown> : {}
     if ((!/\/import$/.test(rest) || b.publish !== false) && o.canPublish?.(ds)) group = 'content.publish'
   }
-  const readOnly = method === 'GET' || (method === 'POST' && READ_POSTS.test(rest)) || (bulk && bulkBody.dryRun === true) // a bulk dry run writes nothing
+  const readOnly = onlyReads(method, raw, rest) || (bulk && bulkBody.dryRun === true) // a bulk dry run writes nothing
   return { method, path: raw, projectId: decodeURIComponent(m[1]), rest, group, readOnly, ...(also ? { also } : {}), ...(a.query && typeof a.query === 'object' ? { query: a.query as Record<string, unknown> } : {}) }
 }
 

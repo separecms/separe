@@ -9,7 +9,8 @@
 // `http` is a `Routes`: every route takes the facts of its scope, and its own facts win. The composition root opens the
 // scope of an area (`module: 'core'`, or the optional module from src/modules/index.ts), so a route file says only what
 // differs. Nothing else lists routes by path: the module gate, the write pause, the read-only guard of archived projects
-// (src/server/http.ts) and call_api's dry runs (src/mcp/dispatch.ts) ask the matched route for its facts.
+// (src/server/http.ts), "See as" (src/identity/see-as.ts), the guard of tokens with an agent policy, and call_api's dry runs
+// and reads (src/mcp/dispatch.ts) ask the matched route for its facts.
 //
 // It fails closed. Registering a route outside a scope that names a module throws, and so do a route registered on the
 // Hono app itself and a write route without an agent tier (`assertRouteFacts`): the server does not start. The agent
@@ -36,14 +37,23 @@ export interface RouteFacts {
   /** Takes a dry run (`dryRun: true` in the body or `?dryRun=true`): call_api offers it, and it needs no approval. */
   dryRun?: boolean
   /**
-   * TES-460: a write method that answers while saving is paused by heavy SQLite maintenance: a read that takes a body
-   * (GROQ, validation, a preview), or a route that handles the pause itself (MCP, the maintenance route, "Stay signed
-   * in"). Every other write answers 503 maintenance_in_progress (src/store/maintenance/pause.ts).
+   * TES-1002: a write method whose handler only reads: the question is in the body because it is too long for an address
+   * (GROQ, a list of ids, an unsaved definition). It is served like a GET wherever writes are refused: in "See as"
+   * without changes, for a token with an agent policy, in an archived project, during a write pause (it implies
+   * `whileReadOnly` and `whilePaused`) and as a read of call_api. The CSRF check does not read it.
+   *
+   * Declare it only after reading the handler. A count, a log entry or a cache is fine. Not a read: storing or minting
+   * anything (a token, a run), spending AI money, and reaching an address or a service outside Separe, also to look.
+   */
+  reads?: boolean
+  /**
+   * TES-460: a write method that answers while saving is paused by heavy SQLite maintenance: a read (`reads` sets it),
+   * or a route that handles the pause itself (MCP, the maintenance route, "Stay signed in"). Every other write answers 503 maintenance_in_progress (src/store/maintenance/pause.ts).
    */
   whilePaused?: boolean
   /**
    * TES-209, TES-894: a write method that is served while the project (archived, or its organization suspended) or the
-   * organization itself (suspended) is read-only: a read that takes a body, the project's lifecycle, or taking access or
+   * organization itself (suspended) is read-only: a read (`reads` sets it), the project's lifecycle, or taking access or
    * work away. It may never create, switch on, extend, widen or move anything, or leave somebody with more than before.
    * Every other write is refused there: by the guard of src/server/http.ts for a project, by orgCaller
    * (src/organizations/access.ts, `write: 'removes'`) for an organization.
@@ -120,7 +130,8 @@ export class Routes {
   }
 
   #record(add: (handler: Handler<Env>) => unknown, name: string, a: RouteOptions | Handler<Env>, b?: Handler<Env>): void {
-    const facts = typeof a === 'function' ? this.#facts : { ...this.#facts, ...a }
+    const own = typeof a === 'function' ? this.#facts : { ...this.#facts, ...a }
+    const facts = own.reads ? { ...own, whilePaused: true, whileReadOnly: true } : own
     if (!facts.module) throw new Error(`${name} has no module: register it in a scope that names one ('core', or an optional module of src/modules.ts)`)
     const from = this.#root.routes.length
     add(typeof a === 'function' ? a : b!)

@@ -262,18 +262,17 @@ const ACCOUNT_READ = /^\/v1\/auth\/(me|status)$/
 /** The account of the person and everything that makes or shows a credential: never in the mode, not even to read. */
 const ACCOUNT = /^\/(v1\/auth\/|v1\/oauth\/|oauth\/authorize)/
 const CREDENTIALS = /^\/v1\/(projects\/[^/]+|organizations\/[^/]+|instance)\/tokens(\/|$)/
-/** POSTs that only read (long GROQ queries, validation): the same routes the CSRF check exempts. */
-const READ_ONLY_POST = /^\/p\/[^/]+\/[^/]+\/data\/(query|graphql|validate)\//
 
 /**
  * The limits of a request in the mode, checked once in the auth middleware for every route:
  * - the target's account (password, email, two-factor, sessions, sign-in history, personal agent tokens, OAuth
  *   consent) is out of reach, and no API token is created or changed (see_as_account_protected);
- * - while read-only, every write is refused (see_as_read_only).
+ * - while read-only, every write is refused (see_as_read_only). `reads`: the matched route only reads, whatever its
+ *   method (the fact of src/server/route-facts.ts).
  */
-export function seeAsGuard(app: App, p: Principal, method: string, path: string, ip: string | null): void {
+export function seeAsGuard(app: App, p: Principal, method: string, path: string, reads: boolean, ip: string | null): void {
   if (p.kind !== 'user' || !p.seeAs) return
-  try { check(p, method, path) } catch (e) {
+  try { check(p, method, path, reads) } catch (e) {
     // A refused write is a denied attempt in the activity log, like any other (this runs before the routes' recorder).
     if (!/^(GET|HEAD|OPTIONS)$/.test(method)) {
       const pid = /^\/(?:v1\/projects|p)\/([^/]+)/.exec(path)?.[1] ?? null
@@ -292,7 +291,7 @@ export function seeAsGuard(app: App, p: Principal, method: string, path: string,
     throw e
   }
 }
-function check(p: Extract<Principal, { kind: 'user' }>, method: string, path: string): void {
+function check(p: Extract<Principal, { kind: 'user' }>, method: string, path: string, reads: boolean): void {
   if (!p.seeAs) return
   if (ALWAYS.test(path)) return
   const read = method === 'GET' || method === 'HEAD' || method === 'OPTIONS'
@@ -301,7 +300,7 @@ function check(p: Extract<Principal, { kind: 'user' }>, method: string, path: st
     throw new SepareError(403, 'see_as_account_protected', 'Not while you see Separe as another user: their account, sign-ins, sessions and tokens stay theirs', {
       details: { seeAs: p.seeAs.id }, hint: 'Exit "See as" first (DELETE /v1/see-as, or Exit in the bar at the top of the Studio). To help with an account, use Server admin › Users as yourself' })
   }
-  if (!read && p.seeAs.readOnly && !READ_ONLY_POST.test(path)) {
+  if (!read && p.seeAs.readOnly && !reads) {
     throw new SepareError(403, 'see_as_read_only', `You see Separe as ${labelOf(p.user)} without changing anything: this request would write`, {
       details: { seeAs: p.seeAs.id, readOnly: true }, hint: 'Turn on "Allow changes as this user" in the bar at the top of the Studio (PATCH /v1/see-as { "allowChanges": true }); it is recorded in the activity log. Or exit and make the change as yourself' })
   }

@@ -201,7 +201,7 @@ One action runs at a time per server. That holds for every process of the server
 - Saving pauses first, then the action waits one second before it takes the lock, so changes already on their way are saved normally.
 - Every new change is refused at once with `503 maintenance_in_progress` and a `Retry-After` header. Nothing is half-saved. Try again when the action has finished.
 - Signing in and signing out are changes too. **Stay signed in** still works, and nobody is signed out while the run lasts.
-- Requests that only read but are sent as POST still answer: GROQ queries, validation, documents by id, page-tree lookups, comment counts, calendar plans, embed previews, preview checks, integrity checks, automation checks and dry runs, and MCP (its tools that write answer `maintenance_in_progress`).
+- Requests that only read but are sent as POST still answer: GROQ queries, validation, documents by id, search, the rows and the export of views, page-tree lookups, comment counts, calendar plans, embed previews, preview checks, integrity checks, automation checks and dry runs, and MCP (its tools that write answer `maintenance_in_progress`).
 - Background jobs (scheduled publishing, webhooks, automations, backups) wait and catch up afterwards.
 - **Activity entries and small notes wait in memory** and are written when the action ends: activity log entries, API usage counts, "last seen" and "last used" times. Repeated notes of the same session or token are kept once.
   - A server that crashes during the run loses what waited.

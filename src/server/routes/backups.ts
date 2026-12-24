@@ -67,7 +67,7 @@ export function registerBackups(http: Http, app: App, h: Helpers) {
     return c.json(r)
   })
   // What a retention would keep and delete at the next prune (before saving it).
-  http.post(`${B}/settings/preview`, async (c) => {
+  http.post(`${B}/settings/preview`, { reads: true }, async (c) => {
     admin(c)
     const b = await h.body<{ retention?: unknown }>(c)
     const retention = b.retention === undefined ? undefined : (await import('../../backups/service.ts')).normalizeSettings({}, { retention: b.retention }).retention
