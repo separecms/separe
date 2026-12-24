@@ -1,6 +1,6 @@
-// TES-587: Other files, the service over every file source (src/files/registry.ts). One list for the files outside the
+// TES-587: Attachments, the service over every file source (src/files/registry.ts). One list for the files outside the
 // media library: comment attachments, form uploads, files of private documents and plugin sources. Routes:
-// src/server/routes/files.ts; MCP: src/mcp/tools/files.ts; guide: docs/guides/images-and-media/other-files-and-privacy.md#other-files.
+// src/server/routes/files.ts; MCP: src/mcp/tools/files.ts; guide: docs/guides/images-and-media/other-files-and-privacy.md#attachments.
 //
 // Access: the permission `files:manage` in a dataset (project admins and owners, custom roles and tokens that grant it,
 // the superadmin). A caller without it in any dataset gets 403 everywhere. Inside a dataset each source applies its

@@ -81,7 +81,8 @@ From 1024 px, the folder tree is the **Media** pane next to the app navigation, 
 
 - The pane's header has **New folder** and the collapse button. A collapsed pane is a slim strip: click it, or focus it and press `Enter`, to expand it. A reload keeps it collapsed in the same browser tab.
 - Drag the pane's right edge to resize it. It shares its width with the Content pane, so the library keeps its place when you switch screens.
-- The pane stays in **Other files** and the **Storage** overview. No folder is highlighted there, and picking one opens the library at that folder.
+- The pane stays in the **Storage** overview. No folder is highlighted there, and picking one opens the library at that folder.
+- On the **Attachments** tab the pane lists where the files came from instead of the folders ([Attachments](other-files-and-privacy.md#the-list)).
 - **All files** lists every file.
 - A folder lists its files and the files of every folder below it. Its subfolders show as tiles above the files.
 - Turn **Include subfolders** off to list only the files directly inside the folder.
@@ -186,7 +187,7 @@ The overview shows how much space the media takes and where it goes:
 
 The overview updates live like the library.
 
-- It counts the files of the library. Form uploads and comment and discussion attachments are not part of it. People with `files:manage` see them under **Storage by source** ([Other files](other-files-and-privacy.md#other-files)).
+- It counts the files of the library. Form uploads and comment and discussion attachments are not part of it. People with `files:manage` see them under **Storage by source** ([Attachments](other-files-and-privacy.md#attachments)).
 - It is about storage. How often files are asked for and how much data they send is in **Analytics › Media**, while Analytics is on ([Media traffic](../../self-hosting/analytics.md#media-traffic)).
 
 The same numbers come from the API. `months` takes 1–60 (default 12), and `largest` takes 1–100 (default 20):

@@ -19,7 +19,7 @@ export const PERMISSION_INFO: { id: string; label: string; desc: string }[] = [
   { id: 'automations:run', label: 'Run automations', desc: 'Run automations by hand, retry and cancel runs' }, // TES-281
   { id: 'email:read', label: 'Email log', desc: 'Read the email log, email settings and suppressions' }, // WS-N
   { id: 'email:manage', label: 'Manage email', desc: 'Change email settings, send test emails, resend emails, manage suppressions' }, // WS-N
-  { id: 'files:manage', label: 'Other files', desc: 'Media › Other files: comment attachments, form uploads and other files outside the library; download, delete, copy to the library' }, // TES-587
+  { id: 'files:manage', label: 'Attachments', desc: 'Media › Attachments: comment attachments, form uploads and other files outside the library; download, delete, copy to the library' }, // TES-587
   { id: 'dictionary:register', label: 'Register strings', desc: 'Add missing UI strings to the dictionary; never changes existing ones' }, // WS-I 0.15
   { id: 'discussions:read', label: 'Read discussions', desc: 'Read the project\'s discussions and their posts (Discussions in the Workspace module)' }, // TES-585
   { id: 'discussions:write', label: 'Take part in discussions', desc: 'Start discussions, reply, edit and trash your own posts, react and follow' }, // TES-585

@@ -560,7 +560,7 @@ It has three views:
 
 From 1024 px the **Media** pane sits next to the app navigation, like the Content pane: the library's folders, with **New folder** and the collapse button in its header ([Browse folders](images-and-media/library.md#browse-folders)). The library is to its right.
 
-**Library** and **Other files** are tabs at the top, for people with `files:manage` (project owners and admins, and custom roles that grant it). **Other files** lists the comment attachments, form uploads and files of private documents of the dataset, with filters, previews, a ZIP download, **Copy to library**, **Delete** and the **Orphaned files** report ([Other files](images-and-media/other-files-and-privacy.md#other-files)).
+**Library** and **Attachments** are tabs at the top, for people with `files:manage` (project owners and admins, and custom roles that grant it). **Attachments** lists the comment attachments, form uploads and files of private documents of the dataset, with filters, previews, a ZIP download, **Copy to library**, **Delete** and the **Orphaned files** report ([Attachments](images-and-media/other-files-and-privacy.md#attachments)).
 
 ### Work with files
 

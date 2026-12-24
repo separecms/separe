@@ -422,7 +422,7 @@ What to know:
 - Without `--from`, the database is `separe.db` in `SEPARE_DATA_DIR`, and the media its `blobs/` directory.
 - A dry run opens the SQLite file read-only, and reports pending SQLite migrations. A real run applies them first, as starting the current version would.
 - The media step can be repeated. It uploads only what is missing.
-- The media step copies every stored file, not only the library: form uploads, files of private documents and comment attachments (`private/<projectId>/…`) move with it. A test proves it for every [file source](../guides/images-and-media/other-files-and-privacy.md#other-files).
+- The media step copies every stored file, not only the library: form uploads, files of private documents and comment attachments (`private/<projectId>/…`) move with it. A test proves it for every [file source](../guides/images-and-media/other-files-and-privacy.md#attachments).
 - `--json` prints the report for scripts.
 
 Going back is an export and import: [Backups and migration](backups-and-migration.md).
@@ -574,12 +574,12 @@ How much space a project's media take (by kind, growth per month, the largest an
 
 ### Storage by source and orphaned files
 
-The files outside the media library are counted and checked too ([Other files](../guides/images-and-media/other-files-and-privacy.md#other-files)):
+The files outside the media library are counted and checked too ([Attachments](../guides/images-and-media/other-files-and-privacy.md#attachments)):
 
 - **Deleted projects** still take their space until they are deleted for good. Stored files names their number and size apart, and [Deleted projects](../guides/projects.md#deleted-projects) lists each with its files and snapshots. No quota counts them. Snapshots that stay after that are in [Snapshots of deleted projects](../guides/organization-backups.md#snapshots-of-deleted-projects).
 - **Server admin › Database & storage › Stored files** shows where files are kept and the stored bytes of every project by source: the media library, comment attachments, discussion attachments, form uploads and files of private documents. The same numbers come from `GET /v1/instance/storage/usage`.
 - **The organization's storage quota** counts every built-in source. Plugin sources keep their own bytes and do not count. The organization's **Usage** shows the breakdown, and so does `GET /v1/organizations/:oid` (`usage.storageBySource`).
-- **Orphaned files** are private files nothing references any more, such as a form upload whose submission was refused. A background job scans every project once a day (`file-hygiene`, first ten minutes after the start), and expires comment and discussion uploads that were never sent (after a day). **Scan now** queues a scan that the job picks up within seconds. Project admins see the report in Media › Other files and clean it up there.
+- **Orphaned files** are private files nothing references any more, such as a form upload whose submission was refused. A background job scans every project once a day (`file-hygiene`, first ten minutes after the start), and expires comment and discussion uploads that were never sent (after a day). **Scan now** queues a scan that the job picks up within seconds. Project admins see the report in Media › Attachments and clean it up there.
 
 The scan never deletes on its own, and a cleanup keeps a file when anything uses it, the Trash names it, or it was written in the last 24 hours. It waits while a server backup runs, a dataset is frozen or files are moving between public and private storage. Library files and files outside `private/<projectId>/` are never touched.
 

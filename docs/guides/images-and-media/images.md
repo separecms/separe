@@ -79,7 +79,7 @@ In a Portable Text field, an image, gallery, video, audio or file block starts w
 
 The block is added with the chosen file, at the line you were on. Close the chooser and nothing is added: no empty block is left behind. An empty media block (from Markdown or an agent) shows a **Choose** button that opens the same chooser.
 
-Files uploaded into a private document are private files ([Private document files](other-files-and-privacy.md#other-files)), whether they come through the chooser, a dropped or pasted file, a field's own uploader or **Upload new** in the library picker.
+Files uploaded into a private document are private files ([Private document files](other-files-and-privacy.md#attachments)), whether they come through the chooser, a dropped or pasted file, a field's own uploader or **Upload new** in the library picker.
 
 A file block shows its name, kind and size with a download link. An audio block shows a player. On a website, `toHTML` renders a file block as a download link when the query projects its asset ([Notion's basic blocks](../frontend-integration.md#notions-basic-blocks)).
 

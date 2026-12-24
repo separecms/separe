@@ -345,7 +345,7 @@ const DEMO_NOTES = [
 ]
 
 /**
- * TES-587: one honest orphan for Media › Other files. A visitor sends a job application with a CV but without the
+ * TES-587: one honest orphan for Media › Attachments. A visitor sends a job application with a CV but without the
  * required cover letter: the intake stores the PDF, then refuses the submission (422), so the file is left over with no
  * submission (src/files/orphans.ts). Like the submissions, it is dated a few days back, so the orphans report lists it
  * (files younger than a day are never orphans). Returns the stored blob's key, or null when nothing was left.

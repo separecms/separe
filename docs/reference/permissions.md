@@ -79,7 +79,7 @@ Separe turns the principal into a set of permission strings for the project, opt
   - Dataset-scoped credentials see only their datasets, private datasets only their readers, and type-scoped roles only their types' content events.
   - Owners and admins have it. Grant it to others with a custom role or a token.
   - Changing the activity settings needs `admin`.
-- **`files:manage`**: [Other files](../guides/images-and-media/other-files-and-privacy.md#other-files), the files outside the media library: comment attachments, form uploads, files of private documents and plugin sources. List, preview and download them (also as a ZIP), delete them by each source's rule, copy them to the library (with `assets:write`), and the orphans report and its cleanup. Also the MCP tools `list_other_files`, `copy_file_to_library` and `clean_up_orphaned_files` (deleting is Studio only for agents), and the storage by source of the project.
+- **`files:manage`**: [Attachments](../guides/images-and-media/other-files-and-privacy.md#attachments), the files outside the media library: comment attachments, form uploads, files of private documents and plugin sources. List, preview and download them (also as a ZIP), delete them by each source's rule, copy them to the library (with `assets:write`), and the orphans report and its cleanup. Also the MCP tools `list_other_files`, `copy_file_to_library` and `clean_up_orphaned_files` (deleting is Studio only for agents), and the storage by source of the project.
   - Owners and admins have it. Grant it to others with a custom role (project or organization) or a token.
   - Each file still follows the documents that use it: a credential sees a comment attachment only when it may read the comment's document, and a form upload only with the grant for the form's private type.
   - Dataset-scoped credentials see the files of their datasets. The orphans report covers the whole project, so it needs the permission in every dataset.
@@ -499,7 +499,7 @@ An approval-tier call over MCP answers `status: "approval_required"` with the re
 - Deleting a dataset, a project or an organization.
 - Restoring a [deleted project](../guides/projects.md#deleted-projects), deleting it for good, and how long deleted projects are kept. An organization administrator's agent reads the list.
 - Restoring and deleting snapshots, and pruning snapshots and revisions. Making a new project from a snapshot (an agent previews it).
-- Deleting permanently from the Trash, deleting other files and orphaned files, erasing analytics data.
+- Deleting permanently from the Trash, deleting attachments and orphaned files, erasing analytics data.
 - Restoring, deleting and downloading server backups; updating the server.
 
 **Security and personal data** (agents cannot read these either)
@@ -709,14 +709,14 @@ Changing release versions also needs the document type in the type scope.
 - **Organization activity**: organization administrator
 - **Instance activity**: instance admin
 
-### Other files
+### Attachments
 
-[Other files](../guides/images-and-media/other-files-and-privacy.md#other-files).
+[Attachments](../guides/images-and-media/other-files-and-privacy.md#attachments).
 
 | Operation | Permission |
 |---|---|
-| List, preview and download other files (also as a ZIP), the storage by source | `files:manage` in the file's dataset, and read access to where the file is used |
-| Delete other files | the same; an AI agent's delete waits for a person |
+| List, preview and download attachments (also as a ZIP), the storage by source | `files:manage` in the file's dataset, and read access to where the file is used |
+| Delete attachments | the same; an AI agent's delete waits for a person |
 | Copy a file to the library | `files:manage` and `assets:write` in the file's dataset |
 | Read the orphans report, queue a scan, clean up | `files:manage` in every dataset of the project; an AI agent's cleanup waits for a person |
 | Storage by project and source (Server admin › Database & storage › Stored files) | instance admin |

@@ -257,7 +257,7 @@ function SourcesPanel() {
   const q = useSourceUsage(p.can('files:manage'))
   if (!p.can('files:manage') || q.error) return null
   return (
-    <Panel title="Storage by source" description="Every stored file of this project, as the organization's storage quota counts it: the library and the files outside it (Media › Other files).">
+    <Panel title="Storage by source" description="Every stored file of this project, as the organization's storage quota counts it: the library and the files outside it (Media › Attachments).">
       {q.data ? <SourceUsage rows={q.data.bySource} /> : <Skeleton className="h-12" />}
     </Panel>
   )

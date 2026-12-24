@@ -81,7 +81,7 @@ const RECORDED: [RegExp, string][] = [
   [/^POST \/p\/:pid\/:ver\/notes\/:dataset\/:id\/follow$/, "'note.subscribers_added'"], // TES-649: and note.subscribers_removed
   [/^POST \/p\/:pid\/:ver\/notes\/:dataset\/:id\/reminders$/, "'note.reminder_set'"], [/^DELETE \/p\/:pid\/:ver\/notes\/:dataset\/:id\/reminders\/:rid$/, "'note.reminder_removed'"],
   // TES-521: comments (src/comments/service.ts).
-  // TES-587: Other files (src/files/service.ts, src/files/orphans.ts).
+  // TES-587: Attachments (src/files/service.ts, src/files/orphans.ts).
   [/^POST \/v1\/projects\/:pid\/files\/delete$/, "'file.deleted'"], [/^POST \/v1\/projects\/:pid\/files\/copy-to-library$/, "'file.copied_to_library'"],
   [/^POST \/v1\/projects\/:pid\/files\/orphans\/cleanup$/, "'files.orphans_cleaned'"],
   [/^POST \/p\/:pid\/:ver\/comments\/:dataset$/, "'comment.created'"], [/^PATCH \/p\/:pid\/:ver\/comments\/:dataset\/:id$/, "'comment.edited'"],

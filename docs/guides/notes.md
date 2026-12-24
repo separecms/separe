@@ -84,7 +84,7 @@ A note has only its own properties. The note type is built in, and the project's
 
 An image you upload as a cover is a private file, like the pictures in the text:
 
-- A personal note's cover is its author's alone, on every path: signed URLs, the media tools, **Media › Other files**, exports and snapshot downloads. Admins do not see it either.
+- A personal note's cover is its author's alone, on every path: signed URLs, the media tools, **Media › Attachments**, exports and snapshot downloads. Admins do not see it either.
 - A shared note's cover is read by everyone who reads the note.
 - Deleting the note keeps the cover with it in the Trash. A deleted account's personal notes take their covers with them.
 
@@ -345,7 +345,7 @@ Notes and notebooks are documents of two built-in private types, `separe.note` a
 
 Subscribers, reminders and the notes' notifications are kept in the server's database, not in the note.
 
-Files you add to a note, its cover included, are private files. Only people who may read the note read them, on every path: GROQ, documents by id, signed URLs, the media tools, **Media › Other files** (under **Private document files**). Admins do not read the files of other people's personal notes either. They count toward the project's storage, and the orphans report never counts them while a note, its history or the Trash uses them.
+Files you add to a note, its cover included, are private files. Only people who may read the note read them, on every path: GROQ, documents by id, signed URLs, the media tools, **Media › Attachments** (under **Private document files**). Admins do not read the files of other people's personal notes either. They count toward the project's storage, and the orphans report never counts them while a note, its history or the Trash uses them.
 
 ## Exports, backups and copies
 

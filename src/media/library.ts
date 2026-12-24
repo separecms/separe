@@ -227,7 +227,7 @@ class MediaLibrary {
     const d = this.app.store.load(ctx.ds).get(id)
     if (!isAsset(d) || (isPrivateLibraryFile(d) && !seesPrivate(ctx))) { // TES-982: unknown to a token without the grant
       // The hint follows the id's prefix only (never whether a private file exists).
-      const hint = id.startsWith('private-') ? 'Private files are not in the media library: list_other_files lists them (a person deletes them in Media › Other files) (DELETE /assets/<dataset>/<id> deletes one you can read)'
+      const hint = id.startsWith('private-') ? 'Private files are not in the media library: list_other_files lists them (a person deletes them in Media › Attachments) (DELETE /assets/<dataset>/<id> deletes one you can read)'
         : 'Asset ids look like image-<sha1>-<w>x<h>-<ext> or file-<sha1>-<ext>; list them with GET /assets/<dataset> or list_assets'
       throw new SepareError(404, 'not_found', `Asset ${id} not found`, { hint })
     }
@@ -908,7 +908,7 @@ class MediaLibrary {
   /**
    * Bulk actions on up to 500 assets: update (TES-542: addTags, removeTags, creditLine, license, source; TES-546: folder)
    * and delete (with the reference checks of the single delete). Library files only: private files keep their own
-   * rules (Other files). One call is one webhook delivery per event (TES-544).
+   * rules (Attachments). One call is one webhook delivery per event (TES-544).
    */
   async bulk(ctx: Ctx, input: Obj) {
     this.needWrite(ctx)

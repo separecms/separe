@@ -31,7 +31,7 @@ This page lists the MCP tools of the `media` toolset (the `media` and `media.fil
   - The file in use goes with its earlier versions (`deletedVersions`; the checks below cover them too). An earlier version goes alone, and the chain closes over it.
   - A used asset is `blocked` unless `force`. `force` needs write access to every type that uses it (`notWritable` otherwise).
   - Documents outside your read scope block it even with `force` (`outsideScope`).
-  - Private files are not in the library: their ids are `not_found`. The hint names `list_other_files`; a person deletes them in Media › Other files.
+  - Private files are not in the library: their ids are `not_found`. The hint names `list_other_files`; a person deletes them in Media › Attachments.
 - **`replace_asset`** `{ id, source, scope?, dryRun?, dataset? }`: the file's next version ([Replacing a file](../../guides/images-and-media/library.md#replacing-a-file), [Versions](../../guides/images-and-media/library.md#versions)). `id` is the file in use (`not_current_version` otherwise). Ids are content hashes, so it makes a new asset that keeps the metadata, and repoints every reference in one transaction; the old file stays in `versions`.
   - `from` holds exactly one source:
     - `{ url }` or `{ base64, filename? }`: a new file (`base64` up to 20 MB; URL imports use the SSRF guard). `deleteOld: true` removes the old file when nothing uses it. The bytes of one of its earlier versions restore that version (`restored: true`).
@@ -56,7 +56,7 @@ Rewriting asset URLs after the media host changed (`POST …/media/rewrite-urls`
 
 ## media.files
 
-[Other files](../../guides/images-and-media/other-files-and-privacy.md#other-files): every file outside the media library, from every file source (comment attachments, form uploads, files of private documents, plugin sources). Load the toolset `media`. None of these tools is in the core set. Deleting other files and cleaning up orphaned files are Studio only ([Agent boundaries](../permissions.md#agent-boundaries)); a dry run of either stays open through `call_api` (`POST …/files/delete` and `POST …/files/orphans/cleanup` with `dryRun: true`).
+[Attachments](../../guides/images-and-media/other-files-and-privacy.md#attachments): every file outside the media library, from every file source (comment attachments, form uploads, files of private documents, plugin sources). Load the toolset `media`. None of these tools is in the core set. Deleting other files and cleaning up orphaned files are Studio only ([Agent boundaries](../permissions.md#agent-boundaries)); a dry run of either stays open through `call_api` (`POST …/files/delete` and `POST …/files/orphans/cleanup` with `dryRun: true`).
 
 | Tool | Permission | Purpose |
 |---|---|---|

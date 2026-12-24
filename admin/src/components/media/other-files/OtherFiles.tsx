@@ -1,4 +1,4 @@
-// TES-587: Media › Other files. Every file outside the media library of this dataset, from every file source: comment
+// TES-587: Media › Attachments. Every file outside the media library of this dataset, from every file source: comment
 // attachments, form uploads, files of private documents and plugin sources. Filters (source, kind, state, uploader,
 // date, size, "files of a person", name) are the shared list header's (components/app/list-header) and live in the URL
 // with the `of.` prefix; the list is a DataTable with selection; bulk actions download a ZIP, copy to the library or delete (dry run shown in the confirmation). A file opens
@@ -6,7 +6,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import { Link } from 'react-router'
 import { useSearchParams } from '@/lib/search-params'
-import { Copy, Download, Eraser, FileQuestion, Files, Loader2, Trash2 } from 'lucide-react'
+import { Copy, Download, Eraser, FileQuestion, Loader2, Paperclip, Trash2 } from 'lucide-react'
 import { toast } from 'sonner'
 import { useProject } from '@/lib/project'
 import { dateOnly, fullDate } from '@/lib/time'
@@ -91,6 +91,8 @@ export function OtherFilesView() {
   const [orphans, setOrphans] = useState(false)
 
   const filtered = activeOtherFilters(filters) > 0
+  // The text above the list explains the one source that is shown, else all of them.
+  const one = filters.source.length === 1 ? data?.sources.find((s) => s.id === filters.source[0]) : undefined
   const columns: Column<OtherFile>[] = [
     { id: 'name', header: 'Name', primary: true, className: 'max-w-0', sortable: true, firstOrder: 'asc', cell: (f) => (
       <span className="flex min-w-0 items-center gap-3">
@@ -114,8 +116,8 @@ export function OtherFilesView() {
       <OtherFilesHeader filters={filters} data={data} onChange={setFilters} sort={table} onOrphans={() => setOrphans(true)}
         selection={{ count: selected.size, total: files?.length ?? 0, onSelectAll: () => setSelected(new Set([...selected, ...(files ?? []).map((f) => f.id)])), onClear: () => setSelected(new Set()), testId: 'other-files-bulk',
           actions: <BulkActions files={chosen} onCopy={() => setCopyFiles(chosen)} onDelete={() => setDeleteFiles(chosen)} /> }} />
-      <p className="text-sm text-muted-foreground">Comment attachments, form uploads and files of private documents. Only people who manage files see them.</p>
-      <DataTable label="Other files" testId="other-files-list" rows={files} rowKey={(f) => f.id} total={data?.total} state={table} loading={list.isLoading} fetching={list.isFetching && !list.isLoading}
+      <p className="max-w-3xl text-sm text-pretty text-muted-foreground" data-testid="attachments-about">{one?.description ?? 'Files that came with a comment, a discussion, a form or a private document.'} They are private and not in the library; only people who manage files see them here. To use one on the website, copy it to the library.</p>
+      <DataTable label="Attachments" testId="other-files-list" rows={files} rowKey={(f) => f.id} total={data?.total} state={table} loading={list.isLoading} fetching={list.isFetching && !list.isLoading}
         error={list.error} onRetry={() => list.refetch()} onRowClick={(f) => setOpen(f.id)} rowLabel={(f) => f.name} selectedKey={openId} itemLabel="files" maxHeight={null}
         selection={{ selected, onChange: setSelected, label: (f) => `Select ${f.name}`, allLabel: 'Select all files on this page' }}
         rowProps={(f) => ({ 'data-file': f.id, 'data-source': f.source })}
@@ -123,7 +125,7 @@ export function OtherFilesView() {
         footer={data && data.total > 0 ? <span className="tabular-nums">{formatBytes(data.bytes)} in {data.total.toLocaleString('en')} {data.total === 1 ? 'file' : 'files'}</span> : undefined}
         empty={filtered
           ? <NoMatches filtered onClear={() => setFilters(NO_OTHER_FILTERS)} />
-          : <EmptyState icon={Files} title="No other files yet" variant="card">Comment attachments, form uploads and files of private documents show up here. They are not part of the media library.</EmptyState>}
+          : <EmptyState icon={Paperclip} title="No attachments yet" variant="card">A file added to a comment, a discussion or a private document, or sent with a form, shows up here.</EmptyState>}
         columns={columns} />
 
       <FileSheet id={openId} onOpenChange={(o) => { if (!o) setOpen(null) }} sources={data?.sources}
@@ -190,7 +192,7 @@ function OtherFilesHeader({ filters, data, onChange, sort, onOrphans, selection 
     ?? facets(dim)?.find((x) => x.value === v)?.label ?? dims.find((d) => d.id === dim)?.values?.find((x) => x.value === v)?.label ?? v
   return (
     // The same place and the same bar as the library's (MediaListHeader): switching tabs moves nothing above the files.
-    <ListHeader id="other-files" className="sticky top-0 z-20 -mx-1 bg-background px-1 py-1.5" view={view} dims={dims} facets={facets} valueLabel={label} search={{ placeholder: 'Search file names…', label: 'Search other files' }}
+    <ListHeader id="other-files" className="sticky top-0 z-20 -mx-1 bg-background px-1 py-1.5" view={view} dims={dims} facets={facets} valueLabel={label} search={{ placeholder: 'Search file names…', label: 'Search attachments' }}
       sort={{ state: sort, options: SORTS, defaultSort: 'createdAt' }} linkDrop={['file']}
       renderChip={(dim) => (dim === 'date' ? <DateChip value={filters} onChange={onChange} /> : undefined)}
       actions={<Button size="sm" variant="outline" onClick={onOrphans} data-testid="orphans-open"><Eraser />Orphaned files</Button>}

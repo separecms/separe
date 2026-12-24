@@ -69,7 +69,7 @@ const GROUPS: [RegExp, string | ((m: Method) => string)][] = [
   [/^\/tree\b/, (m) => (m === 'GET' ? 'content.read' : 'content.write')], // moves: see parseCall
   [/^\/plugins\b/, 'plugins.config'],
   [/^\/(tasks|approvals|reviews|agent\/reviews)\b/, (m) => (m === 'GET' ? 'content.read' : 'reviews')],
-  [/^\/files\b/, 'media.files'], // TES-587: Other files (files:manage), reads and writes
+  [/^\/files\b/, 'media.files'], // TES-587: Attachments (files:manage), reads and writes
   [/^\/assets\b|^\/media\b/, (m) => (m === 'GET' ? 'content.read' : 'media')],
   [/^\/(schedules|releases)\b/, (m) => (m === 'GET' ? 'content.read' : 'content.publish')],
   [/^\/(redirects|i18n\/dictionary)\b/, (m) => (m === 'GET' ? 'content.read' : 'content.publish')],

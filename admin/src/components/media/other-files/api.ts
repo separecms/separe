@@ -1,4 +1,4 @@
-// TES-587: Media › Other files, the client. Types of /v1/projects/:pid/files (src/files/service.ts), the filters in the
+// TES-587: Media › Attachments, the client. Types of /v1/projects/:pid/files (src/files/service.ts), the filters in the
 // URL (prefixed `of.` so they never mix with the library's), TanStack Query hooks and the actions.
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { api, getCsrf, studioHeaders } from '@/lib/api'

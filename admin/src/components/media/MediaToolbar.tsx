@@ -14,7 +14,7 @@ export function dateLabel(f: Pick<MediaFilters, 'date' | 'from' | 'to'>): string
 }
 
 type DateValue = Pick<MediaFilters, 'date' | 'from' | 'to'>
-/** The upload date's chip in the list header of the library and of Other files: the shared single-choice DateChoice (TES-824). */
+/** The upload date's chip in the list header of the library and of Attachments: the shared single-choice DateChoice (TES-824). */
 export function DateChip({ value, onChange }: { value: DateValue; onChange: (patch: DateValue) => void }) {
   const [open, setOpen] = useState(false)
   return (

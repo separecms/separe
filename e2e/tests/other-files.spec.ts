@@ -1,4 +1,4 @@
-// TES-587: Media › Other files at 1440 and 375 px. The Library / Other files switch (which never moves), the filter bar, the sources of the demo (comment
+// TES-587: Media › Attachments at 1440 and 375 px. The Library / Attachments switch (which never moves), the filter bar, the sources of the demo (comment
 // attachments, form uploads), the person filter, the side sheet with a preview and "Used in", copy to the library, a
 // delete with its dry run, the orphans report (the demo's refused CV; cancelled, so it stays), Media › Storage by
 // source, and Server admin › Database & storage › Stored files. Each test makes what it changes (its own unsent upload), so the seed stays.
@@ -24,6 +24,19 @@ test('the switch, the sources, a file in the side sheet and the person filter', 
   const list = page.getByTestId('other-files-list')
   await expect(list).toBeVisible()
   await noHorizontalScroll(page)
+
+  // The pane lists where the files came from; the text above the list explains the source that is shown.
+  const sources = page.getByTestId('attachment-sources')
+  const about = page.getByTestId('attachments-about')
+  await expect(sources.locator('[aria-current="true"]')).toContainText('All attachments')
+  await expect(about).toContainText('came with a comment, a discussion, a form or a private document')
+  await sources.getByRole('button', { name: /^Comment attachments/ }).click()
+  await expect(page).toHaveURL(/of\.source=comments/)
+  await expect(sources.locator('[aria-current="true"]')).toContainText('Comment attachments')
+  await expect(about).toContainText('Files attached to comments')
+  await expect(list.locator('tbody tr[data-source="forms"]')).toHaveCount(0)
+  await sources.getByRole('button', { name: /^All attachments/ }).click()
+  await expect(page).not.toHaveURL(/of\.source/)
 
   // Form uploads only: the brief a visitor sent with the consultation form.
   // The filter bar is the library's: Filter, a chip per filter.
@@ -60,13 +73,13 @@ test('the switch, the sources, a file in the side sheet and the person filter', 
   await expect(page).not.toHaveURL(/of\.person/)
 })
 
-test('Library and Other files: the switch, the search and the filters stay where they are', async ({ page }) => {
+test('Library and Attachments: the switch, the search and the filters stay where they are', async ({ page }) => {
   for (const width of [1024, 1100, 1280, 1680]) {
     await page.setViewportSize({ width, height: 800 })
     await page.goto(studio('/media'))
     const at = async () => {
       const box = async (l: ReturnType<Page['locator']>) => { const b = (await l.boundingBox())!; return [Math.round(b.x), Math.round(b.y)] }
-      return { tabs: await box(page.getByTestId('media-files-switch')), search: await box(page.getByRole('searchbox').or(page.getByRole('textbox', { name: /^Search (assets|other files)$/ })).first()) }
+      return { tabs: await box(page.getByTestId('media-files-switch')), search: await box(page.getByRole('searchbox').or(page.getByRole('textbox', { name: /^Search (assets|attachments)$/ })).first()) }
     }
     await expect(page.getByTestId('media-header')).toBeVisible()
     const library = await at()

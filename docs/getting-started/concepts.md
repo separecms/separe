@@ -62,7 +62,7 @@ Asset files of a public dataset are served from public URLs, named by the file's
 - files that only a private dataset holds;
 - [files and folders of the media library that are private](../guides/images-and-media/private-files.md);
 - [private files](../guides/images-and-media/other-files-and-privacy.md#private-files) of private documents, such as form uploads ([Forms](../guides/forms.md)) and the images of a private page;
-- attachments of comments and discussions ([Other files](../guides/images-and-media/other-files-and-privacy.md#other-files)).
+- attachments of comments and discussions ([Attachments](../guides/images-and-media/other-files-and-privacy.md#attachments)).
 
 ## Schema
 

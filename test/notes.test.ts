@@ -458,7 +458,7 @@ test('dataset export with comments: a note\'s discussion comes along, as the cal
   } finally { setInstanceModules(h.app, onlyModules(['workspace.notes']), { replace: true }) }
 })
 
-test('files of notes (TES-587): private files in Media › Other files (source private) for who may read the note, counted in storage, never orphans', async () => {
+test('files of notes (TES-587): private files in Media › Attachments (source private) for who may read the note, counted in storage, never orphans', async () => {
   const { otherFiles } = await import('../src/files/service.ts')
   const { runScan } = await import('../src/files/orphans.ts')
   const { projectStorage } = await import('../src/organizations/usage.ts')

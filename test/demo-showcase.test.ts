@@ -1785,7 +1785,7 @@ test('TES-649: the one Trash has a comment, a note and a discussion of the demo 
   assert.deepEqual(kinds('discussions'), [['discussion', 'Office plants rota']])
 })
 
-test('TES-587: Other files shows comment files and form uploads, the files of one person, and one orphan', async () => {
+test('TES-587: Attachments shows comment files and form uploads, the files of one person, and one orphan', async () => {
   const { otherFiles } = await import('../src/files/service.ts')
   const { orphanState } = await import('../src/files/orphans.ts')
   const list = await otherFiles(app).list(project, ctx.access, { dataset: ctx.ds.name, pageSize: 200 })

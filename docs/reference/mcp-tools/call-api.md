@@ -197,7 +197,7 @@ The agent policy judges each call by the policy group of its route. So a `requir
 | `/submissions` | `forms` |
 | `/taxonomies`, `/terms` | `content.read` (GET), `content.write` |
 | `/tasks`, `/reviews`, `/agent/reviews` | `content.read` (GET), `reviews` |
-| `/files` (Other files; `POST /files/zip` reads) | `media.files` |
+| `/files` (Attachments; `POST /files/zip` reads) | `media.files` |
 | `/assets`, `/media` | `content.read` (GET), `media` |
 | `/schedules`, `/releases` | `content.read` (GET), `content.publish` |
 | `/redirects`, `/i18n/dictionary` | `content.read` (GET), `content.publish` |

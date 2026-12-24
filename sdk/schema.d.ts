@@ -1216,7 +1216,7 @@ export interface PluginDefinition<O = Record<string, unknown>> {
   jobs?: Record<string, PluginJobDefinition<O> | PluginJobDefinition<O>['run']>
   /** TES-518: widgets for the instance, organization or project dashboards (docs/reference/plugin-api/context.md#dashboard-widgets). */
   dashboardWidgets?: PluginDashboardWidget<O>[]
-  /** TES-587: file sources for Media › Other files (docs/reference/plugin-api/routes-and-tools.md#file-sources). */
+  /** TES-587: file sources for Media › Attachments (docs/reference/plugin-api/routes-and-tools.md#file-sources). */
   fileSources?: PluginFileSource<O>[]
   /**
    * 0.18: adjust the project's sitemap (`GET /p/:pid/v1/routes/:dataset/sitemap(.xml)`). Receives the entries built from
@@ -1285,7 +1285,7 @@ export interface DashboardWidgetAccess {
   pluginOn(name: string): boolean
 }
 /**
- * TES-587: a file source of a plugin: files the plugin keeps outside the media library, shown in Media › Other files
+ * TES-587: a file source of a plugin: files the plugin keeps outside the media library, shown in Media › Attachments
  * next to comment attachments and form uploads (docs/reference/plugin-api/routes-and-tools.md#file-sources). Its id is
  * `<plugin>.<name>`. Every function runs with the caller's permissions (`ctx.can`) for one dataset; the server has
  * already checked `files:manage` there. Return only the files the caller may see.

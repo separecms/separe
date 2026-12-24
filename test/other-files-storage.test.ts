@@ -1,6 +1,6 @@
 // TES-587: `separe-server storage move --to s3` moves the files of every file source, not only library assets: comment
 // attachments (private/<pid>/comments/…), form uploads and files of private documents (private/<pid>/…) go with the
-// media library, and a server on S3 serves each of them through Other files afterwards. The S3 server is a small fake
+// media library, and a server on S3 serves each of them through Attachments afterwards. The S3 server is a small fake
 // in a child process (the synchronous S3 calls block the main thread, so it cannot live there).
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
@@ -59,7 +59,7 @@ async function startFakeS3(): Promise<number> {
   })
 }
 
-test('storage move to S3 takes every source\'s files; Other files serves them from the bucket', async () => {
+test('storage move to S3 takes every source\'s files; Attachments serves them from the bucket', async () => {
   const h = await securityHarness()
   try {
     const { call, pid } = h

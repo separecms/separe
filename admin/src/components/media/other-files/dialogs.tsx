@@ -1,4 +1,4 @@
-// TES-587: the dialogs of Other files. Copy to library: a new asset per file (the files stay), private by default when
+// TES-587: the dialogs of Attachments. Copy to library: a new asset per file (the files stay), private by default when
 // the file is private (the dialog says what that means), with a folder and, for one image, alt text. Delete: a dry run
 // first, then the confirmation lists what goes, what each source does with it and what is refused.
 import { useEffect, useState } from 'react'

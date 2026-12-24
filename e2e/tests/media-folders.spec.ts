@@ -194,10 +194,12 @@ test('folders: the pane next to the navigation works like the Content pane', asy
   await expect(page.getByTestId('folder-breadcrumb')).toContainText(`Pane ${tag}`)
   await expect(row).toHaveAttribute('aria-selected', 'true')
 
-  // Other files: the same, back to the library's top.
+  // Attachments: the pane lists the sources instead of the folders; the Library tab brings the folders back.
   await page.goto(studio('/media?files=other'))
-  await expect(pane.locator('[aria-selected="true"]')).toHaveCount(0)
-  await pane.locator('[data-folder="all"]').click()
+  await expect(pane.getByTestId('attachment-sources')).toBeVisible()
+  await expect(pane.locator('[data-folder]')).toHaveCount(0)
+  await expect(pane.getByRole('button', { name: 'New folder' })).toHaveCount(0)
+  await page.getByTestId('media-switch-library').click()
   await expect(page).not.toHaveURL(/files=other/)
   await atTop(page)
   await expect(pane.locator('[data-folder="all"]')).toHaveAttribute('aria-selected', 'true')

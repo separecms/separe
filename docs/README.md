@@ -122,7 +122,7 @@ For the people who write, check and publish. Short pages, one task each, no code
 | [Media library: image delivery](guides/images-and-media/delivery.md) | The media host, the width ladder, Next.js images, warming sizes, image optimization and CDNs. |
 | [Media library: files, video and audio](guides/images-and-media/video-and-audio.md) | Files and PDFs, video and audio fields, transcripts. |
 | [Media library: private files and folders](guides/images-and-media/private-files.md) | Close a file or a folder: who opens it, permissions, agents, and what leaves it out. |
-| [Media library: other files and privacy](guides/images-and-media/other-files-and-privacy.md) | Attachments, form uploads and private files; photo metadata and private datasets. |
+| [Media library: attachments and privacy](guides/images-and-media/other-files-and-privacy.md) | Attachments, form uploads and private files; photo metadata and private datasets. |
 | [Project settings as code](guides/settings-as-code.md) | One reviewable file with a project's settings, plugin options, roles and webhooks (never a secret): `separe pull settings` and `separe deploy`, and applying one project's setup to another. |
 | [Datasets](guides/datasets.md) | Creating datasets, public and private, the default dataset, and the dataset detail page: statistics, API endpoints, access and operations. |
 
@@ -373,7 +373,7 @@ For the people who write, check and publish. Short pages, one task each, no code
 | [Querying and live content](reference/http-api/querying.md) | GROQ-lite queries, search, live events, presence, previews and visual editing. |
 | [Documents and publishing](reference/http-api/documents.md) | Reading documents, writes, validation, history, the Trash, releases, the publishing calendar and preview links. |
 | [Comments, discussions and notes](reference/http-api/collaboration.md) | Comment threads, project discussions, notes and mentions. |
-| [Assets](reference/http-api/assets.md) | Uploads, the media library, folders, other files, versions and the asset CDN. |
+| [Assets](reference/http-api/assets.md) | Uploads, the media library, folders, attachments, versions and the asset CDN. |
 | [Forms and submissions](reference/http-api/forms.md) | Website forms, their settings and Submissions. |
 | [Sites, URLs and localization](reference/http-api/sites-and-localization.md) | Sites and locales, URLs and routing, feeds, translations, the translation workflow, the UI dictionary and redirects. |
 | [Automations, tasks and webhooks](reference/http-api/automations-and-webhooks.md) | Webhooks and their deliveries, automations with their runs and incoming hooks, and the approval tasks. |
@@ -388,7 +388,7 @@ For the people who write, check and publish. Short pages, one task each, no code
 | [Error codes: agents, AI and MCP](reference/http-api/error-codes/ai-and-mcp.md) | Agents, AI actions, MCP and OAuth. |
 | [Error codes: taxonomies, calendar, feeds, templates, preview links](reference/http-api/error-codes/content-features.md) | Taxonomies, the calendar, corrections, feeds, templates and preview links. |
 | [Error codes: comments, discussions and notes](reference/http-api/error-codes/collaboration.md) | Comments, discussions and notes. |
-| [Error codes: media, files and forms](reference/http-api/error-codes/media-and-forms.md) | Forms, transcripts, media and other files. |
+| [Error codes: media, files and forms](reference/http-api/error-codes/media-and-forms.md) | Forms, transcripts, media and attachments. |
 | [Error codes: operations](reference/http-api/error-codes/operations.md) | Backups, data operations, activity, the database, the site address and email. |
 | [Error codes: plugins, structure and clients](reference/http-api/error-codes/plugins-and-clients.md) | Plugins, the desk structure and clients. |
 

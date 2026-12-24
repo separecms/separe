@@ -1311,7 +1311,7 @@ async function seedDemo(app: App, opts: { quiet?: boolean; previewSecret?: strin
   const exporter = app.admin.createToken({ projectId: project.id, label: 'Form export', permissions: ['content:read', 'content:private-fields'], datasets: ['production'], types: { read: ['*', ...DEMO_FORMS], write: null }, createdBy: owner.id })
   // The submissions go through the real intake (src/cli/seed/forms.ts).
   await seedSubmissions(app, { ctx, pdf: demoPdf })
-  // TES-587: an application refused after its CV was stored: the orphan of Media › Other files.
+  // TES-587: an application refused after its CV was stored: the orphan of Media › Attachments.
   await seedRefusedUpload(app, { ctx, pdf: demoPdf })
   // TES-431: the team, releases, translations, automations, webhook, firewall and the rest of the showcase (src/cli/seed/showcase.ts).
   const showcase = await seedShowcase(app, { ctx, owner, agentToken: agentTok, faces: drawn.faces, assets: [
@@ -1371,7 +1371,7 @@ async function seedDemo(app: App, opts: { quiet?: boolean; previewSecret?: strin
   if (showcase) seedInbox(app, { projectId: project.id, dataset: ctx.ds.name, owner, people: showcase.people, policyType: POLICY_TYPE.name, reviewType: PROJECT_TYPE.name })
   // TES-779: tools of More pinned to the owner's sidebar (Presentation, Translations, Submissions); each use case pins others (src/cli/seed/pins.ts).
   seedPins(app, app.project(project.id), owner, DEMO_SITE_PINS)
-  // TES-587: the orphans report of Media › Other files, so the demo opens with one (the daily job keeps it current).
+  // TES-587: the orphans report of Media › Attachments, so the demo opens with one (the daily job keeps it current).
   await runScan(app, project.id)
 
   // WS-N: synthetic analytics (website, Studio, agent, forms, bots), so the Analytics charts are not empty. 0.32: 31 days in

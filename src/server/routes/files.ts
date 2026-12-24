@@ -1,4 +1,4 @@
-// TES-587: Other files (src/files/service.ts; docs/guides/images-and-media/other-files-and-privacy.md#other-files). Every route needs
+// TES-587: Attachments (src/files/service.ts; docs/guides/images-and-media/other-files-and-privacy.md#attachments). Every route needs
 // `files:manage` (project admins and owners, custom roles and tokens that grant it, the superadmin); without it in any
 // dataset the answer is 403. The content route also takes a signed URL from a list answer (exp, sig).
 //   GET  /v1/projects/:pid/files                     list: dataset?, source?, kind?, state?, uploader?, person?, from?, to?, minSize?, maxSize?, q?, page, pageSize, sort, order

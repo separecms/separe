@@ -19,7 +19,7 @@ Credentials, errors, paging and the other conventions of every route are on the 
 - [Error codes: agents, AI and MCP](error-codes/ai-and-mcp.md): agents, AI actions, the assistant, MCP and OAuth for MCP clients.
 - [Error codes: taxonomies, the calendar, corrections, feeds, templates, preview links, document access and passages](error-codes/content-features.md): taxonomies, the publishing calendar, corrections, feeds, templates, preview links, document access and passages.
 - [Error codes: comments, discussions, notes and the Inbox](error-codes/collaboration.md): comments, discussions, notes, the Inbox and approval rules.
-- [Error codes: media, files and forms](error-codes/media-and-forms.md): forms and private files, transcripts, the media library and other files.
+- [Error codes: media, files and forms](error-codes/media-and-forms.md): forms and private files, transcripts, the media library and attachments.
 - [Error codes: operations](error-codes/operations.md): backups, snapshots and data operations, server backups, the updater, the activity log, notifications to channels, the security log and blocking, database statistics, the site address and email.
 - [Error codes: plugins, structure and clients](error-codes/plugins-and-clients.md): plugins, the desk structure, the CLI and API clients.
 
@@ -45,7 +45,7 @@ Every error a Separe server returns, by area. The `code` is stable: match on it,
 - [Security log and blocking](error-codes/operations.md#security-log-error-codes): `invalid_security_settings`, `invalid_client_address`, `invalid_block_target`, `invalid_block`, `project_not_found`, `block_not_found`, `security_event_not_found`, `rdap_not_found`, `rdap_unavailable`
 - [Transcripts](error-codes/media-and-forms.md#transcripts): 
 - [Media](error-codes/media-and-forms.md#media-error-codes): `invalid_image_param`, `invalid_crop_mode`, `invalid_focal_point`, `unknown_image_preset`, `image_presets_only`, `overloaded`, `private_asset`, `private_file_exists`, `media_publish_required`, `media_private_hidden`, `media_visibility_api_only`, `private_asset_exists`, `transcription_unavailable`, `transcription_too_large`, `transcription_unsupported_asset`, `transcription_unsupported_field`, `transcription_no_file`, `transcript_not_found`, `media_url_invalid`, `invalid_folder_name`, `asset_folder_not_found`, `asset_folder_exists`, `asset_folder_not_empty`, `too_many_folders`, `asset_folder_too_deep`, `asset_folder_cycle`
-- [Other files](error-codes/media-and-forms.md#other-files-error-codes): 
+- [Attachments](error-codes/media-and-forms.md#attachments-error-codes): 
 - [See as another user](error-codes/accounts.md#see-as-another-user-error-codes): 
 - [Publishing calendar](error-codes/content-features.md#publishing-calendar-error-codes): 
 - [Corrections](error-codes/content-features.md#correction-error-codes): 

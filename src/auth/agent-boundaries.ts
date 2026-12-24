@@ -60,7 +60,7 @@ const AREAS = {
   snapshots: { label: 'Restoring and deleting snapshots', project: 'settings/data/backups', organization: 'settings/backups', instance: 'backups' },
   history: { label: 'Pruning revisions', project: 'settings/retention' },
   trash: { label: 'Deleting permanently from the Trash', project: 'trash' },
-  'other-files': { label: 'Deleting other files and orphaned files', project: 'media' },
+  'other-files': { label: 'Deleting attachments and orphaned files', project: 'media' },
   'analytics-erase': { label: 'Erasing analytics data', project: 'analytics/settings' },
   'server-backups': { label: 'Restoring and deleting server backups', instance: 'backups' },
   updates: { label: 'Updating the server', instance: 'updates' },
