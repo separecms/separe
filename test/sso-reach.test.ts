@@ -189,6 +189,50 @@ test('previews, files and exports of the other organization', async () => {
   }
 })
 
+test('links that share files: made, listed, extended and revoked only where the session reaches; the public page asks for no session', async () => {
+  const upload = async (pid: string) => {
+    const r = await h.call('POST', `/p/${pid}/v1/assets/files/production?filename=plan.txt&visibility=private`, { raw: new TextEncoder().encode(secretDoc) })
+    assert.equal(r.status, 201, r.text)
+    return r.json.document._id as string
+  }
+  const theirs = await upload(pb), ours = await upload(pa)
+  const made = await h.call('POST', `/v1/projects/${pb}/preview-links`, { body: { files: [theirs] } })
+  assert.equal(made.status, 201, made.text)
+  const id = made.json.link.id as string, before = made.json.link.expiresAt as string
+  const manage = (pid: string, link: string, file: string) => [
+    ['GET', `/v1/projects/${pid}/preview-links?file=${file}`], ['GET', `/v1/projects/${pid}/preview-links/${link}`], ['POST', `/v1/projects/${pid}/preview-links`, { files: [file] }],
+    ['PATCH', `/v1/projects/${pid}/preview-links/${link}`, { expiresInDays: 1, allowDownload: true }], ['POST', `/v1/projects/${pid}/preview-links/revoke`, { ids: [link] }], ['DELETE', `/v1/projects/${pid}/preview-links/${link}`],
+  ] as [string, string, unknown?][]
+  const refused = async (b: Browser, pid: string, link: string, file: string, code: string) => {
+    for (const [m, p, body] of manage(pid, link, file)) { const r = await b.req(m, p, body); assert.deepEqual([r.status, r.json.error?.code], [403, code], `${m} ${p} ${r.text.slice(0, 200)}`) }
+  }
+  const b = await signIn('ben')
+  await refused(b, pb, id, theirs, 'sso_session_limited')
+  // The holder of the link needs no session, and a limited one does not get in the way: the page, the file, the archive.
+  const path = new URL(made.json.url).pathname
+  for (const who of [null, b]) for (const p of [path, `${path}/file/1?dl=1`, `${path}/file/all.zip`]) {
+    const r = await h.http.request(`http://cms.test${p}`, { headers: who ? { cookie: [...who.jar].map(([k, v]) => `${k}=${v}`).join('; ') } : {} })
+    assert.equal(r.status, 200, `${p} ${who ? 'with' : 'without'} a session`)
+    await r.arrayBuffer()
+  }
+  const now = (await h.call('GET', `/v1/projects/${pb}/preview-links/${id}`)).json.link
+  assert.deepEqual([now.status, now.expiresAt], ['active', before], 'nothing changed')
+  // In the own organization it works, and it closes with the organization.
+  const own = await b.req('POST', `/v1/projects/${pa}/preview-links`, { files: [ours] })
+  assert.equal(own.status, 201, own.text)
+  const full = await h.signIn(ben.email)
+  app.sso.update(conn.id, { required: true })
+  try { await refused(full, pa, own.json.link.id, ours, 'sso_required') } finally { app.sso.update(conn.id, { required: false }) }
+  // An agent the session makes is held to the same.
+  const token = (await b.req('POST', '/v1/auth/agent-tokens', { label: 'links', permissions: ['content:read', 'preview:share'], currentPassword: PASSWORD })).json.secret as string
+  assert.ok(token)
+  assert.ok((await mcp(token, 'list_preview_links', { project: pa })).text.includes(own.json.link.id), 'the same agent in the own organization')
+  for (const [name, args] of [['create_preview_link', { files: [theirs] }], ['update_preview_link', { id, expiresInDays: 1 }], ['list_preview_links', {}]] as const) {
+    const r = await mcp(token, name, { project: pb, ...args })
+    assert.ok(/"isError":true|"error"/.test(r.text) && !r.text.includes(id) && !r.text.includes('/preview/'), `${name} ${r.text.slice(0, 300)}`)
+  }
+})
+
 const mcp = async (token: string, name: string, args: Record<string, unknown> = {}) => {
   const r = await h.call('POST', '/mcp?toolsets=all', { token, body: { jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name, arguments: args } } })
   return { status: r.status, text: r.text }
