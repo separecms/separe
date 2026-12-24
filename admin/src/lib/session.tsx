@@ -16,7 +16,7 @@ import { Button } from '@/components/ui/button'
 import { AlertDialog, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from '@/components/ui/alert-dialog'
 
 /** Why this tab went to the sign-in page. `elsewhere`: signed out in another tab; `ended`: a 401 without a reason. */
-export type SignedOutReason = 'idle' | 'max' | 'revoked' | 'elsewhere' | 'ended'
+export type SignedOutReason = 'idle' | 'max' | 'sso' | 'revoked' | 'elsewhere' | 'ended'
 export interface SignedOutNotice {
   reason: SignedOutReason
   idleTimeoutMinutes?: number
@@ -44,6 +44,7 @@ export const signedOutNotice = {
 export function noticeFromError(err: ApiError): SignedOutNotice {
   const d = (err.details ?? {}) as { reason?: string; idleTimeoutMinutes?: number; maxDays?: number }
   if (err.code === 'session_expired') {
+    if (d.reason === 'sso') return { reason: 'sso', at: Date.now() } // TES-582
     return d.reason === 'max' ? { reason: 'max', maxDays: d.maxDays, at: Date.now() } : { reason: 'idle', idleTimeoutMinutes: d.idleTimeoutMinutes, at: Date.now() }
   }
   return { reason: err.code === 'session_revoked' ? 'revoked' : 'ended', at: Date.now() }
@@ -63,6 +64,7 @@ export function noticeText(n: SignedOutNotice): { title: string; description: st
   switch (n.reason) {
     case 'idle': return { title: 'You were signed out', description: `You were signed out after ${n.idleTimeoutMinutes ? durationWords(n.idleTimeoutMinutes) : 'a while'} of inactivity. Sign in to continue.${kept}` }
     case 'max': return { title: 'Your session ended', description: `Sessions last at most ${n.maxDays ? durationWords(n.maxDays * 1440) : 'a set time'}. Sign in again to continue.${kept}` }
+    case 'sso': return { title: 'Your organization asks you to sign in again', description: `Use single sign-on again to continue.${kept}` }
     case 'revoked': return { title: 'Your session was ended', description: `You were signed out on another device, by "Sign out everywhere", a password change or an administrator. Sign in to continue.${kept}` }
     case 'elsewhere': return { title: 'You signed out', description: `You signed out in another tab.${kept}` }
     default: return { title: 'Your session has ended', description: `Sign in to continue.${kept}` }

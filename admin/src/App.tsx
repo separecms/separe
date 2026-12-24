@@ -38,6 +38,7 @@ import { named } from '@/lib/lazy'
 // Inside a screen, lazy-load editor-only or chart code the same way (see Desk.tsx and fields/registry.tsx), with a
 // skeleton as the Suspense fallback. Never import a lazy screen's module statically from the shell.
 const Login = named(() => import('@/screens/Auth'), 'Login')
+const SsoSignInPage = named(() => import('@/screens/SsoSignIn'), 'SsoSignInPage') // TES-582: back from an organization's provider
 const MagicLinkPage = named(() => import('@/screens/Auth'), 'MagicLinkPage') // TES-537: the page a sign-in link opens
 const StepUpLinkPage = named(() => import('@/screens/identity/StepUpLinkPage'), 'StepUpLinkPage') // TES-537: the page a confirmation link opens
 const Setup = named(() => import('@/screens/setup/SetupWizard'), 'SetupWizard') // WS-O: first-run wizard
@@ -140,6 +141,7 @@ export function App() {
               <RouteBoundary>{/* TES-808: a crash in a screen shows a calm state, not a blank Studio */}
               <Routes>
                 <Route path="/login" element={page(<Login />)} />
+                <Route path="/sign-in/sso" element={page(<SsoSignInPage />)} />
                 <Route path="/sign-in/link" element={page(<MagicLinkPage />)} />
                 <Route path="/step-up" element={<RequireAuth>{page(<StepUpLinkPage />)}</RequireAuth>} />
                 <Route path="/setup" element={page(<Setup />)} />

@@ -2,17 +2,16 @@
 // invite and confirm email. TES-804: every page is the one frame of components/app/AuthFrame.tsx (AuthLayout): the
 // lockup in a quiet top bar, one card with the title, the form and its main action last, and a way back under it.
 import { BrandLogo } from '@/components/branding/BrandImages' // TES-830
-import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react'
+import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { Link, useLocation, useNavigate } from 'react-router'
 import { useQuery } from '@tanstack/react-query'
-import { ArrowLeft, CheckCircle2, Clock, KeyRound, Loader2, Mail, MailCheck, MonitorSmartphone, ShieldCheck, TriangleAlert } from 'lucide-react'
+import { Building2, CheckCircle2, Clock, KeyRound, Loader2, Mail, MailCheck, MonitorSmartphone, TriangleAlert } from 'lucide-react'
 import { api, setCsrf, ApiError } from '@/lib/api'
 import { useAuth, type SignInStatus } from '@/lib/auth'
 import { storage } from '@/lib/hooks'
 import { isSafePath } from '@/lib/urls'
 import { revokedText, takeTicket, type InvitePreview, type RecoveryAnswer } from '@/lib/identity'
 import { Button } from '@/components/ui/button'
-import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Skeleton } from '@/components/ui/skeleton'
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
@@ -20,57 +19,9 @@ import { AuthLayout, LinkInvalid } from '@/components/app/AuthFrame'
 import { PasswordInput } from '@/components/app/PasswordInput'
 import { FormError } from '@/components/project-setup/parts'
 import { BRAND } from '@/lib/brand'
-import { Checkbox } from '@/components/ui/checkbox'
-import { durationWords, noticeText, postSessionMessage, signedOutNotice } from '@/lib/session' // TES-429
-
-function useSubmit(fn: (fd: FormData) => Promise<void>) {
-  const [busy, setBusy] = useState(false)
-  const [error, setError] = useState<unknown>(null)
-  const onSubmit = async (e: FormEvent<HTMLFormElement>) => {
-    e.preventDefault()
-    setBusy(true); setError(null)
-    try { await fn(new FormData(e.currentTarget)) } catch (err) { setError(err) } finally { setBusy(false) }
-  }
-  return { busy, error, setError, onSubmit }
-}
-
-/** A labelled input of these forms (a little taller than the Studio's dense fields). TES-805: a password field has a show-password button. */
-function Field({ label, hint, className, type, ...props }: { label: ReactNode; hint?: string } & React.ComponentProps<typeof Input>) {
-  const id = props.id ?? props.name
-  const cls = ['h-10', className].filter(Boolean).join(' ')
-  return (
-    <div className="space-y-2">
-      <Label htmlFor={id}>{label}{hint && <span className="ml-1 font-normal text-muted-foreground">{hint}</span>}</Label>
-      {type === 'password' ? <PasswordInput {...props} id={id} className={cls} /> : <Input {...props} id={id} type={type} className={cls} />}
-    </div>
-  )
-}
-
-/** The main action of a form: full width, with a spinner while it runs. */
-function Submit({ busy, children, icon, ...props }: { busy: boolean; icon?: ReactNode } & React.ComponentProps<typeof Button>) {
-  return <Button size="lg" className="w-full" disabled={busy} aria-busy={busy || undefined} {...props}>{busy ? <Loader2 className="animate-spin" /> : icon}{children}</Button>
-}
-
-const backToLogin = <Link to="/login" className="inline-flex items-center gap-1 rounded-sm underline-offset-4 hover:text-foreground hover:underline"><ArrowLeft className="size-3.5" />Back to sign in</Link>
-
-/**
- * TES-429: "Remember me": a persistent session for the server's Remember-me lifetime; unchecked, the session ends with
- * the browser or after the idle timeout.
- */
-export function RememberMe({ checked, onChange }: { checked: boolean; onChange: (v: boolean) => void }) {
-  const { status } = useAuth()
-  const days = status?.sessions?.rememberDays ?? 30
-  const idle = status?.sessions?.idleMinutes
-  return (
-    <div className="flex items-start gap-2.5">
-      <Checkbox id="remember" checked={checked} onCheckedChange={(v) => onChange(v === true)} className="mt-0.5" data-testid="remember-me" aria-describedby="remember-hint" />
-      <div className="grid gap-1 leading-none">
-        <Label htmlFor="remember" className="font-normal">Remember me</Label>
-        <p id="remember-hint" className="text-xs leading-snug text-muted-foreground">{checked ? `Stay signed in on this device for ${durationWords(days * 1440)}.` : `Signed out when you close the browser${idle ? ` or after ${durationWords(idle)} of inactivity` : ''}.`}</p>
-      </div>
-    </div>
-  )
-}
+import { noticeText, signedOutNotice } from '@/lib/session' // TES-429
+import { Field, Or, RememberMe, Submit, TwoFactorStep, backToLogin, useFinishSignIn, useSubmit } from '@/components/identity/SignInParts'
+import { SSO_PAGE, goToSso, ssoLookup } from '@/lib/sso' // TES-582
 
 /** TES-429: why this tab came to the sign-in page (session ended, signed out elsewhere). */
 function SignedOutAlert() {
@@ -80,58 +31,10 @@ function SignedOutAlert() {
   return <Alert role="status" data-testid="signed-out-notice"><Clock /><AlertTitle>{t.title}</AlertTitle><AlertDescription>{t.description}</AlertDescription></Alert>
 }
 
-/**
- * The second step of a sign-in (TES-537: after a password or a sign-in link): an authenticator code or a recovery code.
- * `onExpired` runs when the challenge is gone (five minutes, or too many wrong codes).
- */
-function TwoFactorStep({ challenge, email, onDone, onCancel, onExpired }: { challenge: string; email?: string; onDone: (r: { csrfToken: string; recoveryCodesLeft?: number }) => Promise<void>; onCancel: () => void; onExpired: (e: unknown) => void }) {
-  const [useRecovery, setUseRecovery] = useState(false)
-  const form = useRef<HTMLFormElement>(null)
-  const tf = useSubmit(async (fd) => {
-    const code = String(fd.get('code') ?? '').trim()
-    try {
-      const r = await api('/v1/auth/login/2fa', { body: useRecovery ? { challenge, recoveryCode: code } : { challenge, code: code.replace(/\s/g, '') } })
-      await onDone(r)
-    } catch (e) {
-      if (e instanceof ApiError && e.code === 'invalid_challenge') { onExpired(e); return }
-      // TES-810: a wrong code: empty the field and put the cursor back in it, ready for the next code.
-      const field = form.current?.elements.namedItem('code')
-      if (e instanceof ApiError && e.code === 'invalid_code' && field instanceof HTMLInputElement) { field.value = ''; field.focus() }
-      throw e
-    }
-  })
-  const wrong = tf.error instanceof ApiError && tf.error.code === 'invalid_code'
-  return (
-    <AuthLayout title="Two-factor authentication" icon={<ShieldCheck />}
-      subtitle={<>{useRecovery ? 'Enter one of your recovery codes. Each code works once.' : 'Enter the 6-digit code from your authenticator app.'}{email && <> Signing in as <span className="font-medium text-foreground break-all">{email}</span>.</>}</>}
-      footer={<button type="button" className="rounded-sm underline-offset-4 hover:text-foreground hover:underline" onClick={onCancel}>Use a different account</button>}>
-      <form ref={form} className="space-y-5" onSubmit={tf.onSubmit} key={String(useRecovery)} data-testid="two-factor-form">
-        {useRecovery
-          ? <Field label="Recovery code" name="code" required autoFocus autoComplete="off" spellCheck={false} placeholder="xxxx-xxxx-xx" className="font-mono" aria-invalid={wrong || undefined} />
-          : <Field label="Authentication code" name="code" required autoFocus inputMode="numeric" autoComplete="one-time-code" pattern="[0-9 ]{6,7}" maxLength={7} placeholder="123 456" className="h-12 text-center font-mono text-lg tracking-[0.3em]" aria-invalid={wrong || undefined} />}
-        <FormError error={tf.error} />
-        <Submit busy={tf.busy}>Verify</Submit>
-        <button type="button" className="w-full rounded-sm text-center text-sm text-muted-foreground underline-offset-4 hover:text-foreground hover:underline" onClick={() => { setUseRecovery(!useRecovery); tf.setError(null) }}>
-          {useRecovery ? 'Use your authenticator app instead' : 'Lost your device? Use a recovery code'}
-        </button>
-      </form>
-    </AuthLayout>
-  )
-}
-
-/** After a sign-in: the CSRF token, the low recovery-code warning, the session, and the other tabs on the sign-in page. */
-function useFinishSignIn() {
-  const { refresh } = useAuth()
-  return async (r: { csrfToken: string; recoveryCodesLeft?: number }) => {
-    setCsrf(r.csrfToken)
-    if (r.recoveryCodesLeft !== undefined && r.recoveryCodesLeft <= 3) storage.set('recoveryWarning', r.recoveryCodesLeft)
-    await refresh()
-    postSessionMessage({ type: 'signed-in' }) // TES-429: other tabs on the sign-in page continue
-  }
-}
-
 /** Pages a sign-in never returns to. */
 const AUTH_PAGES = /^\/(login|setup|forgot|reset|sign-in)/
+/** …but the page that connects an account to single sign-on waits for this sign-in (TES-582). */
+const noWayBack = (p: string) => AUTH_PAGES.test(p) && p !== SSO_PAGE
 
 /**
  * TES-537: what to do when no sign-in method works (password sign-in off and the server cannot send email): the
@@ -150,11 +53,8 @@ function RecoveryAlert({ recovery }: { recovery: NonNullable<SignInStatus['recov
   )
 }
 
-/** "or", between two ways to sign in. */
-const Or = () => <div className="flex items-center gap-3 text-xs text-muted-foreground" aria-hidden><span className="h-px flex-1 bg-border" />or<span className="h-px flex-1 bg-border" /></div>
-
 /** TES-537: "Email me a sign-in link": the request and the "Check your email" answer (the same for every address). */
-function MagicLinkForm({ email, setEmail, remember, setRemember, onBack, onSent }: { email: string; setEmail: (v: string) => void; remember: boolean; setRemember: (v: boolean) => void; onBack?: () => void; onSent: (to: string | null) => void }) {
+function MagicLinkForm({ email, setEmail, remember, setRemember, onBack, onSent, sso }: { sso?: ReactNode; email: string; setEmail: (v: string) => void; remember: boolean; setRemember: (v: boolean) => void; onBack?: () => void; onSent: (to: string | null) => void }) {
   const ask = useSubmit(async (fd) => {
     const to = String(fd.get('email') ?? '').trim()
     await api('/v1/auth/magic-link', { body: { email: to, remember } })
@@ -166,7 +66,39 @@ function MagicLinkForm({ email, setEmail, remember, setRemember, onBack, onSent 
       <RememberMe checked={remember} onChange={setRemember} />
       <FormError error={ask.error} />
       <Submit busy={ask.busy} icon={<Mail />}>Email me a sign-in link</Submit>
-      {onBack && <><Or /><Button type="button" variant="outline" size="lg" className="w-full" onClick={onBack}><KeyRound />Sign in with a password</Button></>}
+      {(onBack || sso) && <><Or /><div className="space-y-2">{sso}{onBack && <Button type="button" variant="outline" size="lg" className="w-full" onClick={onBack}><KeyRound />Sign in with a password</Button>}</div></>}
+    </form>
+  )
+}
+
+/** The domain of an address, or null while it is not one. */
+const domainOf = (email: string) => /^[^\s@]+@([^\s@]+\.[^\s@]+)$/.exec(email.trim())?.[1].toLowerCase() ?? null
+
+/**
+ * TES-582: "Continue with single sign-on": the work email names the organization by its domain, then the browser goes to
+ * its provider. The answer is about the domain only; it never says whether an account exists.
+ */
+function SsoForm({ email, setEmail, remember, setRemember, returnTo, onBack, unknown, setUnknown }: {
+  email: string; setEmail: (v: string) => void; remember: boolean; setRemember: (v: boolean) => void; returnTo: string; onBack: () => void
+  /** the domain that has no single sign-on */ unknown: string | null; setUnknown: (v: string | null) => void
+}) {
+  const ask = useSubmit(async (fd) => {
+    setUnknown(null)
+    const to = String(fd.get('email') ?? '').trim()
+    const { sso } = await ssoLookup(to)
+    if (!sso) { setUnknown(domainOf(to)); return }
+    goToSso(sso.start, { returnTo, remember })
+    await new Promise(() => {}) // the page is on its way out: the button stays busy
+  })
+  return (
+    <form className="space-y-5" onSubmit={ask.onSubmit} data-testid="sso-form">
+      <Field label="Work email" name="email" type="email" autoComplete="username" required autoFocus placeholder="you@company.com" value={email} onChange={(e) => { setEmail(e.target.value); setUnknown(null) }} aria-invalid={!!unknown || undefined} aria-describedby={unknown ? 'sso-unknown' : undefined} />
+      <RememberMe checked={remember} onChange={setRemember} />
+      {unknown && <p id="sso-unknown" role="alert" className="text-sm text-destructive" data-testid="sso-unknown">There is no single sign-on for {unknown} here. Sign in another way, or ask your administrator which address to use.</p>}
+      <FormError error={ask.error} />
+      <Submit busy={ask.busy} icon={<Building2 />}>Continue</Submit>
+      <Or />
+      <Button type="button" variant="outline" size="lg" className="w-full" onClick={onBack} data-testid="sso-back"><KeyRound />Sign in another way</Button>
     </form>
   )
 }
@@ -195,7 +127,7 @@ export function Login() {
   // Where to continue after signing in: a page of the Studio only (never another origin, whatever the stored value says).
   const wanted = (loc.state as { from?: string } | null)?.from ?? signedOutNotice.get()?.returnTo ?? storage.get<string>('returnTo', '/')
   const back = isSafePath(wanted) ? wanted : '/'
-  const next = AUTH_PAGES.test(back) ? '/' : back // never back to a sign-in page
+  const next = noWayBack(back) ? '/' : back // never back to a sign-in page
   const [challenge, setChallenge] = useState<string | null>(null)
   const [remember, setRemember] = useState(false)
   const [email, setEmail] = useState('')
@@ -205,6 +137,27 @@ export function Login() {
   const methods: SignInStatus = status?.signIn ?? { password: true, magicLink: false }
   const [linkMode, setLinkMode] = useState(() => new URLSearchParams(loc.search).get('link') === '1')
   const showLink = methods.magicLink && (linkMode || !methods.password)
+  // TES-582: single sign-on, offered while an organization of this server uses it.
+  const [ssoMode, setSsoMode] = useState(() => new URLSearchParams(loc.search).get('sso') === '1')
+  const [ssoUnknown, setSsoUnknown] = useState<string | null>(null)
+  const [ssoBusy, setSsoBusy] = useState(false)
+  const useSso = async () => {
+    pw.setError(null)
+    // The address is there already: no second page to type it again.
+    if (domainOf(email)) {
+      setSsoBusy(true)
+      try {
+        const { sso } = await ssoLookup(email.trim())
+        if (sso) { goToSso(sso.start, { returnTo: next, remember }); return }
+        setSsoUnknown(domainOf(email))
+      } catch { /* the form of the next step says what is wrong */ }
+      setSsoBusy(false)
+    }
+    setSsoMode(true)
+  }
+  const ssoButton = methods.sso && (
+    <Button type="button" variant="outline" size="lg" className="w-full" onClick={() => void useSso()} disabled={ssoBusy} aria-busy={ssoBusy || undefined} data-testid="use-sso">{ssoBusy ? <Loader2 className="animate-spin" /> : <Building2 />}Continue with single sign-on</Button>
+  )
   useEffect(() => { if (me) { signedOutNotice.clear(); navigate(next, { replace: true }) } }, [me])
   // A sign-in link opens in a new tab of this browser: it continues where this tab wanted to go.
   useEffect(() => { if (next !== '/') storage.set('returnTo', next) }, [next])
@@ -226,11 +179,12 @@ export function Login() {
   if (statusLoading) return <AuthLayout title="Sign in to Separe"><div className="space-y-5" aria-busy="true" aria-label="Loading"><Skeleton className="h-10" /><Skeleton className="h-10" /><Skeleton className="h-10" /></div></AuthLayout>
   const footer = status?.needsSetup ? <>No users yet? <Link className="rounded-sm text-foreground underline underline-offset-4" to="/setup">Run first-time setup</Link></> : undefined
   return (
-    <AuthLayout title="Sign in to Separe" subtitle={showLink ? 'Enter your email address and we\'ll send you a link that signs you in.' : undefined} footer={footer}>
+    <AuthLayout title="Sign in to Separe" subtitle={methods.sso && ssoMode ? 'Enter your work email address. You continue at your organization\'s own sign-in.' : showLink ? 'Enter your email address and we\'ll send you a link that signs you in.' : undefined} footer={footer}>
       <div className="space-y-5">
         <SignedOutAlert />
         {methods.recovery && <RecoveryAlert recovery={methods.recovery} />}
-        {showLink ? <MagicLinkForm email={email} setEmail={setEmail} remember={remember} setRemember={setRemember} onSent={setSent} onBack={methods.password ? () => setLinkMode(false) : undefined} />
+        {methods.sso && ssoMode ? <SsoForm email={email} setEmail={setEmail} remember={remember} setRemember={setRemember} returnTo={next} unknown={ssoUnknown} setUnknown={setSsoUnknown} onBack={() => { setSsoMode(false); setSsoUnknown(null) }} />
+          : showLink ? <MagicLinkForm sso={ssoButton} email={email} setEmail={setEmail} remember={remember} setRemember={setRemember} onSent={setSent} onBack={methods.password ? () => setLinkMode(false) : undefined} />
           : methods.password ? (
             <form className="space-y-5" onSubmit={pw.onSubmit} data-testid="password-form">
               <Field label="Email" name="email" type="email" autoComplete="username" required autoFocus placeholder="you@example.com" value={email} onChange={(e) => setEmail(e.target.value)} />
@@ -243,10 +197,13 @@ export function Login() {
               <RememberMe checked={remember} onChange={setRemember} />
               <FormError error={wrong ? (pw.error as Error).message : pw.error} />{/* a wrong password is no fault to report: no code, no Details */}
               <Submit busy={pw.busy}>Sign in</Submit>
-              {methods.magicLink && <>
-                <Or />
-                <Button type="button" variant="outline" size="lg" className="w-full" onClick={() => { setLinkMode(true); pw.setError(null) }} data-testid="use-magic-link"><Mail />Email me a sign-in link</Button>
-              </>}
+              {(methods.magicLink || ssoButton) && <Or />}
+              {(methods.magicLink || ssoButton) && (
+                <div className="space-y-2">
+                  {ssoButton}
+                  {methods.magicLink && <Button type="button" variant="outline" size="lg" className="w-full" onClick={() => { setLinkMode(true); pw.setError(null) }} data-testid="use-magic-link"><Mail />Email me a sign-in link</Button>}
+                </div>
+              )}
             </form>
           ) : !methods.recovery && <p className="text-sm text-muted-foreground">No way to sign in is available on this server right now. Ask an administrator.</p>}
       </div>
@@ -270,7 +227,7 @@ export function MagicLinkPage() {
   const go = () => {
     const to = storage.get<string>('returnTo', '/')
     storage.set('returnTo', '/')
-    navigate(isSafePath(to) && !AUTH_PAGES.test(to) ? to : '/', { replace: true })
+    navigate(isSafePath(to) && !noWayBack(to) ? to : '/', { replace: true })
   }
   const signIn = async () => {
     if (!ticket) return

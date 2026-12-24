@@ -9,7 +9,7 @@ import { installActivityTracking } from './user-input'
 import { SessionMonitor, noticeFromError, onSessionMessage, postSessionMessage, runSessionEnding, signedOutNotice, type SignedOutNotice } from './session' // TES-429
 
 /** TES-537: the sign-in methods the sign-in screen offers, and how to recover when none works (GET /v1/auth/status). */
-export interface SignInStatus { password: boolean; magicLink: boolean; recovery?: { message: string; hint: string; command: string } }
+export interface SignInStatus { password: boolean; magicLink: boolean; /** TES-582: an organization of this server uses single sign-on */ sso?: boolean; recovery?: { message: string; hint: string; command: string } }
 interface AuthCtx { me: Me | null; loading: boolean; status?: { needsSetup: boolean; sessions?: { idleMinutes: number; rememberDays: number }; signIn?: SignInStatus }; /** TES-537: GET /v1/auth/status is still loading */ statusLoading?: boolean; refresh: () => Promise<unknown>; logout: (opts?: LogoutOptions) => Promise<void> }
 /**
  * TES-805: `returnTo` is a Studio path to come back to after the next sign-in (the consent screen's "Not you? Sign out"

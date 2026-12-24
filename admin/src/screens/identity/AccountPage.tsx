@@ -32,6 +32,7 @@ import { ErrorState } from '@/components/app/common'
 import { PageHeader, type Crumb } from '@/components/app/layout'
 import { CollapsibleSidebar, SidebarHeading, SidebarNav, type SidebarGroup } from '@/components/app/SidebarLayout'
 import { confirmDialog } from '@/components/app/confirm'
+import { OwnSingleSignOn } from '@/components/identity/OwnSingleSignOn' // TES-582
 import { RecoveryCodes, TwoFactorSetupDialog } from '@/components/identity/TwoFactorSetup' // TES-835
 import { InstanceShell, Section } from './Shell'
 import { forgetStepUp, stepUpKey, useStepUp, useStepUpFields } from '@/components/identity/StepUp' // TES-537, TES-693
@@ -84,7 +85,7 @@ export function AccountPage() {
     switch (current.id) {
       case 'profile': return <ProfileSection info={info} />
       case 'security': {
-        if (!info.hasPassword && !signIn.magicLink) return <Section title="Sign-in" description="You sign in without a password on this server (single sign-on): there is nothing to change here." />
+        if (!info.hasPassword && !signIn.magicLink) return <><Section title="Sign-in" description="You sign in without a password on this server (single sign-on): there is nothing to change here." /><OwnSingleSignOn /></>
         return <>
           <SecurityStatus info={info} />
           {info.hasPassword && signIn.password && <PasswordForm />}
@@ -97,6 +98,7 @@ export function AccountPage() {
             </Section>
           )}
           <TwoFactorSection info={info} />
+          <OwnSingleSignOn />
         </>
       }
       case 'sessions': return <><SessionsSection info={info} /><SignInsSection /></>

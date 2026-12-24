@@ -14,7 +14,7 @@ import { Component, useEffect, useId, useRef, useState, useSyncExternalStore, ty
 import { Link, useLocation } from 'react-router'
 import { useQueryClient } from '@tanstack/react-query'
 import { toast } from 'sonner'
-import { Bug, ChevronRight, CircleAlert, CloudOff, Compass, Copy, Loader2, Lock, RefreshCw, RotateCw, SearchX, ServerCrash, WifiOff, type LucideIcon } from 'lucide-react'
+import { Bug, Building2, ChevronRight, CircleAlert, CloudOff, Compass, Copy, Loader2, Lock, RefreshCw, RotateCw, SearchX, ServerCrash, WifiOff, type LucideIcon } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible'
 import { AuthCard, AuthFrame } from '@/components/app/AuthFrame'
@@ -24,6 +24,7 @@ import { connectionCopy, connectionStore, reportAnswer, type Connection } from '
 import { useOptionalProject } from '@/lib/project'
 import { STUDIO_CLIENT } from '@/lib/requestTags'
 import { MAX_AUTO_RETRIES, actionWords, errorDetailRows, errorDetailsText, retriesItself, retryDelayMs, stateCopy, stateKind, stateTone, type StateKind, type StateSubject } from '@/lib/state-screens'
+import { goToSso, ssoRequired } from '@/lib/sso'
 import { cn } from '@/lib/utils'
 
 /** Copies text with a toast either way (the failure says to copy by hand); true when it worked. */
@@ -241,13 +242,20 @@ export function ErrorState({ error, onRetry, className, title, description, size
   const copyText = stateCopy(kind)
   const shownTitle = title ?? (generic ? copyText.title : d.title)
   const shownDescription = title ? (generic ? copyText.description : [d.title, d.description].filter(Boolean).join(' ')) : generic ? (kind === 'server' && d.title && !/^Request failed|^Internal Server Error$/i.test(d.title) ? d.title : copyText.description) : d.description
+  const sso = ssoRequired(error) // TES-582: the organization opens with its provider: the way there instead of Try again
   useAutoRetry(!!onRetry && retriesItself(kind), onRetry)
   return (
     <StatePanel role="alert" size={size} framed={framed} className={className} data-testid="error-state" data-state={kind}
       icon={STATE_ICONS[api || kind !== 'crash' ? kind : 'error']} tone={stateTone(kind)} title={shownTitle} description={description ?? shownDescription}
-      actions={(onRetry || action) && <>{action}{onRetry && <RetryButton onRetry={onRetry} size={size === 'compact' ? 'xs' : 'sm'} />}</>}
+      actions={sso ? <SsoContinue {...sso} size={size === 'compact' ? 'xs' : 'sm'} /> : (onRetry || action) && <>{action}{onRetry && <RetryButton onRetry={onRetry} size={size === 'compact' ? 'xs' : 'sm'} />}</>}
       details={error} />
   )
+}
+
+/** TES-582: to the organization's provider and back to this page. */
+export function SsoContinue({ start, size = 'sm' }: { start: string; organization?: string; size?: 'xs' | 'sm' | 'default' }) {
+  const loc = useLocation()
+  return <Button size={size} onClick={() => goToSso(start, { returnTo: loc.pathname + loc.search })} data-testid="sso-continue"><Building2 />Continue with single sign-on</Button>
 }
 
 // ------------------------------------------------------------------------------------------------------- ActionError
@@ -362,12 +370,13 @@ export function ProjectLoadError({ pid, error, paused, onRetry }: { pid: string;
   const kind: StateKind = paused && !error ? 'offline' : stateKind(error, online)
   const subject: StateSubject = { kind: 'project', id: pid }
   const words = stateCopy(kind, subject, error)
+  const sso = ssoRequired(error)
   const due = useAutoRetry(retriesItself(kind) && kind !== 'offline', onRetry) // offline: the queries resume by themselves when back online
   const seconds = useCountdown(due)
   const projects = <Button asChild variant={kind === 'not_found' || kind === 'no_access' ? 'default' : 'outline'} size="sm"><Link to="/projects">All projects</Link></Button>
   return (
-    <FullPageState data-state={kind} icon={STATE_ICONS[kind]} tone={stateTone(kind)} title={words.title} description={words.description}
-      actions={kind === 'not_found' || kind === 'no_access' ? projects : <>{projects}<RetryButton onRetry={onRetry} variant="default" /></>}
+    <FullPageState data-state={kind} icon={STATE_ICONS[kind]} tone={stateTone(kind)} title={sso ? `${sso.organization} opens with single sign-on` : words.title} description={sso ? 'Sign in with the account of your organization to open this project.' : words.description}
+      actions={sso ? <>{projects}<SsoContinue {...sso} /></> : kind === 'not_found' || kind === 'no_access' ? projects : <>{projects}<RetryButton onRetry={onRetry} variant="default" /></>}
       note={kind === 'offline' ? 'Waiting for the connection…' : seconds !== null ? `Trying again in ${seconds} s` : undefined}
       details={kind === 'offline' ? undefined : error} />
   )

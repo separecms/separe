@@ -127,11 +127,12 @@ export const RESULTS: { value: string; label: string; tone: Tone }[] = [
   { value: 'link_invalid', label: 'Link invalid', tone: 'warn' },
   { value: 'other_browser', label: 'Link in another browser', tone: 'warn' },
   { value: 'address_not_allowed', label: 'Address not allowed', tone: 'bad' },
+  { value: 'sso_refused', label: 'Single sign-on refused', tone: 'warn' },
 ]
 export const RESULT = Object.fromEntries(RESULTS.map((r) => [r.value, r])) as Record<string, (typeof RESULTS)[number]>
 
 export const METHODS: { value: string; label: string }[] = [
-  { value: 'password', label: 'Password' }, { value: 'magic_link', label: 'Sign-in link' }, { value: 'password_reset', label: 'Password reset' },
+  { value: 'password', label: 'Password' }, { value: 'magic_link', label: 'Sign-in link' }, { value: 'sso', label: 'Single sign-on' }, { value: 'password_reset', label: 'Password reset' },
   { value: 'invitation', label: 'Invitation' }, { value: 'setup', label: 'Server setup' }, { value: 'link', label: 'Email link' }, { value: 'site_address_handoff', label: 'Address change' },
 ]
 export const FACTORS: { value: string; label: string }[] = [{ value: 'totp', label: 'Authenticator code' }, { value: 'recovery_code', label: 'Recovery code' }, { value: '(none)', label: 'No second factor' }]

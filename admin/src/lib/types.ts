@@ -171,6 +171,8 @@ export interface Me { user: User; csrfToken?: string; projects: Project[]; twoFa
   /** TES-493: the session sees Separe as `user` on behalf of seeAs.admin. */ seeAs?: import('./seeAs').SeeAsState
   /** TES-429: the cookie session. */
   session?: SessionView
+  /** TES-582: what a sign-in through an organization's provider leaves out, and the organizations that open with theirs only. */
+  sso?: import('./sso').SessionSso
   /** TES-624: the server has exactly one organization (single-organization mode). */
   singleOrganization?: boolean }
 /** TES-429: GET /v1/auth/session (src/auth/sessions.ts sessionView). */

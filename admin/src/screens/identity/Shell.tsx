@@ -28,6 +28,7 @@ import { cn } from '@/lib/utils'
 import { PageTrail, pageColumn, type Crumb } from '@/components/app/layout'
 import { OutsideInboxButton } from '@/components/inbox/InboxButton'
 import { AssistantButton, AssistantHost } from '@/components/assistant/AssistantHost' // TES-781
+import { SsoNotice } from '@/components/identity/SsoNotice' // TES-582
 import { TwoFactorNotice } from '@/components/identity/TwoFactorPolicy' // TES-835
 import { OrgSheetNav } from '@/screens/organizations/OrgNav' // TES-881
 
@@ -76,6 +77,7 @@ export function InstanceShell({ children, bare, wide, orgId, sidebar, sheetNav, 
         </div>
       </header>
       <ConnectionBar className="sticky top-12 z-20" />{/* TES-809: offline or the server away; under the sticky top bar */}
+      <SsoNotice />{/* TES-582: what this session does not open, and the way there */}
       <Sheet open={open} onOpenChange={setOpen}>
         <SheetContent side="left" className="flex w-72 flex-col gap-0 overflow-y-auto p-0">
           <SheetHeader className="border-b"><SheetTitle className="flex items-center gap-2"><BrandMark />Navigation</SheetTitle></SheetHeader>

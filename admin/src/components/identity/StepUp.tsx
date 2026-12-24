@@ -36,7 +36,7 @@ export interface StepUpState {
   remember?: { minutes: number } | null
 }
 /** The change a confirmation email names (the server knows these keys). */
-export type StepUpAction = 'allowed-addresses' | 'restore' | 'download' | 'two-factor' | 'email' | 'password' | 'site-address' | 'sign-in-methods' | 'backups' | 'server-email' | 'database' | 'instance-admin' | 'instance-token' | 'agent-access' | 'admin-token' | 'admin-role' | 'sessions' | 'server-update'
+export type StepUpAction = 'allowed-addresses' | 'restore' | 'download' | 'two-factor' | 'email' | 'password' | 'site-address' | 'sign-in-methods' | 'backups' | 'server-email' | 'database' | 'instance-admin' | 'instance-token' | 'agent-access' | 'admin-token' | 'admin-role' | 'sessions' | 'server-update' | 'sso'
 export const stepUpKey = ['step-up'] as const
 
 /**
