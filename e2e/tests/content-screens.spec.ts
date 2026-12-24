@@ -259,6 +259,8 @@ test.describe('Content', () => {
     await list.getByTestId('add-filter').click()
     await page.getByTestId('filter-dim-field-categories').click()
     const picker = page.getByTestId('field-filter-picker')
+    // Searched for: without text the picker lists the newest, and document-picker adds 205 categories meanwhile.
+    await picker.getByRole('combobox', { name: 'Search categories' }).fill('News')
     await picker.getByTestId('field-filter-value').filter({ hasText: /^News$/ }).click()
     await picker.getByTestId('field-filter-apply').click()
     const chip = list.getByTestId('filter-chip-field-categories')
