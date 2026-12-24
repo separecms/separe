@@ -271,7 +271,7 @@ registerToolProvider(({ app, project, access, credential, toolsets = new Set(['c
         const paths = [...Object.keys(isObj(patch.set) ? patch.set : {}), ...Object.keys(isObj(patch.setIfMissing) ? patch.setIfMissing : {}), ...Object.keys(isObj(patch.inc) ? patch.inc : {}), ...(Array.isArray(patch.unset) ? patch.unset.map(String) : [])]
         const linked = doc ? linkedFieldsOf(doc as never, schema.get(String(doc._type)), schema, paths) : []
         if (!linked.length || !isObj(r)) return r
-        return { ...r, note: `Not kept: ${linked.join(', ')} ${linked.length === 1 ? 'follows' : 'follow'} the source document ${String(doc!._translationOf)} (translation sync), so the source's value replaced this change. Change the source, or unlink the field in this translation first (set_translation_sync { id, unlink: ["${linked[0]}"] }). An image's alt text in a translation comes from the asset's alt text in its language (update_assets).` }
+        return { ...r, note: `Not kept: ${linked.join(', ')} ${linked.length === 1 ? 'follows' : 'follow'} the source document ${String(doc!._translationOf)} (translation sync), so the source's value replaced this change, and the same edit again does the same. Leave it, change the source, or unlink the field in this translation first (set_translation_sync { id, unlink: ["${linked[0]}"] }). An image's alt text in a translation comes from the asset's alt text in its language: change that (update_assets) only when the task asks for translated alt texts.` }
       },
     },
     {

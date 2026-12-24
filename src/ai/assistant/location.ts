@@ -107,7 +107,7 @@ export function locationText(loc: AssistantLocation, documentOpen: boolean): str
   const sel = loc.selection
   lines.push(sel?.count ? `Selected: ${sel.count} (${sel.ids.join(', ')}${sel.count > sel.ids.length ? ', …' : ''})` : 'Selected: none shared')
   return [
-    'Where the person is in the Studio now. It replaces any location given earlier in this conversation: answer questions about "this page" or "this screen" from it.',
+    'Where the person is in the Studio now. It replaces any location given earlier in this conversation: answer questions about "this page" or "this screen" from it. Asked what is on it, answer in two or three sentences: the screen, its filters and what stands out. The person sees the rest, so do not list every row or setting.',
     wrapData('location', lines.join('\n')),
     ...(documentOpen ? [] : ['No document is open.']),
   ].join('\n')

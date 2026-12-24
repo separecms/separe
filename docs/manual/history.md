@@ -32,7 +32,7 @@ Changed your mind? The version from before the restore is in the history too. Re
 
 ## Common questions
 
-**The post is deleted. Where is its history?** Restore the post first: **More**, **Trash**, then **Restore**. Its history comes back with it.
+**The post is deleted. Where is its history?** [Get the post back from the Trash](trash.md) first. Its history comes back with it.
 
 **I only want to drop my last changes.** You do not need the history. See [take back changes](publish.md#take-back-changes-you-did-not-publish).
 

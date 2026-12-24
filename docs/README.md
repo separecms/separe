@@ -38,6 +38,7 @@ For the people who write, check and publish. Short pages, one task each, no code
 | [Work with lists, filters and views](manual/lists-and-filters.md) | Show only the posts you need, save that list for later, and change several posts at once. |
 | [Find something](manual/find-something.md) | Find a post, a file, a tool or a setting in a few seconds. |
 | [See what changed and restore an older version](manual/history.md) | See who changed a post, what they changed and when, and bring back an older version. |
+| [Get something back from the Trash](manual/trash.md) | Bring back a post, a page, a file or a note that somebody deleted, the way it was. |
 
 ### Publishing
 

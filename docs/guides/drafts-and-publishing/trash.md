@@ -6,7 +6,7 @@ updated: 2026-12-24
 
 Deleted documents and media files go to the **Trash** of their dataset. Restoring brings them back with the same id, so references to them and their URLs work again. The same screen holds the team's deleted [comments, notes and discussions](#comments-notes-and-discussions).
 
-In the Studio: [Create and edit content](../../manual/create-and-edit.md).
+In the Studio: [Get something back from the Trash](../../manual/trash.md).
 
 Drafts, publishing and history are on [Drafts and publishing](../drafts-and-publishing.md).
 
@@ -23,8 +23,6 @@ Drafts, publishing and history are on [Drafts and publishing](../drafts-and-publ
 - [Trash permissions](#trash-permissions)
 
 ## Restore a deleted document
-
-Step by step in the Studio: [Get something back from the Trash](../../manual/create-and-edit.md#get-something-back-from-the-trash).
 
 Restore brings the document back as it was:
 
@@ -138,7 +136,7 @@ The body shows the deleted document the way the editor lays it out, read-only:
 
 A published restore is checked like a publish. If another document took its slug or URL in the meantime, the restore fails with `409 restore_conflict`. The message names the field.
 
-Restore it as a draft instead (`"as": "draft"` over the API), change the slug and publish. In the Studio: [Get something back from the Trash](../../manual/create-and-edit.md#get-something-back-from-the-trash).
+Restore it as a draft instead (`"as": "draft"` over the API), change the slug and publish. In the Studio: [Get something back from the Trash](../../manual/trash.md).
 
 ## Restore a page with its child pages
 

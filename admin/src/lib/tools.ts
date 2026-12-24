@@ -123,7 +123,7 @@ export const TOOLS: ProjectTool[] = [
     routes: [{ path: 'translations/:tab?/:type?', screen: screen(() => import('@/screens/i18n/TranslationsTool'), 'TranslationsTool') }],
   }),
   defineTool({
-    id: 'trash', label: 'Trash', icon: Trash2, section: 'content', hint: 'Deleted documents, media files, comments, notes and discussions: restore them or delete them permanently', help: 'guides/drafts-and-publishing/trash.md',
+    id: 'trash', label: 'Trash', icon: Trash2, section: 'content', hint: 'Deleted documents, media files, comments, notes and discussions: restore them or delete them permanently', help: 'manual/trash.md',
     perm: 'content:read',
     routes: [{ path: 'trash', screen: screen(() => import('@/screens/trash/TrashPage'), 'TrashPage') }, { path: 'trash/:id', screen: screen(() => import('@/screens/trash/TrashDetailPage'), 'TrashDetailPage') }],
   }),

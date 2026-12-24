@@ -76,7 +76,7 @@ Every post that uses it gets the new one. The old one stays under **Versions**, 
 1. Tick the files and click **Delete**.
 2. The Studio warns you if posts use them. Deleting leaves an empty place there.
 
-The files go to the Trash. Open **More**, **Trash** to restore them.
+The files go to the Trash. You can [get them back](trash.md).
 
 ## Common questions
 

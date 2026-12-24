@@ -10,7 +10,7 @@ import { createCipheriv, createHmac, randomBytes } from 'node:crypto'
 import { DatabaseSync } from 'node:sqlite'
 import { encryptObject, decryptObject, resetSnapshotKeys } from '../src/dataops/crypto.ts'
 import { deriveKey } from '../src/lib/secrets.ts'
-import { guardedFetch, isLinkLocalAddress } from '../src/lib/outbound.ts'
+import { guardedFetch, isLinkLocalAddress, outboundRequest } from '../src/lib/outbound.ts'
 import { llmFetch } from '../src/ai/instance.ts'
 import { ActivityLog } from '../src/activity/log.ts'
 import { privateIp } from '../src/lib/ip-privacy.ts'
@@ -147,4 +147,21 @@ test('TES-666: the IP hash is keyed by the instance secret, never by a constant'
   }
   assert.equal(privateIp('203.0.113.77', 'hash', null), null)
   assert.equal(privateIp('203.0.113.77', 'hash', ''), null)
+})
+
+// ------------------------------------------------------------------ the address check and kept connections
+test('a guarded request never goes out on a connection that was opened without the address check', async () => {
+  const server = createServer((_req, res) => res.end('internal'))
+  await new Promise<void>((r) => server.listen(0, 'localhost', r))
+  const url = `http://localhost:${(server.address() as AddressInfo).port}/`
+  const refused = (e: any) => e.code === 'private_address'
+  try {
+    // A caller that may reach private networks (an AI provider next to the server), then one that may not.
+    assert.equal(await (await guardedFetch(url, {}, true)).text(), 'internal')
+    await new Promise((r) => setImmediate(r)) // where a shared agent would take the free connection back
+    await assert.rejects(guardedFetch(url), refused)
+    assert.equal((await outboundRequest(url, { allowPrivate: true })).status, 200)
+    await new Promise((r) => setImmediate(r))
+    await assert.rejects(outboundRequest(url), refused)
+  } finally { server.closeAllConnections(); server.close() }
 })

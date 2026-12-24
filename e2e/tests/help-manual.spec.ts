@@ -21,4 +21,9 @@ test('Help shows the user manual first and opens at the page of the open screen'
   await expect(page.getByRole('heading', { level: 1, name: 'Create and edit content' })).toBeVisible()
   await expect(nav.getByRole('link', { name: 'Create and edit content' })).toHaveAttribute('aria-current', 'page')
   await expect.poll(() => page.locator('#help-top img').first().evaluate((img: HTMLImageElement) => img.naturalWidth)).toBeGreaterThan(0)
+
+  await page.goto(studio('/trash'))
+  await help()
+  await expect(page).toHaveURL(/\/help\/manual\/trash$/)
+  await expect(page.getByRole('heading', { level: 1, name: 'Get something back from the Trash' })).toBeVisible()
 })
