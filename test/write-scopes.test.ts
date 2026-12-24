@@ -81,9 +81,10 @@ test('the filter language: a condition on the document\'s own fields, nothing el
 
 test('stored scopes fail closed', () => {
   assert.equal(writeScopeFromJson(null), null)
-  const keep: WriteScope = { filter: NORTH, fields: ['title'] }
-  assert.deepEqual(writeScopeFromJson(writeScopeJson(keep)), keep)
-  for (const bad of [undefined, '', '{', '[]', '"x"', 'null', '{}', '{"filter":null,"fields":null}', '{"filter":5,"fields":null}', '{"filter":null,"fields":"title"}', '{"filter":"office->x == 1","fields":null}', '{"filter":null,"fields":["title"],"locales":["sk"]}']) {
+  const keep: WriteScope = { filter: NORTH, fields: ['title'], locales: null }
+  for (const locales of [null, ['sk'], []]) assert.deepEqual(writeScopeFromJson(writeScopeJson({ ...keep, locales })), { ...keep, locales })
+  assert.deepEqual(writeScopeFromJson('{"filter":null,"fields":["title"]}'), { filter: null, fields: ['title'], locales: null }, 'a limit without languages')
+  for (const bad of [undefined, '', '{', '[]', '"x"', 'null', '{}', '{"filter":null,"fields":null}', '{"filter":5,"fields":null}', '{"filter":null,"fields":"title"}', '{"filter":"office->x == 1","fields":null}', '{"filter":null,"fields":["title"],"sites":["sk"]}', '{"filter":null,"fields":["title"],"locales":"sk"}', '{"filter":null,"fields":["title"],"locales":null}', '{"filter":null,"locales":["sk"]}']) {
     const s = writeScopeFromJson(bad)!
     assert.deepEqual(s?.fields, [], String(bad))
     assert.equal(matchesWriteFilter({ ...s, identity: 'u' }, { _id: 'x', _type: 'listing' }), false, String(bad))
@@ -92,20 +93,25 @@ test('stored scopes fail closed', () => {
 
 test('one scope is within another only when it cannot allow more', () => {
   const b = (s: WriteScope | null, who = 'u1') => bindWriteScope(s, who)
-  const f = (filter: string | null, fields: string[] | null = null): WriteScope => ({ filter, fields })
+  const f = (filter: string | null, fields: string[] | null = null, locales: string[] | null = null): WriteScope => ({ filter, fields, locales })
   assert.ok(writeScopesWithin(b(f(NORTH)), []))
   assert.ok(!writeScopesWithin([], b(f(NORTH))))
   assert.ok(writeScopesWithin(b(f(NORTH, ['title'])), b(f(NORTH, ['title', 'price']))))
   assert.ok(!writeScopesWithin(b(f(NORTH, ['title', 'price'])), b(f(NORTH, ['title']))))
   assert.ok(!writeScopesWithin(b(f(null, ['title'])), b(f(NORTH, ['title']))))
+  assert.ok(writeScopesWithin(b(f(null, null, ['sk'])), b(f(null, null, ['sk', 'de']))))
+  assert.ok(writeScopesWithin([...b(f(null, null, ['sk', 'de'])), ...b(f(null, null, ['sk', 'en']))], b(f(null, null, ['sk']))), 'two limits together')
+  assert.ok(!writeScopesWithin(b(f(null, null, ['sk', 'de'])), b(f(null, null, ['sk']))))
+  assert.ok(!writeScopesWithin(b(f(null, ['title'])), b(f(null, null, ['sk']))))
   assert.ok(!writeScopesWithin(b(f('office._ref in ["office-north"]')), b(f(NORTH))), 'filters are not compared by meaning')
   assert.ok(!writeScopesWithin(b(f('owner.id == identity()'), 'u2'), b(f('owner.id == identity()'), 'u1')), 'the documents of somebody else')
   assert.ok(writeScopesWithin(b(writeScopeFromJson('broken')), b(f(NORTH))), 'nothing is within everything')
 })
 
 test('writeScope input: refused with words, and never next to a permission that gets around it', async () => {
-  for (const bad of ['x', [], { filter: 1 }, { fields: 'title' }, { fields: ['a.b'] }, { fields: ['_sites'] }, { filter: NORTH, locales: ['sk'] }]) assert.throws(() => parseWriteScope(bad), (e) => e instanceof SepareError && e.status === 400, JSON.stringify(bad))
-  assert.equal(parseWriteScope({ filter: ' ', fields: null }), null)
+  for (const bad of ['x', [], { filter: 1 }, { fields: 'title' }, { fields: ['a.b'] }, { fields: ['_sites'] }, { filter: NORTH, sites: ['sk'] }, { locales: 'sk' }, { locales: ['Slovak language'] }, { locales: [1] }]) assert.throws(() => parseWriteScope(bad), (e) => e instanceof SepareError && e.status === 400, JSON.stringify(bad))
+  assert.equal(parseWriteScope({ filter: ' ', fields: null, locales: null }), null)
+  assert.deepEqual(parseWriteScope({ locales: ['sk', 'pt_BR', 'sk'] }), { filter: null, fields: null, locales: ['sk', 'pt_BR'] })
   const post = (body: Record<string, unknown>) => call('POST', `${P}/roles`, { body: { name: `Bad ${++n}`, permissions: ['content:read', 'content:write'], ...body } })
   const wrong = await post({ writeScope: { filter: 'office->name == "x"' } })
   assert.equal(wrong.status, 422); assert.equal(wrong.json.error.code, 'invalid_write_filter')
@@ -122,7 +128,7 @@ test('writeScope input: refused with words, and never next to a permission that 
   // Added later: the scope stays when a PATCH leaves it out, so the permission is refused.
   const r = await role({ filter: NORTH })
   assert.equal((await call('PATCH', `${P}/roles/${r.id}`, { body: { permissions: ['content:write', 'schema:write'] } })).json.error.code, 'write_scope_not_available')
-  assert.deepEqual((await call('PATCH', `${P}/roles/${r.id}`, { body: { description: 'x' } })).json.role.writeScope, { filter: NORTH, fields: null })
+  assert.deepEqual((await call('PATCH', `${P}/roles/${r.id}`, { body: { description: 'x' } })).json.role.writeScope, { filter: NORTH, fields: null, locales: null })
   assert.equal((await call('PATCH', `${P}/roles/${r.id}`, { body: { writeScope: null } })).json.role.writeScope, null)
   const warned = await post({ writeScope: { filter: '"a" in _sites', fields: ['titel'] } })
   assert.ok(warned.json.warnings.some((w: string) => w.includes('titel')) && warned.json.warnings.some((w: string) => w.includes('more websites')), warned.text)
@@ -133,7 +139,7 @@ test('by document: only documents inside the filter change, and no change takes 
   const p = await person({ filter: NORTH })
   ok(await mutate(p, [{ patch: { id: 'n1', set: { price: 110 } } }]))
   const e = refused(await mutate(p, [{ patch: { id: 's1', set: { price: 1 } } }]), 'document_out_of_scope')
-  assert.equal(e.details.when, 'before'); assert.deepEqual(e.details.writeScope, { filter: NORTH, fields: null }); assert.ok(e.hint)
+  assert.equal(e.details.when, 'before'); assert.deepEqual(e.details.writeScope, { filter: NORTH, fields: null, locales: null }); assert.ok(e.hint)
   // Take a document: the change would make it mine.
   refused(await mutate(p, [{ patch: { id: 's1', set: { office: office('office-north') } } }]), 'document_out_of_scope', 'take')
   refused(await mutate(p, [{ createOrReplace: { _id: 's1', _type: 'listing', title: 'Mine', office: office('office-north') } }]), 'document_out_of_scope', 'replace')
@@ -311,16 +317,16 @@ test('a damaged stored scope allows no change and does not hide anything', async
 
 test('a project token with a limit, its PATCH, and the activity', async () => {
   const t = ok(await call('POST', `${P}/tokens`, { body: { label: 'Agency', permissions: ['content:read', 'content:write', 'content:publish'], writeScope: { filter: NORTH, fields: ['title'] } } }))
-  assert.deepEqual(t.token.writeScope, { filter: NORTH, fields: ['title'] })
+  assert.deepEqual(t.token.writeScope, { filter: NORTH, fields: ['title'], locales: null })
   const put = (set: Record<string, unknown>, id = 'n1') => call('POST', `${DATA}/mutate/production`, { token: t.secret, body: { mutations: [{ patch: { id, set } }] } })
   ok(await put({ title: 'Token' }))
   refused(await put({ price: 5 }), 'field_not_writable')
   refused(await put({ title: 'x' }, 's1'), 'document_out_of_scope')
   const patched = ok(await call('PATCH', `${P}/tokens/${t.token.id}`, { body: { writeScope: { fields: ['price'] } } }))
-  assert.deepEqual(patched.token.writeScope, { filter: null, fields: ['price'] })
+  assert.deepEqual(patched.token.writeScope, { filter: null, fields: ['price'], locales: null })
   ok(await put({ price: 201 }, 's1')); refused(await put({ title: 'x' }), 'field_not_writable')
   // Another setting leaves it; null removes it.
-  assert.deepEqual(ok(await call('PATCH', `${P}/tokens/${t.token.id}`, { body: { rateLimit: 50 } })).token.writeScope, { filter: null, fields: ['price'] })
+  assert.deepEqual(ok(await call('PATCH', `${P}/tokens/${t.token.id}`, { body: { rateLimit: 50 } })).token.writeScope, { filter: null, fields: ['price'], locales: null })
   assert.equal(ok(await call('PATCH', `${P}/tokens/${t.token.id}`, { body: { writeScope: null } })).token.writeScope ?? null, null)
   const log = ok(await call('GET', `${P}/activity?action=token.write_scope_changed`))
   assert.ok(JSON.stringify(log).includes('write limit'), JSON.stringify(log).slice(0, 400))
@@ -345,7 +351,7 @@ test('an organization role carries a limit into every project', async () => {
   const oid = app.admin.project(pid)!.organizationId as string
   const r = await call('POST', `/v1/organizations/${oid}/roles`, { body: { name: 'Org titles', permissions: ['content:read', 'content:write', 'content:publish'], writeScope: { fields: ['title'] } } })
   assert.equal(r.status, 201, r.text)
-  assert.deepEqual(r.json.role.writeScope, { filter: null, fields: ['title'] })
+  assert.deepEqual(r.json.role.writeScope, { filter: null, fields: ['title'], locales: null })
   const p = await h.member('orgrole@ws.test', r.json.role.id)
   ok(await mutate(p, [{ patch: { id: 'n1', set: { title: 'Org' } } }]))
   refused(await mutate(p, [{ patch: { id: 'n1', set: { price: 3 } } }]), 'field_not_writable')

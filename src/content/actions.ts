@@ -434,7 +434,7 @@ function duplicate(p: Planner, a: ActionOf<'duplicate'>, id: string | undefined)
   if (a.newId && !DOC_ID.test(newId)) throw new SepareError(400, 'bad_request', `Invalid id "${a.newId}"`, { hint: 'Ids use letters, digits, "_" and "-" (at most 128 characters)' })
   if (exists(newId) || exists(draftOf(newId))) throw new SepareError(409, 'document_exists', `Document ${newId} already exists`, { hint: 'Omit newId to get a generated one' })
   // TES-583: a copy made under a write scope starts inside it, like a new document (another brand's post becomes a post of theirs).
-  const doc: Obj = { ...duplicateAttributes(source), ...(startValues(ctx.access.writeScopes, type.name) ?? {}), ...(a.attributes ?? {}), _id: draftOf(newId), _type: source._type }
+  const doc: Obj = { ...duplicateAttributes(source), ...(startValues(ctx.access.writeScopes, type, source._lang) ?? {}), ...(a.attributes ?? {}), _id: draftOf(newId), _type: source._type }
   applyDefaults(doc, svc.normalizeCtx(ctx.project), { initialValues: true })
   const others = function* (): Generator<Obj> {
     for (const d of raw.values()) if (!pending.has(d._id) && svc.canRead(ctx, d)) yield d // only what the caller can see

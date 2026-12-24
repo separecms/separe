@@ -138,8 +138,8 @@ test('TES-566: the event registration form names its event (a reference field th
 
 test('TES-583: Felix changes what is only on the Journal, Greta the excerpt and the SEO fields', () => {
   const role = (name: string) => app.identity.store.roles(pid).find((r) => r.name === name)!
-  assert.deepEqual(role('Journal editor').writeScope, { filter: '_sites[0] == "blog" && count(_sites) == 1', fields: null })
-  assert.deepEqual(role('Search editor').writeScope, { filter: null, fields: ['excerpt', 'seo'] })
+  assert.deepEqual(role('Journal editor').writeScope, { filter: '_sites[0] == "blog" && count(_sites) == 1', fields: null, locales: null })
+  assert.deepEqual(role('Search editor').writeScope, { filter: null, fields: ['excerpt', 'seo'], locales: null })
   const project = app.project(pid), ds = app.dataset(project, 'production')
   const infoAs = (email: string, id: string) => app.content.documentInfo({ project, ds, access: app.identity.access({ kind: 'user', user: app.admin.userByEmail(email)! } as never, pid)! }, id).writeScope!
   assert.deepEqual([infoAs('felix@example.com', 'how-we-review-posts').canEdit, infoAs('felix@example.com', 'hello-world').canEdit], [true, false])

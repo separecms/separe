@@ -132,10 +132,10 @@ export function write(svc: ContentService, ctx: Ctx, mutations: (Mutation | Copy
   checkWriteScopes(svc, w)
   finalize(svc, w)
   dropUnchangedEdits(w)
-  checkWriteScopeResults(w)
+  checkWriteScopeResults(svc, w)
   syncTranslated(svc, w)
   inheritVisibility(svc, w)
-  checkInheritedScopes(w)
+  checkInheritedScopes(svc, w)
   followFolders(svc, w)
   checkSharing(svc, w)
   checkEmbargo(w)
@@ -259,30 +259,33 @@ function checkTypeLocks(svc: ContentService, w: WriteRun) {
  */
 function checkWriteScopes(svc: ContentService, w: WriteRun) {
   if (!hasWriteScope(w.ctx.access)) return
+  const schema = svc.schemas.get(w.ctx.project.id)
   for (const id of new Set([...w.ws.keys()].map(baseOf))) {
     const kind = w.opts.kinds.get(id) ?? w.opts.kinds.get(draftOf(id))
     const type = (w.get(id) ?? w.get(draftOf(id)))?._type
-    if (kind === 'review' && type) assertWholeDocument(w.ctx, id, type, 'review') // a review speaks for the whole document
+    if (kind === 'review' && type) assertWholeDocument(schema, w.ctx, id, type, 'review') // a review speaks for the whole document
     const before = versionsOf(w.raw, id), after = { published: w.get(id), draft: w.get(draftOf(id)) }
     assertChangeInScope(svc, w.ctx, { id, before, after, publish: w.opts.kinds.get(id) === 'publish', recreated: [id, draftOf(id)].some((v) => w.dropped.has(v) && !!w.get(v)) })
     // A deleted document takes its versions out of the open releases (src/releases/service.ts).
-    if ((before.published || before.draft) && !after.published && !after.draft) assertVersionsInFilters(w.ctx, svc.releases?.staged(w.ctx.ds, id) ?? [])
+    if ((before.published || before.draft) && !after.published && !after.draft) assertVersionsInFilters(schema, w.ctx, svc.releases?.staged(w.ctx.ds, id) ?? [])
   }
 }
 
 /** What the write leaves of them, after the server's own changes: inside the filters too. Translations that follow come later and are not the caller's choice. */
-function checkWriteScopeResults(w: WriteRun) {
+function checkWriteScopeResults(svc: ContentService, w: WriteRun) {
   if (!hasWriteScope(w.ctx.access)) return
+  const schema = svc.schemas.get(w.ctx.project.id)
   for (const d of w.upserts) {
     const { published, draft } = versionsOf(w.raw, d._id)
-    assertInWriteScope(w.ctx, baseOf(d._id), [d], { when: 'after', isNew: !published && !draft })
+    assertInWriteScope(schema, w.ctx, baseOf(d._id), [d], { when: 'after', isNew: !published && !draft })
   }
 }
 
 /** Moving a page or changing who may read it does the same to the pages below: those are inside the filters as well. */
-function checkInheritedScopes(w: WriteRun) {
+function checkInheritedScopes(svc: ContentService, w: WriteRun) {
   if (!hasWriteScope(w.ctx.access)) return
-  for (const id of w.derivedIds) assertInWriteScope(w.ctx, baseOf(id), Object.values(versionsOf(w.raw, id)))
+  const schema = svc.schemas.get(w.ctx.project.id)
+  for (const id of w.derivedIds) assertInWriteScope(schema, w.ctx, baseOf(id), Object.values(versionsOf(w.raw, id)))
   const seen = new Set<string>()
   for (const id of w.touched) {
     const was = versionsOf(w.raw, id), now = w.get(id), from = w.raw.get(id) ?? was.published ?? was.draft
@@ -293,7 +296,7 @@ function checkInheritedScopes(w: WriteRun) {
       const b = baseOf(below.pop()!)
       if (seen.has(b)) continue
       seen.add(b)
-      assertInWriteScope(w.ctx, b, Object.values(versionsOf(w.raw, b)))
+      assertInWriteScope(schema, w.ctx, b, Object.values(versionsOf(w.raw, b)))
       below.push(...(children.get(b) ?? []))
     }
   }

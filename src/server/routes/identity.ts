@@ -880,7 +880,7 @@ function sessionsOut(app: App, userId: string, currentCookie: string | undefined
 
 /** What is worth a look in a saved role; it is stored either way. */
 const roleWarnings = (app: App, pid: string, v: { types: TypeScope; writeScope: WriteScope | null }): string[] =>
-  [...unknownTypes(app, pid, v.types.read, v.types.write), ...writeScopeWarnings(app.schemas.get(pid), v.writeScope)]
+  [...unknownTypes(app, pid, v.types.read, v.types.write), ...writeScopeWarnings(app.schemas.get(pid), app.project(pid), v.writeScope)]
 
 /** Type names in a role scope that the schema does not (yet) define: allowed, but reported. */
 function unknownTypes(app: App, pid: string, ...lists: (string[] | null)[]): string[] {

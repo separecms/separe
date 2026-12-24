@@ -103,12 +103,12 @@ export const DEMO_LIMITED = [
   { key: 'felix', email: 'felix@example.com', name: 'Felix Brandt', does: 'Journal editor: changes and publishes what is on the Journal only', role: {
     name: 'Journal editor', description: 'Writes and publishes for the Journal. What is on the main website too stays read-only.',
     permissions: ['content:read', 'content:write', 'content:publish', 'assets:write', 'discussions:read', 'discussions:write'] as Permission[], types: { read: null, write: ['post', 'page'] },
-    writeScope: { filter: '_sites[0] == "blog" && count(_sites) == 1', fields: null },
+    writeScope: { filter: '_sites[0] == "blog" && count(_sites) == 1', fields: null, locales: null },
   } },
   { key: 'greta', email: 'greta@example.com', name: 'Greta Olsen', does: 'Search editor: changes and publishes the excerpt and the SEO fields of posts', role: {
     name: 'Search editor', description: 'Improves how posts look in search results: the excerpt and the SEO fields, nothing else.',
     permissions: ['content:read', 'content:write', 'content:publish'] as Permission[], types: { read: null, write: ['post'] },
-    writeScope: { filter: null, fields: ['excerpt', 'seo'] },
+    writeScope: { filter: null, fields: ['excerpt', 'seo'], locales: null },
   } },
 ] as const
 export const limitedOf = (email: string) => DEMO_LIMITED.find((p) => p.email === email)
@@ -116,7 +116,7 @@ export const limitedOf = (email: string) => DEMO_LIMITED.find((p) => p.email ===
 export function limitedRole(app: App, projectId: string, p: (typeof DEMO_LIMITED)[number]): CustomRole {
   const r = p.role
   return app.identity.store.roleByName(projectId, r.name) ?? app.identity.store.createRole(projectId, { ...r, types: { read: r.types.read, write: [...r.types.write] },
-    writeScope: { filter: r.writeScope.filter, fields: r.writeScope.fields && [...r.writeScope.fields] } })
+    writeScope: { filter: r.writeScope.filter, fields: r.writeScope.fields && [...r.writeScope.fields], locales: r.writeScope.locales && [...r.writeScope.locales] } })
 }
 export async function seedLimitedPeople(app: App, projectId: string): Promise<void> {
   const hash = await demoPasswordHash()

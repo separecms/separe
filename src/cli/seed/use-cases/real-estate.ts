@@ -531,7 +531,7 @@ const ownerOf = (k: UseCaseKit, l: Listing) => { const who = AGENTS.find((a) => 
 const BROKER = {
   name: 'Broker', description: 'Writes and publishes their own listings, and reads everything else.',
   permissions: ['content:read', 'content:write', 'content:publish', 'assets:write', 'content:private-fields', 'discussions:read', 'discussions:write'] as Permission[],
-  types: { read: null, write: ['listing'] }, writeScope: { filter: 'owner.id == identity()', fields: null },
+  types: { read: null, write: ['listing'] }, writeScope: { filter: 'owner.id == identity()', fields: null, locales: null },
 }
 
 function listingDoc(k: UseCaseKit, l: Listing, pic: Record<Photo, ImageValue>, certificate: unknown, mandateFile?: unknown): Doc {

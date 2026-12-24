@@ -204,11 +204,11 @@ export interface DatasetFreeze {
 export interface TypeScope { read: string[] | null; write: string[] | null }
 
 /**
- * TES-583: which documents and fields the holder of a role or a token may change, inside what `types.write` allows:
- * `filter` is a condition on the document's own fields, `fields` a list of top-level fields; null = no limit of that
- * kind. The rules are in src/auth/write-scope.ts.
+ * TES-583: which documents, fields and languages the holder of a role or a credential may change, inside what
+ * `types.write` allows: `filter` is a condition on the document's own fields, `fields` a list of top-level fields,
+ * `locales` a list of language ids; null = no limit of that kind. The rules are in src/auth/write-scope.ts.
  */
-export interface WriteScope { filter: string | null; fields: string[] | null }
+export interface WriteScope { filter: string | null; fields: string[] | null; locales: string[] | null }
 
 export interface ApiToken {
   id: string
@@ -233,7 +233,7 @@ export interface ApiToken {
   types?: TypeScope
   /** C15: the scope of the person an OAuth grant or a personal agent credential acts for (never stored). */
   userTypes?: TypeScope
-  /** TES-583: the documents and fields this token may change; null = no limit. */
+  /** TES-583: the documents, fields and languages this token may change; null = no limit. */
   writeScope?: WriteScope | null
   /** TES-583: the write scopes of the person an OAuth grant or a personal agent credential acts for (never stored). */
   userWriteScopes?: readonly BoundWriteScope[]

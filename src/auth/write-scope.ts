@@ -1,5 +1,5 @@
-// TES-583: the write scope of a role or a token: which documents (`filter`) and which fields (`fields`) its holder may
-// change. This module is the model: the shape, its stored and API forms, the filter language, and what one scope says
+// TES-583: the write scope of a role or a credential: which documents (`filter`), fields (`fields`) and languages
+// (`locales`) its holder may change. This module is the model: the shape, its stored and API forms, the filter language, and what one scope says
 // about one document. src/content/write-scope.ts applies it to writes.
 //
 // A write scope limits changes only. What its holder reads is decided by the type scope, private types and restrictions.
@@ -13,6 +13,7 @@ import { parse, evaluateIn, QueryError, type DatasetView } from '../query/index.
 import type { Node } from '../query/parser.ts'
 import { SepareError } from '../lib/errors.ts'
 import { stableStringify } from '../lib/json.ts'
+import { LOCALE_ID } from '../lib/names.ts'
 import type { Permission, WriteScope } from '../store/types.ts'
 
 export type { WriteScope }
@@ -27,7 +28,7 @@ export interface BoundWriteScope extends WriteScope { identity: string | null; /
 export const NO_WRITE_SCOPES: readonly BoundWriteScope[] = Object.freeze([])
 
 /** The stored scope that allows nothing: what a value that cannot be read stands for. */
-export const UNREADABLE_WRITE_SCOPE: Readonly<WriteScope & { unreadable: true }> = Object.freeze({ filter: 'false', fields: Object.freeze([]) as unknown as string[], unreadable: true })
+export const UNREADABLE_WRITE_SCOPE: Readonly<WriteScope & { unreadable: true }> = Object.freeze({ filter: 'false', fields: Object.freeze([]) as unknown as string[], locales: null, unreadable: true })
 
 /**
  * Permissions that cannot go together with a write scope: with them its holder could change the scope (`admin`), what
@@ -38,6 +39,7 @@ export const WRITE_SCOPE_EXCLUDES: readonly Permission[] = ['admin', 'schema:wri
 
 export const MAX_WRITE_FILTER = 1000
 export const MAX_WRITE_FIELDS = 200
+const MAX_WRITE_LOCALES = 200
 /** `references()` walks the whole document: a filter asks for it at most this often. */
 const MAX_REFERENCES = 5
 /** Evaluation steps for one document. */
@@ -257,21 +259,23 @@ function setStart(out: Record<string, unknown>, path: FieldPath, value: unknown,
 }
 
 // ---------------------------------------------------------------- stored and API forms
+const isNoLimit = (s: WriteScope): boolean => s.filter === null && s.fields === null && s.locales === null
+const isNames = (v: unknown): v is string[] => Array.isArray(v) && v.every((x) => typeof x === 'string')
 /** The stored form: null without a limit. One that could not be read stays unreadable. */
-export const writeScopeJson = (s: WriteScope | null | undefined): string | null => (s && 'unreadable' in s ? 'unreadable' : !s || (s.filter === null && s.fields === null) ? null : JSON.stringify({ filter: s.filter, fields: s.fields }))
+export const writeScopeJson = (s: WriteScope | null | undefined): string | null => (s && 'unreadable' in s ? 'unreadable' : !s || isNoLimit(s) ? null : JSON.stringify({ filter: s.filter, fields: s.fields, ...(s.locales ? { locales: s.locales } : {}) }))
 
 /**
- * A stored write scope (the write_scope column of roles and tokens). NULL is no limit; anything that cannot be read
+ * A stored write scope (the write_scope column of roles, tokens and personal credentials). NULL is no limit; anything that cannot be read
  * allows nothing, a query that did not select the column (undefined) included.
  */
 export function writeScopeFromJson(raw: unknown): WriteScope | null {
   if (raw === null) return null
   try {
     const v = JSON.parse(String(raw)) as Record<string, unknown>
-    const ok = v && typeof v === 'object' && !Array.isArray(v) && Object.keys(v).length === 2 // a key this version does not know is a limit it cannot keep
-      && (v.filter === null || typeof v.filter === 'string') && (v.fields === null || (Array.isArray(v.fields) && v.fields.every((f) => typeof f === 'string')))
-      && (v.filter !== null || v.fields !== null)
-    if (ok && (v.filter === null || compiledOrNull(v.filter as string))) return { filter: v.filter as string | null, fields: v.fields as string[] | null }
+    const ok = v && typeof v === 'object' && !Array.isArray(v) && Object.keys(v).length === ('locales' in v ? 3 : 2) // a key this version does not know is a limit it cannot keep
+      && (v.filter === null || typeof v.filter === 'string') && (v.fields === null || isNames(v.fields)) && (!('locales' in v) || isNames(v.locales))
+    const s = ok ? { filter: v.filter as string | null, fields: v.fields as string[] | null, locales: (v.locales ?? null) as string[] | null } : null
+    if (s && !isNoLimit(s) && (s.filter === null || compiledOrNull(s.filter))) return s
   } catch { /* below */ }
   return UNREADABLE_WRITE_SCOPE
 }
@@ -280,18 +284,18 @@ export function writeScopeFromJson(raw: unknown): WriteScope | null {
 export const bindWriteScope = (s: WriteScope | null | undefined, identity: string | null): readonly BoundWriteScope[] => (s ? [{ ...s, identity }] : NO_WRITE_SCOPES)
 
 /**
- * Read a `writeScope` input of the HTTP API: `{ filter?, fields? }` or null (no limit). A key left out is no limit of
- * that kind. The filter is checked here (422 `invalid_write_filter`).
+ * Read a `writeScope` input of the HTTP API: `{ filter?, fields?, locales? }` or null (no limit). A key left out is no
+ * limit of that kind. The filter is checked here (422 `invalid_write_filter`).
  */
 export function parseWriteScope(value: unknown): WriteScope | null {
   if (value === null || value === undefined) return null
   const bad = (message: string): never => {
-    throw new SepareError(400, 'bad_request', `writeScope: ${message}`, { hint: 'Send writeScope: { "filter": "office._ref == \\"office-north\\"" | null, "fields": ["title", "body"] | null }, or null for no limit' })
+    throw new SepareError(400, 'bad_request', `writeScope: ${message}`, { hint: 'Send writeScope: { "filter": "office._ref == \\"office-north\\"" | null, "fields": ["title", "body"] | null, "locales": ["de"] | null }, or null for no limit' })
   }
-  if (typeof value !== 'object' || Array.isArray(value)) return bad('must be an object { filter, fields } or null')
+  if (typeof value !== 'object' || Array.isArray(value)) return bad('must be an object { filter, fields, locales } or null')
   const v = value as Record<string, unknown>
-  const unknown = Object.keys(v).filter((k) => k !== 'filter' && k !== 'fields')
-  if (unknown.length) bad(`unknown key ${unknown.join(', ')} (only filter and fields)`)
+  const unknown = Object.keys(v).filter((k) => k !== 'filter' && k !== 'fields' && k !== 'locales')
+  if (unknown.length) bad(`unknown key ${unknown.join(', ')} (only filter, fields and locales)`)
   let filter: string | null = null
   if (v.filter !== null && v.filter !== undefined) {
     if (typeof v.filter !== 'string') return bad('filter must be text or null')
@@ -306,7 +310,16 @@ export function parseWriteScope(value: unknown): WriteScope | null {
     const wrong = fields.find((f) => !FIELD_NAME.test(f))
     if (wrong !== undefined) bad(`${JSON.stringify(wrong)} is not a top-level field name${/[.[]/.test(wrong) ? ' (a name covers everything inside the field)' : wrong.startsWith('_') ? ' (system fields are never in the list)' : ''}`)
   }
-  return filter === null && fields === null ? null : { filter, fields }
+  let locales: string[] | null = null
+  if (v.locales !== null && v.locales !== undefined) {
+    if (!isNames(v.locales)) return bad('locales must be a list of language ids or null')
+    locales = [...new Set(v.locales.map((l) => l.trim()))]
+    if (locales.length > MAX_WRITE_LOCALES) bad(`locales names more than ${MAX_WRITE_LOCALES} languages`)
+    const wrong = locales.find((l) => !LOCALE_ID.test(l))
+    if (wrong !== undefined) bad(`${JSON.stringify(wrong)} is not a language id (such as de or pt_BR)`)
+  }
+  const scope = { filter, fields, locales }
+  return isNoLimit(scope) ? null : scope
 }
 
 /** 422 `write_scope_not_available`: the permissions that cannot go together with a write scope. */
@@ -324,8 +337,8 @@ export function assertWriteScopeAvailable(scope: WriteScope | null, permissions:
 export interface ReportedWriteScope extends WriteScope { /** Who identity() is, when the filter asks. */ identity?: { id: string; name: string | null }; /** The stored limit cannot be read: nothing may be written until somebody sets it again. */ unreadable?: true }
 /** Write scopes as callers read them. Every one in the list applies; an empty list is no limit. */
 export const reportedWriteScopesOf = (scopes: readonly BoundWriteScope[], nameOf?: (id: string) => string | null | undefined): ReportedWriteScope[] =>
-  scopes.map((s) => (s.unreadable ? { filter: null, fields: [], unreadable: true as const } : {
-    filter: s.filter, fields: s.fields,
+  scopes.map((s) => (s.unreadable ? { filter: null, fields: [], locales: null, unreadable: true as const } : {
+    filter: s.filter, fields: s.fields, locales: s.locales,
     ...(s.identity && s.filter !== null && compiledOrNull(s.filter)?.usesIdentity ? { identity: { id: s.identity, name: nameOf?.(s.identity) ?? null } } : {}),
   }))
 
@@ -342,22 +355,23 @@ export function writeScopeNotes(scope: WriteScope | null): string[] {
 }
 
 // ---------------------------------------------------------------- comparing scopes
+const inEvery = (lists: (readonly string[] | null)[]): string[] | null =>
+  lists.reduce<string[] | null>((out, l) => (!l ? out : out ? out.filter((x) => l.includes(x)) : [...l]), null)
 /** The fields every scope allows (null = every field). */
-export function writableFields(scopes: readonly WriteScope[]): string[] | null {
-  let out: string[] | null = null
-  for (const s of scopes) if (s.fields) out = out ? out.filter((f) => s.fields!.includes(f)) : s.fields
-  return out
-}
+export const writableFields = (scopes: readonly WriteScope[]): string[] | null => inEvery(scopes.map((s) => s.fields))
+/** The languages every scope allows (null = every language). */
+export const writableLocales = (scopes: readonly WriteScope[]): string[] | null => inEvery(scopes.map((s) => s.locales))
 
 /**
  * Is everything `inner` allows also allowed by `outer`? Filters are not compared by what they mean: only the same text
  * (for the same person, when it asks who that is) is within; anything else is not.
  */
 export function writeScopesWithin(inner: readonly BoundWriteScope[], outer: readonly BoundWriteScope[]): boolean {
-  if (inner.some((s) => s.filter === 'false' || s.fields?.length === 0)) return true
-  const fields = writableFields(inner)
+  if (inner.some((s) => s.filter === 'false' || s.fields?.length === 0 || s.locales?.length === 0)) return true
+  const fields = writableFields(inner), locales = writableLocales(inner)
+  const within = (mine: string[] | null, theirs: string[] | null) => !theirs || (!!mine && mine.every((x) => theirs.includes(x)))
   return outer.every((o) => {
-    if (o.fields && !(fields && fields.every((f) => o.fields!.includes(f)))) return false
+    if (!within(fields, o.fields) || !within(locales, o.locales)) return false
     return o.filter === null || inner.some((i) => i.filter === o.filter && (i.identity === o.identity || !compiledOrNull(o.filter!)?.usesIdentity))
   })
 }

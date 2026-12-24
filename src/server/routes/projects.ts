@@ -344,7 +344,7 @@ export function registerProjects(http: Http, app: App, h: Helpers) {
     const told = noticeTokenCreator(c, app, `A project token "${saved.label}" was created in ${pname}`, `The API token "${saved.label}" (${saved.prefix}…) was created in ${pname} from your session${capable ? '. It has admin' : ''}.`,
       projectUrl(app, a.projectId, app.admin.datasets(a.projectId)[0]?.name ?? 'production', 'settings/api/tokens'))
     void announceProjectToken(app, { projectId: a.projectId, token: saved, actor: a.principal, by: a.principal.kind === 'user' ? a.principal.user : null, told })
-    return c.json({ token: saved, secret, mcp: app.mcpSnippet(secret), ...(writeScope ? { warnings: writeScopeWarnings(app.schemas.get(a.projectId), writeScope) } : {}) }, 201)
+    return c.json({ token: saved, secret, mcp: app.mcpSnippet(secret), ...(writeScope ? { warnings: writeScopeWarnings(app.schemas.get(a.projectId), app.project(a.projectId), writeScope) } : {}) }, 201)
   })
   http.delete('/v1/projects/:pid/tokens/:id', { whileReadOnly: true }, (c) => {
     const a = access(c, c.req.param('pid')); need(a, 'admin')

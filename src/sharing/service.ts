@@ -434,15 +434,15 @@ export class SharingService {
   }
   #assertWriteScope(ctx: Ctx, base: string, doc: Doc) {
     if (!hasWriteScope(ctx.access)) return
-    const raw = this.app.store.load(ctx.ds)
+    const raw = this.app.store.load(ctx.ds), schema = this.app.schemas.get(ctx.project.id)
     const ids = [base]
-    if (isTreeDef(this.app.schemas.get(ctx.project.id).get(doc._type))) {
+    if (isTreeDef(schema.get(doc._type))) {
       const children = termIndex(this.app.content.view(ctx.ds, 'raw'), doc._type).children
       const seen = new Set(ids)
       for (let i = 0; i < ids.length; i++) for (const c of children.get(ids[i]) ?? []) if (!seen.has(baseOf(c))) { seen.add(baseOf(c)); ids.push(baseOf(c)) }
     }
-    for (const id of ids) assertInWriteScope(ctx, id, [raw.get(id), raw.get(`drafts.${id}`)])
-    assertWholeDocument(ctx, base, doc._type, 'change who has access to')
+    for (const id of ids) assertInWriteScope(schema, ctx, id, [raw.get(id), raw.get(`drafts.${id}`)])
+    assertWholeDocument(schema, ctx, base, doc._type, 'change who has access to')
   }
 
   /** TES-852: the people who edit a document again when its lock goes: members whose role writes the type, below edit on the list now. */

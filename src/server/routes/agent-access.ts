@@ -134,7 +134,7 @@ export function registerAgentAccess(http: Http, app: App, h: Helpers) {
       app.activity.record({ action: 'token.agent_linked', category: 'agents', projectId: a.projectId, actor: a, target: { type: 'token', id }, summary: agent ? `Linked token ${token.label} to the ${agent.name} agent` : `Removed the agent link of token ${token.label}`,
         details: { label: token.label, agent: agent ? { id: agent.id, slug: agent.slug, name: agent.name } : null, before: token.actsAsAgentId ?? null } })
     }
-    return c.json({ token: app.admin.tokens(a.projectId).find((t) => t.id === id), ...(writeScope ? { warnings: writeScopeWarnings(app.schemas.get(a.projectId), writeScope) } : {}) })
+    return c.json({ token: app.admin.tokens(a.projectId).find((t) => t.id === id), ...(writeScope ? { warnings: writeScopeWarnings(app.schemas.get(a.projectId), app.project(a.projectId), writeScope) } : {}) })
   })
 
   // ---------------------------------------------------------------- personal agent tokens (Account › Connections)

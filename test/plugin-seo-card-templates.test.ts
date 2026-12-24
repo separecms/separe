@@ -284,7 +284,7 @@ test('MCP: seo_card_template needs an admin and, without a dry run, a person; se
 
 test('redraw keeps to a limit on changes: pages inside it, never a type, a website, a page without a document or everything', async () => {
   await act(live('barn', 'home', { title: 'Barn', price: 1 }))
-  const limited = (label: string, writeScope: { filter: string | null; fields: string[] | null }) => app.admin.createToken({ projectId: pid, label, permissions: ['content:read', 'content:write', 'content:publish'], writeScope }).secret
+  const limited = (label: string, writeScope: { filter: string | null; fields: string[] | null }) => app.admin.createToken({ projectId: pid, label, permissions: ['content:read', 'content:write', 'content:publish'], writeScope: { ...writeScope, locales: null } }).secret
   const barns = limited('barns', { filter: 'title == "Barn"', fields: null })
   const before = await address('villa')
   for (const dryRun of [true, false]) {
