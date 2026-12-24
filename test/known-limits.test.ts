@@ -8,6 +8,8 @@ import { join } from 'node:path'
 import { ENV } from '../src/config.ts'
 import { MAX_QUERY_LENGTH } from '../src/query/index.ts'
 import { ANONYMOUS_QUERY_BUDGET } from '../src/server/routes/data.ts'
+import { GRAPHQL_LIMITS } from '../src/graphql/limits.ts'
+import { MAX_LIST } from '../src/graphql/model.ts'
 import { MAX_PAGE_SIZE } from '../src/lib/paging.ts'
 import { MAX_REACH } from '../src/search/service.ts'
 import { MAX_WRITE_FILTER } from '../src/auth/write-scope.ts'
@@ -49,6 +51,11 @@ const LIMITS: Record<string, string> = {
   'Uncached queries without a token': `${ANONYMOUS_QUERY_BUDGET.burstMs / 1000} s of evaluation per network, refilled at ${ANONYMOUS_QUERY_BUDGET.refillMsPerSecond} ms a second`,
   'Rows of one page in a paged list': n(MAX_PAGE_SIZE),
   'Search results that pages can reach': n(MAX_REACH),
+  'Text of a GraphQL operation': `${n(GRAPHQL_LIMITS.document)} characters`,
+  'Items of one GraphQL list': n(MAX_LIST),
+  'Levels of fields in a GraphQL operation': n(GRAPHQL_LIMITS.depth),
+  'Fields of a GraphQL operation': `${n(GRAPHQL_LIMITS.fields)}, and ${GRAPHQL_LIMITS.aliases} aliases`,
+  'Cost of a GraphQL operation': `${n(GRAPHQL_LIMITS.cost)} (its fields times the items of their lists)`,
   'Request body': byEnv('SEPARE_MAX_BODY_MB', ' MB'),
   'Actions in one request': n(inSource('src/releases/actions.ts', /list\.length > ([\d_]+)\) throw new SepareError\(413/)),
   'Documents in one bulk action': n(MAX_BULK),

@@ -236,7 +236,7 @@ test('no route answers a session from outside, and what is open there serves an 
   const open: string[] = []
   for (const r of table) {
     const a = await from(HOME, r.method, concrete(r.path))
-    if (a.status === 403 && (r.method === 'HEAD' ? a.headers.get('cache-control') === 'no-store' : a.json?.error?.code === 'address_not_allowed')) continue
+    if (a.status === 403 && (r.method === 'HEAD' ? a.headers.get('cache-control') === 'no-store' : (a.json?.error?.code ?? a.json?.errors?.[0]?.extensions?.code) === 'address_not_allowed')) continue // the GraphQL route has GraphQL's error format
     open.push(`${r.method} ${r.path}`)
     assert.equal(factsOf(r)?.fromAnywhere, true, `${r.method} ${r.path} answered ${a.status} to a session from a refused address`)
     const anonymous = await from(HOME, r.method, concrete(r.path), { anonymous: true })

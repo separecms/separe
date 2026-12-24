@@ -2,5 +2,5 @@
 // takes ModuleName from here (`@separecms/module-names`), so a new module is named once.
 // A name with a dot is a part of a module (`<module>.<part>`): it has a switch of its own inside the module's.
 export const MODULES = ['ai', 'agents', 'forms', 'automations', 'notifications', 'firewall', 'translation', 'analytics', 'profiles',
-  'workspace', 'workspace.comments', 'workspace.discussions', 'workspace.notes', 'feeds'] as const
+  'workspace', 'workspace.comments', 'workspace.discussions', 'workspace.notes', 'feeds', 'graphql'] as const
 export type ModuleName = (typeof MODULES)[number]

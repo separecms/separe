@@ -2120,3 +2120,14 @@ test('TES-911: the relation map of the demo: linked documents, three relations t
   const near = app.content.relationGraph(ctx, { id: 'topic-content-strategy' })
   assert.ok(near.documents!.some((d) => d.type === 'post' && d.step === 1))
 })
+
+test('GraphQL: on in the demo; a visitor reads the blog of both sites', async () => {
+  const http = createHttpApp(app)
+  assert.equal(moduleEnabled(app, 'graphql', pid), true)
+  const query = '{ allPost(limit: 3, orderBy: [publishedAt_DESC]) { title slug author { person { name } } mainImage { url(width: 800) alt } } }'
+  const r = await http.request(`http://localhost:4400/p/${pid}/v1/data/graphql/production`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ query }) })
+  const { data, errors } = await r.json() as any
+  assert.equal(r.status, 200, JSON.stringify(errors))
+  assert.equal(data.allPost.length, 3)
+  assert.ok(data.allPost.every((p: any) => p.title && p.slug))
+})
