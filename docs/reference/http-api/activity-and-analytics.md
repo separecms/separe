@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-23
+updated: 2026-12-24
 ---
 
 # HTTP API: activity and analytics
@@ -95,13 +95,17 @@ Logging limits (instance admins): the most projects and organizations may log.
 
 | Method | Path | Permission | Description |
 |---|---|---|---|
-| GET | `/v1/instance/logging` | instance admin | `{ limits, stored, defaults }`. |
+| GET | `/v1/instance/logging` | instance admin | `{ limits, stored, defaults, requestLog }`. |
 | PUT | `/v1/instance/logging` | instance admin | Replace the limits (`null` resets them). Recorded as `instance.logging_limits_updated`. |
 
-- **The limits**: `{ activity: { maxRetentionDays, requiredCategories, agentReads, exports }, analytics: { maxRetentionDays, logParams } }`.
+- **The limits**: `{ activity: { maxRetentionDays, requiredCategories, agentReads, exports }, analytics: { maxRetentionDays, maxLogGb, logParams } }`.
+  - `maxLogGb` (1–1000, default `5`) is the size of the request logs of all projects together. Above it the oldest requests of the largest logs are deleted ([The size of the request log](../../self-hosting/analytics.md#the-size-of-the-request-log)).
   - IP addresses are not a limit: the server's client details setting `ip` caps every level. `maxIp` is refused (`400 invalid_logging_limits`).
   - Stored settings above a limit are read as the limit. New ones answer `400 logging_limit_exceeded`.
   - Invalid values: `400 invalid_logging_limits`.
+- **`requestLog`**: `{ bytes, limitBytes, completeSince?, limitedBy?, deletesFrom? }`, or `null` while nothing is recorded.
+  - `completeSince` and `limitedBy: "size"` are there when the limit deleted requests: the logs of all projects are complete since then.
+  - `deletesFrom`: the logs are over the default limit, and requests are deleted from this time on.
 
 Saved filters (the person's or token's own, for the activity log and analytics) are [saved views](datasets.md#saved-views) of the kinds `activity` and `analytics`.
 
@@ -304,11 +308,13 @@ Recorded requests carry `tag` (`?tag=` or `X-Separe-Tag`, `[A-Za-z0-9._-]{1,75}`
   ```text
   { settings, stored, defaults,
     instance: { enabled, minuteDays, hourDays, maxLogRate, flushMs, minuteStatsHours, alertMs, emailDelivers },
-    webhooks: [{ id, name, enabled }], storage: { rows, oldestRequest }, emailStatus,
+    webhooks: [{ id, name, enabled }], storage: { rows, oldestRequest, erasing, log: { bytes, completeSince, limitedBy } }, emailStatus,
     ip: { mode, follows: "client_details" } }
   ```
 
   `ip` is how the request log keeps addresses: the project's [client details](../../guides/client-details.md#the-ip-address) setting (`truncated`, `hashed` or `none`), changed with `PATCH /v1/projects/:projectId/client-details`.
+
+  `storage.log` is the size of the project's request log and since when it is complete. `limitedBy` says why it does not reach further: `retention`, or `size` for the server's [size limit](../../self-hosting/analytics.md#the-size-of-the-request-log) (`limits.maxLogGb`). `storage.erasing` is `true` while an erase runs.
 
   `emailDelivers` and `emailStatus` (`{ mode, ok, provider, inherited, sandbox, message, hint }`) describe the project's email, which alert emails go through ([delivery status](../../self-hosting/email.md#delivery-status)). Not only the server transport.
 - **GET `…/analytics/queries/:fingerprint`**: one query in depth. MCP: `list_analytics_queries { fingerprint }`.
@@ -419,6 +425,7 @@ Recorded requests carry `tag` (`?tag=` or `X-Separe-Tag`, `[A-Za-z0-9._-]{1,75}`
 - **DELETE `/v1/projects/:projectId/analytics`**: erases the request log, rollups, route and query statistics, query texts, agent usage, firewall counters, and alert state and history. Settings and rules stay. Audited as `analytics.erased`.
   - `?dryRun=1` returns `{ dryRun: true, rows: { <table>: n }, total, oldestRequest }` without deleting.
   - `?confirm=<projectId>` erases and returns `{ erased: true, rows, total }`. Without it: `400 confirmation_required`.
+  - An erase that takes longer than 15 seconds answers `202` with `{ erased: false, erasing: true, rows, total, hint }` and goes on in the background.
 - **GET `/v1/instance/analytics/{overview,timeseries,routes,queries,queries/:fingerprint,requests,agents,alerts,facets,explore,usage,export}`**:
   - `project=<id>[,<id>…]` narrows to projects. `not.project=` excludes.
   - `project=-` selects instance-level traffic: sign-in, project lists and unknown project ids.
@@ -533,6 +540,16 @@ When `approximate` is set:
 - **A range that starts before the filterable rollups do.** One dataset, route group or actor kind is still exact over the whole history. `explore`, facets and the overview's top sources always read the filterable rollups. So they report such a range even without filters, the overview with `section: "sources"`.
 - **The query list narrowed by a dimension.** Queries are matched through the sampled request log (`section: "queries"`).
 - **The agent report**, which is kept per tool and credential only (`section: "agents"`).
+- **A period of the request log that starts before the log does** (`filter: "range"`). The reason names the retention or the size limit, and the size limit's says since when the log is complete.
+
+#### Errors of the reports
+
+Every analytics report can answer these. A `503` with `Retry-After` is worth a second try.
+
+- **`503 analytics_busy`**: too many reports are in line, or this one waited 30 seconds.
+- **`504 analytics_timeout`**: the report took longer than 30 seconds. Ask for a shorter range or fewer filters.
+- **`503 analytics_read_failed`**: the reader of the analytics database stopped and was started again.
+- **`503 analytics_unavailable`**: the server is shutting down, or its analytics collector is off.
 
 ### Paging
 

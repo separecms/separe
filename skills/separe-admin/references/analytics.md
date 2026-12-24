@@ -45,6 +45,8 @@ How to read a slow site: [Reading a slow site](../../../docs/self-hosting/analyt
 
 Retention: how long the request log is kept (1–90 days) changes only with `update_settings { section: "retention", value: { analytics: 14 } }`. The `analytics` section shows `retentionDays` and refuses another value with that hint.
 
+The log also has a size limit for the whole server (`maxLogGb` in the `limits` of the instance section `logging`, 5 GB by default; instance admins). When it cut the log, answers have an `approximate` entry with `filter: "range"` that says since when the log is complete. Do not read missing older requests as no traffic: charts and counts still cover them.
+
 ## Erase
 
 Erasing analytics data is [Studio only](../../../docs/reference/permissions.md#agent-boundaries): a person erases it in Analytics › Settings. Give the user `details.url` of the `403 studio_only` answer. Settings and rules stay; recording continues unless `enabled: false` is set in the `analytics` section first (agents may set it).

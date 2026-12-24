@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-23
+updated: 2026-12-24
 ---
 
 # Known limits
@@ -16,6 +16,7 @@ What one Separe server can hold, what its design does not do, and the limits it 
 - [Writes](#writes)
 - [Files and images](#files-and-images)
 - [Live connections](#live-connections)
+- [Analytics](#analytics)
 
 ## Capacity
 
@@ -102,5 +103,14 @@ Queries are GROQ-lite, a large part of GROQ. [GROQ-lite](../reference/groq-lite.
 
 - **Open at once on the server:** 2,000 (`SEPARE_LIVE_MAX_CONNECTIONS`)
 - **Open at once per client:** 20 (`SEPARE_LIVE_MAX_PER_CLIENT`)
+
+## Analytics
+
+- **Request logs of all projects together:** 5 GB, set in Server admin › Activity › Limits
+- **Requests logged one by one:** 500 a second per project
+- **Time of one report:** 30 s
+- **Reports in line:** 50, nobody longer than 30 s
+
+Charts and counts have no such limit: they cover every request ([The size of the request log](analytics.md#the-size-of-the-request-log)).
 
 A limit with a variable next to it can be changed ([Configuration](../reference/configuration.md)). The others are fixed in the server.

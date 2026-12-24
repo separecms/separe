@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-13
+updated: 2026-12-24
 ---
 
 # Database statistics
@@ -178,7 +178,7 @@ Change data only through Separe: the Studio, the API, MCP and the CLI keep histo
 **Server admin › Database & storage › Maintenance** runs maintenance on two databases:
 
 - **Main database**: `separe.db` on SQLite, or the tables of Separe's schema on Postgres.
-- **Analytics**: `analytics.db`, the request log and its rollups. It is an SQLite file on every engine, Postgres included.
+- **Analytics**: `analytics.db`, the request log and its rollups. It is an SQLite file on every engine, Postgres included. The [size limit of the request log](analytics.md#the-size-of-the-request-log) keeps it from growing; a full vacuum shrinks the file.
 
 `firewall-shared.db` holds rate-limit counters that rebuild as the server runs. It has no maintenance.
 

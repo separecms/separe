@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-23
+updated: 2026-12-24
 ---
 
 # Analytics
@@ -52,7 +52,7 @@ Separe records every request to the project's API: queries, documents, writes, i
 - **Routes**, per hour and route template (`GET /p/:pid/:ver/data/query/:dataset`): requests, errors, latency percentiles, total time, bytes and the cache hit ratio. Also per minute, for ranges up to 6 hours. Kept 13 months per hour, 48 hours per minute.
 - **Queries**, per hour and [fingerprint](#query-fingerprints): runs, errors, latency percentiles, total time, result size, the cache hit ratio, who ran it, a sample text, and first and last seen. Also per minute, for ranges up to 6 hours. Kept 13 months per hour, 48 hours per minute.
 - **Agents**, per hour, MCP tool and credential: calls by outcome (ok, error, denied by permissions or policy, sent for approval) and time. Kept 13 months.
-- **The request log**: one row per request, sampled. Kept 7 days by default (configurable). A row has:
+- **The request log**: one row per request, sampled. Kept 7 days by default (configurable), within a [size limit](#the-size-of-the-request-log). A row has:
   - the time, the [request id](#request-ids), the dataset, the method and the route template;
   - the actual path and query string, with secret values [redacted](#what-is-redacted);
   - the status, the duration and a timing breakdown, the response and request size, and the cache status;
@@ -511,7 +511,7 @@ curl -X PATCH "$SEPARE/v1/projects/$PROJECT/retention" \
 
 Rollups, routes and query statistics always count every request, whatever `sampleRate`, `logReads` and `logAgents` are. So charts stay exact.
 
-The instance can cap these settings: the longest request log retention, the most identifying IP mode and whether parameter values may be stored ([logging limits](../guides/activity.md#what-is-recorded-settings-and-limits)). A value above a limit answers `400 logging_limit_exceeded`. A stored value above a limit set later is read as the limit. `GET …/analytics/settings` returns the limits as `limits`.
+The instance can cap these settings: the longest request log retention, the size of all request logs together, the most identifying IP mode and whether parameter values may be stored ([logging limits](../guides/activity.md#what-is-recorded-settings-and-limits)). A value above a limit answers `400 logging_limit_exceeded`. A stored value above a limit set later is read as the limit. `GET …/analytics/settings` returns the limits as `limits`.
 
 An unknown field or a value out of range answers `400 invalid_analytics_settings`.
 
@@ -638,6 +638,7 @@ curl -X DELETE "$SEPARE/v1/projects/$PROJECT/analytics?confirm=$PROJECT" \
 - Settings and alert rules stay, and new requests are recorded again right away. To stop that, turn recording off first (`enabled: false`).
 - The erase is written to the audit log as `analytics.erased`, with the row counts.
 - It cannot be undone.
+- A large project can take longer than 15 seconds. Then the answer is `202` with `erasing: true`, and the erase goes on in the background, also after a restart. Requests of the project are not recorded until it is done. **Analytics › Settings** shows **Erasing** meanwhile, and `GET …/analytics/settings` has `storage.erasing`.
 
 ## Instance analytics
 
@@ -738,8 +739,13 @@ An agent that has `analytics:read` and `content:read` can find a slow query, rea
 Analytics is stored in `analytics.db` in the data directory. It is separate from the content database, so recording never waits for content writes.
 
 - Requests are counted in memory as they finish. They are written in one transaction about once per second, and on shutdown. Nothing is written to disk on the request path.
-- The request log keeps at most 500 rows per project per second, after sampling. Rollups count every request.
+- The request log keeps at most 500 rows per project per second, after sampling, and has a [size limit](#the-size-of-the-request-log) for the whole server. Rollups count every request.
 - Compaction runs every 10 minutes in the background (the `analytics-compaction` job). It deletes what is past its retention ([What is recorded](#what-is-recorded)): request log rows, minute rollups, per-minute statistics, and hourly data with its day and month rows. The alert history goes after 13 months, and the data of deleted projects at once.
+- Rows are deleted in small steps, and the server answers requests between them. A large clean-up takes longer that way, and one that a restart interrupts goes on after the start.
+- Reports are read in a thread of their own, so a report over a year does not hold up the API. They are answered one after the other. Two people who ask for the same report at once share one answer.
+  - A report that takes longer than 30 seconds ends with `504 analytics_timeout`.
+  - More than 50 reports in line, or 30 seconds in it, answer `503 analytics_busy`.
+  - The thread starts with the first report and stops after 5 minutes without one.
 - While the module is off, an existing `analytics.db` is still compacted once an hour by the `analytics-retention` job. So no request log row outlives its retention.
 - After each compaction, the hours that have ended are added to the day and month rows. A request counted late for an hour that is already in them is added there too.
   - History that has no day and month rows yet is rolled up two days at a time, with the server free between steps. Until then, reports read the hourly rows, with the same results.
@@ -752,6 +758,35 @@ Analytics is stored in `analytics.db` in the data directory. It is separate from
 - A crash loses at most the last second of counts.
 
 **Overhead on the delivery path.** The analytics code takes about 2 % of the server's CPU on a cached query (a CPU profile under `npm run bench`: 1,000 documents, 16 keep-alive connections, an Apple M4 Pro, about 19,900 simple queries per second with analytics on).
+
+### The size of the request log
+
+The request logs of all projects together take at most 5 GB by default, about 5 million requests. An instance admin changes the limit in **Server admin › Activity › Limits**, from 1 to 1,000 GB ([Limits](../guides/activity.md#limits)).
+
+When the logs grow over the limit:
+
+- The oldest requests of the projects with the largest logs are deleted first. A project with little traffic keeps its log for its full retention.
+- Rollups, charts, counts and the query statistics stay complete.
+- The size is an estimate from the rows, with their indexes. It is counted as rows are written and deleted, so checking it costs nothing.
+
+How far back the log reaches:
+
+- **The request log** shows a note above a period that starts before the log does, with the date and the reason. The API and the MCP tools say the same in `approximate`.
+- **Analytics › Settings** shows the size of the project's log and, when the limit cut it, since when it is complete. `GET …/analytics/settings` has it in `storage.log`.
+- **Server admin › Activity › Limits** shows the size of all logs. `GET /v1/instance/logging` has it in `requestLog`.
+
+To keep a longer log within the same size, turn off **reads** or lower the sample rate ([Settings](#settings)).
+
+**A server whose log is already larger than the default limit** keeps everything for 24 hours after it starts with the limit. The server log and the Limits page say from when on requests are deleted. Save a higher limit before then to keep them. A limit that you save applies at once.
+
+**The file does not shrink by itself.** SQLite reuses the space of deleted rows for new ones, so `analytics.db` stays as large as it once was and stops growing. To give the space back to the disk, run a full vacuum of `analytics.db` in a quiet hour. Counting goes on in memory meanwhile, and is written when it is done:
+
+```bash
+separe-server database vacuum --database analytics --dry-run
+separe-server database vacuum --database analytics --yes
+```
+
+The same action is in **Server admin › Database & storage › Maintenance** ([Vacuum (full)](database.md#maintenance)).
 
 ### Demo history
 

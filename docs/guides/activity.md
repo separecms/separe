@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-23
+updated: 2026-12-24
 ---
 
 # Activity log
@@ -482,6 +482,7 @@ IP addresses are not a limit here: the server's [client details](client-details.
 - **Agents' reads allowed** (`activity.agentReads`).
 - **Exports allowed** (`activity.exports`): off, project and organization logs cannot be exported or their archives downloaded. The instance's own log still exports.
 - **Request log retention at most** (`analytics.maxRetentionDays`, 1–90) and **parameter values allowed** (`analytics.logParams`).
+- **Size of all request logs together** (`analytics.maxLogGb`, 1–1000 GB). Above it the oldest requests of the projects with the largest logs are deleted; charts and counts stay ([The size of the request log](../self-hosting/analytics.md#the-size-of-the-request-log)).
 
 ```bash
 curl -X PUT "$SEPARE/v1/instance/logging" \
@@ -493,7 +494,7 @@ curl -X PUT "$SEPARE/v1/instance/logging" \
       "agentReads": false,
       "exports": true
     },
-    "analytics": { "maxRetentionDays": 30, "logParams": false }
+    "analytics": { "maxRetentionDays": 30, "maxLogGb": 20, "logParams": false }
   }'
 ```
 
@@ -502,7 +503,7 @@ How limits apply:
 - **New values above a limit** are refused: `400 logging_limit_exceeded`, with the setting and the limit in `details`.
 - **Stored values above a limit** are read as the limit at once: a lower retention shortens the next archive run.
 - **The Studio** disables what a limit forbids, with the reason.
-- **Defaults** limit nothing. `PUT` with `null` resets them. Every change is recorded as `instance.logging_limits_updated`.
+- **Defaults** limit only the size of the request logs, to 5 GB. `PUT` with `null` resets them. Every change is recorded as `instance.logging_limits_updated`.
 
 ## Privacy
 

@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-22
+updated: 2026-12-24
 ---
 
 # Benchmarks
@@ -626,32 +626,44 @@ What the numbers say:
 
 ## Analytics
 
-`bench/analytics.ts` measures [analytics](../self-hosting/analytics.md) (`analytics.db`, always SQLite) in process. It creates 10 projects in a temp data directory and gives each the demo traffic history: a website, the Studio, agents, scripts and bots, over 30 days per minute and 335 older days per hour. That is 51 million requests, and `analytics.db` grows to 1.1 GB. Measured on the Apple M4 Pro with much other work on the machine, so the numbers are relative: compare them with each other, not with other machines.
+`bench/analytics.ts` measures [analytics](../self-hosting/analytics.md) (`analytics.db`, always SQLite) in process. It creates 10 projects in a temp data directory and gives each the demo traffic history: a website, the Studio, agents, scripts and bots, over 30 days per minute and 335 older days per hour. That is 51 million requests. `--log-rows` fills the request log to a chosen size; with about 744,000 logged requests `analytics.db` is 1.7 GB.
+
+Measured on the Apple M4 Pro with much other work on the machine, so the numbers are relative: compare them with each other, not with other machines.
 
 ```bash
-node --disable-warning=ExperimentalWarning bench/analytics.ts --projects 10 --days 30 --history 335
+node --disable-warning=ExperimentalWarning bench/analytics.ts --projects 10 --days 30 --history 335 --log-rows 600000
 ```
+
+**The longest wait** is how long the event loop stood still meanwhile. The server answers no request during a wait.
 
 Writing the rollups:
 
-- **The collector's flush:** 17 ms per 1,000 requests. That covers 20,000 real requests through the in-process server, aggregated into every rollup and written in batches of 4,000.
-- **Filling the history:** 61 s for the 51 million synthetic requests.
-- **Rolling the history up into day and month rows:** 20 s in 183 steps of two days, the longest step 478 ms.
-- **The retention job** (`compact`, every ten minutes) on the full file: 605 ms on its first run, which also rebuilds the day and month at the retention cut. The runs after it take about 1 ms.
-- **The roll-up of one hour** (after each compaction): 13 ms.
+- **The collector's flush:** 13 ms per 1,000 requests. That covers 20,000 real requests through the in-process server, aggregated into every rollup and written in batches.
+- **Filling the history:** 41 s for the 51 million synthetic requests.
+- **Rolling the history up into day and month rows:** 15 s in 183 steps of two days, the longest step 302 ms.
+- **The roll-up of one hour** (after each retention run): 12 ms.
+
+Deleting, in small steps:
+
+- **The retention job** with 301,000 logged requests to delete: 20 s, the longest wait 26 ms. Deleting the same rows in one transaction on the server's thread takes 5.6 s, and the server waits all of it.
+- **The retention job with nothing to delete:** 5 ms.
+- **The size limit** with 162,000 requests to delete: 7.5 s, the longest wait 20 ms.
+- **Erasing one project:** 4.4 s, the longest wait 17 ms.
 
 The reports, the median of five, for one project and for the instance (all 10 projects). The timeseries is in UTC (the default zone) and in a zone east of UTC (`tz=Europe/Bratislava`):
 
 | Period | Overview: project | Overview: instance | Timeseries: instance | Timeseries in a zone: instance | Routes: instance | Filtered breakdown: instance |
 |---|---|---|---|---|---|---|
-| 1 h | 10 ms | 47 ms | 2 ms | 2 ms | 2 ms | 3 ms |
-| 24 h | 39 ms | 619 ms | 74 ms | 66 ms | 3 ms | 116 ms |
-| 7 d | 55 ms | 177 ms | 28 ms | 29 ms | 6 ms | 64 ms |
-| 30 d | 32 ms | 325 ms | 153 ms | 121 ms | 8 ms | 263 ms |
-| 90 d | 30 ms | 269 ms | 21 ms | 314 ms | 9 ms | 140 ms |
-| 1 y | 35 ms | 305 ms | 80 ms | 711 ms | 11 ms | 198 ms |
+| 1 h | 7 ms | 23 ms | 1 ms | 1 ms | 1 ms | 2 ms |
+| 24 h | 46 ms | 539 ms | 56 ms | 55 ms | 3 ms | 100 ms |
+| 7 d | 70 ms | 186 ms | 26 ms | 27 ms | 4 ms | 61 ms |
+| 30 d | 79 ms | 285 ms | 109 ms | 108 ms | 8 ms | 222 ms |
+| 90 d | 77 ms | 238 ms | 16 ms | 183 ms | 7 ms | 71 ms |
+| 1 y | 78 ms | 280 ms | 52 ms | 539 ms | 9 ms | 159 ms |
 
-Queries over the instance take 53 ms for a year. One project's timeseries, routes and queries stay under 15 ms for every period in UTC; its timeseries of a year in a zone takes 60 ms.
+- **The longest wait during any report is under 5 ms**, because reports are read in a worker thread. The same reports read on the server's thread make it wait for their whole time: 598 ms for the instance overview of 24 hours, 602 ms for the timeseries of a year in a zone.
+- Queries over the instance take 41 ms for a year. One project's timeseries, routes and queries stay under 10 ms for every period in UTC.
+- A page of one project's request log over 7 days takes 115 ms.
 
 How the reports stay fast:
 
@@ -663,7 +675,7 @@ How the reports stay fast:
 
 What stays slower, and why:
 
-- **Charts by day in a zone east or west of UTC** read hourly rows (711 ms for a year of the instance). Their days start at midnight in the reader's zone, and such a day holds no whole UTC day, so no day row fits it. Zones with a half-hour offset could not use rows of any whole hour either. Charts in steps under a day (up to 30 days) read hourly rows in every zone.
+- **Charts by day in a zone east or west of UTC** read hourly rows (539 ms for a year of the instance). Their days start at midnight in the reader's zone, and such a day holds no whole UTC day, so no day row fits it. Zones with a half-hour offset could not use rows of any whole hour either. Charts in steps under a day (up to 30 days) read hourly rows in every zone.
 - **The overview of 24 hours** reads per-minute rows (the rollups and the filterable rollups keep minutes for short ranges): most of its time goes to the breakdowns and the top lists.
 - **A year's instance overview** spends about a third of its time in the one grouping for the top lists (about 55,000 rows), and a fifth in the latest errors of the request log (in a profile of three projects).
 

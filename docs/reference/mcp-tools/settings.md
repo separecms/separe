@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-23
+updated: 2026-12-24
 ---
 
 # MCP: settings
@@ -210,7 +210,7 @@ The value of each instance section:
 - **`email`**: the server's email transport ([Storage, email and AI](instance.md#storage-email-and-ai)). The transport, its credentials, the sender and the branding are Studio only.
 - **`sessions`**: `{ idleMinutes?, rememberDays?, maxDays?, stepUpMinutes? }`, how long Studio sign-ins last. Studio only.
 - **`signin`**: `{ methods: { password?, magic_link? } }`: which [sign-in methods](../../guides/sign-in-methods.md) are on. Studio only.
-- **`logging`**: `{ activity?, limits? }`.
+- **`logging`**: `{ activity?, limits? }`. `limits` are the [logging limits](../../guides/activity.md#limits), with `analytics.maxLogGb` for the size of the request logs. A lower size deletes the oldest requests.
 - **`backups`**: the server backup settings only ([Server backups](instance.md#server-backups)); the status (runs, targets, space, warnings) is `get_server_backups`.
 - **`modules`**: `{ "<module>": true | false }` changes those modules, and `null` puts one back to its default. `mode: "replace"` stores exactly the given map ([Modules and plugins](instance.md#modules-and-plugins)).
 - **`geocode`**: `{ enabled?, url? }`, the address search of map fields ([Maps: address search](../../guides/maps.md#address-search)). `enabled: false` turns it off; `url` is a Nominatim-compatible search URL, `null` the public OpenStreetMap Nominatim.
