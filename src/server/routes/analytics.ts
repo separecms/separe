@@ -325,7 +325,8 @@ export function registerAnalytics(http: Http, app: App, h: Helpers) {
   const noteLogReach = async (rd: Reader, lq: RequestQuery) => {
     if (!lq.since) return
     const { limitedBy, since, completeSince } = await col().logReach(rd.filter.project, rd.instance ? null : rd.settings.retentionDays)
-    if (since === null || lq.since >= since) return
+    // The retention is counted back from now, and "the last 7 days" from when the request came in: a slow answer is no gap.
+    if (since === null || lq.since >= (limitedBy === 'size' ? since : since - 60_000)) return
     const s = rd.settings
     rd.approx.add('range', limitedBy === 'size' ? `The request log is complete since ${completeSince}: older requests were deleted because the log reached its size limit (now ${limits().analytics.maxLogGb} GB for the server). Charts and counts still cover them`
       : `The request log keeps ${s.retentionDays} days (settings.analytics.retentionDays) and is sampled (sampleRate ${s.sampleRate})`)
