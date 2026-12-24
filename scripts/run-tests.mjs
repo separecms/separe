@@ -9,9 +9,10 @@
 // under test run on:
 //  - sqlite: SEPARE_DATABASE_URL is pinned to `sqlite:` (the default database in the data directory), so neither a
 //    shell that has it set for development nor the checkout's .env (npm run dev:pg) sends the tests to that database.
-//  - postgres: a throwaway Postgres 17 in Docker (scripts/throwaway-postgres.mjs), or the scratch database at
-//    SEPARE_TEST_PG_URL when it is set. Every data directory gets its own schema (SEPARE_DATABASE_SCHEMA='t_*'), so test
-//    files and the servers inside one file never share tables.
+//  - postgres: a throwaway Postgres 17 in Docker (scripts/throwaway-postgres.mjs), or the server at SEPARE_TEST_PG_URL
+//    when it is set. Every test file gets its own database, a copy of a migrated one (scripts/test-postgres.mjs), and
+//    every data directory its own schema in it (SEPARE_DATABASE_SCHEMA='t_*'), so test files and the servers inside one
+//    file never share tables.
 // Seeded demo: SEPARE_TEST_SEED_CACHE is a folder of the run where test/demo-seed.ts keeps one seeded
 // template per variant; each file that needs the demo gets its own copy of it.
 // Files named *.sqlite.test.ts and *.postgres.test.ts run only on their engine. Store contract tests cover both engines
@@ -41,6 +42,7 @@ import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { Repo, ROOT } from './gates-deps.mjs'
+import { sweep, templateName } from './test-postgres.mjs'
 import { startPostgres, stopPostgres } from './throwaway-postgres.mjs'
 
 const engine = process.env.SEPARE_TEST_DB || 'sqlite'
@@ -54,6 +56,12 @@ const skipped = given ? args.filter((a) => a.endsWith(`.${other}.test.ts`)) : []
 if (skipped.length) { console.error(`${skipped.join(', ')}: ${other} only; run with SEPARE_TEST_DB=${other}`); process.exit(2) }
 
 const env = { ...process.env, SEPARE_TEST_DB: engine }
+// A run a test starts: the server of the outer run, not the database of that test file; a SQLite run needs neither.
+if (env.SEPARE_TEST_PG_RUN) {
+  if (engine === 'postgres') env.SEPARE_TEST_PG_URL = JSON.parse(readFileSync(join(env.SEPARE_TEST_PG_RUN, 'run.json'), 'utf8')).url
+  else delete env.SEPARE_TEST_PG_URL
+  delete env.SEPARE_TEST_PG_RUN
+}
 let container = null
 if (engine === 'sqlite') {
   // Pinned, not removed: a CLI a test starts in the checkout reads ./.env for variables that are not set, and a
@@ -63,11 +71,6 @@ if (engine === 'sqlite') {
 } else {
   // Without the driver every file fails on its own, some only at their time limit.
   try { createRequire(import.meta.url).resolve('pg') } catch { console.error('npm run test:pg: the Postgres driver "pg" is not installed. Run npm install (it is a dev dependency)'); process.exit(1) }
-  if (!env.SEPARE_TEST_PG_URL) {
-    try { container = startPostgres({ label: 'test' }) } catch (e) { console.error(`npm run test:pg: ${e.message}`); process.exit(1) }
-    env.SEPARE_TEST_PG_URL = container.url
-  }
-  env.SEPARE_DATABASE_URL = env.SEPARE_TEST_PG_URL
   env.SEPARE_DATABASE_SCHEMA = 't_*'
 }
 
@@ -91,11 +94,33 @@ function prepare(count) {
   const made = spawnSync(process.execPath, ['--disable-warning=ExperimentalWarning', join(ROOT, 'scripts/test-database.mjs'), template, ...(count > 3 ? ['warm'] : [])], { stdio: ['ignore', 'ignore', 'inherit'], env })
   // Migrations that fail say so in every file that opens a database: the run goes on without the template.
   if (engine === 'sqlite' && made.status === 0) { env.SEPARE_TEST_DATABASE_TEMPLATE = template; preload('test-database.mjs') }
+  if (engine === 'postgres' || env.SEPARE_TEST_PG_URL) preparePostgres()
 }
+let databases = null
+/** The server of the run, and the template of its databases, one per test file (scripts/test-postgres.mjs). */
+function preparePostgres() {
+  if (!env.SEPARE_TEST_PG_URL) {
+    try { container = startPostgres({ label: 'test', memory: true }) } catch (e) { console.error(`npm run test:pg: ${e.message}`); cleanup(); process.exit(1) }
+    env.SEPARE_TEST_PG_URL = container.url
+  }
+  if (engine === 'postgres') env.SEPARE_DATABASE_URL = env.SEPARE_TEST_PG_URL
+  const run = join(dir, 'postgres'), template = templateName(), url = env.SEPARE_TEST_PG_URL
+  mkdirSync(run)
+  databases = { template, stop: sweep(url, template) }
+  if (testPostgres('make', template, run).status !== 0) { if (!container) console.error('SEPARE_TEST_PG_URL: the tests need a role that may create databases (CONTRIBUTING § Tests and database engines)'); cleanup(); process.exit(1) }
+  env.SEPARE_TEST_PG_RUN = run
+  preload('test-postgres.mjs')
+}
+// Without the preloads: a run a test starts inherits this very file as one, and a preloaded file is not the main one.
+function testPostgres(...args) { return spawnSync(process.execPath, ['--disable-warning=ExperimentalWarning', join(ROOT, 'scripts/test-postgres.mjs'), ...args], { stdio: ['ignore', 'ignore', 'inherit'], env: { ...env, NODE_OPTIONS: '' }, timeout: 120_000 }) }
 let running = null
 const stopTests = () => { if (running?.pid) { try { process.kill(-running.pid, 'SIGKILL') } catch { /* already gone */ } } running = null }
 const cleanup = () => {
   stopTests()
+  databases?.stop()
+  // The server of this run goes with its databases; one that stays gives them back.
+  if (databases && !container) testPostgres('drop', databases.template)
+  databases = null
   try { rmSync(dir, { recursive: true, force: true }) } catch { /* best effort */ }
   if (container) { try { stopPostgres(container.name) } catch { /* best effort */ } container = null }
 }

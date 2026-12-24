@@ -134,7 +134,7 @@ registerGlobalToolProvider(({ app, credential: cred }): GlobalTool[] => [
     name: 'read_docs', toolset: 'content', title: 'Read a Separe docs page', group: 'context', annotations: { title: 'Read a Separe docs page', ...ANN.read },
     description: 'One page of the Separe documentation as Markdown, by its path relative to docs/ ("guides/content-modeling.md"; "README.md" is the index). ' +
       'anchor returns only that section (from search_docs). A page over 40,000 characters comes back cut before a heading (truncated: true, with every heading and its anchor): read the rest section by section. updated: when the page last changed. Links inside a page are relative to it. ' +
-      'path also takes the links of MCP resources: separe://docs/<path>, separe://skill/<name>, separe://skill/<name>/references/<topic>.md (Agent Skills).',
+      'path also takes separe://docs/<path>, separe://skill/<name>, separe://skill/<name>/references/<topic>.md (Agent Skills).',
     inputSchema: toolHelpers.obj({
       path: { type: 'string', description: 'Page path relative to docs/, e.g. "getting-started/ai-coding-agents.md", or a separe:// link' },
       anchor: { type: 'string', description: 'A heading anchor from search_docs: return only that section' },

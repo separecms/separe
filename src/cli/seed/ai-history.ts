@@ -299,7 +299,7 @@ export function seedAiHistory(app: App, o: { ctx: Ctx; owner: User; byKey: Recor
   // It looked at the project, made a page as a draft, and left the form to a developer.
   const craft = talk('craft', DEMO_CRAFT_CONVERSATION)
   const tag: AgentTag = { kind: 'llm', action: 'assistant', userId: o.owner.id, via: 'studio', label: `${o.owner.name || o.owner.email} via AI`, agentId: craft.agent.id, agentName: craft.agent.name }
-  const attributes = { title: { en: 'Workshops for editors' }, slug: { _type: 'slug', current: DEMO_CRAFT_PAGE }, sections: [
+  const attributes = { title: { en: 'Workshops for editors' }, parent: { _type: 'reference', _ref: 'services' }, slug: { _type: 'slug', current: DEMO_CRAFT_PAGE }, sections: [
     { _type: 'hero', _key: 'hero', variant: 'centered', heading: { en: 'Workshops for editors' }, subheading: { en: 'Half a day with your own content: plan it, write it, publish it.' } },
     { _type: 'steps', _key: 'day', variant: 'steps', heading: { en: 'How the day goes' }, items: [
       { _type: 'step', _key: 'a', title: { en: 'Look at your site' }, text: { en: 'We go through three of your pages together.' } },
@@ -312,16 +312,16 @@ export function seedAiHistory(app: App, o: { ctx: Ctx; owner: User; byKey: Recor
     const steps = [
       tl.tool('get_schema', { type: 'page' }, 60, { summary: 'Page', target: 'Page' }, 4800),
       tl.tool('get_project_context', {}, 80, { summary: 'Found', target: 'Separe Demo' }, 5200),
-      tl.tool('propose_create', { type: 'page', summary: 'A page about the workshops' }, 140, { summary: 'New page (3 fields)', target: 'Workshops for editors' }, 900),
+      tl.tool('propose_create', { type: 'page', summary: 'A page about the workshops' }, 140, { summary: 'New page (4 fields)', target: 'Workshops for editors' }, 900),
       tl.tool('set_craft_plan', { title: 'Workshops for editors' }, 10, { summary: '1 of 3 steps done, 1 blocked', target: 'Workshops for editors' }, 420),
     ]
     tl.model(14_900, 310, 3900)
-    app.content.actions(o.ctx, [{ actionType: 'create', type: 'page', id: DEMO_CRAFT_PAGE, attributes }] as never, { agent: tag })
+    app.content.actions(o.ctx, [{ actionType: 'create', type: 'page', id: DEMO_CRAFT_PAGE, attributes: { ...attributes, _sites: ['main'] } }] as never, { agent: tag })
     const proposal: ProposalView = { id: `prop_${craft.conv.id.slice(5, 17)}`, documentId: DEMO_CRAFT_PAGE, dataset: 'production', type: 'page', typeTitle: 'Page', title: 'Workshops for editors', created: true, status: 'applied', valid: true, errors: 0,
       summary: 'A page about the workshops: what they are, how the day goes and what to bring', changes: [
-        { path: 'title', label: 'Title', before: null, after: 'Workshops for editors' }, { path: 'slug', label: 'Slug', before: null, after: DEMO_CRAFT_PAGE }, { path: 'sections', label: 'Sections', before: null, after: '3 sections: Hero, Timeline, FAQ' }] }
+        { path: 'title', label: 'Title', before: null, after: 'Workshops for editors' }, { path: 'slug', label: 'Slug', before: null, after: DEMO_CRAFT_PAGE }, { path: 'parent', label: 'Parent', before: null, after: 'Services' }, { path: 'sections', label: 'Sections', before: null, after: '3 sections: Hero, Timeline, FAQ' }] }
     return { steps, citations: [], proposals: [proposal],
-      answer: `The page [Workshops for editors](doc:${DEMO_CRAFT_PAGE}) is there as a draft: an opening, the three parts of the day and one question people ask. I used the sections your other pages use.
+      answer: `The page [Workshops for editors](doc:${DEMO_CRAFT_PAGE}) is there as a draft under Services: an opening, the three parts of the day and one question people ask. I used the sections your other pages use.
 
 **The feedback form needs your developer.** The content model of this project lives in the website's code, so I cannot add the form myself. It needs these fields: the date of the workshop, a rating from 1 to 5, what to do better, and an optional email.
 
