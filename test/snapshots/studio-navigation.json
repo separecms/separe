@@ -151,7 +151,7 @@
    "label": "Query",
    "icon": "SquareTerminal",
    "section": "developer",
-   "hint": "Run GROQ queries against a dataset (like Sanity's Vision)",
+   "hint": "Run queries against a dataset (like Sanity's Vision)",
    "help": "guides/querying.md"
   }
  ],
