@@ -193,6 +193,7 @@ const PLACES: Record<string, string> = { settings: 'guides/studio/settings.md', 
 const SCREEN_HELP: Record<string, [RegExp, string][]> = {
   content: [[/[?&]history=/, 'manual/history.md'], [/[?&]comments=/, 'manual/comments.md'], [/^[^/?]+\/[^/?]/, 'manual/create-and-edit.md']],
   media: [[/^[^/?]/, 'manual/edit-an-image.md']],
+  submissions: [[/^[^/?]+\/settings/, 'manual/make-a-form.md']],
   settings: [[/^members\/approvals/, 'manual/review.md'], [/^members/, 'manual/invite-people.md'], [/^notifications/, 'manual/notifications.md']],
 }
 

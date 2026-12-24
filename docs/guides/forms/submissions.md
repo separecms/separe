@@ -1,12 +1,12 @@
 ---
-updated: 2026-12-22
+updated: 2026-12-24
 ---
 
 # Forms: Submissions
 
 What happens after a visitor submits a form: the **Submissions** queue and how a team works on it, statuses and metadata, notifications by email and webhooks, retention and GDPR.
 
-In the Studio: [Read and answer form submissions](../../manual/form-submissions.md).
+In the Studio: [Read and answer form submissions](../../manual/form-submissions.md), [Make a form](../../manual/make-a-form.md).
 
 Defining forms, submitting them and spam protection are on [Forms and private data](../forms.md).
 
@@ -58,10 +58,12 @@ The address is `submissions/all-forms`, with the filters as parameters, so a lin
 
 The Submissions screen is a work queue. Each submission can have someone who handles it, a date to look at it again and notes for the team.
 
-- **Assignee.** Pick a project member under **Assignee**, or select several submissions and choose **Assign…**. Only members whose role may read the form can be assigned. They get an email with a link to the submission, never its content.
-- **Follow-up.** Set a date under **Follow up**. On that day the submission shows under **Follow-up due**, until it is resolved or marked as spam.
-- **Assigned to me.** The **Assignee** filter of a form's list narrows it to the open submissions assigned to you. **Assigned to me**, at the top of the left column, lists them across every form (`submissions/all-forms?assignee=me`).
-- **Notes.** Write what happened (*Called back, sends the specs tomorrow*). Notes stay with your team: the person who sent the form never sees them, and they are erased with the submission. You can delete your own notes; admins can delete any.
+How a team uses them: [Work as a team](../../manual/form-submissions.md#work-as-a-team).
+
+- **Assignee.** Only members whose role may read the form can be assigned. They get an email with a link to the submission, never its content.
+- **Follow-up.** On its day the submission shows under **Follow-up due**, until it is resolved or marked as spam.
+- **Assigned to me**, at the top of the left column, lists the open submissions assigned to you across every form (`submissions/all-forms?assignee=me`).
+- **Notes** stay with your team: the person who sent the form never sees them, and they are erased with the submission. You can delete your own notes; admins can delete any.
 
 Changing the assignee, the follow-up date or a note needs the same right as changing the status (`content:publish`). They are kept with the status in `_submission`, so queries see them:
 
@@ -104,8 +106,7 @@ Your edits are saved as a draft, as for any document. **Apply changes** in the f
 A booking taken by phone or at the front desk can go into Submissions too, when the form allows it.
 
 1. Turn on **Project admins can add a submission by hand** in **Schema › the form › Settings › Submissions**. In code, set `studioCreate: true` in `defineForm`; agents send `studioCreate: true` with `update_form`, or `form.studioCreate` with `upsert_type`.
-2. A project admin opens the form in **Submissions** and clicks **+** (*Add a submission by hand*) in its header. The new submission opens in the editor.
-3. Fill it in and click **Add submission** in the footer. It lands in the form's list in the first status, with **Received via** *API / Studio* (`_submission.via` is `api`).
+2. Project admins then have **+** (*Add a submission by hand*) in the form's header ([Add a submission by hand](../../manual/form-submissions.md#add-a-submission-by-hand)). The submission lands in the form's list in the first status, with **Received via** *API / Studio* (`_submission.via` is `api`).
 
 Only project admins see the button. On the server, the rule is wider: a new document of a form type that does not come through its form is refused with `403 submission_create_denied` for everyone but project admins, in the Studio, the data API and MCP alike. The form endpoint, **Send a test submission** and write-only tokens are not affected, and editors still edit and triage existing submissions. Admins can create them through the API whatever the option says, for imports and copies.
 

@@ -75,6 +75,7 @@ For the people who write, check and publish. Short pages, one task each, no code
 
 | Page | What it covers |
 |---|---|
+| [Make a form](manual/make-a-form.md) | Collect messages, sign-ups or orders from your website, without writing the form in code first. |
 | [Read and answer form submissions](manual/form-submissions.md) | Read what visitors sent through the forms on your website, and keep track of who answers. |
 
 ### AI
