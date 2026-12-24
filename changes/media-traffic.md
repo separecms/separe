@@ -1,3 +1,5 @@
+Module: analytics
+
 Summary:
 - Added: Analytics › Media shows which files websites ask for, how much data they send, which are missing and which websites show them.
 - Added: a file's Traffic tab, the media library's sort by requests, and a filter for used files without a request in 90 days; agents get the same.

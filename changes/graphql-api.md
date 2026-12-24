@@ -1,3 +1,5 @@
+Module: graphql
+
 Summary:
 - GraphQL: a read-only GraphQL API for each dataset, made from the content model, with a GraphQL mode in the query screen and `separe graphql schema`. An optional module, off by default.
 

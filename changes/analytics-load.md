@@ -1,5 +1,7 @@
 ## A size limit for the analytics request log
 
+Module: analytics
+
 Summary:
 - Breaking: the analytics request log has a size limit, 5 GB for the server by default. On a server with a larger log, the oldest requests are deleted 24 hours after the upgrade; charts and counts stay.
 - Changed: the server answers requests while an analytics report runs and while old analytics data is deleted.

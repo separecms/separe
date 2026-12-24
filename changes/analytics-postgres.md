@@ -1,5 +1,7 @@
 ## Analytics in Postgres
 
+Module: analytics
+
 Summary:
 - Added: the analytics can be stored in Postgres, in the database of the content or in one of its own. SQLite stays the default.
 - Added: `separe-server analytics setup` moves the analytics between SQLite and Postgres with their history.

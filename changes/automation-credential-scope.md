@@ -1,5 +1,7 @@
 ## An automation with a chosen credential keeps within its enabler's scope
 
+Module: automations
+
 Summary:
 - Breaking: an automation that runs as a chosen token is paused when the person who enabled it may no longer reach the datasets or document types the token reaches.
 
