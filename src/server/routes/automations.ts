@@ -152,7 +152,7 @@ export function registerAutomations(http: Http, app: App, h: Helpers) {
     const formsOn = moduleEnabled(app, 'forms', ctx.project.id) // 0.54: form and submission triggers need the forms module
     return c.json({ triggerTypes: triggerTypes().filter((t) => formsOn || !['form.submitted', 'submission.status', 'submission.assigned'].includes(t.type)) })
   })
-  r.post('/automations/validate', { whilePaused: true, whileReadOnly: true }, async (c) => {
+  r.post('/automations/validate', { reads: true }, async (c) => {
     const ctx = ctxFor(c, 'automations:read')
     const def = definitionOf(await body(c))
     return c.json(service(app).validate(ctx, def))

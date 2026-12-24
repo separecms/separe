@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-23
+updated: 2026-12-24
 ---
 
 # Access control
@@ -167,7 +167,7 @@ Archive a project you no longer work on, instead of deleting it.
 An archived project:
 
 - **Is read-only.** Changes to content, schema, settings, datasets, media, redirects, webhooks, and new tokens or members are rejected with `409 project_archived` and a hint to unarchive. Dry runs answer the same, so agents learn it before they try.
-- **Keeps serving reads.** Queries, the delivery API, assets, exports and the MCP read tools work as before, so a website that still points at it does not break. Form submissions are writes, so they are rejected.
+- **Keeps serving reads.** Queries, views, search, the delivery API, assets, exports and the MCP read tools work as before, so a website that still points at it does not break. Form submissions are writes, so they are rejected.
 - **Still lets you take access away.** Revoking tokens, removing members, revoking invitations, disconnecting OAuth apps, and rejecting or cancelling an agent's tool call (Inbox › All tasks) all work. Approving a tool call or deciding a draft review is refused with `409 project_archived`. Owners can still delete the project.
 - **Is hidden from project lists**:
   - the Studio's projects page (switch on **Show archived**);

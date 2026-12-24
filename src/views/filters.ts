@@ -116,6 +116,7 @@ export class SavedFilters {
   delete(caller: ViewCaller, kind: FilterKind, id: string, opts: { scope?: string; dryRun?: boolean } = {}): { deleted: boolean; view: SavedFilter; dryRun?: true } {
     assertNotAiDestroy('delete a saved filter', { id }) // TES-551 (security review): outside the content write pipeline, so the floor is checked here
     const r = this.#mine(kind, this.#owner(caller), id, opts.scope)
+    this.#reader(caller, kind, r.scope)
     if (opts.dryRun) return { deleted: false, view: out(r), dryRun: true }
     this.#store.delete(kind, r.scope, id)
     return { deleted: true, view: out(r) }

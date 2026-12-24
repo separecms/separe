@@ -1,9 +1,9 @@
 // Identity persistence (WS-B): custom roles, memberships with roles, invitations, tickets, sessions, TOTP, audit log.
 // Lives next to AdminStore on the same database; tables come from 000_baseline.sql.
-import { parseNameParts } from '../../identity/names.ts'
 import type { DatabaseSync } from 'node:sqlite'
 import { newId, randomSecret, sha256, nowIso } from '../../lib/ids.ts'
 import { tx, stmt, runDeferred } from './db.ts'
+import { toUser } from './user-row.ts'
 import type { Permission, Role, User } from '../types.ts'
 import type { OrganizationRole } from '../../organizations/store.ts'
 import { writeScopeFromJson, writeScopeJson, type WriteScope } from '../../auth/write-scope.ts' // TES-583
@@ -101,10 +101,6 @@ const grantsOf = (v: unknown): ProjectGrant[] => {
   if (typeof v !== 'string' || !v) return []
   try { const l = JSON.parse(v); return Array.isArray(l) ? l.filter((g) => g && typeof g.projectId === 'string') : [] } catch { return [] }
 }
-const namesOf = (r: Row) => { const n = parseNameParts(r.name_parts); return n ? { names: n } : {} } // 2026-12-04: only accounts with parts
-const toUser = (r: Row): User => ({
-  id: r.id, email: r.email, name: r.name, isInstanceAdmin: !!r.is_instance_admin, status: r.status, createdAt: r.created_at, lastLoginAt: r.last_login_at ?? null, emailVerifiedAt: r.email_verified_at ?? null, ...namesOf(r),
-})
 const toInvitation = (r: Row, now = nowIso()): Invitation => ({
   id: r.id, projectId: r.project_id, email: r.email, role: r.role, roleId: r.role_id ?? null, orgRoleId: r.org_role_id ?? null, roleName: r.role_name ?? null, instanceAdmin: !!r.instance_admin,
   invitedBy: r.invited_by, invitedByName: r.inviter_name || r.inviter_email || null,

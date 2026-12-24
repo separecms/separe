@@ -450,7 +450,7 @@ What a credential may do is its role or permissions and its scopes. Every agent 
 - One thing waits without an entry: making private media public, or sharing it by link (`media.public`). The entry `!media.public` turns that off.
 - A call to a covered tool becomes a request in [Tasks](../guides/ai-agents.md#tasks). It runs once a person approves it.
 - `call_api` is judged by the policy group of the route it calls. So a policy also covers the HTTP routes an agent reaches through `call_api`.
-- A token that carries a policy (project or organization token) writes only over MCP. Over the HTTP API it may read (`GET`, and the query and validation `POST`s); its other requests get `403 agent_policy_requires_mcp`. An OAuth grant for the HTTP API with a policy is refused on every route.
+- A token that carries a policy (project or organization token) writes only over MCP. Over the HTTP API it may read (`GET`, and the [`POST` requests that only read](http-api.md#post-requests-that-only-read)); its other requests get `403 agent_policy_requires_mcp`. An OAuth grant for the HTTP API with a policy is refused on every route.
 - A policy with any other field is refused with `400 bad_request`.
 
 Groups, presets and the rules are in [MCP tools: agent policies](mcp-tools/policies.md#agent-policies).

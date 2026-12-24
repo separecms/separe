@@ -604,7 +604,7 @@ export function registerProjects(http: Http, app: App, h: Helpers) {
   })
   // TES-482 (N2): the preview of a rollup or formula before the type is saved: the check, the compiled expression and
   // its value on one document, read as the caller (src/schema/computed-preview.ts). Nothing is written.
-  http.post('/v1/projects/:pid/schema/types/:name/computed-preview', async (c) => {
+  http.post('/v1/projects/:pid/schema/types/:name/computed-preview', { reads: true }, async (c) => {
     const a = access(c, c.req.param('pid')); need(a, 'schema:write')
     const b = await body(c)
     const saved = app.schemas.get(a.projectId).def.types.find((t) => t.name === c.req.param('name'))
@@ -663,7 +663,7 @@ export function registerProjects(http: Http, app: App, h: Helpers) {
     return c.text(generateTypes(app.schemas.get(a.projectId).def, project.settings.i18n.languages.map((l) => l.id), { sites: siteIds(project.settings) }), 200, { 'content-type': 'text/plain; charset=utf-8' })
   })
   // TES-019: schema types plus result types of the given queries (`separe typegen --queries`; agents: call_api).
-  http.post('/v1/projects/:pid/schema/typescript/queries', async (c) => {
+  http.post('/v1/projects/:pid/schema/typescript/queries', { reads: true }, async (c) => {
     const a = access(c, c.req.param('pid')); need(a, 'content:read')
     const b = await body(c)
     const list = b.queries

@@ -15,6 +15,7 @@ import type { Context } from 'hono'
 import type { App } from '../context.ts'
 import { isObj } from '../../lib/json.ts'
 import { SavedViews, viewKind, type ViewCaller } from '../../views/saved.ts'
+import { assertScopeOpen } from '../../auth/sso/reach.ts'
 import type { Env, Http, Helpers } from './shared.ts'
 
 export function registerSavedViews(http: Http, app: App, h: Helpers) {
@@ -26,11 +27,12 @@ export function registerSavedViews(http: Http, app: App, h: Helpers) {
     instanceAdmin: () => { h.instanceAdmin(c) },
   })
   const str = (v: unknown) => (typeof v === 'string' && v ? v : undefined)
-  /** scope, dataset and dryRun from the query string, else from the body. */
-  const place = (c: Context<Env>, b?: Record<string, unknown>) => ({
-    scope: c.req.query('scope') || str(b?.scope), dataset: c.req.query('dataset') || str(b?.dataset),
-    dryRun: h.bool(c.req.query('dryRun')) || b?.dryRun === true,
-  })
+  /** scope, dataset and dryRun from the query string, else from the body. A place the session does not open is refused here. */
+  const place = (c: Context<Env>, b?: Record<string, unknown>) => {
+    const scope = c.req.query('scope') || str(b?.scope)
+    assertScopeOpen(app, c.get('principal'), scope)
+    return { scope, dataset: c.req.query('dataset') || str(b?.dataset), dryRun: h.bool(c.req.query('dryRun')) || b?.dryRun === true }
+  }
   const nostore = (c: Context<Env>) => c.header('Cache-Control', 'private, no-store')
   const save = async (c: Context<Env>, id?: string) => {
     const kind = viewKind(c.req.param('kind'))
