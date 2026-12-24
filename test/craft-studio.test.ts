@@ -60,6 +60,7 @@ test('starters: four that fit the project and the tools of the person', () => {
   assert.ok(!labels({ scope: 'project', tools: [], project: 'content' }).includes('Extend the content model'), 'nothing the person cannot do')
   for (const scope of ['project', 'instance']) for (const tools of [all, []]) for (const project of ['empty', 'types', 'content']) {
     if (scope === 'project' && project === 'empty' && !tools.length) continue // nothing to build with and nothing to read
+    for (const s of craftStarters({ scope, tools, project } as Any)) assert.match(s.text, /\.$/, `${s.label}: a whole sentence on the card`)
     assert.equal(craftStarters({ scope, tools, project } as Any).length, 4, `${scope} ${project} ${tools.length}`)
   }
 })

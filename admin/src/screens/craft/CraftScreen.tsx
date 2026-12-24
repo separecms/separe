@@ -196,7 +196,7 @@ function Start({ scope, status, onPick, children }: { scope: AssistantScope; sta
               <li key={s.label}>
                 <button type="button" onClick={() => onPick(s.draft)} data-testid="craft-starter" className="flex h-full w-full flex-col rounded-xl border px-4 py-3 text-left transition-colors outline-none hover:border-ring/40 hover:bg-muted/50 focus-visible:ring-2 focus-visible:ring-ring/50">
                   <span className="block text-sm font-medium">{s.label}</span>
-                  <span className="mt-0.5 line-clamp-2 text-xs leading-relaxed text-muted-foreground">{s.draft.trim()}</span>
+                  <span className="mt-0.5 line-clamp-2 text-xs leading-relaxed text-muted-foreground">{s.text}</span>
                 </button>
               </li>
             ))}

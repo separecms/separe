@@ -16,7 +16,7 @@ import type { CraftPlan } from './craft'
 /** TES-1000: which screen a conversation belongs to: the side panel, or Craft (the full screen for longer work). */
 export type AssistantSurface = 'assistant' | 'craft'
 /** TES-1000: may a person speak a message here: the server's transcription model, or why there is none. */
-export type VoiceStatus = { available: true; maxSeconds: number } | { available: false; reason?: string }
+export type VoiceStatus = { available: true; maxSeconds: number } | { available: false; reason: { code: string; message: string; hint?: string } }
 
 export interface AssistantStatus {
   available: boolean

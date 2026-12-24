@@ -167,7 +167,10 @@ export function useAssistantChat({ status, scope, conversationId: convId, setCon
     if (surface !== 'craft' && conv.error instanceof ApiError && conv.error.status === 404) { loadedFor.current = null; setConversation(null) }
   }, [conv.error]) // eslint-disable-line react-hooks/exhaustive-deps
   const focus = () => { setTimeout(() => textarea.current?.focus(), 0) }
-  const newChat = () => { abort.current?.abort(); loadedFor.current = null; setConversation(null); setTurns([]); setTotals(null); setTainted(false); setPicked(null); setLive(null); setModePick(null); focus() }
+  const newChat = () => { const at = document.activeElement; abort.current?.abort(); loadedFor.current = null; setConversation(null); setTurns([]); setTotals(null); setTainted(false); setPicked(null); setLive(null); setModePick(null); 
+    // Unless the person is somewhere else already (a control under the message box).
+    setTimeout(() => { const now = document.activeElement; if (!now || now === at || now === document.body) textarea.current?.focus() }, 0)
+  }
   const pick = (id: string) => { loadedFor.current = null; setConversation(id); setPicked(null); setLive(null); setModePick(null); focus() }
   /** TES-770: Send again after a failed turn: the question before it, once. */
   const retry = (t: Turn) => {

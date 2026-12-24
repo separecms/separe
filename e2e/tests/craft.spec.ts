@@ -167,6 +167,7 @@ test('Craft: off, then a request with a plan, its changes applied in one click, 
     const input = page.getByTestId('assistant-input')
     await expect(input).toBeFocused()
     await expect(page.getByTestId('craft-starter')).toHaveCount(4)
+    for (const text of await page.getByTestId('craft-starter').allInnerTexts()) expect(text, 'a whole sentence on the card').toMatch(/\.$/)
     await noOverflow(page)
     await shot(page, 'craft-empty')
     const before = requests.length
