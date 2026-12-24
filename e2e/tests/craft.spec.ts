@@ -40,7 +40,7 @@ const plan = (...status: string[]) => ['set_craft_plan', { title: 'A travel maga
 function mockReply(body: any, res: ServerResponse): unknown[] | null {
   const at = body.messages.findLastIndex((m: any) => m.role === 'user')
   const asked = String(body.messages[at]?.content ?? ''), done = body.messages.slice(at).filter((m: any) => m.role === 'tool').length
-  if (asked.startsWith('[Separe] The person')) return /travel magazine/.test(JSON.stringify(body.messages)) && !done ? calls([plan('done', 'done', 'done')]) : say('Everything is in place. The two articles are drafts, so nothing is public yet.')
+  if (asked.startsWith('[Separe] The person')) return /travel magazine/.test(JSON.stringify(body.messages)) && !done ? calls([plan('done', 'done', 'done')]) : /for our recipes/.test(JSON.stringify(body.messages)) ? say('**Recipes** is there. Continue in it to add recipes, ingredients and first content.') : say('Everything is in place. The two articles are drafts, so nothing is public yet.')
   if (/Build a travel magazine/.test(asked)) {
     if (!done) return calls([plan('doing', 'todo', 'todo')])
     if (done === 1) return calls([

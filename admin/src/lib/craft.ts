@@ -37,6 +37,9 @@ const callTo = (c: HeldCall): CraftChange['to'] => {
   return d ? { dataset: d.dataset, segments: ['content', d.type!, d.id] } : undefined
 }
 
+/** A call without a sentence of its own: the tool, and what it is about ("Create project: Recipes"). */
+const callName = (c: HeldCall) => { const of = c.args.find((a) => a.name === 'name' || a.name === 'title')?.value; return of ? `${c.title}: ${of}` : c.title }
+
 /** Every change of the conversation, oldest first. A proposal that a newer one replaced is left out: the newer one counts. */
 export function changesOf(turns: readonly CraftTurn[], now = Date.now()): CraftChange[] {
   return turns.flatMap((t) => [
@@ -45,7 +48,7 @@ export function changesOf(turns: readonly CraftTurn[], now = Date.now()): CraftC
       // A document or a type that was never made has no page.
       ...(p.created && p.status !== 'applied' ? {} : { to: p.kind === 'schema' ? { dataset: p.dataset, segments: ['schema', p.type] } : { dataset: p.dataset, segments: ['content', p.type, p.documentId] } }),
     })),
-    ...t.steps.flatMap((s) => (s.held ? [s.held] : [])).map((c): CraftChange => ({ id: c.approvalId, title: c.preview?.headline ?? c.title, kind: c.preview?.title && c.preview.title !== c.preview.headline ? c.preview.title : 'Action', state: callState(c, now), to: callTo(c) })),
+    ...t.steps.flatMap((s) => (s.held ? [s.held] : [])).map((c): CraftChange => ({ id: c.approvalId, title: c.preview?.headline ?? callName(c), kind: c.preview?.headline && c.preview.title && c.preview.title !== c.preview.headline ? c.preview.title : 'Action', state: callState(c, now), to: callTo(c) })),
   ])
 }
 

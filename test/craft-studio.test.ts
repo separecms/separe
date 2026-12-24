@@ -20,6 +20,7 @@ test('changes: every proposal and held call once, with its state and where it is
     turn([], [call('ran', { status: 'ran' }), call('no', { status: 'cancelled' }), call('bad', { status: 'failed' }), call('wait')]),
   ], NOW)
   assert.deepEqual(list.map((c) => [c.id, c.state]), [['new', 'waiting'], ['done', 'applied'], ['back', 'undone'], ['late', 'expired'], ['type', 'waiting'], ['ran', 'applied'], ['no', 'discarded'], ['bad', 'failed'], ['wait', 'waiting']])
+  assert.deepEqual(changesOf([turn([], [call('p', { tool: 'create_project', title: 'Create project', args: [{ name: 'name', value: 'Blog' }] }), call('h', { preview: { headline: 'Invites Eva', title: 'Invite member' } })])], NOW).map((c) => [c.title, c.kind]), [['Create project: Blog', 'Action'], ['Invites Eva', 'Invite member']])
   assert.equal(list[0].to, undefined, 'a document that is not made yet has no page')
   assert.deepEqual(list[1].to, { dataset: 'production', segments: ['content', 'post', 'doc-done'] })
   assert.deepEqual(list.map((c) => c.kind).slice(0, 5), ['New Post', 'New Post', 'Post', 'Post', 'Content model'])
