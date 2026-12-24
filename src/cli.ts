@@ -142,6 +142,7 @@ switch (cmd) {
   case 'tokens': await done(await (await import('./cli/tokens.ts')).tokensCli(rest)) // 0.17: was token
   case 'embeds': await done(await (await import('./cli/embeds.ts')).embedsCli(rest)) // WS-G (TES-179)
   case 'typegen': await done(await (await import('../sdk/cli/typegen.ts')).typegenCli(rest)) // moved to sdk/cli/typegen.ts (AA)
+  case 'graphql': await done(await (await import('../sdk/cli/graphql.ts')).graphqlCli(rest)) // TES-756: schema
   case 'documents': await done(await (await import('../sdk/cli/documents.ts')).documentsCli(rest)) // 0.17: validate, query, get
   case 'schema': await done(await (await import('../sdk/cli/schema.ts')).schemaCli(rest)) // WS-A (TES-002): diff, deploy, pull
   case 'deploy': await done(await (await import('../sdk/cli/deploy.ts')).deployCli(rest)) // TES-818: schema, settings, automations, dictionary, plugins

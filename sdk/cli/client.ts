@@ -65,6 +65,7 @@ export async function runClient(argv: string[]): Promise<number> {
     case 'deploy': return (await import('./deploy.ts')).deployCli(rest) // TES-818
     case 'pull': return (await import('./deploy.ts')).pullCli(rest) // TES-818
     case 'typegen': return (await import('./typegen.ts')).typegenCli(rest)
+    case 'graphql': return (await import('./graphql.ts')).graphqlCli(rest) // TES-756
     case 'agents': return (await import('./agents.ts')).agentsCli(rest) // TES-818
     case 'login':
     case 'logout':
