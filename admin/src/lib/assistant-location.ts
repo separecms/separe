@@ -62,6 +62,7 @@ function outsideScreen(parts: string[]): { id: string; label: string } | null {
   if (!top || top === 'projects') return { id: 'projects', label: 'Projects' }
   if (top === 'new') return { id: 'new-project', label: 'New project' }
   if (top === 'help') return { id: 'help', label: 'Help' }
+  if (top === 'craft') return { id: 'craft', label: 'Craft' }
   if (top === 'account') { const at = locate(ACCOUNT, a ? [a] : []); return joined(['account', at?.node.id], ['Account', at?.node.label]) }
   if (top === 'instance') {
     if (a === 'organization') { const at = locate(ORGANIZATION, [b ?? 'general']); return joined(['server-admin', 'organization', at?.node.id], ['Server admin', 'Organization', at?.node.label]) }

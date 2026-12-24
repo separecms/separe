@@ -140,8 +140,8 @@ function ChangeRow({ change: c }: { change: SchemaCardChange }) {
   )
 }
 
-export function SchemaProposalCard({ proposal: p, name, href, termsHref, tasksHref, busy, onApply, onDiscard, onRequest, onUndo }: {
-  proposal: Proposal & { schema: SchemaCard }; /** The assistant's name (Do it: who applied it). */ name: string; href: string; termsHref: (taxonomy: string) => string; tasksHref: string; busy: 'apply' | 'discard' | 'request' | 'undo' | null
+export function SchemaProposalCard({ proposal: p, anchor, name, href, termsHref, tasksHref, busy, onApply, onDiscard, onRequest, onUndo }: {
+  proposal: Proposal & { schema: SchemaCard }; /** The card's id on the page (Craft's list of changes goes to it). */ anchor?: string; /** The assistant's name (Do it: who applied it). */ name: string; href: string; termsHref: (taxonomy: string) => string; tasksHref: string; busy: 'apply' | 'discard' | 'request' | 'undo' | null
   onApply: (o: { force: boolean }) => void; onDiscard: () => void; onRequest: () => void; onUndo: () => void
 }) {
   const card = p.schema
@@ -156,7 +156,7 @@ export function SchemaProposalCard({ proposal: p, name, href, termsHref, tasksHr
     onApply({ force: card.forceRequired })
   }
   return (
-    <section className="rounded-lg border bg-card p-3 shadow-xs" aria-label={`Schema change: ${p.title}`} data-testid="assistant-schema-proposal" data-status={p.undone ? 'undone' : p.status} data-auto={p.auto} data-owner={card.owner}>
+    <section id={anchor} tabIndex={anchor ? -1 : undefined} className="rounded-lg border bg-card p-3 shadow-xs outline-none" aria-label={`Schema change: ${p.title}`} data-testid="assistant-schema-proposal" data-status={p.undone ? 'undone' : p.status} data-auto={p.auto} data-owner={card.owner}>
       <header className="mb-2 flex min-w-0 items-start gap-2">
         <Shapes className="mt-0.5 size-4 shrink-0 text-muted-foreground" aria-hidden />
         <div className="min-w-0 flex-1">

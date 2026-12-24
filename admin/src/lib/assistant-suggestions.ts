@@ -92,8 +92,52 @@ export function suggestionsFor(l: AssistantLocation, c: SuggestionContext): stri
   return theirs(c.role === 'instance_admin' ? SERVER.at(-1)!.ideas(l, c) : MEMBER_DEFAULT)
 }
 
+// ------------------------------------------------------------------------------------------------ Craft (TES-1000)
+
+/** A way to begin in Craft: a short label and what it does (the card), and the text it puts into the composer, often open at the end for the person to finish. */
+export interface Starter { label: string; text: string; draft: string }
+export interface CraftContext extends Pick<SuggestionContext, 'scope' | 'tools'> {
+  /** `empty`: no document types yet; `types`: types without documents; `content`: both. */
+  project?: 'empty' | 'types' | 'content'
+}
+type StarterRule = Starter & { tool?: string; when?: NonNullable<CraftContext['project']>[] }
+const STARTERS: Record<SuggestionContext['scope'], StarterRule[]> = {
+  project: [
+    { when: ['empty'], tool: SCHEMA, label: 'Build a blog', text: 'Posts with an author, categories and a cover image, and three sample drafts.', draft: 'Build a blog: posts with an author, categories and a cover image. Write three sample drafts about ' },
+    { when: ['empty'], tool: SCHEMA, label: 'Build a company website', text: 'Pages made of sections, your team, references and a contact form.', draft: 'Build the content of a company website: pages made of sections, our team, references and a contact form. We are ' },
+    { when: ['empty'], tool: SCHEMA, label: 'Build a handbook', text: 'Pages in a tree, each with an owner and a review date.', draft: 'Build a handbook for our team: pages in a tree, with an owner and a review date. It should cover ' },
+    { when: ['empty'], tool: SCHEMA, label: 'Describe your own', text: 'Say what you want to manage, and Craft proposes the content model.', draft: 'I want to manage this content: ' },
+    { when: ['types', 'content'], tool: SCHEMA, label: 'Extend the content model', text: 'Add types and fields that fit the ones you have.', draft: 'Look at the content model and extend it. We also need ' },
+    { when: ['types', 'content'], tool: CREATE, label: 'Write new content', text: 'Drafts in the types you have, for you to read and publish.', draft: 'Write drafts for ' },
+    { when: ['types', 'content'], label: 'Review the project', text: 'What to improve in the content model, the content and the settings.', draft: 'Review this project: the content model, the content and the settings. List what to improve, the most important first.' },
+    { when: ['content'], tool: EDIT, label: 'Tidy up the content', text: 'Find empty fields, missing descriptions and old information, and fix them.', draft: 'Find documents with empty fields, missing descriptions or old information, make a plan and propose the fixes.' },
+    { when: ['content'], tool: ALT_TEXT, label: 'Describe the images', text: 'Write alt text for the images that have none.', draft: 'Find images without alt text and write it for them.' },
+    { when: ['types', 'content'], label: 'Explain the content model', text: 'The types, what they are for and how they connect.', draft: 'Explain the content model of this project: the types, what they are for and how they connect.' },
+    { when: ['content'], label: 'Find gaps', text: 'Documents with empty fields or no description, by type.', draft: 'Which documents have empty fields or no description? Group them by type.' },
+    { when: ['empty', 'types'], label: 'Plan the project', text: 'Talk through what you need before anything is built.', draft: 'Help me plan this project before we build it. It is for ' },
+    { label: 'Learn what is possible', text: 'What you can build here, and a good first step.', draft: 'What can I build in this project, and what would you start with?' },
+  ],
+  instance: [
+    { tool: 'create_project', label: 'Create a project', text: 'Say what it is for, and continue in it when it is there.', draft: 'Create a new project for ' },
+    { tool: STATUS, label: 'Check this server', text: 'Health, backups, email and updates, with what to fix first.', draft: 'Check this server: health, backups, email and updates. Tell me what to fix first.' },
+    { tool: SETTINGS, label: 'Set up my organization', text: 'Look at its settings and suggest what to change.', draft: 'Look at the settings of my organization and suggest what to change. We are ' },
+    { tool: MEMBERS, label: 'Review who has access', text: 'People and roles in your organization and its projects.', draft: 'List who has access to my organization and its projects, with their roles, and point out what looks wrong.' },
+    { tool: 'list_ai_models', label: 'Review the AI setup', text: 'The models of this server, and what to change.', draft: 'Look at the AI models of this server and suggest what to change.' },
+    { label: 'Choose where to start', text: 'Your projects, and what you can do in each of them.', draft: 'Which projects can I open, and what can I do in each of them?' },
+    { label: 'Learn what is possible', text: 'What you can build with Separe, for what you need.', draft: 'What can I build with Separe? I need ' },
+    { label: 'Connect a website', text: 'The steps to show the content of a project on your site.', draft: 'How do I connect a website to a project? It is made with ' },
+    { label: 'Connect an AI agent', text: 'Let your own AI agent work with Separe.', draft: 'How do I connect an AI agent to Separe? I use ' },
+  ],
+}
+
+/** The four starters of an empty Craft conversation: what fits the project now and what the person's tools can do. */
+export function craftStarters(c: CraftContext): Starter[] {
+  const has = new Set(c.tools)
+  return STARTERS[c.scope].filter((s) => (!s.tool || has.has(s.tool)) && (!s.when || s.when.includes(c.project ?? 'content'))).slice(0, 4).map(({ label, text, draft }) => ({ label, text, draft }))
+}
+
 /** Every tool a question names (test/ai-new-user.test.ts: each exists, so a renamed tool does not silently hide one). */
 export const suggestionTools = (): string[] => {
   const l = { path: '/', screen: { id: '', label: '' } } as AssistantLocation, c: SuggestionContext = { scope: 'project', tools: [] }
-  return [...new Set([...PROJECT, ...SERVER, ...OUTSIDE].flatMap((r) => r.ideas(l, c)).flatMap((i) => (i && typeof i !== 'string' ? [i.tool] : [])))]
+  return [...new Set([...PROJECT, ...SERVER, ...OUTSIDE].flatMap((r) => r.ideas(l, c)).flatMap((i) => (i && typeof i !== 'string' ? [i.tool] : [])).concat(Object.values(STARTERS).flat().flatMap((s) => s.tool ?? [])))]
 }

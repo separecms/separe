@@ -9,10 +9,10 @@ const { sidebarTools } = await studioModule('lib/tools')
 const role = (perms: string[], admin = false) => ({ perms: new Set(admin ? ['admin'] : perms), can: (x: string) => admin || perms.includes(x) })
 
 test('role defaults: editor, developer and admin, fixed by permissions', () => {
-  assert.deepEqual(sidebarTools(role(['content:read', 'content:write'])), ['content', 'media', 'inbox'], 'editor')
-  assert.deepEqual(sidebarTools(role(['content:read'])), ['content', 'media', 'inbox'], 'viewer and contributor')
-  assert.deepEqual(sidebarTools(role(['content:read', 'content:write', 'schema:write'])), ['content', 'media', 'inbox', 'schema', 'query'], 'developer')
-  assert.deepEqual(sidebarTools(role([], true)), ['content', 'media', 'releases', 'inbox', 'activity'], 'admin')
+  assert.deepEqual(sidebarTools(role(['content:read', 'content:write'])), ['content', 'media', 'craft', 'inbox'], 'editor')
+  assert.deepEqual(sidebarTools(role(['content:read'])), ['content', 'media', 'craft', 'inbox'], 'viewer and contributor')
+  assert.deepEqual(sidebarTools(role(['content:read', 'content:write', 'schema:write'])), ['content', 'media', 'craft', 'inbox', 'schema', 'query'], 'developer')
+  assert.deepEqual(sidebarTools(role([], true)), ['content', 'media', 'releases', 'craft', 'inbox', 'activity'], 'admin')
   // Activity is no default without admin, even with activity:read; it stays in More.
   assert.ok(!sidebarTools(role(['content:read', 'activity:read'])).includes('activity'))
 })

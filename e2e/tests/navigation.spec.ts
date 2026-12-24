@@ -173,7 +173,7 @@ test.describe('sidebar', () => {
     // An admin's tools (TES-779): Content, Media, Releases, Inbox, Activity.
     const rows = await rowsOf(nav)
     expect(rows[0]).toBe('dashboard')
-    expect(rows).toEqual(['dashboard', 'content', 'media', 'releases', 'inbox', 'activity', 'more'])
+    expect(rows).toEqual(['dashboard', 'content', 'media', 'releases', 'craft', 'inbox', 'activity', 'more'])
     // The demo's pins (TES-779): Presentation, Translations and Submissions under Pinned.
     if (!isPhone(page)) await expect(nav.getByTestId('nav-pinned').getByRole('link')).toHaveText([/^Presentation/, /^Translations/, /^Submissions/])
     await expect(nav.locator('[data-nav="settings"]')).toBeVisible()
@@ -217,7 +217,7 @@ test.describe('sidebar', () => {
     await expect(page).toHaveURL(/\/production\/trash$/)
     const row = nav.getByTestId('nav-open-tool').locator('[data-nav="trash"]')
     await expect(row).toHaveAttribute('aria-current', 'page')
-    expect(await rowsOf(nav)).toEqual(['dashboard', 'content', 'media', 'releases', 'inbox', 'activity', 'trash', 'more'])
+    expect(await rowsOf(nav)).toEqual(['dashboard', 'content', 'media', 'releases', 'craft', 'inbox', 'activity', 'trash', 'more'])
     // Every page header: the breadcrumb, then the <h1>, then the tabs.
     const crumb = page.getByTestId('page-breadcrumb')
     await expect(crumb.getByTestId('crumb-project')).toBeVisible()
@@ -316,7 +316,7 @@ test.describe('sidebar', () => {
     })
     await page.goto(studio('/content'))
     const nav = await projectNav(page)
-    expect(await rowsOf(nav)).toEqual(['dashboard', 'content', 'media', 'inbox', 'more'])
+    expect(await rowsOf(nav)).toEqual(['dashboard', 'content', 'media', 'craft', 'inbox', 'more'])
     const more = await openMore(page)
     const insights = more.getByRole('group', { name: 'Insights', exact: true })
     await expect(insights.getByRole('link', { name: 'SEO', exact: true })).toBeVisible() // plugin tools loaded

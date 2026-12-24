@@ -28,11 +28,11 @@ const callOf = (c: HeldCall) => Object.fromEntries(c.args.map((a) => { if (/^[[{
 /** "Ran" and the call's outcome in plain words (no internal ids). */
 export const ranText = (result?: string | null) => { const r = result ? plainResult(result) : ''; return r && r !== 'Done' ? `Ran: ${r}` : 'Ran' }
 
-export function CallCard({ call: c, to, dataset, onNavigate, busy, appliesFirst = [], secrets, onRun, onCancel }: { call: HeldCall; /** TES-933: links to the documents it acts on, in the dataset the Studio shows */ to?: To; dataset?: string; onNavigate?: () => void; busy: 'run' | 'cancel' | null; /** TES-931: proposed changes to the documents it publishes, still undecided: Run applies them first */ appliesFirst?: Proposal[]; secrets?: { path: string; value: string }[]; onRun: () => void; onCancel: () => void }) {
+export function CallCard({ call: c, anchor, to, dataset, onNavigate, busy, appliesFirst = [], secrets, onRun, onCancel }: { call: HeldCall; /** The card's id on the page (Craft's list of changes goes to it). */ anchor?: string; /** TES-933: links to the documents it acts on, in the dataset the Studio shows */ to?: To; dataset?: string; onNavigate?: () => void; busy: 'run' | 'cancel' | null; /** TES-931: proposed changes to the documents it publishes, still undecided: Run applies them first */ appliesFirst?: Proposal[]; secrets?: { path: string; value: string }[]; onRun: () => void; onCancel: () => void }) {
   const Icon = c.destructive ? ShieldAlert : Wrench
   const pending = c.status === 'pending'
   return (
-    <section className={cn('rounded-lg border bg-card p-3 shadow-xs', pending && c.destructive && 'border-destructive/40')} aria-label={`${pending ? 'Waiting for your click' : 'Call'}: ${callHeadline(c.preview, c.title)}`}
+    <section id={anchor} tabIndex={anchor ? -1 : undefined} className={cn('rounded-lg border bg-card p-3 shadow-xs outline-none', pending && c.destructive && 'border-destructive/40')} aria-label={`${pending ? 'Waiting for your click' : 'Call'}: ${callHeadline(c.preview, c.title)}`}
       data-testid="assistant-call" data-status={c.status} data-tool={c.tool}>
       <header className="flex min-w-0 items-start gap-2">
         <Icon className={cn('mt-0.5 size-4 shrink-0', c.destructive ? 'text-destructive' : 'text-muted-foreground')} aria-hidden />

@@ -10,7 +10,7 @@ import { useEffect, useMemo, useRef, useState, type ComponentType, type ReactNod
 import { useNavigate } from 'react-router'
 import { keepPreviousData, useQuery, useQueryClient } from '@tanstack/react-query'
 import { ListChecks, BookOpen, Building2, Compass, Database, FilePlus2, FileText, FolderKanban, Globe, History, Inbox, KeyRound, Keyboard, Layers2, Loader2,
-  Contrast, Moon, Palette as PaletteIcon, PanelLeftClose, PanelLeftOpen, Search, Settings2, ShieldCheck, Sparkles, Sun, Upload, UserPlus, UserRound, Webhook, Workflow, FileArchive, LayoutTemplate, MessageSquarePlus, NotebookPen } from 'lucide-react'
+  Contrast, Hammer, Moon, Palette as PaletteIcon, PanelLeftClose, PanelLeftOpen, Search, Settings2, ShieldCheck, Sparkles, Sun, Upload, UserPlus, UserRound, Webhook, Workflow, FileArchive, LayoutTemplate, MessageSquarePlus, NotebookPen } from 'lucide-react'
 import { tasksTo } from '@/lib/inbox'
 import { pagesSidebarStore } from '@/lib/pagesSidebar'
 import { PrivateIcon } from '@/components/app/Private'
@@ -57,7 +57,8 @@ import { Marked } from './Marked'
 import { paletteQuery, paletteStore, runAutomationStore, shortcutsSheetStore } from './CommandPalette'
 import { paletteAutomations, useAutomations } from '@/lib/automations' // TES-491
 import { openItemsImport } from '@/components/items/store' // TT
-import { INSTANCE_SCOPE, assistantShown, openAssistant, useAssistantScope, useAssistantStatus } from '@/lib/assistant' // 0.37 (TES-373)
+import { INSTANCE_SCOPE, assistantShown, craftStore, openAssistant, useAssistantScope, useAssistantStatus } from '@/lib/assistant' // 0.37 (TES-373)
+import { craftPath, useCraftOn } from '@/lib/assistant-craft' // TES-1000
 import { adminDestinations, useAdminNav } from '@/screens/instance/nav' // 0.37 (TES-376)
 import { instanceSettingsPath, useInstancePluginSettings } from '@/lib/plugin-settings' // 2026-11-17
 import { orgSettingsPath, showOrgSwitcher, useCurrentOrg } from '@/lib/organizations' // TES-416
@@ -204,7 +205,8 @@ function ProjectSource({ open, search, children }: { open: boolean; search: stri
 
   const structure = useStructureDestinations(open)
   const assist = useAssistantStatus(useAssistantScope(), open) // 0.37 (TES-373): "Ask <assistant>" when this person may use it
-  const assistName = assistantShown(assist.data) ? assist.data.name : null
+  const inCraft = craftStore.use().open // TES-1000: a question goes to Craft's message box then
+  const assistName = assistantShown(assist.data) ? (inCraft ? 'Craft' : assist.data.name) : null
   const canAsk = !!assist.data?.available // TES-934: a paused assistant opens (its conversations), but takes no question
   const settingsPlaces = useSettingsPlaces(open)
   const toolGroups = useProjectTools()
@@ -408,8 +410,12 @@ function Palette({ open, search, setSearch, project }: { open: boolean; search: 
   const instanceHelp: Row[] = project ? [] : [{ value: 'go:help', label: 'Help', icon: BookOpen, hint: 'Guides and reference', kind: 'Page', keywords: 'documentation docs guides', run: () => go('/help') }]
   // TES-781: outside a project, "Ask <assistant>" opens the assistant of the server (when this person may use it).
   const outsideAssist = useAssistantStatus(INSTANCE_SCOPE, open && !project)
-  const outsideName = !project && assistantShown(outsideAssist.data) ? outsideAssist.data.name : null
-  const instanceAsk: Row[] = outsideName ? [{ value: 'action:assistant', label: `Ask ${outsideName}`, icon: Sparkles, hint: 'The AI assistant', shortcut: 'assistant' as const, kind: 'Assistant', keywords: 'ai assistant chat ask help server setup', run: () => run(() => openAssistant()) }] : []
+  const inCraft = craftStore.use().open
+  const outsideName = !project && assistantShown(outsideAssist.data) ? (inCraft ? 'Craft' : outsideAssist.data.name) : null
+  const craftOn = useCraftOn(INSTANCE_SCOPE)
+  const instanceAsk: Row[] = outsideName ? [
+    ...(craftOn ? [{ value: 'go:craft', label: 'Craft', icon: Hammer, hint: 'Set up projects, organizations and this server in a conversation with the AI', kind: 'Assistant', keywords: 'ai chat build create project setup', run: () => go(craftPath(INSTANCE_SCOPE)) }] : []),
+    { value: 'action:assistant', label: `Ask ${outsideName}`, icon: Sparkles, hint: 'The AI assistant', shortcut: 'assistant' as const, kind: 'Assistant', keywords: 'ai assistant chat ask help server setup', run: () => run(() => openAssistant()) }] : []
   const instanceAskDraft: Row[] = outsideName && outsideAssist.data?.available && q.length > 2 ? [{ value: 'action:assistant-ask', label: `Ask ${outsideName}: “${q.slice(0, 60)}”`, icon: Sparkles, kind: 'Assistant', run: () => run(() => openAssistant({ draft: q })) }] : []
   // Search: static destinations are ranked here; documents and Help docs come from the server.
   // TES-891: "new page", "write a note": what can be created comes first when the search asks for it, else with the actions.

@@ -14,9 +14,10 @@ import { confirmDialog } from '@/components/app/confirm'
 
 const BASE = '/admin'
 
+const DEFAULT_TITLE = 'Leave without saving?'
 const DEFAULT_MESSAGE = 'Your changes on this page are not saved yet. Leave without saving?'
 // One guard for the page, however many dirty forms it holds: the message of the newest one is asked.
-const dirtyForms = new Set<{ message: string; within: boolean }>()
+const dirtyForms = new Set<{ message: string; within: boolean; title: string }>()
 let asking = false
 /** Set while a navigation the person confirmed (or the guard's own step back) passes through. */
 let passing = false
@@ -24,8 +25,8 @@ let passing = false
 const ask = (): Promise<boolean> => {
   if (asking) return Promise.resolve(false)
   asking = true
-  const message = [...dirtyForms].at(-1)?.message ?? DEFAULT_MESSAGE
-  return confirmDialog({ title: 'Leave without saving?', description: message, confirmLabel: 'Leave', destructive: true }).then((ok) => { asking = false; return ok })
+  const { title, message } = [...dirtyForms].at(-1) ?? { title: DEFAULT_TITLE, message: DEFAULT_MESSAGE }
+  return confirmDialog({ title, description: message, confirmLabel: 'Leave', destructive: true }).then((ok) => { asking = false; return ok })
 }
 const pass = (go: () => void) => { passing = true; try { go() } finally { setTimeout(() => { passing = false }, 0) } }
 
@@ -100,10 +101,11 @@ if (typeof window !== 'undefined') {
  * While `dirty`, leaving asks first. `within`: the form keeps its changes while only the query string of the page changes
  * (a page with views at one path, whose state lives above them), so such a step does not ask.
  */
-export function useUnsavedChangesGuard(dirty: boolean, message = DEFAULT_MESSAGE, { within = false }: { within?: boolean } = {}) {
+export function useUnsavedChangesGuard(dirty: boolean, message = DEFAULT_MESSAGE, { within = false, title = DEFAULT_TITLE }: { within?: boolean; /** Of the question, when the work at risk is not a form. */ title?: string } = {}) {
   const navigate = useNavigate()
-  const entry = useRef({ message, within })
+  const entry = useRef({ message, within, title })
   entry.current.message = message
+  entry.current.title = title
   useEffect(() => {
     if (!dirty) return
     const mine = entry.current

@@ -18,6 +18,10 @@ If a post is open, the assistant knows about it. You see its name above the text
 
 The paper clip adds an image, a PDF or a text file.
 
+The microphone writes down what you say. Read it, then press Enter.
+
+For bigger work with many steps, use [Craft](craft.md).
+
 ## Use what it suggests
 
 The assistant shows the old text in red and the new text in green.

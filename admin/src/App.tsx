@@ -46,6 +46,7 @@ const AcceptInvite = named(() => import('@/screens/Auth'), 'AcceptInvite')
 const ForgotPassword = named(() => import('@/screens/Auth'), 'ForgotPassword')
 const ResetPassword = named(() => import('@/screens/Auth'), 'ResetPassword')
 const ConfirmEmail = named(() => import('@/screens/Auth'), 'ConfirmEmail')
+const CraftOutsidePage = named(() => import('@/screens/craft/CraftScreen'), 'CraftOutsidePage') // TES-1000
 const OutsideInboxPage = named(() => import('@/screens/inbox/OutsideInbox'), 'OutsideInboxPage') // TES-890
 const ProjectsPage = named(() => import('@/screens/Projects'), 'ProjectsPage')
 const OrgHomePage = named(() => import('@/screens/organizations/OrgHome'), 'OrgHomePage') // TES-416
@@ -172,6 +173,7 @@ export function App() {
                 <Route path="/organizations/:oid/settings/:section/:sub/:item?" element={<RequireAuth>{page(<OrgSettingsPage />)}</RequireAuth>} />{/* 0.34: Activity › Archive, Settings */}
                 <Route path="/" element={<RequireAuth><Landing /></RequireAuth>} />
                 <Route path="/inbox" element={<RequireAuth>{page(<OutsideInboxPage />)}</RequireAuth>} />{/* TES-890: agents' calls that wait outside projects */}
+                <Route path="/craft/:conversationId?" element={<RequireAuth>{page(<CraftOutsidePage />)}</RequireAuth>} />{/* TES-1000: Craft for the server, organizations and new projects */}
                 <Route path="/projects" element={<RequireAuth>{page(<ProjectsPage />)}</RequireAuth>} />
                 <Route path="/new" element={<RequireAuth>{page(<NewProjectPage />)}</RequireAuth>} />{/* 0.12 WS-B */}
                 <Route path="/help/*" element={<RequireAuth><InstanceShell bare>{page(<HelpPage />)}</InstanceShell></RequireAuth>} />

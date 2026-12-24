@@ -15,6 +15,8 @@ It only sees and does what you may. A conversation starts with **Ask**: nothing 
 
 Switch a conversation to **Do it** and the assistant makes safe changes itself ([Ask or Do it](#ask-or-do-it)).
 
+For longer work, such as building a content model with its first content, use [Craft](craft.md): the same assistant on a full screen, with a plan and a list of changes. A chat moves there with **More** › **Open in Craft**.
+
 For agents outside the Studio, read [Agent policies, AI actions and Tasks](ai-agents.md). Your own agent can talk to the assistant too ([Ask it from your agent](#ask-it-from-your-agent)).
 
 **On this page**
@@ -251,7 +253,7 @@ Record a message with the microphone, and the server writes it down in the messa
 
 To set it up, an instance admin picks a model for **Server admin › AI › Use for › Transcription**. OpenAI, OpenRouter and OpenAI-compatible connections can turn speech into text; Anthropic cannot. A server without a choice uses the default of its connection ([Models](ai/models.md)).
 
-Your browser opens the microphone only on `https` or on `localhost`.
+Your browser opens the microphone only on `https` or on `localhost`. What happens without a model on the server: [Speak a message](craft.md#speak-a-message).
 
 For your own client: [A spoken message](../reference/http-api/ai.md#a-spoken-message).
 
