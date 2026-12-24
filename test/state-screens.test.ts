@@ -57,6 +57,7 @@ test('the words of each state: a title and one sentence with the next step', () 
   assert.match(missing.description, /“abc123”/)
   assert.match(missing.description, /no access/) // the server answers 404 for a project the person may not open, too
   assert.match(stateCopy('server', { kind: 'project', id: 'p' }).description, /opening this project/)
+  assert.match(stateCopy('server', undefined, { status: 503, code: 'analytics_unavailable' }).description, /content is not affected/)
   // Any other answer keeps the server's own words and hint.
   assert.deepEqual(stateCopy('error', { kind: 'screen' }, { status: 409, message: 'The slug is taken', hint: 'Choose another slug' }), { title: 'The slug is taken', description: 'Choose another slug' })
 })

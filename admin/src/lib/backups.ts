@@ -24,7 +24,7 @@ export interface BackupsView {
   schedule: string
   failingStreak: number
   settings: ServerBackupSettings
-  environment: { backupDir: string; database: string; media: 'local' | 's3'; zstd: boolean; compressionInUse: string; secretKeyIncluded: boolean; s3Local: boolean | null; s3MediaInUse: 'manifest' | 'copy' | null }
+  environment: { backupDir: string; database: string; analytics: 'sqlite' | 'postgres'; media: 'local' | 's3'; zstd: boolean; compressionInUse: string; secretKeyIncluded: boolean; s3Local: boolean | null; s3MediaInUse: 'manifest' | 'copy' | null }
   targets: ServerTarget[]
   kinds: KindSpec[]
   disk: Disk

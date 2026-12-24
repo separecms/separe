@@ -61,7 +61,7 @@ const page = (el: ReactNode) => <Suspense fallback={<FullPageLoading />}>{el}</S
 
 const queryClient = new QueryClient({
   defaultOptions: {
-    queries: { staleTime: 15_000, retry: (n, e) => !(e instanceof ApiError && e.status > 0 && e.status < 500) && n < 2 },
+    queries: { staleTime: 15_000, retry: (n, e) => !(e instanceof ApiError && e.status > 0 && (e.status < 500 || e.code === 'analytics_unavailable')) && n < 2 },
     mutations: { retry: false },
   },
 })

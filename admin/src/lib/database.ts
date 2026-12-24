@@ -15,7 +15,12 @@ export interface SqliteInfo {
 export interface DatabaseFile { name: string; role: 'database' | 'wal' | 'shared memory'; path: string; bytes: number }
 export interface DatabaseInfo {
   id: DbId; label: string; role: string; engine: 'sqlite' | 'postgres'; exists: boolean; path?: string | null
-  tables: number; rows: number; dataBytes: number; indexBytes: number; bytes: number; files: DatabaseFile[]; sqlite?: SqliteInfo; error?: string
+  tables: number; rows: number; dataBytes: number; indexBytes: number; bytes: number; files: DatabaseFile[]; sqlite?: SqliteInfo; location?: string; error?: string
+}
+/** Where the analytics are and whether they can be stored now. `lost`: what did not fit into memory while the database was away, since the server started. */
+export interface AnalyticsStatus {
+  kind: 'sqlite' | 'postgres'; location: string; schema?: string; sharedWithContent?: boolean; available: boolean; since?: string; problem?: { message: string; hint?: string }
+  waiting: { requests: number; logRows: number }; lost: { requests: number; logRows: number }
 }
 export interface PostgresInfo {
   version: string; versionNum: number; database: string; user: string; schema: string; databaseBytes: number; schemaBytes: number; uptimeSeconds: number; startedAt: string | null
@@ -30,6 +35,7 @@ export interface Overview {
   location: { kind: 'sqlite'; file: string; directory: string } | { kind: 'postgres'; url: string; host: string | null; port: number; database: string | null; user: string | null; schema: string; ssl: string | null; passwordSet: boolean }
   postgres?: PostgresInfo | null; postgresError?: string
   databases: DatabaseInfo[]
+  analytics: AnalyticsStatus
   bytes: { databases: number; tables: number; postgresDatabase?: number }
   areas: { id: AreaId; label: string; description: string; tables: number; rows: number; bytes: number; share: number }[]
   /** TES-642: every table with its size, largest first. */

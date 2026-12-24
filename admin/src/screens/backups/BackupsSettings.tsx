@@ -134,6 +134,9 @@ function SettingsForm({ v }: { v: BackupsView }) {
                 Automatic makes a full copy when the bucket is on this server and a list when it is elsewhere. The bucket is {v.environment.s3Local ? 'on this server' : 'elsewhere'}{f.s3Media === 'auto' && v.environment.s3MediaInUse ? `, so backups make ${v.environment.s3MediaInUse === 'copy' ? 'a full copy' : 'a list'}` : ''}.
               </p></div>
           )}
+          {v.environment.analytics === 'postgres' && (
+            <p className="text-sm text-muted-foreground" data-testid="backups-analytics">The analytics are in Postgres and not in the archives. Back them up with the tools of that database, or do without: they are not part of the content.</p>
+          )}
           {/* TES-970: Automatic picks the best this server can do; another choice, set over the API, is said here. */}
           {(own(v.settings.compression) || own(v.settings.projectCompression)) && (
             <p className="text-sm text-muted-foreground" data-testid="backups-compression">
