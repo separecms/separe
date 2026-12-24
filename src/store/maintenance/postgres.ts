@@ -54,6 +54,8 @@ async function connect(url: string, notices: Notice[]): Promise<Client> {
 }
 
 const codeOf = (e: unknown) => String((e as { code?: string }).code ?? '')
+/** The table went meanwhile: the retention of the analytics drops the days of the request log that are over. */
+const GONE = '42P01'
 const messageOf = (e: unknown) => {
   const code = codeOf(e)
   const m = (e as Error).message
@@ -110,6 +112,7 @@ export async function runPostgresAction(job: PgJob, progress: (done: number, tot
       const before = notices.length
       let bad = false
       try { await c.query(sql(t.name)); timeouts = 0 } catch (e) {
+        if (codeOf(e) === GONE) { done++; continue }
         bad = true
         problems.push(`${t.name}: ${messageOf(e)}`)
         timeouts = codeOf(e) === '55P03' ? timeouts + 1 : 0
@@ -181,6 +184,7 @@ async function integrity(c: Client, job: PgJob, list: { oid: number; name: strin
         progress(done++, total, ix.name)
         try { await c.query(`SELECT ${x}.bt_index_check($1::oid::regclass)`, [ix.oid]) } catch (e) {
           if (codeOf(e) === '42501' || codeOf(e) === '42883') throw e
+          if (codeOf(e) === GONE || codeOf(e) === '42704') continue
           problems.push(`Index ${ix.name}: ${messageOf(e)}`)
         }
       }
@@ -212,7 +216,7 @@ async function integrity(c: Client, job: PgJob, list: { oid: number; name: strin
         await c.query('COMMIT')
       } catch (e) {
         await c.query('ROLLBACK').catch(() => { /* gone */ })
-        if (problems.length < MAX_PROBLEMS) problems.push(`Table ${list[i].name}: ${messageOf(e)}`)
+        if (codeOf(e) !== GONE && problems.length < MAX_PROBLEMS) problems.push(`Table ${list[i].name}: ${messageOf(e)}`)
       }
     }
     progress(list.length, list.length, null)

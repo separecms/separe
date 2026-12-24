@@ -28,9 +28,9 @@ export function registerDatabase(http: Http, app: App, h: Helpers) {
   })
 
   // TES-460: maintenance. The list (an `ops` instance token reads it too, like the statistics) and one action.
-  http.get(`${D}/maintenance`, (c) => {
+  http.get(`${D}/maintenance`, async (c) => {
     // Paths and process ids are for instance admins; an `ops` instance token reads the rest.
-    return c.json(maintenanceView(app, { full: admin(c) }))
+    return c.json(await maintenanceView(app, { full: admin(c) }))
   })
 
   http.post(`${D}/maintenance`, { dryRun: true, whilePaused: true }, async (c) => {
@@ -39,7 +39,7 @@ export function registerDatabase(http: Http, app: App, h: Helpers) {
     const p = c.get('principal')
     if (p.kind === 'user' && p.seeAs) throw new SepareError(403, 'see_as_not_allowed', 'Database maintenance is not possible while you see Separe as another user', { hint: 'Exit "See as" and run it as yourself' })
     const b = await h.body<Record<string, unknown>>(c)
-    if (b.dryRun === true) return c.json(planMaintenance(app, b))
+    if (b.dryRun === true) return c.json(await planMaintenance(app, b))
     const { def } = checkMaintenance(app, b)
     if (b.confirm !== true) {
       throw new SepareError(400, 'confirmation_required', `Send confirm: true to run ${def.title.toLowerCase()} on the ${String(b.database ?? 'main')} database`, { hint: 'Run it with dryRun: true first to see the estimate and what stands in the way' })
@@ -47,7 +47,7 @@ export function registerDatabase(http: Http, app: App, h: Helpers) {
     // Heavy actions (full VACUUM, REINDEX, VACUUM FULL): a person confirms it's them; agents, tokens and MCP calls are refused.
     if (def.heavy) await requireStepUp(c, app, h, me, b, { hint: 'Confirm with your password or a two-factor code, or with a link by email. Heavy maintenance is for people in the Studio or the CLI on the server; agents run the light actions' })
     const req = currentRequest()
-    const run = startMaintenance(app, { action: b.action, database: b.database }, { actor: p, via: callScope() ? 'mcp' : req.meta?.().via ?? 'api', ip: req.ip })
+    const run = await startMaintenance(app, { action: b.action, database: b.database }, { actor: p, via: callScope() ? 'mcp' : req.meta?.().via ?? 'api', ip: req.ip })
     const wait = Math.min(MAX_WAIT_S, Math.max(0, Number(b.wait) || 0))
     const out = (wait ? await waitForRun(app, run.id, wait * 1000) : null) ?? run
     return c.json({ run: out }, out.status === 'running' ? 202 : 200)

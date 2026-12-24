@@ -6,9 +6,12 @@
 // The SQL is exported for test/database-inspect.test.ts.
 import { quoteIdent } from '../sql.ts'
 import { iso, num } from './shared.ts'
+import { then, type Awaitable } from '../../analytics/engine.ts'
 
 /** Run native Postgres SQL ($1 placeholders) and return the rows. */
 export type PgQuery = (sql: string, params?: unknown[]) => Record<string, unknown>[]
+/** The same on a connection nobody waits for (the analytics database). */
+export type PgQueryAsync = (sql: string, params?: unknown[]) => Promise<Record<string, unknown>[]>
 
 export const EXACT_ROWS_LIMIT = 100_000
 /** The server's Postgres worker returns booleans as 1/0 (like node:sqlite); other clients as true/'t'. */
@@ -83,12 +86,25 @@ export interface PgTable {
   lastAnalyze: string | null; lastVacuum: string | null; seqScans: number | null; indexScans: number | null
   /** TES-460: held or awaited exclusively (VACUUM FULL): sizes from the catalog's page counts, rows not counted. */
   locked?: boolean
+  /** The request log of the analytics: one table per day, shown as one. */
+  partitions?: number
 }
 
 const later = (a: unknown, b: unknown) => { const x = iso(a), y = iso(b); return !x ? y : !y ? x : x > y ? x : y }
 
-export function pgTables(q: PgQuery): PgTable[] {
-  const rows = q(PG_SQL.tables)
+export function pgTables(q: PgQuery): PgTable[]
+export function pgTables(q: PgQueryAsync): Promise<PgTable[]>
+export function pgTables(q: PgQuery | PgQueryAsync): Awaitable<PgTable[]> {
+  return then(q(PG_SQL.tables), (rows) => {
+    const { tables, small } = readTables(rows)
+    if (!small.length) return tables
+    return then(q(exactCountsSql(small.map((t) => t.name))), (counts) => {
+      for (const r of counts) { const t = small[num(r.i)]; t.rows = num(r.n); t.rowsExact = true }
+      return tables
+    })
+  })
+}
+function readTables(rows: Record<string, unknown>[]): { tables: PgTable[]; small: PgTable[] } {
   const tables = rows.map((r) => {
     const est = num(r.reltuples) >= 0 ? num(r.reltuples) : num(r.n_live_tup)
     return {
@@ -99,9 +115,5 @@ export function pgTables(q: PgQuery): PgTable[] {
   })
   // Exact counts for every table the statistics call small (and those never analyzed, reltuples = -1), in one round trip.
   // Never for a locked table: COUNT(*) would wait for its lock.
-  const small = tables.filter((t, i) => !t.locked && num(rows[i].reltuples) < EXACT_ROWS_LIMIT && num(rows[i].n_live_tup) < EXACT_ROWS_LIMIT)
-  if (small.length) {
-    for (const r of q(exactCountsSql(small.map((t) => t.name)))) { const t = small[num(r.i)]; t.rows = num(r.n); t.rowsExact = true }
-  }
-  return tables
+  return { tables, small: tables.filter((t, i) => !t.locked && num(rows[i].reltuples) < EXACT_ROWS_LIMIT && num(rows[i].n_live_tup) < EXACT_ROWS_LIMIT) }
 }

@@ -39,6 +39,10 @@ How to read a slow site: [Reading a slow site](../../../docs/self-hosting/analyt
 4. Webhook ids come from `call_api` `GET /v1/projects/<project>/hooks` (create one first if needed; see [project-settings](project-settings.md#webhooks)).
 5. `call_api` `POST /v1/projects/<project>/analytics/alerts/test` (body `{}`), then ask the user whether the email or webhook arrived. When the project's email does not deliver (dev inbox or server log; see `get_settings { section: "email" }`), say so.
 
+## When reports fail
+
+`503 analytics_unavailable` means that the analytics database does not answer, `analytics_busy` and `analytics_timeout` that the report was too much at once. The content is not affected. An instance admin sees the reason in `get_instance_status { part: "storage" }` ([Storage](backups-and-storage.md#storage)).
+
 ## Settings
 
 `update_settings { section: "analytics", value: { … } }` with `enabled`, `sampleRate` (0–1), `logParams`, `logReads` (false: only writes in the request log), `logAgents` (false: no MCP requests in the request log), `slowQueryMs`. Invalid values return `400 invalid_analytics_settings`; values above the instance's logging limits `400 logging_limit_exceeded`. Client IPs are not set here: they follow section `clientDetails` (`ip`: `truncated`, `hashed` or `none`). Keep the privacy default `logParams: false` unless the user asks otherwise ([Privacy](../../../docs/self-hosting/analytics.md#privacy)).

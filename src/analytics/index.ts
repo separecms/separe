@@ -4,13 +4,20 @@ import type { App } from '../server/context.ts'
 import { toolCallObservers } from '../mcp/registry.ts'
 import { Collector, noteTypes, tagMiddleware } from './collector.ts'
 import { instanceAnalytics } from './settings.ts'
+import { SqliteEngine } from './sqlite/engine.ts'
+import { PostgresEngine } from './postgres/engine.ts'
+import { analyticsPlace } from './target.ts'
 import { firewall } from '../firewall/index.ts'
+import { moduleEnabled } from '../modules.ts'
 
 const services = new WeakMap<App, Collector>()
 
 export function analytics(app: App): Collector {
   let s = services.get(app)
-  if (!s) services.set(app, (s = new Collector(app, instanceAnalytics())))
+  if (!s) services.set(app, (s = new Collector(app, instanceAnalytics(), (o) => {
+    const place = analyticsPlace(app.config)
+    return place.engine === 'postgres' ? new PostgresEngine(o, place) : new SqliteEngine(o)
+  })))
   return s
 }
 
@@ -29,6 +36,8 @@ export function installAnalytics(app: App, http: Hono<any>) {
   http.use('*', tagMiddleware())
   if (!c.opts.enabled) return
   c.startJobs() // TES-679: compaction, alerts and the content snapshot, as jobs of the analytics module
+  // Postgres: the first contact at the start makes the tables, and the status is true before the first request. The server does not wait for it.
+  if (c.engine instanceof PostgresEngine && moduleEnabled(app, 'analytics')) void c.engine.probe()
   if (installed.has(app)) return
   installed.add(app)
   app.content.queryObserver = c.onQuery

@@ -40,7 +40,7 @@ function readPart(app: App, p: Principal, part: Part, a: Obj): Promise<unknown> 
 function line(part: Part, r: Obj): Obj {
   if (part === 'health') return { state: r.summary?.fail ? 'fail' : r.summary?.warn ? 'warn' : 'ok', ...r.summary, problems: (r.checks ?? []).filter((c: Obj) => c.status === 'fail' || c.status === 'warn').map((c: Obj) => c.id) }
   if (part === 'setup') { const items = r.checklist?.items ?? []; return { done: items.filter((i: Obj) => i.done).length, total: items.length, open: items.filter((i: Obj) => !i.done).map((i: Obj) => i.id) } }
-  if (part === 'storage') return { database: r.database?.kind, reachable: r.database?.reachable, media: r.media?.kind }
+  if (part === 'storage') return { database: r.database?.kind, reachable: r.database?.reachable, media: r.media?.kind, analytics: r.analytics?.kind, analyticsAvailable: r.analytics?.available }
   if (part === 'site_address') return { url: r.url, source: r.source, projectHosts: r.projectHosts?.domain ?? null }
   if (part === 'maintenance') return { engine: r.engine, running: r.running ? r.running.action ?? true : null }
   if (part === 'modules') { const m = r.modules ?? []; return { on: m.filter((x: Obj) => x.enabled).map((x: Obj) => x.name), off: m.filter((x: Obj) => !x.enabled).map((x: Obj) => x.name) } }
@@ -55,7 +55,7 @@ registerGlobalToolProvider(({ app, credential: cred, catalog }): GlobalTool[] =>
     name: 'get_instance_status', toolset: 'instance', title: 'Instance status', group: 'instance', perm: 'admin', annotations: { title: 'Instance status', ...ANN.read },
     // The manual of each part is in docs/reference/mcp-tools/instance.md, not in every tools/list.
     description: 'How this Separe server stands (instance admins; ops instance tokens read health, maintenance, modules, database, updates and file_moves). Without part: a summary, one line per part with its state. part returns one in full: ' +
-      'health (the checks of `separe doctor` without outbound calls, each ok, warn, fail or skip with a hint; checks narrows it), setup (what is left of the server setup), storage (database and media storage), ' +
+      'health (the checks of `separe doctor` without outbound calls, each ok, warn, fail or skip with a hint; checks narrows it), setup (what is left of the server setup), storage (database, media storage and the database of the analytics), ' +
       'site_address (address, project hosts, reach probe, being a probe for others: call_api PUT /v1/instance/site-address, …/base-domain, …/reach-probe, …/serve-probe), maintenance (database actions: call_api POST /v1/instance/database/maintenance), modules (on or off for the server and why: update_settings { scope: "instance", section: "modules" }), ' +
       'database (sizes by area and table, migrations, disk; never rows), updates (newer Separe releases from the daily check and the steps to run on the host, such as sudo separe-server upgrade --version v<x> on a Docker server by the install script; the server never updates itself) and file_moves (files that wait to follow their document\'s visibility: call_api POST /v1/instance/file-moves/retry). ' +
       'refresh: true measures the database again, or checks the registry now for updates (an outbound call). A part you may not read answers { error, hint }.',

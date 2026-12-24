@@ -154,8 +154,8 @@ test('TES-555: released steps of the side databases are append-only and numbered
   try {
     g('init', '-q')
     for (const e of ['sqlite', 'postgres']) put(`src/store/${e}/migrations/000_baseline.sql`, 'CREATE TABLE a (id TEXT);\n')
-    const side = 'src/analytics/migrations'
-    put(`${side}/001_baseline.sql`, 'CREATE TABLE IF NOT EXISTS meta (k TEXT PRIMARY KEY, v TEXT NOT NULL);\n')
+    const side = 'src/analytics/migrations', other = 'src/analytics/postgres/migrations'
+    for (const d of [side, other]) put(`${d}/001_baseline.sql`, 'CREATE TABLE IF NOT EXISTS meta (k TEXT PRIMARY KEY, v TEXT NOT NULL);\n')
     g('add', '-A'); g('commit', '-q', '-m', 'v0.90.0'); g('tag', 'v0.90.0')
     assert.deepEqual(run(), [])
     put(`${side}/001_baseline.sql`, 'CREATE TABLE IF NOT EXISTS meta (k TEXT PRIMARY KEY, v TEXT);\n')
@@ -165,6 +165,8 @@ test('TES-555: released steps of the side databases are append-only and numbered
     assert.match(run().join('\n'), /003_gap\.sql: the steps are numbered 001, 002, … without gaps/)
     rmSync(join(dir, side, '003_gap.sql'))
     put(`${side}/002_next.sql`, 'ALTER TABLE meta ADD COLUMN x TEXT;\n')
+    assert.match(run().join('\n'), /different steps: only the first \["002_next\.sql"\]/)
+    put(`${other}/002_next.sql`, 'ALTER TABLE meta ADD COLUMN x TEXT;\n')
     assert.deepEqual(run(), [])
   } finally { rmSync(dir, { recursive: true, force: true }) }
 })

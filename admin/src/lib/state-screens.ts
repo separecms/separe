@@ -48,13 +48,18 @@ export type StateSubject = { kind: 'project'; id: string } | { kind: 'screen' }
 
 export interface StateCopy { title: string; description: string }
 
+/** 5xx answers that are no fault of the whole server, in words of their own. */
+export const SERVER_WORDS: Record<string, StateCopy | undefined> = {
+  analytics_unavailable: { title: 'The analytics database does not answer', description: 'The content is not affected, and requests are still counted. A server admin sees the reason in Server admin › Database & storage.' },
+}
+
 /** The title and the one sentence of a full-page state. */
 export function stateCopy(kind: StateKind, subject: StateSubject = { kind: 'screen' }, error?: unknown): StateCopy {
   const project = subject.kind === 'project'
   switch (kind) {
     case 'offline': return { title: 'You are offline', description: 'Check your internet connection. The Studio tries again by itself when you are back online.' }
     case 'unreachable': return { title: 'Cannot reach the server', description: `The Separe server did not answer${project ? ' while opening this project' : ''}. It may be restarting. The Studio keeps trying; you can also try now.` }
-    case 'server': return { title: 'The server ran into a problem', description: `Separe answered with an error${project ? ' while opening this project' : ''}. Try again in a moment. If it keeps happening, copy the details for your administrator.` }
+    case 'server': return SERVER_WORDS[asError(error).code ?? ''] ?? { title: 'The server ran into a problem', description: `Separe answered with an error${project ? ' while opening this project' : ''}. Try again in a moment. If it keeps happening, copy the details for your administrator.` }
     case 'not_found': return project
       ? { title: 'Project not found', description: `There is no project “${subject.id}” on this server, or you have no access to it. Check the address, or ask an admin of the project to add you.` }
       : { title: 'Not found', description: 'It may have been deleted, or the link is outdated.' }

@@ -248,7 +248,8 @@ test('TES-527: revision history has the same one write path: days and keepLast t
 
 test('personal data never outlives its limit while a module is off: an existing request log is compacted by the idle job', async () => {
   const { Collector } = await import('../src/analytics/collector.ts')
-  const { AnalyticsStore, newBatch } = await import('../src/analytics/store.ts')
+  const { AnalyticsStore } = await import('../src/analytics/sqlite/store.ts')
+  const { newBatch } = await import('../src/analytics/batch.ts')
   const { moduleEnabled } = await import('../src/modules.ts')
   assert.equal(moduleEnabled(app, 'analytics', pid), false, 'analytics is off in this file')
   const c = new Collector(app)
@@ -263,7 +264,7 @@ test('personal data never outlives its limit while a module is off: an existing 
   await c.compactIdle() // the request log's default retention is 7 days
   c.close()
   const after = new AnalyticsStore(file)
-  const rids = after.requests({ project: pid, scope: null }, { limit: 10 }).map((x) => x.requestId)
+  const rids = (await after.requests({ project: pid, scope: null }, { limit: 10 })).map((x) => x.requestId)
   after.close()
   assert.deepEqual(rids, ['new'])
   // A server that never recorded has no file, and the idle job creates none.
