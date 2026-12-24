@@ -81,6 +81,8 @@ export interface TermTreeState {
   /** Partial trees with a search: the server's matches (match: true) plus their ancestors. */
   searchResult: TermNode[] | undefined
   searching: boolean
+  /** Partial trees: the search on the server failed (the loaded levels are still good). */
+  searchError: unknown
   /** Partial trees: the `ids` lookup is running. */
   lookingUp: boolean
   /** Every term known on the client: loaded levels, search results and looked-up ids (chips, crumbs). */
@@ -126,7 +128,7 @@ export function useTermTree(papi: ProjectApi, pid: string, ds: string, tax: stri
     data, partial, isLoading: root.isLoading, error: root.error,
     refetch: () => qc.invalidateQueries({ queryKey: key }),
     loadingLevels: new Set(opened.filter((_, i) => levels[i]?.isLoading)),
-    searchResult: q ? search.data?.terms : undefined, searching: !!q && search.isFetching, lookingUp: ids.length > 0 && lookup.isFetching,
+    searchResult: q ? search.data?.terms : undefined, searching: !!q && search.isFetching, searchError: q ? search.error : null, lookingUp: ids.length > 0 && lookup.isFetching,
     byId,
   }
 }

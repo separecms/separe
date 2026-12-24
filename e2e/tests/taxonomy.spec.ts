@@ -59,6 +59,57 @@ test('taxonomy: a large taxonomy loads one level at a time and filters on the se
   await expect(tree.locator('[role="treeitem"]').first()).toContainText(/Design/)
 })
 
+test('terms field: a failed load says so and offers no new term until the terms are there', async ({ page, api }) => {
+  let fail = true
+  const tree = /\/taxonomies\/production\/topic\?/
+  await page.route(tree, (route) => (fail ? route.fulfill({ status: 503, json: { error: { code: 'unavailable', message: 'The server could not read the terms', hint: 'Try again in a moment' } } }) : route.continue()))
+  const postId = await createDoc(api, 'post', { title: uid('Offline '), publishedAt: '2026-11-02T09:00:00Z', _lang: 'en', topics: ['design'] })
+  await openDoc(page, 'post', postId)
+  await allFields(page)
+  await page.getByRole('combobox', { name: 'Topics', exact: true }).click()
+  await expect(page.getByText('Could not load the topics')).toBeVisible({ timeout: 20_000 })
+  await expect(page.getByText(/^Missing/)).toHaveCount(0) // the picked topic is not called missing
+  const search = page.getByPlaceholder(/Search (topics|or create)/)
+  await search.fill('Design')
+  await expect(page.getByRole('option', { name: /^Create/ })).toHaveCount(0)
+  await expect(page.getByText(/No topics yet/)).toHaveCount(0)
+  // Retry: the terms are there, an existing name is found and only a new one can be created.
+  fail = false
+  await page.getByRole('button', { name: 'Try again' }).click()
+  await expect(page.getByRole('option', { name: /Design/ }).first()).toBeVisible()
+  await expect(page.getByRole('option', { name: /^Create “Design”/ })).toHaveCount(0)
+  await search.fill(uid('Brand new '))
+  await expect(page.getByRole('option', { name: /^Create/ })).toBeVisible()
+})
+
+test('terms field: a large taxonomy offers a new term only after the server searched all of them', async ({ page, api }) => {
+  let mode: 'hold' | 'fail' | 'ok' = 'ok'
+  let release = () => {}
+  await page.route(/\/taxonomies\/production\/topic\?/, async (route) => {
+    const url = new URL(route.request().url())
+    if (url.searchParams.has('fullUpTo')) url.searchParams.set('fullUpTo', '1')
+    if (url.searchParams.has('q') && mode === 'fail') return route.fulfill({ status: 503, json: { error: { code: 'unavailable', message: 'The search is down' } } })
+    if (url.searchParams.has('q') && mode === 'hold') await new Promise<void>((r) => { release = r })
+    await route.continue({ url: url.toString() })
+  })
+  const postId = await createDoc(api, 'post', { title: uid('Large '), publishedAt: '2026-11-02T09:00:00Z', _lang: 'en' })
+  await openDoc(page, 'post', postId)
+  await allFields(page)
+  await page.getByRole('combobox', { name: 'Topics', exact: true }).click()
+  const search = page.getByPlaceholder(/Search or create/)
+  mode = 'hold'
+  await search.fill(uid('Waiting '))
+  await expect(page.getByText('Searching…')).toBeVisible()
+  await expect(page.getByRole('option', { name: /^Create/ })).toHaveCount(0)
+  mode = 'ok'
+  release()
+  await expect(page.getByRole('option', { name: /^Create/ })).toBeVisible()
+  mode = 'fail'
+  await search.fill(uid('Failing '))
+  await expect(page.getByText('Could not load the topics')).toBeVisible({ timeout: 20_000 })
+  await expect(page.getByRole('option', { name: /^Create/ })).toHaveCount(0)
+})
+
 test('categories: a two-level taxonomy; a post\'s categories show their path and the star picks the primary one', async ({ page, api }) => {
   // The tree manager shows the subcategories under their parents.
   await page.goto(studio('/content/collections/category'))

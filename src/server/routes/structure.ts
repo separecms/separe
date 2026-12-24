@@ -80,7 +80,7 @@ export function registerStructure(http: Http, app: App, h: Helpers) {
     return c.json(svc.resolve(ctx, pathOf(c.req.query('path')), { site: c.req.query('site'), inspect: bool(c.req.query('inspect')) }))
   })
   // Preview an unsaved structure (the Settings → Structure editor): admin only, nothing is stored.
-  http.post('/p/:pid/:ver/structure/:dataset/resolve', { whilePaused: true, whileReadOnly: true }, async (c) => {
+  http.post('/p/:pid/:ver/structure/:dataset/resolve', { reads: true }, async (c) => {
     const ctx = ctxOf(c)
     const b = await body(c)
     let structure

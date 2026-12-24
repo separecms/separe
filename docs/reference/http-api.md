@@ -213,6 +213,16 @@ curl -s "$SEPARE/v1/projects/$PROJECT/members?page=2&pageSize=25&sort=email&orde
 
 The MCP list tools that map onto these routes take the same arguments ([MCP tools](mcp-tools.md#paging)).
 
+### POST requests that only read
+
+Some reads send their question in the body, because it is too long for an address. They change nothing, so they answer wherever a `GET` does: in "See as another user" without changes, for a token with an agent policy, in an archived project and while saving is paused for database maintenance. With the session cookie they still need `X-CSRF-Token`; only queries, GraphQL and validation go without it.
+
+- **Documents:** `/p/:projectId/v1/data/query/:dataset`, `…/data/graphql/:dataset`, `…/data/validate/:dataset`, `…/data/doc/:dataset`, `…/data/integrity/:dataset/check`.
+- **Views and search:** `/v1/projects/:projectId/datasets/:dataset/views/:id/rows` and `…/export`, `/p/:projectId/v1/search/:dataset`, `/v1/search`.
+- **Comments, structure and addresses:** `/p/:projectId/v1/comments/:dataset/counts`, `…/structure/:dataset/resolve`, `…/routes/:dataset/urls`.
+- **Downloads as ZIP:** `/p/:projectId/v1/assets/:dataset/zip`, `/v1/projects/:projectId/files/zip`.
+- **Previews and checks of something unsaved:** `/v1/projects/:projectId/schema/types/:name/computed-preview`, `…/schema/typescript/queries`, `…/forms/from-html`, `…/automations/validate`, `…/roles/check`, `…/firewall/test`, `/v1/instance/firewall/test`, `/v1/instance/backups/settings/preview`.
+
 ## Authentication
 
 - **S** (Session cookie): `POST /v1/auth/login` sets `separe_session` (HttpOnly, SameSite=Lax). It ends with the browser, or lasts 30 days with `remember: true` ([Sessions](http-api/accounts.md#sessions)). Every non-GET request authenticated by the cookie must send `X-CSRF-Token` with the `csrfToken` from login or `/v1/auth/me`. Query and validate POSTs are exempt.

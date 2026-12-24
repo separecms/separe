@@ -21,7 +21,13 @@ const ctxOf = (w: Who) => ({ project: app.project(pid), ds: ds(), access: app.id
 const actions = (list: unknown[], o: object = {}, more: object = {}) => call('POST', `${D}/actions/production`, { ...o, body: { actions: list, ...more } })
 const ok = (r: Res) => { assert.equal(r.status, 200, r.text); return r }
 const refused = (r: Res, code: string, status: number) => { assert.equal(r.status, status, r.text); assert.equal(r.json.error.code, code, r.text) }
-const create = async (o: object, id: string, type = 'post', fields: object = {}) => ok(await actions([{ actionType: 'sanity.action.document.create', publishedId: id, attributes: { _type: type, title: id, ...fields } }], o))
+const create = async (o: object, id: string, type = 'post', fields: object = {}) => {
+  const r = ok(await actions([{ actionType: 'sanity.action.document.create', publishedId: id, attributes: { _type: type, title: id, ...fields } }], o))
+  // Two people writing in one millisecond leave open who created the draft, and the server then refuses: the next write comes later.
+  const t = Date.now()
+  while (Date.now() === t) await new Promise((done) => setTimeout(done, 1))
+  return r
+}
 const edit = (o: object, id: string, title: string) => actions([{ actionType: 'sanity.action.document.edit', publishedId: id, patch: { set: { title } } }], o)
 const act = (name: string, id: string, o: object, more: object = {}) => actions([{ actionType: `sanity.action.document.${name}`, publishedId: id, ...more }], o)
 const del = (id: string, o: object, more: object = {}) => act('delete', id, o, more)

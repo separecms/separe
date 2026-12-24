@@ -78,7 +78,7 @@ export function registerMedia(http: Http, app: App, h: Helpers) {
     noStore(c)
     return c.json(await imageWarm(app).request(pctx(c), dry && b && typeof b === 'object' && !Array.isArray(b) ? { ...b, dryRun: true } : b))
   })
-  m.post('/assets/:dataset/zip', async (c) => {
+  m.post('/assets/:dataset/zip', { reads: true }, async (c) => {
     const ctx = pctx(c)
     const b = await body<{ ids?: string[] }>(c)
     const { stream, filename } = lib.zip(ctx, Array.isArray(b.ids) ? b.ids.map(String) : [])

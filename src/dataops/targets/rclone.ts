@@ -5,7 +5,7 @@
 import { mkdtempSync, rmSync, writeFileSync, readFileSync, mkdirSync, renameSync, existsSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, dirname } from 'node:path'
-import { run, type RunResult } from './exec.ts'
+import { redactCredentials, run, type RunResult } from './exec.ts'
 import { SepareError } from '../../lib/errors.ts'
 import { checkKey, roundTripTest, TargetError, type BackupTarget, type ListItem, type PutSource, type TestResult } from './types.ts'
 
@@ -67,9 +67,12 @@ const FAILURES: Failure[] = [
     hint: 'Check that the user may write to the path. Use a path inside the user\'s home (Hetzner Storage Box: e.g. "backups/separe")' },
 ]
 
-/** Turns rclone's stderr into a named error with a hint (secrets never reach stderr: they are in the environment). */
+/**
+ * Turns rclone's stderr into a named error with a hint. The credentials of the typed kinds are in the environment, but
+ * rclone repeats the address of a remote as it is configured, with a user name and password in it: they are hidden.
+ */
 export function rcloneFailure(kind: string, op: string, stderr: string): SepareError {
-  const t = tail(stderr)
+  const t = tail(redactCredentials(stderr))
   const f = FAILURES.find((x) => x.re.test(stderr))
   if (f) return new SepareError(502, f.code, `${kind}: ${f.message} (${op}: ${t})`, { hint: f.hint, details: { kind, op } })
   return new TargetError(kind, `${op} failed: ${t}`)

@@ -66,7 +66,7 @@ export function registerComments(http: Http, app: App, h: Helpers) {
     if (!ids.length) throw badRequest('ids is required: document ids separated by commas', undefined, '?ids=post-1,post-2')
     return c.json({ counts: svc.counts(ctx, ids) })
   })
-  r.post('/comments/:dataset/counts', { whilePaused: true }, async (c) => {
+  r.post('/comments/:dataset/counts', { reads: true }, async (c) => {
     const ctx = cctx(c)
     const b = await object(c, 'Body: { "ids": ["post-1", "post-2"] } (at most 500)')
     if (!Array.isArray(b.ids) || !b.ids.length || !b.ids.every((x) => typeof x === 'string' && x.length <= 200)) throw badRequest('ids is required: an array of document ids', undefined, '{ "ids": ["post-1", "post-2"] }')

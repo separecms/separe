@@ -32,5 +32,5 @@ export function run(bin: string, args: string[], opts: RunOptions = {}): Promise
  * that can reach errors, logs or the Studio (git and rclone stderr echo remote URLs).
  */
 export function redactCredentials(text: string): string {
-  return text.replace(/\b([a-z][a-z0-9+.-]*:\/\/)[^\s/@'"]+@/gi, '$1***@')
+  return text.replace(/\b([a-z][a-z0-9+.-]*:\/\/)[^\s/'"]+@/gi, '$1***@')
 }

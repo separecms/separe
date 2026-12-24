@@ -671,8 +671,9 @@ r.delete('/notes/:dataset/:id', { dryRun: true }, (c) => …)       // the route
 - **`module`:** the optional module the route belongs to, or `'core'`. It comes from the scope the area is registered in. While the module is off the route answers `404 module_disabled`.
 - **`moduleCheck: 'route'`:** the route asks for the module itself, after its permission check (`h.levelCaller` at an organization's level).
 - **`dryRun`:** the route takes `dryRun: true`. `call_api` and `describe_api` offer it, and it needs no approval.
-- **`whilePaused`:** a write method that still answers while saving is paused for database maintenance: a read that takes a body.
-- **`whileReadOnly`:** a write method that is served for an archived project or in a suspended organization: a read that takes a body, or a request that only takes access or work away. It never creates, switches on, extends, widens or moves anything. An organization route also passes `write: 'removes'` to `orgCaller`.
+- **`reads`:** a write method whose handler only reads, with the question in the body (a query, a list of ids, an unsaved definition). It is served like a `GET` where writes are refused: "See as" without changes, a token with an agent policy, an archived project, a database pause. `call_api` treats it as a read. It implies `whilePaused` and `whileReadOnly`. Declare it only after reading the handler: a count, a log entry or a cache is fine. Storing or minting anything, spending AI money and reaching an address outside Separe are not. The review is the list in `test/read-routes.sqlite.test.ts`.
+- **`whilePaused`:** a write method that still answers while saving is paused for database maintenance, because it handles the pause itself.
+- **`whileReadOnly`:** a write method that is served for an archived project or in a suspended organization: a request that only takes access or work away. It never creates, switches on, extends, widens or moves anything. An organization route also passes `write: 'removes'` to `orgCaller`.
 
 The server does not start with a route that has no module, a route registered past `Routes`, or a write route without an agent tier. The tiers stay in one table, `ROUTE_RULES` in `src/auth/agent-boundaries.ts`, so that a reviewer reads all boundaries in one place.
 

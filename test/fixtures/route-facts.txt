@@ -76,7 +76,7 @@ GET /p/:pid/:ver/assets/:dataset/folders/:folderId  tier=open anonymous=401:unau
 PATCH /p/:pid/:ver/assets/:dataset/folders/:folderId  tier=agent dry anonymous=401:unauthorized reader=403:forbidden
 GET /p/:pid/:ver/assets/:dataset/stats  tier=open anonymous=401:unauthorized reader=ok
 POST /p/:pid/:ver/assets/:dataset/warm  tier=agent dry anonymous=401:unauthorized reader=403:forbidden
-POST /p/:pid/:ver/assets/:dataset/zip  tier=agent anonymous=401:unauthorized reader=400:bad_request
+POST /p/:pid/:ver/assets/:dataset/zip  tier=agent reads whilePaused whileArchived anonymous=401:unauthorized reader=400:bad_request
 POST /p/:pid/:ver/assets/files/:dataset  tier=agent anonymous=401:unauthorized reader=403:forbidden
 POST /p/:pid/:ver/assets/images/:dataset  tier=agent anonymous=401:unauthorized reader=403:forbidden
 POST /p/:pid/:ver/assets/import/:dataset  tier=agent anonymous=400:bad_request reader=400:bad_request
@@ -99,16 +99,16 @@ POST /p/:pid/:ver/comments/:dataset/attachments  module=workspace.comments tier=
 DELETE /p/:pid/:ver/comments/:dataset/attachments/:aid  module=workspace.comments tier=agent openedBy=workspace.notes anonymous=401:unauthorized reader=403:comments_forbidden
 GET /p/:pid/:ver/comments/:dataset/attachments/:aid  module=workspace.comments tier=open openedBy=workspace.notes anywhere anonymous=404:comment_attachment_not_found reader=404:comment_attachment_not_found
 GET /p/:pid/:ver/comments/:dataset/counts  module=workspace.comments tier=open openedBy=workspace.notes anonymous=400:bad_request reader=400:bad_request
-POST /p/:pid/:ver/comments/:dataset/counts  module=workspace.comments tier=agent openedBy=workspace.notes whilePaused anonymous=400:bad_request reader=400:bad_request
+POST /p/:pid/:ver/comments/:dataset/counts  module=workspace.comments tier=agent openedBy=workspace.notes reads whilePaused whileArchived anonymous=400:bad_request reader=400:bad_request
 GET /p/:pid/:ver/comments/:dataset/people  module=workspace.comments tier=open openedBy=workspace.notes anonymous=401:unauthorized reader=403:comments_forbidden
 POST /p/:pid/:ver/data/actions/:dataset  tier=agent dry anonymous=401:unauthorized reader=400:bad_request
 GET /p/:pid/:ver/data/backlinks/:dataset/:id  tier=open anonymous=404:not_found reader=404:not_found
 POST /p/:pid/:ver/data/bulk/:dataset  tier=agent dry anonymous=401:unauthorized reader=400:bad_request
-POST /p/:pid/:ver/data/doc/:dataset  tier=agent whilePaused anonymous=400:bad_request reader=400:bad_request
+POST /p/:pid/:ver/data/doc/:dataset  tier=agent reads whilePaused whileArchived anonymous=400:bad_request reader=400:bad_request
 GET /p/:pid/:ver/data/doc/:dataset/:ids  tier=open anonymous=ok reader=ok
 GET /p/:pid/:ver/data/graph/:dataset  tier=open anonymous=401:unauthorized reader=ok
 GET /p/:pid/:ver/data/graphql/:dataset  module=graphql tier=open anonymous=400:bad_request reader=400:bad_request
-POST /p/:pid/:ver/data/graphql/:dataset  module=graphql tier=agent whilePaused whileArchived anonymous=400:bad_request reader=400:bad_request
+POST /p/:pid/:ver/data/graphql/:dataset  module=graphql tier=agent reads whilePaused whileArchived anonymous=400:bad_request reader=400:bad_request
 GET /p/:pid/:ver/data/graphql/:dataset/schema  module=graphql tier=open anonymous=401:graphql_introspection_disabled reader=ok
 GET /p/:pid/:ver/data/history/:dataset/documents/:id  tier=open anonymous=401:unauthorized reader=404:not_found
 GET /p/:pid/:ver/data/history/:dataset/documents/:id/changes  tier=open anonymous=401:unauthorized reader=404:not_found
@@ -116,7 +116,7 @@ GET /p/:pid/:ver/data/history/:dataset/documents/:id/diff  tier=open anonymous=4
 GET /p/:pid/:ver/data/info/:dataset/:id  tier=open anonymous=401:unauthorized reader=404:not_found
 GET /p/:pid/:ver/data/integrity/:dataset  tier=open anonymous=401:unauthorized reader=ok
 GET /p/:pid/:ver/data/integrity/:dataset/:id  tier=open anonymous=401:unauthorized reader=404:not_found
-POST /p/:pid/:ver/data/integrity/:dataset/check  tier=agent whilePaused anonymous=401:unauthorized reader=400:bad_request
+POST /p/:pid/:ver/data/integrity/:dataset/check  tier=agent reads whilePaused whileArchived anonymous=401:unauthorized reader=400:bad_request
 POST /p/:pid/:ver/data/integrity/:dataset/clean  tier=agent dry anonymous=401:unauthorized reader=403:forbidden
 GET /p/:pid/:ver/data/issues/:dataset  tier=open anonymous=401:unauthorized reader=ok
 GET /p/:pid/:ver/data/live/:dataset  tier=open anonymous=ok reader=ok
@@ -124,11 +124,11 @@ POST /p/:pid/:ver/data/mutate/:dataset  tier=agent dry anonymous=401:unauthorize
 GET /p/:pid/:ver/data/presence/:dataset  tier=open anonymous=401:unauthorized reader=ok
 POST /p/:pid/:ver/data/presence/:dataset  tier=agent anonymous=401:unauthorized reader=400:bad_request
 GET /p/:pid/:ver/data/query/:dataset  tier=open anonymous=400:bad_request reader=400:bad_request
-POST /p/:pid/:ver/data/query/:dataset  tier=agent whilePaused whileArchived anonymous=400:bad_request reader=400:bad_request
+POST /p/:pid/:ver/data/query/:dataset  tier=agent reads whilePaused whileArchived anonymous=400:bad_request reader=400:bad_request
 GET /p/:pid/:ver/data/translations/:dataset  tier=open anonymous=401:unauthorized reader=ok
 GET /p/:pid/:ver/data/translations/:dataset/:id  tier=open anonymous=401:unauthorized reader=404:not_found
 POST /p/:pid/:ver/data/upsert/:dataset  tier=agent dry anonymous=401:unauthorized reader=404:not_found
-POST /p/:pid/:ver/data/validate/:dataset  tier=agent whilePaused whileArchived anonymous=401:unauthorized reader=ok
+POST /p/:pid/:ver/data/validate/:dataset  tier=agent reads whilePaused whileArchived anonymous=401:unauthorized reader=ok
 POST /p/:pid/:ver/email/events/:provider  tier=agent anywhere whileArchived anonymous=404:not_found reader=404:not_found
 GET /p/:pid/:ver/feeds/:dataset  module=feeds tier=open anonymous=ok reader=ok
 GET /p/:pid/:ver/feeds/:dataset/at/*  module=feeds tier=open anywhere anonymous=404:feed_not_found reader=404:feed_not_found
@@ -196,16 +196,16 @@ GET /p/:pid/:ver/routes/:dataset/resolve  tier=open anonymous=400:bad_request re
 GET /p/:pid/:ver/routes/:dataset/sitemap  tier=open anonymous=ok reader=ok
 GET /p/:pid/:ver/routes/:dataset/sitemap.xml  tier=open anywhere anonymous=ok reader=ok
 GET /p/:pid/:ver/routes/:dataset/sitemap/pages  tier=open anonymous=ok reader=ok
-POST /p/:pid/:ver/routes/:dataset/urls  tier=agent anonymous=400:bad_request reader=400:bad_request
+POST /p/:pid/:ver/routes/:dataset/urls  tier=agent reads whilePaused whileArchived anonymous=400:bad_request reader=400:bad_request
 GET /p/:pid/:ver/schedules/:dataset  tier=open anonymous=401:unauthorized reader=ok
 POST /p/:pid/:ver/schedules/:dataset  tier=agent anonymous=401:unauthorized reader=403:forbidden
 DELETE /p/:pid/:ver/schedules/:dataset/:id  tier=agent anonymous=401:unauthorized reader=403:forbidden
 GET /p/:pid/:ver/schema.json  tier=open anonymous=401:unauthorized reader=ok
 GET /p/:pid/:ver/search/:dataset  tier=open anonymous=400:bad_request reader=400:bad_request
-POST /p/:pid/:ver/search/:dataset  tier=agent anonymous=400:bad_request reader=400:bad_request
+POST /p/:pid/:ver/search/:dataset  tier=agent reads whilePaused whileArchived anonymous=400:bad_request reader=400:bad_request
 GET /p/:pid/:ver/sites  tier=open anonymous=ok reader=ok
 GET /p/:pid/:ver/structure/:dataset/resolve  tier=open anonymous=401:unauthorized reader=ok
-POST /p/:pid/:ver/structure/:dataset/resolve  tier=agent whilePaused whileArchived anonymous=401:unauthorized reader=ok
+POST /p/:pid/:ver/structure/:dataset/resolve  tier=agent reads whilePaused whileArchived anonymous=401:unauthorized reader=ok
 GET /p/:pid/:ver/taxonomies/:dataset  tier=open anonymous=401:unauthorized reader=ok
 GET /p/:pid/:ver/taxonomies/:dataset/:type  tier=open anonymous=401:unauthorized reader=404:not_found
 GET /p/:pid/:ver/taxonomies/:dataset/:type/export  tier=open anonymous=401:unauthorized reader=404:not_found
@@ -412,7 +412,7 @@ POST /v1/instance/backups/restore/cancel  tier=studio:server-backups anonymous=4
 POST /v1/instance/backups/restore/confirm  tier=studio:server-backups anonymous=401:unauthorized
 POST /v1/instance/backups/run  tier=agent anonymous=401:unauthorized
 PATCH /v1/instance/backups/settings  tier=agent anonymous=401:unauthorized
-POST /v1/instance/backups/settings/preview  tier=agent anonymous=401:unauthorized
+POST /v1/instance/backups/settings/preview  tier=agent reads whilePaused whileArchived anonymous=401:unauthorized
 GET /v1/instance/backups/targets  tier=open anonymous=401:unauthorized
 POST /v1/instance/backups/targets  tier=studio:backup-targets anonymous=401:unauthorized
 DELETE /v1/instance/backups/targets/:id  tier=studio:backup-targets anonymous=401:unauthorized
@@ -466,7 +466,7 @@ POST /v1/instance/firewall/lists/check  module=firewall tier=studio:firewall ano
 GET /v1/instance/firewall/lists/history  module=firewall tier=studio:firewall anonymous=401:unauthorized
 GET /v1/instance/firewall/lists/sources  module=firewall tier=studio:firewall anonymous=401:unauthorized
 PUT /v1/instance/firewall/lists/sources  module=firewall tier=studio:firewall anonymous=401:unauthorized
-POST /v1/instance/firewall/test  module=firewall tier=studio:firewall anonymous=401:unauthorized
+POST /v1/instance/firewall/test  module=firewall tier=studio:firewall reads whilePaused whileArchived anonymous=401:unauthorized
 GET /v1/instance/firewall/traffic  module=firewall tier=studio:firewall anonymous=401:unauthorized
 GET /v1/instance/firewall/traffic/export  module=firewall tier=studio:firewall anonymous=401:unauthorized
 GET /v1/instance/firewall/traffic/facets  module=firewall tier=studio:firewall anonymous=401:unauthorized
@@ -855,7 +855,7 @@ GET /v1/projects/:pid/automations/step-types  module=automations tier=open anony
 GET /v1/projects/:pid/automations/templates  module=automations tier=open anonymous=401:unauthorized reader=403:forbidden
 POST /v1/projects/:pid/automations/templates/:tid  module=automations tier=agent dry anonymous=401:unauthorized reader=403:forbidden
 GET /v1/projects/:pid/automations/trigger-types  module=automations tier=open anonymous=401:unauthorized reader=403:forbidden
-POST /v1/projects/:pid/automations/validate  module=automations tier=agent whilePaused whileArchived anonymous=401:unauthorized reader=403:forbidden
+POST /v1/projects/:pid/automations/validate  module=automations tier=agent reads whilePaused whileArchived anonymous=401:unauthorized reader=403:forbidden
 GET /v1/projects/:pid/backup/kinds  tier=open anonymous=401:unauthorized reader=403:forbidden
 GET /v1/projects/:pid/backup/policy  tier=open anonymous=401:unauthorized reader=403:forbidden
 GET /v1/projects/:pid/backup/schedules  tier=open anonymous=401:unauthorized reader=403:forbidden
@@ -899,8 +899,8 @@ POST /v1/projects/:pid/datasets/:dataset/templates/:id/use  tier=agent dry anony
 PUT /v1/projects/:pid/datasets/:dataset/types/:type/default-template  tier=agent dry anonymous=401:unauthorized reader=403:forbidden
 GET /v1/projects/:pid/datasets/:dataset/types/:type/header  tier=open anonymous=401:unauthorized reader=404:not_found
 PATCH /v1/projects/:pid/datasets/:dataset/types/:type/header  tier=agent dry anonymous=401:unauthorized reader=404:not_found
-POST /v1/projects/:pid/datasets/:dataset/views/:id/export  tier=agent anonymous=401:unauthorized reader=404:view_not_found
-POST /v1/projects/:pid/datasets/:dataset/views/:id/rows  tier=agent anonymous=401:unauthorized reader=404:view_not_found
+POST /v1/projects/:pid/datasets/:dataset/views/:id/export  tier=agent reads whilePaused whileArchived anonymous=401:unauthorized reader=404:view_not_found
+POST /v1/projects/:pid/datasets/:dataset/views/:id/rows  tier=agent reads whilePaused whileArchived anonymous=401:unauthorized reader=404:view_not_found
 DELETE /v1/projects/:pid/datasets/:name  tier=studio:datasets dry anonymous=401:unauthorized reader=403:studio_only
 GET /v1/projects/:pid/datasets/:name  tier=open anonymous=401:unauthorized reader=404:not_found
 PATCH /v1/projects/:pid/datasets/:name  tier=agent dry anonymous=401:unauthorized reader=403:forbidden
@@ -971,7 +971,7 @@ POST /v1/projects/:pid/files/orphans/cleanup  tier=agent|studio:other-files dry 
 POST /v1/projects/:pid/files/orphans/scan  tier=agent anonymous=403:forbidden reader=403:forbidden
 GET /v1/projects/:pid/files/sources  tier=open anonymous=403:forbidden reader=403:forbidden
 GET /v1/projects/:pid/files/usage  tier=open anonymous=403:forbidden reader=403:forbidden
-POST /v1/projects/:pid/files/zip  tier=agent anonymous=400:bad_request reader=400:bad_request
+POST /v1/projects/:pid/files/zip  tier=agent reads whilePaused whileArchived anonymous=400:bad_request reader=400:bad_request
 GET /v1/projects/:pid/firewall  module=firewall tier=studio:firewall anonymous=401:unauthorized reader=403:studio_only
 PATCH /v1/projects/:pid/firewall  module=firewall tier=studio:firewall dry anonymous=401:unauthorized reader=403:studio_only
 DELETE /v1/projects/:pid/firewall/bans  module=firewall tier=studio:firewall anonymous=401:unauthorized reader=403:studio_only
@@ -980,11 +980,11 @@ POST /v1/projects/:pid/firewall/bans  module=firewall tier=studio:firewall anony
 GET /v1/projects/:pid/firewall/events  module=firewall tier=studio:firewall anonymous=401:unauthorized reader=403:studio_only
 POST /v1/projects/:pid/firewall/report  module=firewall tier=agent anonymous=401:unauthorized reader=400:invalid_firewall_report
 GET /v1/projects/:pid/firewall/snapshot  module=firewall tier=agent anonymous=401:unauthorized reader=ok
-POST /v1/projects/:pid/firewall/test  module=firewall tier=studio:firewall anonymous=401:unauthorized reader=403:studio_only
+POST /v1/projects/:pid/firewall/test  module=firewall tier=studio:firewall reads whilePaused whileArchived anonymous=401:unauthorized reader=403:studio_only
 POST /v1/projects/:pid/forms  module=forms tier=agent dry anonymous=401:unauthorized reader=403:forbidden
 GET /v1/projects/:pid/forms/:type  module=forms tier=open anonymous=401:unauthorized reader=404:form_not_found
 PATCH /v1/projects/:pid/forms/:type  module=forms tier=agent dry anonymous=401:unauthorized reader=403:forbidden
-POST /v1/projects/:pid/forms/from-html  module=forms tier=agent anonymous=401:unauthorized reader=400:bad_request
+POST /v1/projects/:pid/forms/from-html  module=forms tier=agent reads whilePaused whileArchived anonymous=401:unauthorized reader=400:bad_request
 GET /v1/projects/:pid/hand-over  tier=open anonymous=401:unauthorized reader=400:bad_request
 POST /v1/projects/:pid/hand-over  tier=studio:members dry anonymous=401:unauthorized reader=403:studio_only
 POST /v1/projects/:pid/history/prune  tier=studio:history dry anonymous=401:unauthorized reader=403:studio_only
@@ -1076,7 +1076,7 @@ GET /v1/projects/:pid/roles  tier=open anonymous=401:unauthorized reader=ok
 POST /v1/projects/:pid/roles  tier=studio:members anonymous=401:unauthorized reader=403:studio_only
 DELETE /v1/projects/:pid/roles/:id  tier=studio:members anonymous=401:unauthorized reader=403:studio_only
 PATCH /v1/projects/:pid/roles/:id  tier=studio:members anonymous=401:unauthorized reader=403:studio_only
-POST /v1/projects/:pid/roles/check  tier=studio:members anonymous=401:unauthorized reader=403:studio_only
+POST /v1/projects/:pid/roles/check  tier=studio:members reads whilePaused whileArchived anonymous=401:unauthorized reader=403:studio_only
 POST /v1/projects/:pid/routes/rebuild  tier=agent anonymous=401:unauthorized reader=403:forbidden
 GET /v1/projects/:pid/schema  tier=open anonymous=401:unauthorized reader=ok
 PATCH /v1/projects/:pid/schema  tier=agent dry anonymous=401:unauthorized reader=403:forbidden
@@ -1091,10 +1091,10 @@ POST /v1/projects/:pid/schema/propose  tier=agent anonymous=401:unauthorized rea
 DELETE /v1/projects/:pid/schema/types/:name  tier=agent dry anonymous=401:unauthorized reader=403:forbidden
 GET /v1/projects/:pid/schema/types/:name  tier=open anonymous=401:unauthorized reader=404:not_found
 PUT /v1/projects/:pid/schema/types/:name  tier=agent dry anonymous=401:unauthorized reader=403:forbidden
-POST /v1/projects/:pid/schema/types/:name/computed-preview  tier=agent anonymous=401:unauthorized reader=403:forbidden
+POST /v1/projects/:pid/schema/types/:name/computed-preview  tier=agent reads whilePaused whileArchived anonymous=401:unauthorized reader=403:forbidden
 POST /v1/projects/:pid/schema/types/:name/members  tier=agent dry anonymous=401:unauthorized reader=403:forbidden
 GET /v1/projects/:pid/schema/typescript  tier=open anonymous=401:unauthorized reader=ok
-POST /v1/projects/:pid/schema/typescript/queries  tier=agent anonymous=401:unauthorized reader=400:bad_request
+POST /v1/projects/:pid/schema/typescript/queries  tier=agent reads whilePaused whileArchived anonymous=401:unauthorized reader=400:bad_request
 GET /v1/projects/:pid/schema/versions  tier=open anonymous=401:unauthorized reader=ok
 GET /v1/projects/:pid/schema/versions/:v  tier=open anonymous=401:unauthorized reader=400:bad_request
 POST /v1/projects/:pid/search/reindex  tier=agent anonymous=401:unauthorized reader=403:forbidden
@@ -1153,7 +1153,7 @@ GET /v1/projects/:pid/type-locks/:type  tier=open anonymous=401:unauthorized rea
 PUT /v1/projects/:pid/type-locks/:type  tier=agent dry anonymous=401:unauthorized reader=403:forbidden
 POST /v1/reach-probe  tier=agent anywhere anonymous=404:probe_not_served
 GET /v1/search  tier=open anonymous=401:unauthorized
-POST /v1/search  tier=agent anonymous=401:unauthorized
+POST /v1/search  tier=agent reads whilePaused whileArchived anonymous=401:unauthorized
 DELETE /v1/see-as  tier=studio:see-as anonymous=401:unauthorized
 GET /v1/see-as  tier=open anonymous=401:unauthorized
 PATCH /v1/see-as  tier=studio:see-as anonymous=401:unauthorized
