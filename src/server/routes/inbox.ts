@@ -14,7 +14,7 @@ import type { Context } from 'hono'
 import type { App } from '../context.ts'
 import { SepareError } from '../../lib/errors.ts'
 import { assertWritable } from '../../content/archive.ts'
-import { INBOX_TABS, inboxCounts, inboxPulse, inboxTab, inboxPerson, setInboxState, type InboxTab } from '../../inbox/service.ts'
+import { INBOX_TABS, inboxCounts, inboxPulse, sharedPulse, inboxTab, inboxPerson, setInboxState, type InboxTab } from '../../inbox/service.ts'
 import { INBOX_LIVE, inboxLive, type InboxSubscriber } from '../../inbox/live.ts'
 import { can, personOf } from '../../auth/permissions.ts'
 import { principalRecheck, sseStream } from '../sse.ts'
@@ -64,15 +64,15 @@ export function registerInbox(http: Http, app: App, h: Helpers) {
         check: () => { try { return !!accessNow() } catch { return false } },
         open: (sink) => {
           let sig = ''
-          const refresh = () => {
+          const refresh: InboxSubscriber['refresh'] = (shared) => {
             const now = accessNow()
             if (!now) return
-            const p = inboxPulse(app, now)
+            const p = sharedPulse(app, now, shared)
             if (p.sig === sig) return
             sig = p.sig
             sink.send('inbox', { type: 'inbox', counts: p.counts, at: new Date().toISOString() })
           }
-          const sub: InboxSubscriber = { projectId: a.projectId, userId, refresh, close: sink.close, beat: () => { sink.beat(); try { refresh() } catch { /* the next beat tries again */ } } }
+          const sub: InboxSubscriber = { projectId: a.projectId, userId, refresh, close: sink.close, beat: sink.beat }
           const unsubscribe = hub.subscribe(sub)
           const first = inboxPulse(app, a)
           sig = first.sig
