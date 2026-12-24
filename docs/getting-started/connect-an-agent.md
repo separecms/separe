@@ -146,6 +146,7 @@ Untick what you do not want. The agent gets exactly what is ticked, and never mo
 
 **One connection per app.** When you allow an app you connected before, the new connection replaces the earlier one. The left column says so under **Replaces your connection**.
 
+- A limit you set on the app ([Limits on changes](../guides/ai-agents.md#limits-on-changes)) stays. The consent screen shows it.
 - The earlier connection keeps working until the app has its new access. Then it ends, and **Account › Connections** lists the app once.
 - The activity log records it as replaced (`oauth.grant_replaced`).
 - Only your own connections of that same app are replaced. Other apps, and other people's connections of the same app, stay as they are.

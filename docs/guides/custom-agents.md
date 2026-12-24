@@ -131,7 +131,7 @@ Over MCP, `list_ai_agents { "templates": true }` lists them. Creating an agent i
   - `decide_task` and `call_tool` are never offered.
   - At most 80 tools are offered, sorted by name. Each toolset fits on its own; several together can go over. The agent's read (`GET …/ai/agents/:id`, MCP `list_ai_agents { agent }`) names the tools left out in `toolList.leftOut`, and its page in the Studio warns about them.
   - `call_api` is offered limited. See [The HTTP API for agents](#the-http-api-for-agents).
-- **`scope`**: `{ datasets?, types? }`. The datasets and document types its credential reaches.
+- **`scope`**: `{ datasets?, types?, writeScope? }`. The datasets and document types its credential reaches, and [what it may change](#what-it-may-change).
 - **`autonomy`**: `suggest` (**Suggest changes** in the Studio), `approve` (**Write drafts**, the default) or `auto` (**Publish too**). See [How much may it do alone?](#how-much-may-it-do-alone).
 - **`requireApproval`**: the ask-first list: tools or policy groups that wait for a person, at `approve` and `auto`. Default: `["content.publish", "admin", "media", "automations"]`.
 - **`trust`**: how it handles each kind of change, as `{ "<tool or policy group>": "propose" | "notify" | "silent" }` (at most 50 entries). See [Trust per action](#trust-per-action).
@@ -205,13 +205,41 @@ GET /v1/projects/<project>/ai/runs?document=post-1&active=1
 
 ## What an agent may do
 
-An agent acts with **its own credential**: a project token with its role, datasets and types. Every write of a run is tagged with the agent and the run, in the history and the activity log.
+An agent acts with **its own credential**: a project token with its role, datasets, types and limit on changes. Every write of a run is tagged with the agent and the run, in the history and the activity log.
 
 Three rules keep it in bounds. They are checked when a run starts and again **before every step**:
 
 1. **Its owner covers it.** The owner is whoever last set its role, scope or autonomy, or turned it on. If the owner loses that access (removed, demoted, token revoked), the agent is turned off and `paused` says why. A project admin turns it on again and becomes its owner.
 2. **Its starter covers it.** Whoever starts a run (a person, a token, an automation's credential) must be able to do everything the agent can (`403 ai_agent_exceeds_starter`). A starter who loses access ends the run. While the discussions module is on, an agent with a built-in role holds `discussions:read` and `discussions:write`, so its starter needs them too. The same holds for `preview:share` of the editor, developer and admin roles.
 3. **It cannot change agents.** An agent's credential never creates, changes or deletes agents, never pauses them and never starts, cancels or reverts runs.
+
+### What it may change
+
+An agent can be limited to some documents, fields or languages. It still reads everything its role can read.
+
+In the Studio, open the agent, then **Advanced › Limit on changes**, and tick what applies:
+
+- **Only these languages**, for a translator;
+- **Only these fields**, for example the SEO fields;
+- **More › Only documents that match**, for example one website.
+
+Over HTTP it is `scope.writeScope`, a [write scope](../reference/permissions.md#write-scope):
+
+```http
+PUT /v1/projects/<project>/ai/agents/seo-reviewer
+Content-Type: application/json
+
+{ "scope": { "writeScope": { "fields": ["excerpt", "seo"] } } }
+```
+
+`scope` is replaced as a whole: send its `datasets` and `types` too when it has them.
+
+- The agent knows its limit. Its instructions say what it may change, so it does not try the rest. The [prompt preview](ai-instructions.md#preview-the-prompt) shows this part as **What it may change**.
+- A run is held to the limit of whoever started it too. A German translator who starts an agent gets a run that changes only German.
+- An agent that hands work to another passes its limit on.
+- The agent's owner needs at least the same access. Somebody with a limit cannot give an agent a wider one (`403 ai_agent_exceeds_owner`).
+- **Only own documents** is not offered, because nobody is behind an agent.
+- `writeLimit` in the agent's read says the limit in words. `warnings` names fields and languages the project does not have.
 
 ## The HTTP API for agents
 
@@ -1177,7 +1205,7 @@ Content-Type: application/json
 
 A linked token:
 
-- has the token's access and the agent's together: permissions and datasets intersected, and the agent's type scope applied as well. The token's [limit on changes](../reference/permissions.md#write-scope) stays. An editor token linked to a contributor agent cannot publish.
+- has the token's access and the agent's together: permissions and datasets intersected, and the agent's type scope applied as well. Both [limits on changes](#what-it-may-change) apply, the token's and the agent's. An editor token linked to a contributor agent cannot publish.
 - writes as the agent: the history and the activity log name it.
 - stops with the agent: while the agent is off, paused at any level, or its owner lost access, every request answers the agent's error (`403 ai_agent_disabled` or `ai_agents_paused`).
 - over MCP, lists and calls only the agent's tools (its toolsets, `allow` and `deny`; never `decide_task`: `tool_not_allowed`), also through `call_tool`, and the agent's ask-first list joins the token's policy. Its `call_api` is the agent's limited one ([The HTTP API for agents](#the-http-api-for-agents)).

@@ -6,7 +6,7 @@ updated: 2026-12-22
 
 Write a post or a page in another language, and see what is not translated yet.
 
-Everybody who can write can do this. Your project may have translators who write only some languages.
+Everybody who can write can do this. If your role covers only some languages, the editor opens in the first of them. The other languages have a lock: you can read them, but not change them.
 
 The language button is at the top of a post. It shows the language you are in, for example **EN**.
 

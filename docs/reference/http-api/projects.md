@@ -285,10 +285,10 @@ Every write of this section (members, invitations, roles, bulk changes) is Studi
 | POST, PATCH, DELETE | `/v1/projects/:projectId/roles[/:id]` | `admin` | Manage custom roles. |
 | POST | `/v1/projects/:projectId/roles/check` | `admin` | What a [write scope](../permissions.md#write-scope) would allow, before you save it. |
 
-- **POST, PATCH, DELETE `/v1/projects/:projectId/roles[/:id]`**: The body is `{ name, description?, permissions, datasets?, types?, writeScope? }`, with `types` the [type scope](../permissions.md#type-scope) `{ read, write }` and `writeScope` the [write scope](../permissions.md#write-scope) `{ filter, fields }` or `null`. A role with a write scope is listed with `writeLimit`, the limit in words. The response lists `warnings` for type names the schema does not define. `DELETE …?reassign=<role>` moves the members first. `409 role_exists`, also for the name of one of the organization's roles.
-- **POST `/v1/projects/:projectId/roles/check`**: the body is `{ writeScope, permissions?, types?, dataset? }`. Nothing is saved. A wrong filter answers `422 invalid_write_filter` with `details.position`. The answer has:
+- **POST, PATCH, DELETE `/v1/projects/:projectId/roles[/:id]`**: The body is `{ name, description?, permissions, datasets?, types?, writeScope? }`, with `types` the [type scope](../permissions.md#type-scope) `{ read, write }` and `writeScope` the [write scope](../permissions.md#write-scope) `{ filter, fields, locales }` or `null`. A role with a write scope is listed with `writeLimit`, the limit in words. The response lists `warnings` for type names the schema does not define. `DELETE …?reassign=<role>` moves the members first. `409 role_exists`, also for the name of one of the organization's roles.
+- **POST `/v1/projects/:projectId/roles/check`**: the body is `{ writeScope, permissions?, types?, dataset?, person? }`. Nothing is saved. `person: false` checks a limit for a token or an AI agent, which nobody is behind: a filter with `identity()` is then refused. A wrong filter answers `422 invalid_write_filter` with `details.position`. The answer has:
   - `limit`: the limit in words;
-  - `warnings`: what the filter may not mean, and field names no document type has;
+  - `warnings`: what the filter may not mean, field names no document type has, and languages the project does not have;
   - `matches`: `{ dataset, total, of, byType, examples }`, the documents that match now. `identity()` counts as you;
   - `create`: the types a new document can be created of, with its start values.
 
@@ -469,14 +469,14 @@ Creating, changing and revoking tokens is Studio only for agents and tokens (`40
   - A list equal to a role's permissions is stored as that role.
   - The permissions must be a subset of yours. Datasets are inherited when omitted and must lie within yours.
   - `types` is the [type scope](../permissions.md#type-scope) `{ read, write }`. The default `{ "read": ["*"], "write": null }` reads every type without private content. Name a private type to read it: `{ "read": ["*", "lead"] }`. It must lie within yours (`403 type_not_allowed`), and names must be document types (`400 bad_request`).
-  - `writeScope` is the [write scope](../permissions.md#write-scope) `{ filter, fields }`, or `null` for no limit. It cannot go with `admin`, `schema:write`, `automations:write` or `content:create` (`422 write_scope_not_available`).
+  - `writeScope` is the [write scope](../permissions.md#write-scope) `{ filter, fields, locales }`, or `null` for no limit. It cannot go with `admin`, `schema:write`, `automations:write` or `content:create` (`422 write_scope_not_available`). A filter with `identity()` is `422 invalid_write_filter`, because a token belongs to nobody.
   - Write-only tokens (`["content:create"]`) name the private types they create in `types.write`.
   - A `policy` is an [agent policy](../permissions.md#agent-credentials-and-policies). A token with a policy reads over HTTP but writes only over MCP: its HTTP writes get `403 agent_policy_requires_mcp`.
 - **GET `/v1/projects/:projectId/tokens/:tokenId`**: The token (with its `role` and `effectiveRateLimit`), who created it (`origin`: `{ kind: user | token | personal, id, label, client? }`, `null` = unknown), and its agent policy (`{ requireApproval }`, the tools that wait for a person) with a one-line `summary`.
 - **PATCH `/v1/projects/:projectId/tokens/:tokenId`**: returns `{ token }`. Everything is checked before anything is written. See [Permissions](../permissions.md#api-tokens).
   - `rateLimit` is requests per minute (1–100000), or `null`.
   - `types` replaces the keys you send (`read`, `write`); a key left out keeps its list. `write` is kept within `read`. Names must be document types. Admin tokens cannot be limited to types.
-  - `writeScope` replaces the whole write scope; `null` removes it.
+  - `writeScope` replaces the whole write scope; `null` removes it. The answer has `warnings` for names the project does not have. The token of a connected app takes one too: `identity()` is then the person who connected it, and `admin`, `schema:write` and `automations:write` are left out while the limit is there.
   - `policy` is `{ "requireApproval": [tool or group names, "writes" or "*"] }`. Other policy fields are `400 bad_request` ("Unknown policy fields").
   - A policy set by an agent keeps the agent's own approvals.
   - Not on the calling token itself (`403 self_modification`). Unknown fields: `400 bad_request`.

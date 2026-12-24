@@ -713,6 +713,7 @@ npx separe-server tokens create --project 7cr5wa0e
 npx separe-server tokens create --project 7cr5wa0e --label "CI import" \
   --permissions content:read,content:write,content:publish
 npx separe-server tokens create --project 7cr5wa0e --label "Website" --role viewer --datasets production
+npx separe-server tokens create --project 7cr5wa0e --label "German translator" --role editor --write-locales de
 ```
 
 Flags of a project token:
@@ -722,6 +723,7 @@ Flags of a project token:
 - **`--role <role>`**: a token role: `viewer`, `contributor`, `editor`, `developer` or `admin`. Not together with `--permissions`.
 - **`--permissions <list>`**: comma-separated [permissions](../permissions.md#permission-strings); an unknown one is refused. Default `content:read,content:write,assets:write`.
 - **`--datasets <list>`**: limit the token to these datasets (comma-separated, or repeat the flag). Default: every dataset.
+- **`--write-locales <list>`**, **`--write-fields <list>`**, **`--write-filter <filter>`**: a [limit on changes](#limit-a-token).
 - **`--json`**: print the token and the connect command as JSON ([below](#tokens-json)).
 
 On a terminal, the command prints one success line, the token's facts and the connect command. The secret comes last, alone on its line:
@@ -745,6 +747,24 @@ The checks are those of `POST /v1/projects/:id/tokens`:
 - `admin` cannot be limited to datasets.
 - The token is in the project's activity log as `token.created`. A token with `admin` sends the project's owners and admins a security email.
 
+### Limit a token
+
+These flags limit what a project token or a personal agent token may change. It still reads the rest. Together, all of them must allow a change ([Write scope](../permissions.md#write-scope)).
+
+```bash
+# Only the German and French content
+npx separe-server tokens create --project 7cr5wa0e --role editor --write-locales de,fr
+# Only two fields
+npx separe-server tokens create --project 7cr5wa0e --role contributor --write-fields excerpt,seo
+# Only the documents of one office
+npx separe-server tokens create --project 7cr5wa0e --role editor --write-filter 'office._ref == "office-north"'
+```
+
+- A limit does not go with `admin`, `schema:write`, `automations:write` or `content:create` (`write_scope_not_available`).
+- `identity()` in the filter works for a personal token, where it is the token's user. A project token belongs to nobody (`invalid_write_filter`).
+- A field or language the project does not have is a warning on standard error.
+- An instance token never writes, so it takes none of these flags.
+
 ### Personal agent tokens
 
 `--personal` creates a [personal agent token](../../guides/ai-agents.md#one-agent-for-all-your-projects) (`tsu_…`, MCP only) for a user, the same as Account › Connections.
@@ -760,6 +780,7 @@ npx separe-server tokens create --personal --email anna@example.com --label "Sta
 - **`--datasets <list>`**: limit the token to these datasets. Without `=`, the datasets in every project. With `<projectId>=<list>`, the datasets in that project. Repeat the flag per project. A project with its own list ignores the general one.
 - **`--permissions <list>`**: at most these permissions (`content:read` is always included). Default: the user's role in each project.
 - **`--expires-days <n>`**: days until the token expires (1 to 3650), or `never`. Default `90`.
+- **`--write-locales`**, **`--write-fields`**, **`--write-filter`**: a [limit on changes](#limit-a-token), on top of the limit of the user's role.
 
 Without `--organizations` or `--projects`, the token reaches every organization of the user, now and later; an instance admin's has the instance scope. Each organization's administrators can revoke it there ([Organizations: connections](../../guides/organizations.md#connections)).
 
@@ -793,12 +814,12 @@ The subcommands:
 
 ```json
 {
-  "token": { "id": "tok_…", "label": "CI import", "kind": "project", "project": "7cr5wa0e", "secret": "tsk_…", "role": null, "permissions": ["content:read", "content:write", "content:publish"], "datasets": null, "expiresAt": null },
+  "token": { "id": "tok_…", "label": "CI import", "kind": "project", "project": "7cr5wa0e", "secret": "tsk_…", "role": null, "permissions": ["content:read", "content:write", "content:publish"], "datasets": null, "writeScope": null, "expiresAt": null },
   "mcp": { "url": "http://localhost:4400/mcp", "claudeCode": "claude mcp add --transport http separe …" }
 }
 ```
 
-- **A personal agent token** (`--personal`): `kind` is `"personal"`, with `scope`, `organizations`, `datasets`, `projectDatasets`, `permissions` and `expiresAt`.
+- **A personal agent token** (`--personal`): `kind` is `"personal"`, with `scope`, `organizations`, `datasets`, `projectDatasets`, `permissions`, `writeScope` and `expiresAt`.
 - **An instance token** (`--instance`): `kind` is `"instance"`, with the fields `list --instance` shows and `secret`.
 
 ## cors
