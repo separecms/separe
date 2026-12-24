@@ -32,6 +32,7 @@ export function setConfirmIo(io: ConfirmIo | null): void { override = io }
  */
 export async function confirmDestructive(what: string, opts: { yes?: boolean; dryRun?: boolean; json?: boolean; command: string; preview?: boolean }): Promise<boolean> {
   if (opts.yes || opts.dryRun) return true
+  what = what.replace(/\.$/, '') // it stands inside a sentence
   const io = override ?? processIo()
   if (!io.tty || opts.json) {
     throw new CliError(`${opts.command} deletes or overwrites ${what}; it needs confirmation`, {

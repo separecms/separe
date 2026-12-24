@@ -850,7 +850,7 @@ describe('CLI', () => {
       assert.equal(await instanceCli(['move', '--to', 'files']), 1, 'file mode is gone: --to files is unknown')
       assert.equal(await dataopsCli('dataset', ['import', join(work, 'missing.tar.gz'), '--project', project.id]), 1)
       assert.equal(await dataopsCli('backup', ['targets', 'test', 'local', '--project', project.id]), 0)
-      assert.ok(out.some((l) => /OK: Write, read, list and delete succeeded/.test(l)))
+      assert.ok(out.some((l) => /✓ The target local works: Write, read, list and delete succeeded/.test(l)))
     } finally {
       console.log = log; console.error = err
       if (prev === undefined) delete process.env.SEPARE_DATA_DIR; else process.env.SEPARE_DATA_DIR = prev

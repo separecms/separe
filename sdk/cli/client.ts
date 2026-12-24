@@ -15,7 +15,7 @@ import { createRequire } from 'node:module'
 import { dirname, join } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { CLI_COMMANDS, clientCommands, clientHelp, unknownCommand } from './commands.ts'
-import { CliError, printError, banner, styleHelp, quietCliWarnings, takeGlobalFlags } from './tty.ts'
+import { CliError, printError, banner, styleHelp, quietCliWarnings, takeGlobalFlags, tint, reflow, outWidth } from './tty.ts'
 import { VERSION } from './version.ts'
 import { setHelpAudience } from './help.ts'
 
@@ -45,7 +45,7 @@ export async function runClient(argv: string[]): Promise<number> {
   if (cmd === 'help' || cmd === '--help' || cmd === '-h') {
     const b = cmd === 'help' && !rest.length ? banner(VERSION) : null
     // TES-818: the start screen (a terminal only): where commands go, the stored login, and the one next step.
-    console.log(b ? `\n${b}\n\n${await startBlock()}\n\n${styleHelp(clientHelp().replace(/^Separe CLI[\s\S]*?\n\n/, ''))}` : styleHelp(clientHelp()))
+    console.log(b ? `\n${b}\n\n${tint(reflow(await startBlock(), outWidth()))}\n\n${styleHelp(clientHelp().replace(/^Separe CLI[\s\S]*?\n\n/, ''))}` : styleHelp(clientHelp()))
     return 0
   }
   if (cmd === '--version' || cmd === '-v' || cmd === 'version') { console.log(VERSION); return 0 }
@@ -92,13 +92,13 @@ export async function startBlock(env: Record<string, string | undefined> = proce
   try { config = (await loadSiteConfig({}, cwd))?.config } catch { /* a config that does not load: doctor says why */ }
   const logins = listLogins(env)
   const server = env.SEPARE_URL ?? config?.api?.url ?? (logins.length === 1 ? logins[0].url : undefined)
-  if (!server) return '  Not connected yet.\n  Next: separe login --url https://cms.example.com   (a new server: npm create separe)'
+  if (!server) return '  Not connected yet.\n  Next:     separe login --url https://cms.example.com\n  Or:       npm create separe (a new server)'
   const project = env.SEPARE_PROJECT_ID ?? config?.projectId
   const login = storedLogin(server, env)
   return [
     `  Server:   ${server}`,
     `  Project:  ${project ?? 'not set (projectId in separe.config.ts, or SEPARE_PROJECT_ID)'}${project ? `, dataset ${env.SEPARE_DATASET ?? config?.dataset ?? 'production'}` : ''}`,
-    `  Login:    ${login ? (login.user?.email ?? 'stored') : env.SEPARE_TOKEN ? 'a token (SEPARE_TOKEN)' : `none (separe login --url ${server})`}`,
+    `  Login:    ${login ? (login.user?.email ?? 'stored') : env.SEPARE_TOKEN ? 'a token (SEPARE_TOKEN)' : 'none'}`,
     `  Next:     ${!login && !env.SEPARE_TOKEN ? `separe login --url ${server}` : project ? 'separe deploy --dry-run' : 'separe whoami (lists your projects)'}`,
   ].join('\n')
 }

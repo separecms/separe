@@ -196,10 +196,10 @@ const editor = tokenOf('editor')
 const tokenCount = () => app.admin.tokens(pid).length
 const out: string[] = []
 const remote = (args: string[], token = admin, deps: Parameters<typeof exampleCli>[2] = {}) =>
-  exampleCli([...args, '--url', URL_, '--project', pid, '--token', token], (l) => out.push(l), { fetch: viaHttp, cwd: tmp, localFallback: false, ...deps })
+  exampleCli([...args, '--url', URL_, '--project', pid, '--token', token], (l) => out.push(l), { error: (l) => out.push(l), fetch: viaHttp, cwd: tmp, localFallback: false, ...deps })
 const offline = ['--from', SITE, '--no-install']
 // Where the server is installed, the command runs as the instance admin and creates the tokens (TES-856: over HTTP it may not).
-const local = (args: string[], deps: Parameters<typeof exampleCli>[2] = {}) => exampleCli([...args, '--project', pid], (l) => out.push(l), { app, cwd: tmp, ...deps })
+const local = (args: string[], deps: Parameters<typeof exampleCli>[2] = {}) => exampleCli([...args, '--project', pid], (l) => out.push(l), { error: (l) => out.push(l), app, cwd: tmp, ...deps })
 const api = (token: string, path: string, init: RequestInit = {}) => http.request(`${URL_}${path}`, { ...init, headers: { authorization: `Bearer ${token}`, 'content-type': 'application/json', ...(init.headers ?? {}) } })
 const envOf = (dir: string) => Object.fromEntries([...readFileSync(join(dir, '.env.local'), 'utf8').matchAll(/^([A-Z_]+)=(.*)$/gm)].map((m) => [m[1], m[2]]))
 
@@ -338,7 +338,7 @@ test('local: on this machine\'s data as the instance admin, and with --url of th
 test('errors: not the demo, a folder that is not empty, bad flags, a download that fails; a download that works', async () => {
   const other = app.admin.createProject({ name: 'Not the demo', ownerId: app.admin.listUsers().find((u) => u.isInstanceAdmin)!.id })
   out.length = 0
-  assert.equal(await exampleCli([fresh(), ...offline, '--url', URL_, '--project', other.id, '--token', tokenOf('admin', other.id)], (l) => out.push(l), { fetch: viaHttp, cwd: tmp, localFallback: false }), 1)
+  assert.equal(await exampleCli([fresh(), ...offline, '--url', URL_, '--project', other.id, '--token', tokenOf('admin', other.id)], (l) => out.push(l), { error: (l) => out.push(l), fetch: viaHttp, cwd: tmp, localFallback: false }), 1)
   assert.match(out.join('\n'), /✖ Project "Not the demo" \(.*\) is not the demo[\s\S]*Next: Run it for the Demo site/)
 
   const full = fresh()
@@ -354,7 +354,7 @@ test('errors: not the demo, a folder that is not empty, bad flags, a download th
   assert.equal(await remote([fresh(), '--ref', 'v1', '--from', SITE]), 1)
   assert.match(out.join('\n'), /Pass --ref or --from, not both/)
   out.length = 0
-  assert.equal(await exampleCli(['--nope'], (l) => out.push(l)), 1)
+  assert.equal(await exampleCli(['--nope'], (l) => out.push(l), { error: (l) => out.push(l) }), 1)
   assert.match(out.join('\n'), /Unknown flag --nope/)
 
   // The GitHub archive: a missing tag, then one that has the example (its top folder is <repository>-<ref>).

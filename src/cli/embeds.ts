@@ -13,7 +13,7 @@ export async function embedsCli(argv: string[]): Promise<number> {
   let parsed
   try {
     parsed = parseArgs({ args: argv, allowPositionals: true, strict: true, options: {
-      project: { type: 'string' }, dataset: { type: 'string' }, 'older-than-days': { type: 'string' }, limit: { type: 'string' }, 'dry-run': { type: 'boolean' }, help: { type: 'boolean', short: 'h' },
+      project: { type: 'string' }, dataset: { type: 'string' }, 'older-than-days': { type: 'string' }, limit: { type: 'string' }, 'dry-run': { type: 'boolean' }, json: { type: 'boolean' }, help: { type: 'boolean', short: 'h' },
     } })
   } catch (e) { printError(e); return 1 }
   const { values: v, positionals } = parsed

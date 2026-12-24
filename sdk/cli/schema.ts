@@ -16,7 +16,7 @@ import { defineSchema, definePlugin } from '../schema.js'
 import type { SchemaDefinition, TypeDef } from '../../src/schema/types.ts'
 import type { SchemaSaveResult } from '../../src/schema/service.ts'
 import { isObj, stableStringify } from './json.ts'
-import { writeOut, writeErr, CliError, printError, reflow, outWidth, c, plural, table as kitTable } from './tty.ts'
+import { writeOut, writeErr, CliError, printError, reflow, outWidth, c, plural, success, table as kitTable } from './tty.ts'
 import { str } from './args.ts'
 import { siteRemote, remoteJson, remoteFetch, projectPath, loadSiteConfig, type Remote, type FetchLike } from './remote.ts'
 import { loadStructureFile, toStructure } from './structure.ts'
@@ -384,30 +384,26 @@ async function pull(target: Target, values: Values, print: (s?: string) => void)
   const outFile = str(values.out)
   const format = str(values.format) ?? (outFile && ['.ts', '.mts', '.js', '.mjs'].includes(extname(outFile)) ? 'ts' : 'json')
   if (format !== 'ts' && format !== 'json' && format !== 'json-schema' && format !== 'structure' && format !== 'dashboard') throw new CliError('--format must be ts, json, json-schema, structure or dashboard')
-  if (format === 'dashboard') { // TES-725
-    const text = await target.dashboardCode()
-    if (outFile) { writeFileSync(resolve(outFile), text); print(`✓ Wrote the project dashboard to ${outFile}: add it to separe.config.ts as \`dashboard\``) } else process.stdout.write(text)
+  /**
+   * The text to the file or to standard output. TES-977: with --json the file's facts, and code on standard output as
+   * a field (JSON formats are JSON there already).
+   */
+  const write = (text: string, what: string, facts: Record<string, unknown> = {}, note = ''): number => {
+    if (outFile) writeFileSync(resolve(outFile), text)
+    if (values.json && (outFile || format === 'ts' || format === 'dashboard')) print(JSON.stringify({ file: outFile ?? null, format, ...facts, ...(outFile ? {} : { code: text }) }, null, 2))
+    else if (outFile) print(success(`Wrote ${what} to ${outFile}${note}`))
+    else process.stdout.write(text)
     return EXIT.ok
   }
+  if (format === 'dashboard') return write(await target.dashboardCode(), 'the project dashboard', {}, ': add it to separe.config.ts as `dashboard`') // TES-725
   if (format === 'structure') { // TES-517: was `separe structure pull`
     const st = await target.structure()
-    const text = JSON.stringify(st.custom ?? st.structure, null, 2) + '\n'
-    if (outFile) { writeFileSync(resolve(outFile), text); print(`✓ Wrote the Structure (${st.source}, version ${st.version}) to ${outFile}`) } else process.stdout.write(text)
-    return EXIT.ok
+    return write(JSON.stringify(st.custom ?? st.structure, null, 2) + '\n', `the Structure (${st.source}, version ${st.version})`, { source: st.source, version: st.version })
   }
-  if (format === 'json-schema') { // TES-148
-    const js = await target.jsonSchema()
-    const text = JSON.stringify(js, null, 2) + '\n'
-    if (outFile) { writeFileSync(resolve(outFile), text); print(`✓ Wrote the JSON Schema to ${outFile}`) } else process.stdout.write(text)
-    return EXIT.ok
-  }
+  if (format === 'json-schema') return write(JSON.stringify(await target.jsonSchema(), null, 2) + '\n', 'the JSON Schema') // TES-148
   const pulled = await target.pull()
-  const version = pulled.version
-  const schema = pulled.schema
-  const text = format === 'ts' ? await target.code(pulled) : stableStringify(schema, 2) + '\n'
-  if (outFile) { writeFileSync(resolve(outFile), text); print(`✓ Wrote schema version ${version} (${schema.types.length} types) to ${outFile}`) } else out(text)
-  return EXIT.ok
-  function out(s: string) { process.stdout.write(s) }
+  const { version, schema } = pulled
+  return write(format === 'ts' ? await target.code(pulled) : stableStringify(schema, 2) + '\n', `schema version ${version} (${plural(schema.types.length, 'type')})`, { version, types: schema.types.length })
 }
 
 /** TES-818: the plugins separe.config.* names against the server's: the plugins part of `separe deploy`. */

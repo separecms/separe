@@ -572,8 +572,8 @@ test('TES-745: `backup server create` names the archive and its path on the serv
     assert.ok(existsSync(json.path))
     const list = await run('list')
     assert.match(list, new RegExp(`^Server disk: ${archives.replace(/[./]/g, (c) => `\\${c}`)}$`, 'm'))
-    assert.match(list, new RegExp(`${json.file.replace(/\./g, '\\.')}  \\(before upgrade\\)`))
-    assert.match(list, new RegExp(`${file.replace(/\./g, '\\.')}$`, 'm'), 'a manual backup has no mark')
+    assert.match(list, new RegExp(`${json.file.replace(/\./g, '\\.')}  .*before upgrade`))
+    assert.match(list, new RegExp(`${file.replace(/\./g, '\\.')}  [\\d.]+ [KM]B$`, 'm'), 'a manual backup has no mark')
     const listed = JSON.parse(await run('list', '--json'))
     assert.deepEqual(listed.map((a: { path: string }) => a.path).sort(), [join(archives, file), json.path].sort())
   } finally { console.log = log; if (oldDir === undefined) delete process.env.SEPARE_DATA_DIR; else process.env.SEPARE_DATA_DIR = oldDir }

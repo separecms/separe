@@ -191,6 +191,9 @@ export interface CliApi {
   close(): void
 }
 
+/** TES-977: a dataset and where it is, for a result line: `production on https://cms.example.com (project x)`. */
+export const datasetIn = (dataset: string, api: Pick<CliApi, 'label'>): string => `${dataset} ${api.label.startsWith('local ') ? 'in the' : 'on'} ${api.label}`
+
 /** A raw request body and its content type. */
 export interface RawBody { body: Uint8Array; type: string }
 

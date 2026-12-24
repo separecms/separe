@@ -158,40 +158,48 @@ test('TES-702: separe api prints the validation issues of a 422 answer; --json p
 
 test('cors list|add|remove: local as the instance admin and remote with an admin token (its change waits for a person); a non-admin token is denied', async () => {
   const out: string[] = []
-  const cli = (args: string[], deps: Parameters<typeof corsCli>[2] = { app: h.app, cwd: h.dir }) => corsCli(args, (l) => out.push(l), deps)
+  const errors: string[] = [] // standard error: never mixed into the answer
+  const cli = (args: string[], deps: Parameters<typeof corsCli>[2] = { app: h.app, cwd: h.dir }) => corsCli(args, (l) => out.push(l), { error: (l) => errors.push(l), ...deps })
   assert.equal(await cli(['add', 'https://www.example.test/', '--credentials', '--project', h.pid]), 0)
   assert.equal(await cli(['list', '--project', h.pid, '--json']), 0)
   const listed = JSON.parse(out.at(-1)!) as { id: string; origin: string; allowCredentials: boolean }[]
   assert.ok(listed.some((o) => o.origin === 'https://www.example.test' && o.allowCredentials))
   assert.equal(await cli(['add', 'not a url', '--project', h.pid]), 1)
-  assert.match(out.join('\n'), /✖ origin must look like[^\n]*\n {2}bad_request · HTTP 400/)
+  assert.match(errors.join('\n'), /✖ origin must look like[^\n]*\n {2}bad_request · HTTP 400/)
 
   const admin = await h.token(['admin'])
   const remote = { fetch: viaHttp, cwd: h.dir }
   // TES-856: over HTTP a token is an agent: removing an origin waits for a person (approval_required, exit 1); once the
   // owner approves it in Tasks, it runs.
   const corsOrigins = async () => (await h.call('GET', `/v1/projects/${h.pid}/cors`)).json.origins.map((o: { origin: string }) => o.origin) as string[]
-  out.length = 0
+  errors.length = 0
   assert.equal(await cli(['remove', 'https://www.example.test', '--url', 'http://cms.test', '--project', h.pid, '--token', admin], remote), 1)
-  assert.match(out.join('\n'), /approval_required · HTTP 202/)
+  assert.match(errors.join('\n'), /approval_required · HTTP 202/)
   assert.ok((await corsOrigins()).includes('https://www.example.test'), 'not removed yet')
   const held = agents(h.app).credentials.approvals(h.pid, { status: 'pending' }).find((r) => r.tool === 'call_api' && String(r.args.path).includes('/cors/'))!
   assert.ok(held, 'the removal waits in Tasks')
   const decided = await h.call('POST', `/v1/projects/${h.pid}/tasks/decide`, { body: { ids: [`call:${held.id}`], decision: 'approve' } })
   assert.equal(decided.json.ok, 1, decided.text)
   assert.equal((await corsOrigins()).includes('https://www.example.test'), false)
-  out.length = 0
+  errors.length = 0
   assert.equal(await cli(['remove', 'https://gone.test', '--url', 'http://cms.test', '--project', h.pid, '--token', admin], remote), 1)
-  assert.match(out.join('\n'), /No CORS origin https:\/\/gone\.test/)
+  assert.match(errors.join('\n'), /No CORS origin https:\/\/gone\.test/)
 
   const reader = await h.token(['content:read'])
-  out.length = 0
+  errors.length = 0
   assert.equal(await cli(['list', '--url', 'http://cms.test', '--project', h.pid, '--token', reader], remote), 1)
-  assert.match(out.join('\n'), /forbidden · HTTP 403/)
-  assert.match(out.join('\n'), /Next: /)
-  out.length = 0
+  assert.match(errors.join('\n'), /forbidden · HTTP 403/)
+  assert.match(errors.join('\n'), /Next: /)
+  errors.length = 0
   assert.equal(await cli(['list', '--url', 'http://cms.test', '--project', h.pid], remote), 1, 'no token')
-  assert.match(out.join('\n'), /No token: pass --token or SEPARE_TOKEN/)
+  assert.match(errors.join('\n'), /No token: pass --token or SEPARE_TOKEN/)
+  // TES-977: `remove --json` prints the origins that are left, and an error is JSON on standard error.
+  out.length = 0; errors.length = 0
+  assert.equal(await cli(['add', 'https://json.example.test', '--project', h.pid]), 0)
+  assert.equal(await cli(['remove', 'https://json.example.test', '--project', h.pid, '--json']), 0)
+  assert.ok(!JSON.parse(out.at(-1)!).some((o: { origin: string }) => o.origin === 'https://json.example.test'))
+  assert.equal(await cli(['remove', 'https://json.example.test', '--project', h.pid, '--json']), 1)
+  assert.equal(JSON.parse(errors.join('\n')).error.code, 'not_found')
   assert.ok(CLI_COMMANDS.find((c) => c.name === 'cors')?.subcommands?.includes('remove'))
 })
 

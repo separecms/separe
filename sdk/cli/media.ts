@@ -8,7 +8,7 @@ import { basename, extname, resolve } from 'node:path'
 import { parseArgs, str } from './args.ts'
 import type { App } from '../../src/server/context.ts'
 import { CliError, printError, say } from './tty.ts'
-import { apiTarget, loadSiteConfig, type CliApi } from './remote.ts'
+import { apiTarget, datasetIn, loadSiteConfig, type CliApi } from './remote.ts'
 import { unknownSubcommand } from './commands.ts'
 import { helpText } from './help.ts'
 
@@ -80,7 +80,7 @@ async function upload(files: string[], v: Record<string, unknown>, print: (line:
     }
     const failed = out.filter((x) => x.error).length
     if (v.json) print(JSON.stringify(out, null, 2))
-    else print(`${out.length - failed} of ${out.length} uploaded to ${decodeURIComponent(dataset)} (${api.label})`)
+    else print(`${out.length - failed} of ${out.length} uploaded to ${datasetIn(decodeURIComponent(dataset), api)}`)
     return failed ? 1 : 0
   } catch (e) {
     printError(e, { ...error, json: !!v.json })

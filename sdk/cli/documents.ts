@@ -7,7 +7,7 @@
 import { readFileSync } from 'node:fs'
 import { parseArgs, refuseFlags, str, jsonArg } from './args.ts'
 import type { App } from '../../src/server/context.ts'
-import { CliError, printError, say, plural } from './tty.ts'
+import { CliError, FAIL_GLYPH, printError, say, plural, success } from './tty.ts'
 import { apiTarget, loadSiteConfig, type CliApi } from './remote.ts'
 import { localServer } from './local-backend.ts'
 import { WRITE_SUBCOMMANDS, WRITE_FLAGS, WRITE_TOKEN_HINT, runWrite } from './documents-write.ts'
@@ -39,7 +39,7 @@ export async function documentsCli(argv: string[], print: (line: string) => void
   const [sub, ...args] = positionals
   if (v.help || !sub) { print(helpText('documents')); return v.help ? 0 : 1 }
   if (!DOCUMENTS_SUBCOMMANDS.includes(sub)) { printError(new CliError(`Unknown command: separe documents ${sub}`, { code: 'unknown_command', hint: `separe documents --help shows the subcommands and options` }), deps.error ? { print: deps.error } : {}); return 1 }
-  if (sub === 'validate') return validate(v, print, deps.app)
+  if (sub === 'validate') return validate(v, print, deps)
   let api: CliApi | undefined
   const fail = (e: unknown) => { printError(e, { ...(deps.error ? { print: deps.error } : {}), json: !!v.json }); return 1 }
   try {
@@ -72,10 +72,10 @@ export async function documentsCli(argv: string[], print: (line: string) => void
 }
 
 /** Validate every published document (drafts and system documents skipped) with publish rules, as the project owner. */
-async function validate(v: Record<string, unknown>, print: (line: string) => void, given?: App): Promise<number> {
+async function validate(v: Record<string, unknown>, print: (line: string) => void, deps: DocumentsCliDeps): Promise<number> {
   try {
     const { App: AppClass, loadConfig, systemCtx, localProjectId } = localServer('separe documents validate')
-    const app = given ?? new AppClass(loadConfig())
+    const app = deps.app ?? new AppClass(loadConfig())
     await app.plugins.loadFromEnv() // WS-A: plugin validators take part in validation
     const pid = localProjectId(app, str(v.project), 'Pass --project <id> (SEPARE_DATA_DIR selects the data directory)')
     const project = app.project(pid)
@@ -83,21 +83,26 @@ async function validate(v: Record<string, unknown>, print: (line: string) => voi
     if (only && !app.admin.datasets(pid).some((d) => d.name === only)) throw new CliError(`Unknown dataset ${only}`, { code: 'not_found', hint: `Datasets: ${app.admin.datasets(pid).map((d) => d.name).join(', ')}` })
     // The CLI reads the data directory directly, so it validates with the server's own admin context: private types
     // (form submissions) are checked like everything else instead of failing as type_not_readable.
-    let errors = 0
+    let checked = 0
+    const errors: { dataset: string; id: string; path: string; code: string; message: string }[] = []
     for (const ds of app.admin.datasets(pid)) {
       if (only && ds.name !== only) continue
       const ctx = systemCtx(app, project, ds, 'cli')
       const docs = [...app.store.load(ds).values()].filter((d) => !d._id.startsWith('drafts.') && !d._type.startsWith('separe.'))
+      checked += docs.length
       for (const r of app.content.validateDocs(ctx, docs, { forPublish: true })) {
-        if (r.valid) continue
-        errors += r.errors.length
-        for (const e of r.errors) print(`${ds.name}/${r.id}  ${e.path}  ${e.code}: ${e.message}`)
+        if (!r.valid) errors.push(...r.errors.map((e) => ({ dataset: ds.name, id: r.id, path: e.path, code: e.code, message: e.message })))
       }
     }
-    print(errors ? `\n${plural(errors, 'error')}` : 'All published documents are valid')
-    return errors ? 1 : 0
+    if (v.json) print(JSON.stringify({ valid: !errors.length, documents: checked, errors }, null, 2))
+    else {
+      if (!checked) print('No published documents to check')
+      for (const e of errors) print(`${FAIL_GLYPH} ${e.dataset}/${e.id}  ${e.path || '(root)'}  ${e.code}: ${e.message}`)
+      if (checked) print(errors.length ? `\n${plural(errors.length, 'error')} in ${plural(new Set(errors.map((e) => `${e.dataset}/${e.id}`)).size, 'published document')} of ${checked.toLocaleString('en')}` : success(`${checked === 1 ? 'The one published document is' : `All ${checked.toLocaleString('en')} published documents are`} valid`))
+    }
+    return errors.length ? 1 : 0
   } catch (e) {
-    printError(e)
+    printError(e, { ...(deps.error ? { print: deps.error } : {}), json: !!v.json })
     return 1
   }
 }

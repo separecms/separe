@@ -241,7 +241,7 @@ export async function loginCli(cmd: 'login' | 'logout' | 'whoami', argv: string[
     if (cmd === 'whoami') {
       const url = instanceOf(values, env)
       const l = storedLogin(url, env)
-      if (!l) throw new CliError(`Not logged in to ${url}`, { code: 'not_logged_in', hint: `separe login --url ${url}` })
+      if (!l) throw new CliError(`Not signed in to ${url}`, { code: 'not_logged_in', hint: `separe login --url ${url}` })
       const f = deps.fetch ?? ((u: string, i?: RequestInit) => globalThis.fetch(u, i))
       const token = await freshAccessToken(l, { fetch: f, env })
       const me = await callTool(f, l.issuer, token, 'whoami')

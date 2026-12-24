@@ -4,8 +4,8 @@
 // the server's history and activity log. The CLI on the server needs no step-up confirmation; heavy actions ask on a
 // terminal, or need --yes. In Docker:
 //   docker compose exec separe separe-server database check
-import { parseArgs } from '../../sdk/cli/args.ts'
-import { printError, CliError } from '../../sdk/cli/tty.ts'
+import { parseArgs, refuseFlags } from '../../sdk/cli/args.ts'
+import { answer, plural, printError, CliError, sayErr, success } from '../../sdk/cli/tty.ts'
 import { str } from '../../sdk/cli/args.ts'
 import { unknownSubcommand } from '../../sdk/cli/commands.ts'
 import type { App } from '../server/context.ts'
@@ -43,14 +43,14 @@ export async function databaseCli(argv: string[]): Promise<number> {
   const sub = pos[0]
   if (v.help || !sub) { console.log(helpText('database')); return v.help ? 0 : 1 } // TES-467: a bare group exits 1
   if (!DATABASE_SUBCOMMANDS.includes(sub)) { const u = unknownSubcommand('database', sub); printError(new CliError(u.message, u)); return 1 }
+  try { refuseFlags(v, 'database', sub, { 'dry-run': ['optimize', 'check', 'vacuum', 'reindex'] }) } catch (e) { printError(e); return 2 } // TES-977
   // TES-654: the migrations are read before the App is opened, which would migrate the database.
   let migrations: import('./migrate.ts').MigrationsReport | undefined
   if (sub === 'status') {
     try { migrations = await (await import('./migrate.ts')).migrationsReport() } catch (e) { printError(e, { json: !!v.json, ...(v.json ? { print: (l: string) => console.log(l) } : {}) }); return 1 }
     // A database the next start would migrate (or refuse) is not opened: status never migrates.
     if (migrations.state !== 'current') {
-      if (v.json) console.log(JSON.stringify({ migrations: migrations.json }, null, 2))
-      else console.log([...migrations.lines, '', migrations.state === 'none' ? '' : 'Maintenance and the search index: after the server has started on this database.'].join('\n').trimEnd())
+      answer(v.json, { migrations: migrations.json }, [...migrations.lines, '', migrations.state === 'none' ? '' : 'Maintenance and the search index: after the server has started on this database.'].join('\n').trimEnd())
       return migrations.state === 'unknown' ? 1 : 0
     }
   }
@@ -64,29 +64,24 @@ export async function databaseCli(argv: string[]): Promise<number> {
       searchModule = await import('../search/service.ts')
       const view = m.maintenanceView(app)
       const search = searchStatus(app, str(v.project))
-      if (v.json) console.log(JSON.stringify({ migrations: migrations!.json, ...view, search }, null, 2))
-      else console.log([...migrations!.lines, '', renderStatus(view), renderSearch(search)].join('\n'))
+      answer(v.json, { migrations: migrations!.json, ...view, search }, [...migrations!.lines, '', renderStatus(view), renderSearch(search)].join('\n'))
       return 0
     }
     if (sub === 'rebuild-search') {
       const out = await rebuildSearch(app, { project: str(v.project), dataset: str(v.dataset) })
-      if (v.json) console.log(JSON.stringify({ rebuilt: out }, null, 2))
-      else if (!out.length) console.log('No projects in this data directory: nothing to rebuild.')
-      else for (const r of out) console.log(`✓ ${r.project}/${r.dataset}: ${r.documents} documents, ${r.rows} rows in ${r.ms} ms`)
+      answer(v.json, { rebuilt: out }, out.map((r) => success(`${r.project}/${r.dataset}: ${plural(r.documents, 'document')}, ${plural(r.rows, 'row')} in ${r.ms} ms`)).join('\n') || 'No projects in this data directory: nothing to rebuild.')
       return 0
     }
     if (sub === 'unlock') {
       const r = m.unlockMaintenance(app, { force: !!v.force })
-      if (v.json) console.log(JSON.stringify(r, null, 2))
-      else console.log(r.cleared && r.forced ? `! ${r.message}` : r.message)
+      answer(v.json, r, r.cleared ? r.forced ? `! ${r.message}` : success(r.message) : r.message)
       return 0
     }
     const database = m.parseTarget(v.database)
     const action = actionOf(sub, m.targetEngine(app, database), v)
     const plan = m.planMaintenance(app, { action, database })
     if (v['dry-run']) {
-      if (v.json) console.log(JSON.stringify(plan, null, 2))
-      else console.log(renderPlan(plan))
+      answer(v.json, plan, renderPlan(plan))
       return plan.ok ? 0 : 1
     }
     if (plan.action.heavy) {
@@ -105,8 +100,8 @@ export async function databaseCli(argv: string[]): Promise<number> {
     }
     process.once('SIGINT', onSignal)
     process.once('SIGTERM', onSignal)
-    if (!v.json && plan.pauses) console.error(plan.pauses)
-    if (!v.json) console.error(`${started.title} of the ${database} database: started (${secs(started.estimateSeconds)})…`)
+    if (!v.json && plan.pauses) sayErr(plan.pauses)
+    if (!v.json) sayErr(`${started.title} of the ${database} database: started (${secs(started.estimateSeconds)})…`)
     let r: RunRecord | null = started
     let shown = ''
     while (r && r.status === 'running') {
@@ -118,8 +113,7 @@ export async function databaseCli(argv: string[]): Promise<number> {
     process.off('SIGTERM', onSignal)
     if (shown) process.stderr.write('\n')
     if (!r) throw new Error('The run was lost')
-    if (v.json) console.log(JSON.stringify(r, null, 2))
-    else console.log(renderRun(r))
+    answer(v.json, r, renderRun(r))
     return r.status === 'ok' ? 0 : 1
   } catch (e) {
     if (v.json) printError(e, { json: true, print: (l) => console.log(l) })
@@ -138,7 +132,8 @@ function renderStatus(view: View): string {
   const lines: string[] = []
   if (view.running) lines.push(`Running: ${view.running.title} of the ${view.running.database} database since ${ago(view.running.startedAt)}${view.running.elsewhere ? ' (another process)' : ''}`, '')
   for (const t of view.targets) {
-    lines.push(`${t.label} (${t.engine === 'postgres' ? `Postgres, schema ${t.postgres?.schema ?? ''}` : `SQLite, ${t.path}`})${t.exists ? `, ${size(t.bytes)}` : ', not created yet'}`)
+    lines.push(`${t.label} (${t.engine === 'postgres' ? `Postgres, schema ${t.postgres?.schema ?? ''}` : 'SQLite'})${t.exists ? `, ${size(t.bytes)}` : ', not created yet'}`)
+    if (t.path) lines.push(`  ${t.path}`)
     if (t.engine === 'sqlite' && t.exists) lines.push(`  free pages ${size(t.freeBytes)} · auto-vacuum ${t.autoVacuum}${t.disk ? ` · disk free ${size(t.disk.freeBytes)}` : ''}`)
     if (t.postgres) lines.push(`  amcheck ${t.postgres.amcheck ?? 'not installed'} · dead rows ${t.postgres.deadRows}${t.postgres.lastVacuum ? ` · last vacuum ${ago(t.postgres.lastVacuum)}` : ''}`)
     for (const a of t.actions) {
@@ -148,7 +143,7 @@ function renderStatus(view: View): string {
     }
     lines.push('')
   }
-  lines.push(...view.notes)
+  lines.push(...view.notes, '')
   return lines.join('\n')
 }
 
@@ -205,7 +200,7 @@ function renderSearch(s: SearchStatus): string {
   if (!s.length) lines.push('  No projects yet.')
   for (const p of s) {
     lines.push(`  ${p.project} (${p.engine}; typos: ${p.features.fuzzy}, words inside words: ${p.features.substring ? 'yes' : 'no'})${p.features.degraded ? `\n    ${p.features.degraded}` : ''}`)
-    for (const d of p.datasets) lines.push(`    ${d.dataset}: ${d.state}, ${d.documents} documents, ${d.rows} rows${d.builtAt ? `, built ${d.builtAt}` : ''}`)
+    for (const d of p.datasets) lines.push(`    ${d.dataset}: ${d.state}, ${plural(d.documents, 'document')}, ${plural(d.rows, 'row')}${d.builtAt ? `, built ${d.builtAt}` : ''}`)
   }
   return lines.join('\n')
 }

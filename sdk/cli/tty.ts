@@ -5,10 +5,10 @@
 // a terminal (hidden input for secrets) or, when stdin is piped, one answer per line (tests and scripts).
 import { createInterface } from 'node:readline'
 import { stdin, stdout, stderr } from 'node:process'
-import { caretLines, outputWidth, reflow as layoutReflow, report, table, wrap, type ReportSection } from './layout.ts'
+import { caretLines, outputWidth, reflow as layoutReflow, report, spellCounts, table, wrap, type ReportSection } from './layout.ts'
 
 // TES-811: the output kit (wrap, label rows, tables, plurals) for both CLIs.
-export { ANSI_RE, PIPED_WIDTH, caretLines, cutTo, hangingIndent, labelRows, outputWidth, plural, report, table, visible, wrap, type ReportSection } from './layout.ts'
+export { ANSI_RE, PIPED_WIDTH, caretLines, cutTo, hangingIndent, labelRows, minute, outputWidth, plural, report, spellCounts, table, visible, wrap, type ReportSection } from './layout.ts'
 
 /**
  * TES-811: a rewrite of the words before the layout. separe-server sets it so its own name is in the text before it is
@@ -37,12 +37,18 @@ let colorOn = colorEnabled(stdout.isTTY)
 let errColorOn = colorEnabled(stderr.isTTY)
 export function setColor(on: boolean) { colorOn = on; errColorOn = on }
 
+/** TES-977: whether this run was asked for JSON (`--json`): printError() then prints every error as JSON, see takeGlobalFlags(). */
+let jsonRun = false
+
 /**
  * TES-747: `--no-color` is a global flag: every command takes it, also one that declares no options of its own. Removes
  * it from `argv` in place (up to a `--`) and turns colour off; a command that lists the flag itself sees colour off.
+ * TES-977: it notes `--json` too and leaves it in `argv`, so the errors raised before a command has read its flags (an
+ * unknown command, a mistyped flag, a server-only command) are JSON as well.
  */
 export function takeGlobalFlags(argv: string[]): string[] {
   const end = argv.indexOf('--')
+  jsonRun = (end < 0 ? argv : argv.slice(0, end)).includes('--json')
   for (let i = (end < 0 ? argv.length : end) - 1; i >= 0; i--) if (argv[i] === '--no-color') { argv.splice(i, 1); setColor(false) }
   return argv
 }
@@ -125,6 +131,15 @@ const isJson = (text: string): boolean => {
  * hanging indents, its status glyphs and URLs coloured on a colour terminal. JSON passes through unchanged.
  */
 export const say = (text = ''): void => { console.log(isJson(text) ? text : tint(reflow(text, outWidth()), colorOn)) }
+/**
+ * TES-977: the answer of a command on stdout: `data` as one JSON document with `--json`, else the text for a person
+ * (say(): wrapped, coloured) or what `human` prints itself (a table, a report).
+ */
+export function answer(json: unknown, data: unknown, human: string | (() => void)): void {
+  if (json) console.log(JSON.stringify(data, null, 2))
+  else if (typeof human === 'string') say(human)
+  else human()
+}
 /** say() for standard error. */
 export const sayErr = (text = ''): void => { console.error(isJson(text) ? text : tint(reflow(text, errWidth(), 'err'), errColorOn)) }
 
@@ -354,7 +369,8 @@ const detailValue = (v: unknown): string => {
  *
  * The details come between the sentence and Next: validation issues one per line, document ids, other details as
  * `key: value` lines (at most 20; --json prints them all). Lines are wrapped to the terminal with a hanging indent.
- * With `json` the error goes to `print` as errorJson() (unchanged). `print` defaults to standard error.
+ * With `json` (default: the run has `--json`, takeGlobalFlags()) the error goes to `print` as errorJson(), unchanged.
+ * `print` defaults to standard error.
  */
 export function printError(e: unknown, opts: { print?: (line: string) => void; json?: boolean; width?: number } = {}): void {
   const print = opts.print ?? ((line: string) => console.error(tint(line, errColorOn)))
@@ -362,8 +378,8 @@ export function printError(e: unknown, opts: { print?: (line: string) => void; j
   const muted = (s: string) => (on ? `${sgr('muted')}${s}\x1b[39m` : s)
   const width = opts.width ?? errWidth()
   const x = (e && typeof e === 'object' ? e : { message: String(e) }) as ErrorLike
-  if (opts.json) { print(JSON.stringify(errorJson(x), null, 2)); return }
-  print(wrap(nameFilter.err(`${FAIL_GLYPH} ${flagMessage(x.message)}`), width, 0, 2))
+  if (opts.json ?? jsonRun) { print(JSON.stringify(errorJson(x), null, 2)); return }
+  print(wrap(nameFilter.err(`${FAIL_GLYPH} ${spellCounts(flagMessage(x.message))}`), width, 0, 2))
   const code = x.code && x.code !== 'error' ? x.code : ''
   const line = (l: string) => print(reflow(`  ${l}`, width, 'err'))
   const d = x.details as { issues?: unknown; ids?: unknown; errors?: unknown; query?: unknown; pos?: unknown } | unknown[] | null | undefined
@@ -388,7 +404,7 @@ export function printError(e: unknown, opts: { print?: (line: string) => void; j
     for (const k of keys.slice(0, DETAIL_LINES)) line(muted(`${k}: ${detailValue(rest[k])}`))
     if (keys.length > DETAIL_LINES) line(`… and ${keys.length - DETAIL_LINES} more (--json prints them all)`)
   }
-  if (x.hint) print(wrap(nameFilter.err(`  Next: ${x.hint}`), width, 2, 8))
+  if (x.hint) print(wrap(nameFilter.err(`  Next: ${spellCounts(x.hint)}`), width, 2, 8))
   if (code || typeof x.status === 'number') print(muted(`  ${[code, typeof x.status === 'number' ? `HTTP ${x.status}` : ''].filter(Boolean).join(' · ')}`))
 }
 

@@ -425,7 +425,8 @@ test('TES-690: started as separe-server, help and hints name separe-server; data
   assert.equal(as(['backup', 'server', 'create']).code, 0)
   const verified = as(['backup', 'server', 'verify'])
   assert.equal(verified.code, 0, verified.all)
-  assert.match(verified.out, /Verifying the newest archive, bkr_[\s\S]*OK: /)
+  assert.match(verified.all, /Verifying the newest archive, bkr_/)
+  assert.match(verified.out, /^✓ The archive bkr_\w+ is whole: /)
   // TES-691: doctor writes to standard output directly, and a data command still names itself in its own error.
   const doctor = as(['doctor'])
   assert.match(doctor.out, /separe-server init/)
