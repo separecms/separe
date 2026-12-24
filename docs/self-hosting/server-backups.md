@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-23
+updated: 2026-12-24
 ---
 
 # Server backups
@@ -457,7 +457,7 @@ npx separe-server backup server verify [<id|file>]
 npx separe-server backup server restore <id|file> --dry-run
 ```
 
-`create` prints the archive's file name and, when the Server disk target holds it, its path: `<backup dir>/server/<file>`, in Docker `/data/backups/server/<file>` (`path` in `--json`). `list` names the Server disk folder and marks each archive made before an upgrade with `(before upgrade)`; `--json` has `path` and `source` (`upgrade`) for each.
+`create` prints the archive's file name and, when the Server disk target holds it, its path: `<backup dir>/server/<file>`, in Docker `/data/backups/server/<file>` (`path` in `--json`). `list` names the Server disk folder and notes the archives made before an upgrade (`before upgrade`); `--json` has `path` and `source` (`upgrade`) for each.
 
 `--upgrade` makes the backup before an upgrade: the databases only, marked **Before upgrade**, with a copy on this machine (`localFile` in `--json`) for the rollback.
 

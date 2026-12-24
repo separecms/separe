@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-22
+updated: 2026-12-24
 ---
 
 # CLI: code and content
@@ -173,6 +173,7 @@ Flags:
 - **`--out <path>`**: the file or folder to write. `-` writes to standard output; the status line then goes to standard error.
 - **`--site <id>`**: `routes` only.
 - **`--dataset <name>`**: `routes`: the dataset. Default `SEPARE_DATASET`, else `production`.
+- **`--json`**: what was written: `{ part, file, … }`, and for `automations` `{ part, folder, written, unchanged }`. With `--out -` standard output holds only the part itself.
 
 The target follows the [target order](../cli.md#target-order). `routes` and `firewall` try `SEPARE_READ_TOKEN` before `SEPARE_TOKEN`.
 
@@ -202,6 +203,7 @@ npx separe schema pull --format ts --out schema.ts
   - **`--format json-schema`**: the [JSON Schema](../schema/checks-and-changes.md#json-schema-export) of the stored documents.
   - **`--format structure`**: the stored [Structure](../../guides/structure.md) as JSON.
   - **`--format dashboard`**: the project dashboard as a `defineDashboard` module (`GET /v1/dashboards/project/:projectId/definition/code`, `schema:write`).
+  - **`--json`** with `--out`: `{ file, format, version, types }`. Without `--out`, the code of `ts` and `dashboard` is in the field `code`; the other formats are JSON already.
 
 All three take `--schema <file>` to read the schema from another file than `separe.config.*`.
 
@@ -303,11 +305,13 @@ npx separe documents get post-1 post-2 --url https://cms.example.com --project $
   - It prints one line per error:
 
     ```text
-    production/broken  title.en  required: Required
-    production/broken  color  type_mismatch: Expected hex colour like #ff8800, got string
+    ✖ production/broken  title.en  required: Required
+    ✖ production/broken  color  type_mismatch: Expected hex colour like #ff8800, got string
 
-    2 errors
+    2 errors in 1 published document of 24
     ```
+
+  - `--json`: `{ valid, documents, errors: [{ dataset, id, path, code, message }] }`. `documents` is how many were checked.
 
 - **`query '<GROQ>'`**: runs the query (`POST /p/:projectId/v1/data/query/:dataset`) and prints the result as JSON.
   - `--params '<JSON>'`, or `--params @file.json`.

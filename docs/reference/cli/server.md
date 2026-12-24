@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-23
+updated: 2026-12-24
 ---
 
 # CLI: setting up and running a server
@@ -859,6 +859,7 @@ npx separe-server firewall update-lists --file lists.json
 - **`--file <path>`**: apply a lists document.
 - **`--reset`**: go back to the lists built into this release.
 - **`--dry-run`**: validate and print the change without storing it.
+- **`--json`**: `{ dryRun, changed, lists, sources, check, applied }`. A part the command did not touch is left out.
 - `--file`, `--reset` and `--sources` do not go together.
 - With no source chosen and no lists URL, the command says so and names `--sources`.
 
