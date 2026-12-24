@@ -16,3 +16,6 @@ Summary:
 
 ### Changed
 - The file picker of a private document says that files without a lock are public and stay public in it.
+
+### Fixed
+- **Upload new** in the library picker of a private page's cover stores a private file, like every other upload into a private document.
