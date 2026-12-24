@@ -271,7 +271,7 @@ The **AI** menu next to **Details** and the ✨ buttons next to the fields work 
   - **Suggest tags:** what the image shows, in the project's default language. Tags the file has stay.
   - **Find the focal point:** the main subject, as the image's default focal point.
 - **Results come back for review.** The review shows a diff per field: tick the ones to keep, then **Accept all** (or **Accept 1 of 3**), or **Reject**. Accepted values go into the form; **Save changes** writes them.
-- When AI cannot run, the menu says why and where to turn it on: the AI module (**Settings › Modules & plugins**), the model (**Server admin › AI**), or the files of a private dataset (**Settings › AI › Access**).
+- When AI cannot run, the menu says why and where to turn it on: the AI module (**Settings › Modules & plugins**), the model (**Server admin › AI**), or the files of a private dataset (**Settings › AI › Advanced**).
 
 Plugins add actions to the same menus ([Asset AI actions](../../reference/plugin-api/studio.md#asset-ai-actions)).
 

@@ -112,7 +112,7 @@ function editAvailability(pctx, p, o) {
   const operations = p ? p.capabilities(o).edit : []
   const refusal = aiEditRefusal(pctx)
   const reason = !operations.length ? 'The image provider cannot edit images' : refusal ? refusal.message
-    : !mediaAllowed(pctx) ? `Dataset "${pctx.dataset.name}" is private: AI does not send its files. A project admin allows it in Settings › AI › Access.` : null
+    : !mediaAllowed(pctx) ? `Dataset "${pctx.dataset.name}" is private: AI does not send its files. A project admin allows it in Settings › AI › Advanced.` : null
   return { available: !reason, operations, canUseAi: !refusal, privateDataset: pctx.dataset?.visibility === 'private', reason }
 }
 
