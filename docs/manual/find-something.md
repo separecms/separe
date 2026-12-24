@@ -31,7 +31,7 @@ The same window opens tools and settings, and creates new content. Type "calenda
 
 1. The top bar: are you in the right project?
 2. The list: click **Clear all** if there are filters.
-3. **More**, **Trash**: somebody may have deleted it.
+3. **More**, **Trash**: somebody may have deleted it. You can [get it back](trash.md).
 
 **Does search find drafts?** Yes. Visitors of your website do not find them.
 
