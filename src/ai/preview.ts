@@ -54,7 +54,7 @@ function previewOf(app: App, access: Access, input: PreviewInput) {
   const locale = project.settings.i18n.defaultLanguage
   if (surface === 'assistant') {
     if (agent && agent.kind !== 'assistant') throw bad(`${agent.slug} is not the assistant`, 'The assistant surface previews the assistant agent')
-    const p = assistant(app).prompt(ctx, projectAiSettings(app, project.id), { documentId: typeof input.documentId === 'string' && input.documentId ? input.documentId : null, location: parseLocation(input.location) })
+    const p = assistant(app).prompt(ctx, projectAiSettings(app, project.id), { documentId: typeof input.documentId === 'string' && input.documentId ? input.documentId : null, location: parseLocation(input.location) }, new Date(), [], null, false, agent?.slug === 'craft' ? 'craft' : 'assistant') // TES-1000: { agent: "craft" } previews Craft
     compiled = as === access ? p.compiled : privateUser(p.compiled)
     tools = compiled.tools
   } else if (surface === 'mcp') {

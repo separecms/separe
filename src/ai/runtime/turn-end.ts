@@ -129,5 +129,5 @@ export function leftOf(answer: string): string | null {
   return m ? m[1].replace(/\s+/g, ' ').trim().slice(0, 500) || null : null
 }
 /** What the model reads when the limit is reached: one last message, without tools. */
-export const lastMessageNote = (limit: 'steps' | 'tool_calls' | 'cost', max: number) =>
+export const lastMessageNote = (limit: 'steps' | 'tool_calls' | 'cost' | 'minutes', max: number) =>
   `[Separe] The ${LIMITS[limit].name} of ${LIMITS[limit].amount(max)} is reached. Answer now with what you have, without calling tools: what is done (with document ids). ${LEFT_RULE}`

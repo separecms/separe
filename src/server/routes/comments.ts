@@ -207,14 +207,20 @@ export async function sendAttachment(c: Context<Env>, app: App, pid: string, row
  * declared length: 413 before it is read. TES-770: the assistant's attachments pass their own limit and error.
  */
 export async function attachmentUpload(c: Context<Env>, o: { max: number; tooLarge: (bytes: number, max: number) => Error } = { max: ATTACHMENT_LIMITS.bytes, tooLarge: attachmentTooLarge }): Promise<{ bytes: Uint8Array; filename: string | undefined }> {
+  const { bytes, filename } = await readUpload(c, o)
+  return { bytes, filename }
+}
+/** TES-1000: the same with the form it came in, for a route that reads another field of it (null: the body was the file itself). */
+export async function readUpload(c: Context<Env>, o: { max: number; tooLarge: (bytes: number, max: number) => Error }): Promise<{ bytes: Uint8Array; filename: string | undefined; form: FormData | null }> {
   const max = o.max
   const declared = Number(c.req.header('content-length') ?? 0)
   if (declared > max + 1024 * 1024) throw o.tooLarge(declared, max)
   const filename = c.req.query('filename')
   if ((c.req.header('content-type') ?? '').startsWith('multipart/form-data')) {
-    const file = (await c.req.formData()).get('file')
+    const form = await c.req.formData() as unknown as FormData
+    const file = form.get('file')
     if (!(file instanceof File)) throw badRequest('A multipart upload needs a "file" field')
-    return { bytes: new Uint8Array(await file.arrayBuffer()), filename: filename ?? file.name }
+    return { bytes: new Uint8Array(await file.arrayBuffer()), filename: filename ?? file.name, form }
   }
-  return { bytes: new Uint8Array(await c.req.arrayBuffer()), filename }
+  return { bytes: new Uint8Array(await c.req.arrayBuffer()), filename, form: null }
 }

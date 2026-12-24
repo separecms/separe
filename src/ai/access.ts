@@ -41,6 +41,10 @@ export interface AiCallOptions {
   details?: Record<string, unknown> | null
   /** TES-819: a call without a project (serverAiProvider): the organization it is made for, or null for the server's own. */
   organizationId?: string | null
+  /** TES-1000: the feature the call is logged as, when another one decides its model (a spoken message to the assistant). */
+  logAs?: AiFeature
+  /** TES-1000: false: the log keeps the call's facts and never what was sent or answered (transcribe only). */
+  bodies?: false
 }
 
 /** The project's AI settings, normalized (defaults applied). */
@@ -234,7 +238,7 @@ function logRefusal(app: App, access: Access, feature: AiFeature, opts: AiCallOp
 
 function callMeta(access: Access, feature: AiFeature, opts: AiCallOptions): Omit<AiCallRecord, 'status'> {
   return {
-    projectId: access.projectId || null, organizationId: opts.organizationId ?? null, access, feature: feature === 'plugin' && opts.plugin ? `plugin:${opts.plugin}` : feature, plugin: opts.plugin ?? null,
+    projectId: access.projectId || null, organizationId: opts.organizationId ?? null, access, feature: opts.logAs ?? (feature === 'plugin' && opts.plugin ? `plugin:${opts.plugin}` : feature), plugin: opts.plugin ?? null,
     dataset: opts.dataset ?? null, conversationId: opts.conversationId ?? null, messageId: opts.messageId ?? null,
     automationRunId: opts.automationRunId ?? access.agent?.runId ?? null, details: opts.details ?? null,
   }
@@ -377,12 +381,12 @@ export class GovernedProvider implements LlmProvider {
       this.lastCallId = recordAiUsage(this.app, {
         ...meta, ...paidFor(this.inner), status: 'ok', latencyMs: Date.now() - started, usage: r.usage ?? null, provider: r.provider, modelRequested: r.model, modelAnswered: r.model,
         details: { ...(meta.details ?? {}), seconds: r.duration ?? null, segments: r.segments.length, ...(estimated ? { costEstimated: true } : {}) },
-        bodies: { request, response: { text: r.text, language: r.language ?? null, duration: r.duration ?? null, segments: r.segments.length } },
+        bodies: this.opts.bodies === false ? null : { request, response: { text: r.text, language: r.language ?? null, duration: r.duration ?? null, segments: r.segments.length } },
       })
       return r
     } catch (e) {
       this.lastCallId = recordAiUsage(this.app, { ...meta, ...paidFor(this.inner), status: 'error', latencyMs: Date.now() - started, provider: this.inner.name, modelRequested: this.inner.model, ...callErrorLog(e),
-        bodies: { request, response: { error: callErrorBody(e) } } })
+        bodies: this.opts.bodies === false ? null : { request, response: { error: callErrorBody(e) } } })
       throw e
     }
   }

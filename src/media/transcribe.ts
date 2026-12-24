@@ -1,6 +1,6 @@
 // TES-457: transcripts of audio and video files. One audio or video asset → { text, lang, segments } through the
-// project's AI provider when it can transcribe (OpenAI and OpenAI-compatible /audio/transcriptions, e.g. whisper-1;
-// Anthropic and OpenRouter cannot), under the project's AI governance: the AI module, ai:use, the budget and the AI log
+// project's AI provider when it can transcribe (OpenAI, OpenRouter and OpenAI-compatible /audio/transcriptions, e.g.
+// whisper-1; Anthropic cannot), under the project's AI governance: the AI module, ai:use, the budget and the AI log
 // (feature "transcribe"; src/ai/access.ts).
 //
 // The transcript is stored on the field value (`transcript` of an audio or video field), where it is editable in the
@@ -22,7 +22,7 @@ import { readFile } from 'node:fs/promises'
 import { SepareError, documentNotFound } from '../lib/errors.ts'
 import { isObj, type Obj } from '../lib/json.ts'
 import { assertCan } from '../auth/permissions.ts'
-import { aiProvider, aiStatus } from '../ai/access.ts'
+import { aiProvider, aiStatus, type AiCallOptions } from '../ai/access.ts'
 import { assertMediaMaySend as assertDatasetMediaMaySend } from '../ai/media-privacy.ts'
 import type { Access } from '../auth/permissions.ts'
 import { TRANSCRIPTION_HINT, transcriptionPerMinute, type TranscriptSegment } from '../ai/provider.ts'
@@ -300,16 +300,17 @@ export function transcriptVtt(t: unknown, duration?: number): string {
  * TES-457: refuse up front (402 ai_budget_exceeded, logged as a budget refusal) when the project's AI budget, or the cap of its organization's connection, has less
  * left than the estimated cost of the whole file.
  */
-function assertBudgetCovers(app: App, ctx: Ctx, estimateUsd: number, facts: { parts: number; seconds: number; model: string }) {
-  const s = projectAiSettings(app, ctx.project.id)
-  const b = tightestBudget(app, ctx.project.id, s.budget)
+export function assertBudgetCovers(app: App, by: { access: Access; dataset: string } & Pick<AiCallOptions, 'logAs' | 'details'>, estimateUsd: number, facts: { parts: number; seconds: number; model: string }) {
+  const pid = by.access.projectId
+  const s = projectAiSettings(app, pid)
+  const b = tightestBudget(app, pid, s.budget)
   if (!b || estimateUsd <= b.remainingUsd) return
   const { state: st, error: base } = b
-  const err = new SepareError(402, 'ai_budget_exceeded', `This transcription is estimated at ${estimateUsd.toFixed(4)} USD (${Math.round(facts.seconds / 60)} min, ${facts.parts} request${facts.parts === 1 ? '' : 's'}); ${b.organizationId ? 'less is left of the spending cap of the organization\'s AI connection' : `the project has ${b.remainingUsd.toFixed(4)} USD left of its AI budget`} for ${st.period === 'day' ? 'today' : `this ${st.period}`}`, {
+  const err = new SepareError(402, 'ai_budget_exceeded', `This transcription is estimated at ${estimateUsd.toFixed(4)} USD (${Math.max(1, Math.round(facts.seconds / 60))} min, ${facts.parts} request${facts.parts === 1 ? '' : 's'}); ${b.organizationId ? 'less is left of the spending cap of the organization\'s AI connection' : `the project has ${b.remainingUsd.toFixed(4)} USD left of its AI budget`} for ${st.period === 'day' ? 'today' : `this ${st.period}`}`, {
     details: { ...(base.details as object), estimatedCostUsd: estimateUsd, ...(b.organizationId ? {} : { remainingUsd: b.remainingUsd }), ...facts },
     hint: `Nothing was sent. Transcribe a shorter file, wait for the budget to reset (${st.resetsAt}), or ${b.organizationId ? 'an administrator of the organization raises the cap in Organization settings › AI › Connections' : 'an instance admin raises it in Server admin › AI › Projects'}`,
   })
-  recordAiUsage(app, { projectId: ctx.project.id, access: ctx.access, feature: 'transcribe', dataset: ctx.ds.name, status: 'budget', errorCode: err.code, errorMessage: err.message, modelRequested: facts.model, details: { estimatedCostUsd: estimateUsd, parts: facts.parts } })
+  recordAiUsage(app, { projectId: pid, access: by.access, feature: by.logAs ?? 'transcribe', dataset: by.dataset, status: 'budget', errorCode: err.code, errorMessage: err.message, modelRequested: facts.model, details: { ...by.details, estimatedCostUsd: estimateUsd, parts: facts.parts } })
   throw err
 }
 
@@ -325,7 +326,7 @@ export function transcribeStatus(app: App, access: Access): { canUse: boolean; a
   return { canUse: st.canUse && st.canTranscribe, available: st.available && st.canTranscribe, provider: st.provider, model: st.transcriptionModel ?? st.model, reason: st.reason, message: st.message, hint: st.hint }
 }
 
-const LANG_RE = /^[A-Za-z]{2,3}(-[A-Za-z0-9]{2,8})*$/
+export const LANG_RE = /^[A-Za-z]{2,3}(-[A-Za-z0-9]{2,8})*$/
 
 /** The file's duration as its header says (asset metadata), for estimates. */
 const headerDuration = (doc: Doc): number | null => {
@@ -374,7 +375,7 @@ export async function transcribeAsset(app: App, ctx: Ctx, input: TranscribeInput
   // sent and throw their transcript away).
   const total = est ?? bytes.byteLength / 16_000
   const estimate = Math.round(transcriptionPerMinute(sttModel).usd * (total / 60) * 1e6) / 1e6
-  assertBudgetCovers(app, ctx, estimate, { parts: parts.length, seconds: Math.round(total), model: sttModel })
+  assertBudgetCovers(app, { access: ctx.access, dataset: ctx.ds.name }, estimate, { parts: parts.length, seconds: Math.round(total), model: sttModel })
   agents(app).takeActionSlot(ctx.access) // the caller's AI action rate limit (HTTP, MCP and plugins share it)
   const done: { offset: number; text: string; segments: TranscriptSegment[]; duration?: number }[] = []
   let model = sttModel, who = provider.name, cost: number | null = null, heard = 0, reported: string | undefined
