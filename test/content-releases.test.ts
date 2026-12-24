@@ -225,6 +225,50 @@ test('revert: a new release restores the previous revisions', async () => {
   assert.equal((await call('POST', `${api}/data/actions/production`, { token: writer, body: { actions: [{ actionType: 'separe.action.release.revert', releaseId: r.json.releases[0].release.id }] } })).status, 403)
 })
 
+test('what a release did: new and changed documents, the diff against what was live before, the people, both ends of a revert', async () => {
+  const d = (await call('GET', `${api}/releases/production/${rel}`)).json
+  const status = Object.fromEntries(d.documents.map((x: any) => [x.id, x.status]))
+  assert.deepEqual(status, { p1: 'changed', p2: 'new', p3: 'unpublish', p4: 'new', 'missing-author': 'new' })
+  assert.equal(d.revertOf, null)
+  assert.equal(d.revertedBy.state, 'published')
+  assert.ok(d.people.createdBy.name && d.people.publishedBy.name)
+  assert.equal(d.people.scheduledBy, null)
+  const back = (await call('GET', `${api}/releases/production/${d.revertedBy.id}`)).json
+  assert.equal(back.revertOf.id, rel)
+  // The published document is the reverted one by now; the version still says what the release changed.
+  const v1 = (await call('GET', `${api}/releases/production/${rel}/documents/p1`)).json
+  assert.equal(v1.base.title, 'Original')
+  assert.deepEqual(v1.diff.map((c: any) => [c.path, c.before, c.after]), [['title', 'Original', 'Spring title']])
+  const v2 = (await call('GET', `${api}/releases/production/${rel}/documents/p2`)).json
+  assert.equal(v2.base, null)
+})
+
+test('?overview=true: what each release does and whether it would publish, within the caller\'s types', async () => {
+  const A = `${api}/data/actions/production`
+  const id = (await call('POST', A, { body: { actions: [{ actionType: 'sanity.action.release.create', metadata: { title: 'Overview' } }] } })).json.releases[0].id
+  await call('POST', A, { body: { actions: [
+    { actionType: 'sanity.action.document.edit', publishedId: 'p1', versionId: `versions.${id}.p1`, patch: { set: { title: 'Overview title' } } },
+    { actionType: 'sanity.action.document.version.create', publishedId: 'ov-new', versionId: `versions.${id}.ov-new`, document: { _type: 'post' } }, // no title: would not publish
+  ] } })
+  const row = async (token?: string, query = '?overview=true&state=active') => (await call('GET', `${api}/releases/production${query}`, { token })).json.releases.find((r: any) => r.id === id)
+  const mine = await row()
+  assert.deepEqual([mine.contents.new, mine.contents.changed, mine.contents.unpublish], [1, 1, 0])
+  assert.deepEqual([...mine.contents.titles].sort(), ['Overview title', 'Untitled'])
+  assert.deepEqual([mine.check.valid, mine.check.invalid, mine.check.reviews], [false, 1, 0])
+  assert.equal((await row(undefined, '?state=active')).contents, undefined) // only when asked for
+  const gone = (await call('GET', `${api}/releases/production?overview=true&state=published`)).json.releases.find((r: any) => r.id === rel)
+  assert.equal(gone.check, null) // nothing left to check
+  assert.equal(gone.contents.new, 3)
+  // A token that reads only authors: no count, no title of a post.
+  const scoped = (await call('POST', `/v1/projects/${pid}/tokens`, { body: { currentPassword: 'password1234', label: 'read authors', permissions: ['content:read'], types: { read: ['author'], write: [] } } })).json.secret
+  const theirs = await row(scoped)
+  assert.deepEqual(theirs.contents, { new: 0, changed: 0, unpublish: 0, titles: [] })
+  assert.ok(!JSON.stringify(theirs.check).includes('Overview title'))
+  assert.equal((await call('GET', `${api}/releases/production?overview=true`, { noAuth: true })).status, 401)
+  await call('POST', A, { body: { actions: [{ actionType: 'sanity.action.release.archive', releaseId: id }] } })
+  await call('POST', A, { body: { actions: [{ actionType: 'sanity.action.release.delete', releaseId: id }] } })
+})
+
 const sql = (s: string, ...p: any[]) => app.admin.db.prepare(s).run(...p)
 
 test('scheduler: catch-up publishes a missed schedule once; the lease keeps a second process out', async () => {

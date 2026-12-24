@@ -68,7 +68,7 @@ curl -X PATCH "$SEPARE/v1/projects/$PROJECT/preview-links/settings" \
 
 ## Share a release
 
-**Share…** in the **⋯** menu of an active or scheduled release opens the same dialog, with the preview link part only.
+**Share** at the top of an active or scheduled release opens the same dialog, with the preview link part only.
 
 The visitor sees the list of the release's documents, each marked new or changed, and opens each one as it will be once the release is published.
 

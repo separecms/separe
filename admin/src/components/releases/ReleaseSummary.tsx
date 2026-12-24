@@ -5,7 +5,7 @@
 // off) you can still write the summary by hand ("Write summary"). Published and archived releases show it read-only.
 import { useState } from 'react'
 import { useMutation } from '@tanstack/react-query'
-import { Loader2, Pencil, ScrollText, Sparkles, Trash2 } from 'lucide-react'
+import { Loader2, Pencil, Sparkles, Trash2 } from 'lucide-react'
 import { toast } from 'sonner'
 import { useProject } from '@/lib/project'
 import { useAgentStatus } from '@/lib/agent'
@@ -16,6 +16,8 @@ import { TimeAgo } from '@/components/app/TimeAgo'
 import { Textarea } from '@/components/ui/textarea'
 import { Skeleton } from '@/components/ui/skeleton'
 import { ActionError } from '@/components/app/common'
+import { READING_MEASURE } from '@/components/app/layout'
+import { cn } from '@/lib/utils'
 
 const MAX = 8000
 
@@ -42,6 +44,7 @@ export function ReleaseSummarySection({ release, editable, onSaved }: { release:
       onSaved()
     } catch (e) { toastError(e) } finally { setSaving(false) }
   }
+  if (!stored && !editable) return null // nothing to read and nothing to write
   const canDraft = editable && release.documents.length > 0
   return (
     <section aria-labelledby="rel-summary" className="space-y-2" data-testid="release-summary">
@@ -50,7 +53,8 @@ export function ReleaseSummarySection({ release, editable, onSaved }: { release:
         {text === null && editable && (
           <div className="flex flex-wrap gap-2">
             {canDraft && p.moduleOn('ai') && <DraftButton busy={draft.isPending} redraft={!!stored} onClick={() => draft.mutate()} />}
-            {stored && <Button size="sm" variant="outline" onClick={edit} data-testid="release-summary-edit"><Pencil />Edit</Button>}
+            {stored ? <Button size="sm" variant="outline" onClick={edit} data-testid="release-summary-edit"><Pencil />Edit</Button>
+              : <Button size="sm" variant="outline" onClick={edit} data-testid="release-summary-write"><Pencil />Write summary</Button>}
           </div>
         )}
       </div>
@@ -70,18 +74,15 @@ export function ReleaseSummarySection({ release, editable, onSaved }: { release:
           </div>
         </form>
       ) : stored ? (
-        <div className="space-y-2 rounded-xl border p-3">
-          <p className="text-sm whitespace-pre-wrap [overflow-wrap:anywhere]" data-testid="release-summary-stored">{stored.text}</p>
+        <div className="space-y-2 rounded-xl border bg-card px-5 py-4">
+          <p className={cn(READING_MEASURE, 'text-sm whitespace-pre-wrap [overflow-wrap:anywhere]')} data-testid="release-summary-stored">{stored.text}</p>
           <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-muted-foreground">
             <span>{stored.model ? `Drafted with ${stored.model}` : 'Written by hand'} · updated <TimeAgo date={stored.updatedAt} /></span>
             {editable && <Button size="sm" variant="ghost" className="h-7 text-muted-foreground" onClick={() => save(null)} disabled={saving} aria-label="Remove the summary"><Trash2 />Remove</Button>}
           </div>
         </div>
       ) : (
-        <div className="flex flex-col items-start gap-2 rounded-xl border border-dashed p-3 text-sm text-muted-foreground sm:flex-row sm:items-center sm:justify-between" data-testid="release-summary-empty">
-          <span className="flex items-center gap-2"><ScrollText className="size-4 shrink-0" aria-hidden />{editable ? 'No summary yet. Write what this release adds, changes and removes, for reviewers and agents.' : 'No summary.'}</span>
-          {editable && <Button size="sm" variant="ghost" onClick={edit} data-testid="release-summary-write"><Pencil />Write summary</Button>}
-        </div>
+        <p className="text-sm text-muted-foreground" data-testid="release-summary-empty">What this release adds, changes and removes, for the people who check it and for agents.</p>
       )}
       {draft.error != null && text === null && (
         <ActionError error={draft.error} data-testid="release-summary-error" />

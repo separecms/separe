@@ -18,7 +18,7 @@ Editors, developers, admins and owners can do this, unless your project says oth
 6. Click **Create link**, then **Copy link**.
 7. Send the link by email or chat.
 
-To share a whole campaign, open the release and choose **Share…** in its **⋯** menu.
+To share a whole campaign, open the release and click **Share** at the top.
 
 ## What the other person sees
 

@@ -62,7 +62,7 @@ stateDiagram-v2
 
 How to make a release, fill it and publish it: [Publish several things together](../manual/releases.md). What holds behind the steps:
 
-- **The date of a new release is the plan, not a schedule.** The release shows **Planned for …, not scheduled yet** and publishes only after you schedule it. The Schedule dialog starts with the planned time.
+- **The date of a new release is the plan, not a schedule.** The release says **Planned for** the date and **Not scheduled yet**, and publishes only after you schedule it. The Schedule dialog starts with the planned time.
 - **Each version starts from the document's current draft**, or its published document when there is no draft. The draft itself is not changed.
 - **Add documents** on the release's page finds the documents you may edit, by title, with their type and status. Documents already in the release are marked **In this release**. They are added in one step: if one cannot be added, none is. If the release changed meanwhile (someone scheduled or archived it), the dialog shows the server's message, the page behind it shows the release as it is now, and your picks stay.
 - **Add to release** is also in the release menu of the editor's header, and in a list's bulk actions ([Bulk actions](studio/lists-and-views.md#bulk-actions)), which skip documents already in the release.
@@ -72,8 +72,13 @@ How to make a release, fill it and publish it: [Publish several things together]
 
 What each screen does:
 
-- **Releases** lists the releases of the dataset. Open releases (active and scheduled), published and archived ones are in tabs.
-- **The release detail** shows every document in the release with its change (new, changed, unpublish), a field-by-field diff against the published version and its validation status. From here you publish, schedule, unschedule, archive or revert. You can also preview the release in the query playground, whose perspective menu lists open releases.
+- **Releases** lists the releases of the dataset, each with its date, how many documents it adds, changes or takes offline, and whether it is ready to publish. Published and archived releases have their own tabs. The tab **Open** has these groups:
+  - **Needs attention**: its time passed without publishing, the last publish failed, or it is scheduled with a document that would not publish;
+  - **Scheduled**: releases that publish by themselves, the next one first;
+  - **Planned**: they have a date and nobody scheduled them;
+  - **No date yet**.
+- **A release's page** starts with when it publishes, what it contains, whether it is ready and who made it. Below are its documents, grouped by **New**, **Changed** and **Goes offline**. Choose one to see its errors, a field-by-field comparison with the published version and the way to the editor. A published release compares with what was live before it. From here you also share, publish, schedule, archive or revert the release.
+- **The query playground** previews a release too: its perspective menu lists the open ones.
 - **The release menu** in the editor also removes the document from the release.
 - **Schedule dialog**: pick a date, a time and a time zone. The zone defaults to your browser's. The time is stored in UTC, and the zone is kept for display. Scheduled releases are locked: unschedule a release to edit it again.
 - **Scheduling one document**: **Schedule…** in the editor's document menu (**⋯** in the header) publishes the draft or unpublishes the document at a time. A chip in the editor footer shows the pending schedule and cancels it.

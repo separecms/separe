@@ -46,7 +46,10 @@ export function registerReleases(http: Http, app: App, h: Helpers) {
     const { rows, ...info } = pageArray(list, p, { created: (r) => r.createdAt, title: (r) => r.title, state: (r) => r.state, publishAt: (r) => r.publishAt, publishedAt: (r) => r.publishedAt })
     const counts: Record<string, number> = {}
     for (const r of svc.list(pctx(c), {})) counts[r.state] = (counts[r.state] ?? 0) + 1
-    return c.json({ releases: rows, ...info, counts })
+    // ?overview=true: what each release of the page does and whether it would publish (validates the open ones).
+    if (c.req.query('overview') !== 'true') return c.json({ releases: rows, ...info, counts })
+    const more = new Map(svc.overview(pctx(c), rows).map(({ id, ...x }) => [id, x]))
+    return c.json({ releases: rows.map((x) => ({ ...x, ...more.get(x.id) })), ...info, counts })
   })
   r.get('/releases/:dataset/:id', (c) => c.json(svc.get(pctx(c), c.req.param('id'))))
   r.get('/releases/:dataset/:id/validation', (c) => c.json(svc.validate(pctx(c), c.req.param('id'))))

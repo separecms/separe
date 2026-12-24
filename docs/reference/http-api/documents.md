@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-23
+updated: 2026-12-24
 ---
 
 # HTTP API: documents and publishing
@@ -983,10 +983,10 @@ Document schedules (one document, no release) stay on `/schedules`.
 | Method | Path | Permission | Description |
 |---|---|---|---|
 | GET | `/p/:projectId/v1/releases/:dataset` | `content:read` | `{ releases, counts }`, each release with `documentCount` and `perspective`. `?state=active,scheduled` filters. |
-| GET | `/p/:projectId/v1/releases/:dataset/:id` | `content:read` | The release with `documents: [{ id, type, action, rev, status: "new" \| "changed" \| "unpublish", outdated, title, published, hasDraft, previousRev, publishedRev, updatedAt }]`. |
+| GET | `/p/:projectId/v1/releases/:dataset/:id` | `content:read` | The release with `documents: [{ id, type, action, rev, status: "new" \| "changed" \| "unpublish", outdated, title, published, hasDraft, previousRev, publishedRev, updatedAt }], people, revertOf, revertedBy`. |
 | POST | `/p/:projectId/v1/releases/:dataset/:id/summary/draft` | `content:read` + `ai:use` | Draft the release's [summary](../../guides/releases.md#release-summary) with the project's AI model. Nothing is stored. |
 | GET | `/p/:projectId/v1/releases/:dataset/:id/validation` | `content:read` | Publish report: `{ valid, documents: [{ id, type, action, valid, errors, warnings }], error? }`. Versions are validated with the other versions applied. |
-| GET | `/p/:projectId/v1/releases/:dataset/:id/documents/:docId` | `content:read` | One version: `{ document, published, draft, diff: [{ path, op, before, after }], validation, action, rev, baseRev }`. |
+| GET | `/p/:projectId/v1/releases/:dataset/:id/documents/:docId` | `content:read` | One version: `{ document, published, draft, base, diff: [{ path, op, before, after }], validation, action, rev, baseRev }`. |
 | GET | `/p/:projectId/v1/releases/:dataset/documents/:docId` | `content:read` | The releases (any state) holding a version of the document, and its pending or failed schedules (the editor's release picker). |
 | GET | `/p/:projectId/v1/releases/:dataset/membership` | `content:read` | `{ documents: { <id>: [{ releaseId, title, state, publishAt, action, waiting? }] }, schedules: { <id>: [{ id, action, runAt, waiting? }] } }` for open releases (list badges). |
 | GET | `/p/:projectId/v1/schedules/:dataset` | `content:read` | `{ schedules }`; `?documentId=`, `?state=scheduled,failed`. Schedules of documents you may not read are left out. So are those of deleted documents when your role or token reads only some types. |
@@ -994,6 +994,10 @@ Document schedules (one document, no release) stay on `/schedules`.
 | DELETE | `/p/:projectId/v1/schedules/:dataset/:id` | `content:publish` | Cancel a scheduled, waiting or failed schedule. |
 
 - **GET `/p/:projectId/v1/releases/:dataset`**: one [page](../http-api.md#paged-lists), with `sort` `created` (the default), `title`, `state`, `publishAt` or `publishedAt`. `counts` has the number of releases per state in the whole dataset.
+  - `?overview=true` adds to each release of the page `contents: { new, changed, unpublish, titles }` (the first three titles) and `check: { valid, invalid, reviews, error? }`. `invalid` counts the documents with errors, `reviews` those that only wait for a review. `check` is `null` for a published or archived release. It validates every open release of the page, so ask for it only when you show it.
+- **GET `/p/:projectId/v1/releases/:dataset/:id`**: `people` has `createdBy`, `scheduledBy` and `publishedBy` by name. `revertOf` is the release that this one reverts and `revertedBy` the newest release that reverts this one, each `{ id, title, state }` or `null`.
+  - In a published release, `status` says what the release did: `new` is a document it published for the first time.
+- **GET `/p/:projectId/v1/releases/:dataset/:id/documents/:docId`**: `diff` compares with `base`: the published document, or for a published release what was live before it (`null`: nothing was).
 - **POST `/p/:projectId/v1/releases/:dataset/:id/summary/draft`**: `{ draft: { releaseId, text, unreadable, documents, moreDocuments, model, draftedAt } }`.
   - It reads the versions with your access. `unreadable` counts the versions you cannot read; their content is never sent, and the text ends with a sentence that says how many.
   - At most 60 documents go to the model (`moreDocuments` counts the rest), each with up to 10 changed fields.

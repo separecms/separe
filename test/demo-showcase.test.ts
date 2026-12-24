@@ -325,6 +325,9 @@ test('releases, a scheduled release and a single-document schedule', () => {
   const rows = Array.isArray(list) ? list : list.releases ?? []
   assert.ok(rows.some((r) => r.state === 'scheduled'), 'a scheduled release')
   assert.ok(rows.some((r) => r.state === 'active'), 'an open release')
+  const live = (rows as { id?: string; title?: string; state: string }[]).find((r) => r.title === 'Clearer excerpts')
+  assert.equal(live?.state, 'published', 'a published release')
+  assert.deepEqual(releases(app).version(ctx, live!.id!, 'hello-world').diff.map((c) => [c.path, c.after]), [['excerpt', 'Our first post, written in Separe.']])
   // TES-770: the Winter edition carries a summary.
   assert.match((rows as { title?: string; summary?: { text: string } | null }[]).find((r) => r.title === 'Winter edition')?.summary?.text ?? '', /Plan your winter content/)
   const schedules = releases(app).listSchedules(ctx, { documentId: 'questions-before-a-redesign' })
@@ -347,7 +350,7 @@ test('TES-501: the publishing calendar\'s coming weeks are not empty', () => {
   const cal = calendar(app).list(ctx, { within: 'next_30_days', tz: 'UTC' })
   const kinds = (k: string) => cal.entries.filter((e) => e.kind === k)
   assert.ok(kinds('publish').some((e) => e.documentId === 'questions-before-a-redesign'), 'the scheduled post')
-  assert.deepEqual(kinds('release').map((e) => [e.title, e.status]).sort(), [['Winter edition', 'scheduled'], ['Year in review', 'planned']])
+  assert.deepEqual(kinds('release').map((e) => [e.title, e.status]).sort(), [['Clearer excerpts', 'published'], ['Winter edition', 'scheduled'], ['Year in review', 'planned']])
   const planned = kinds('planned')
   for (const id of ['internal-links-that-help', 'editing-in-two-passes', 'archive-pages-worth-visiting']) assert.equal(planned.find((e) => e.documentId === id)?.field, 'plannedFor', id)
   assert.ok(planned.some((e) => e.documentId === 'alt-text-checklist' && e.field === 'publishedAt'), 'a never-published draft with a future published date is planned too')

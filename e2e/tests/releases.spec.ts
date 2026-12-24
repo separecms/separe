@@ -53,7 +53,7 @@ test('releases: add from the editor, edit the version, diff, publish', async ({ 
   const docs = page.getByTestId('release-documents')
   await docs.getByRole('button', { name: new RegExp(`${name} \\(spring\\)`) }).click()
   const panel = page.getByTestId('version-panel')
-  await expect(panel).toContainText('1 change against the published version')
+  await expect(panel).toContainText('1 field changed, compared with the published version')
   await expect(panel).toContainText(`${name} (spring)`)
   await noOverflow(page)
 
