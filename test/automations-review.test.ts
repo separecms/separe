@@ -42,7 +42,7 @@ test('outbound: a redirect to another origin drops credentials; the same origin 
 
 test('outbound: a request never waits on a connection the other server is closing (TES-918)', async () => {
   // The server offers keep-alive and drops the connection when a second request comes on it: what a client meets when the
-  // server's idle timer closes a kept connection just as the next webhook goes out.
+  // server's idle timer closes a kept connection just as the next request goes out.
   const used = new WeakSet<object>()
   const server = createServer((req, res) => {
     if (used.has(req.socket)) return req.socket.destroy()

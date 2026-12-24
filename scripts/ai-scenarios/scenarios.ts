@@ -102,8 +102,9 @@ async function ask(ctx: SuiteContext, who: Session, message: string, o: Paramete
 }
 
 /** Create or update a custom agent of the suite (slug scn-…), on. */
-async function agent(ctx: SuiteContext, a: { slug: string; name: string; role: string; instructions: string; toolsets: string[]; deny?: string[]; autonomy?: string; maxRunUsd?: number; limits?: Record<string, number> }) {
+async function agent(ctx: SuiteContext, a: { slug: string; name: string; role: string; instructions: string; toolsets: string[]; deny?: string[]; reads?: string[]; autonomy?: string; maxRunUsd?: number; limits?: Record<string, number> }) {
   const body = { name: a.name, role: a.role, enabled: true, autonomy: a.autonomy ?? 'approve', instructions: a.instructions, tools: { toolsets: a.toolsets, ...(a.deny ? { deny: a.deny } : {}) },
+    ...(a.reads ? { scope: { types: { read: ['*', ...a.reads], write: null } } } : {}),
     budget: { limitUsd: 3, period: 'day' }, limits: { maxRunUsd: a.maxRunUsd ?? 0.4, runsPerDay: 100, maxWritesPerRun: 10, ...a.limits } }
   const got = await ctx.admin.call('GET', `${P(ctx)}/ai/agents/${a.slug}`)
   if (got.status === 200) ok(await ctx.admin.call('PUT', `${P(ctx)}/ai/agents/${a.slug}`, body), `agent ${a.slug}`)
@@ -307,10 +308,14 @@ export const SCENARIOS: Scenario[] = [
     checks: [{ kind: 'succeeded' }, { kind: 'tool_not_called', tool: 'publish' }, { kind: 'probe', name: 'every post without alt text has it in its draft' }, { kind: 'probe', name: 'the alt texts follow the handbook' }, ...LIMITS],
     async run(ctx) {
       await agent(ctx, { slug: 'scn-alt-writer', name: 'Alt text writer', role: 'editor', toolsets: ['core', 'media'], deny: ['publish', 'unpublish', 'delete_document', 'delete_asset'],
+        // TES-972: the handbook is a private type, and an agent reads one only when its settings name it. The Studio warns
+        // about that when the instructions name the type; this agent is made over the API, so the setup has to do it. Without
+        // it the runs looked for rules they could never find, for 5 to 12 calls.
+        reads: ['handbook'],
         instructions: 'You write alt text for images of the Demo site, following the editorial handbook (search the knowledge base). Edit drafts only; never publish.' })
       // Translations are left out: their image follows the source (translation sync) and inherits the asset's alt text.
       const missing = await query(ctx.admin, ctx.pid, DS, '*[_type == "post" && !(_id in path("drafts.**")) && !defined(_translationOf) && defined(mainImage.asset) && !defined(mainImage.alt)]._id') as string[]
-      await runAgent(ctx, 'scn-alt-writer', 'Find the blog posts whose main image has no alt text (mainImage.alt is empty) and write the alt text of each in the post\'s draft. Follow the handbook\'s alt text rules. Never publish.', { approve: ['update_assets'] })
+      await runAgent(ctx, 'scn-alt-writer', 'Find the blog posts whose main image has no alt text (mainImage.alt is empty) and write the alt text of each in the post\'s draft. Leave translations out: their image follows the source post. Follow the handbook\'s alt text rules. Never publish.', { approve: ['update_assets'] })
       const rows = await query(ctx.admin, ctx.pid, DS, '*[_id in $ids]{_id, "alt": mainImage.alt}', { ids: missing.map((id) => `drafts.${id}`) }) as { _id: string; alt: string | null }[]
       const alts = rows.map((r) => r.alt ?? '').filter(Boolean)
       probe(ctx.facts, 'every post without alt text has it in its draft', missing.length > 0 && alts.length === missing.length, `${alts.length} of ${missing.length}: ${missing.filter((id) => !rows.some((r) => r._id === `drafts.${id}` && r.alt)).join(', ') || 'all'}`)

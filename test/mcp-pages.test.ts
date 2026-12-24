@@ -8,6 +8,8 @@ import { test, after, before } from 'node:test'
 import assert from 'node:assert/strict'
 import { securityHarness } from './security-helpers.ts'
 import { CORE_TOOLS, PAGE_CORE_TOOLS } from '../src/mcp/server.ts'
+import { ungrantedHint } from '../src/mcp/tools/search.ts'
+import { resolveAccess } from '../src/auth/permissions.ts'
 import { READ_DOCS_MAX } from '../src/mcp/tools/orientation.ts'
 
 const h = await securityHarness()
@@ -113,6 +115,7 @@ test('private types a credential was not granted: empty answers name them, read_
   const s = await mcp(reader, 'search_documents', { knowledge: true, q: 'style' })
   assert.deepEqual(s.data.hits, [])
   assert.match(s.data.hint, /wiki is a private type this credential may not read/)
+  assert.match(s.data.hint, /do not search again.*Settings › API › Tokens/)
   const t = await mcp(reader, 'get_page_tree', { types: ['wiki'] })
   assert.deepEqual(t.data.tree, [])
   assert.match(t.data.hint, /wiki/)
@@ -125,6 +128,15 @@ test('private types a credential was not granted: empty answers name them, read_
   assert.deepEqual((await mcp(reader, 'get_project_context', { setup: false })).data.privateContent, { readable: [], notGranted: ['wiki'] })
   const granted = await h.token(['content:read'], { types: { read: ['*', 'wiki'] } })
   assert.deepEqual((await mcp(granted, 'get_project_context', { setup: false })).data.privateContent, { readable: ['wiki'], notGranted: [] })
+})
+
+test('TES-972: an agent of the project is told where its own reads are set', () => {
+  const { token } = h.app.admin.createToken({ projectId: pid, label: 'Writer', permissions: ['content:read'], types: { read: ['*'], write: null } })
+  const access = resolveAccess({ kind: 'token', token: { ...token, agentId: 'agt_1' }, via: 'agent' }, pid, () => undefined)
+  const { hint } = ungrantedHint(h.app, h.app.project(pid), access)
+  assert.match(hint, /wiki is a private type/)
+  assert.match(hint, /this agent's settings \(Reads types\)/)
+  assert.doesNotMatch(hint, /Settings › API/)
 })
 
 test('denials and unknown tools carry a hint', async () => {
