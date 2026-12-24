@@ -91,7 +91,7 @@ export function assertMediaMaySend(pctx, asset) {
   if (!mediaAllowed(pctx, asset)) {
     throw fail(403, 'ai_private_media', pctx.dataset?.visibility === 'private' ? `Dataset "${pctx.dataset.name}" is private: AI does not send its files` : 'This file is private: AI does not send it', {
       details: { dataset: pctx.dataset.name, setting: 'settings.ai.privateMedia' },
-      hint: `A project admin allows it in Settings › AI › Access, "AI may send files of private datasets" (PATCH /v1/projects/${pctx.project.id}/ai { "privateMedia": true })`,
+      hint: `A project admin allows it in Settings › AI › Advanced, "AI may send files of private datasets" (PATCH /v1/projects/${pctx.project.id}/ai { "privateMedia": true })`,
     })
   }
 }
