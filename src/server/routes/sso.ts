@@ -228,8 +228,10 @@ export function registerSso(http: Http, app: App, h: Helpers) {
     await requireStepUp(c, app, h, user, await objectBody(h, c), { always: true })
     return view(c, org, settings.use(app, settings.existing(app, org.id) ?? connection, user))
   })
-  o.post('/disable', { whileReadOnly: true }, async (c) => {
-    const { user, org } = writer(c, 'removes')
+  // Off, deleted or without a domain, nothing requires single sign-on any more: people reach more than before. So a
+  // suspended organization keeps only "disconnect a person" (whileReadOnly below).
+  o.post('/disable', async (c) => {
+    const { user, org } = writer(c)
     settings.existing(app, org.id)
     await requireStepUp(c, app, h, user, await objectBody(h, c))
     return view(c, org, settings.turnOff(app, settings.existing(app, org.id), user))
@@ -245,8 +247,8 @@ export function registerSso(http: Http, app: App, h: Helpers) {
     settings.savePatch(app, now, settings.readPatch(app, now, b), user)
     return view(c, org)
   })
-  o.delete('/', { whileReadOnly: true }, async (c) => {
-    const { user, org } = writer(c, 'removes')
+  o.delete('/', async (c) => {
+    const { user, org } = writer(c)
     settings.existing(app, org.id)
     await requireStepUp(c, app, h, user, await objectBody(h, c), { always: true })
     settings.deleteConnection(app, settings.existing(app, org.id), user)
@@ -263,8 +265,8 @@ export function registerSso(http: Http, app: App, h: Helpers) {
     await settings.verifyDomain(app, conn, settings.domainIn(app, conn, c.req.param('id')!), user)
     return view(c, org)
   })
-  o.delete('/domains/:id', { whileReadOnly: true }, async (c) => {
-    const { user, org } = writer(c, 'removes')
+  o.delete('/domains/:id', async (c) => {
+    const { user, org } = writer(c)
     const conn = settings.existing(app, org.id)
     const d = settings.domainIn(app, conn, c.req.param('id')!)
     if (d.verifiedAt) await requireStepUp(c, app, h, user, await objectBody(h, c))

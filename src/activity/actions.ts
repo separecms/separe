@@ -339,7 +339,7 @@ const SUMMARIES = {
   'organization.sso_reach_updated': (d) => (d.reach === 'server' ? 'Let single sign-on open the whole server' : 'Limited single sign-on to its organization'),
   'organization.sso_linked': (d, l) => `Connected ${person(d, l)} to their sign-in at the provider`,
   'organization.sso_unlinked': (d, l) => `Disconnected ${person(d, l)} from their sign-in at the provider`,
-  'organization.sso_emergency_sign_in': (d, l) => `${d.email ?? l} signed in without single sign-on, as an emergency administrator`,
+  'organization.sso_emergency_sign_in': (d, l) => `Signed in without single sign-on as an emergency administrator: ${person(d, l)}`,
   'organization.member.added': (d, l) => `Added ${person(d, l)} to the organization${str(d.role) ? ` as ${d.role}` : ''}`,
   'organization.member.removed': (d, l) => `Removed ${person(d, l)} from the organization`,
   'organization.member.role_changed': (d, l) => `Changed the organization role of ${person(d, l)}${str(d.to) ? ` to ${d.to}` : ''}`,

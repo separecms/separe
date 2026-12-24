@@ -116,6 +116,13 @@ const RECORDED: [RegExp, string][] = [
   [/^(DELETE \/v1\/projects\/:pid\/oauth\/grants\/:id|DELETE \/v1\/auth\/agent-grants\/:id)$/, "'oauth.grant_revoked'"],
   [/^POST \/p\/:pid\/:ver\/agent\/action\/:dataset$/, "'agent.action'"],
   [/^POST \/v1\/auth\/login(\/2fa)?$/, "'auth.login'"], [/^POST \/v1\/auth\/logout$/, "'auth.logout'"],
+  // TES-582: single sign-on (src/auth/sso/settings.ts and sign-in.ts record).
+  [/^(PUT|DELETE) \/v1\/organizations\/:oid\/sso\/provider(\/draft)?$/, "'organization.sso_updated'"], [/^PATCH \/v1\/organizations\/:oid\/sso$/, "'organization.sso_required'"], [/^DELETE \/v1\/organizations\/:oid\/sso$/, "'organization.sso_deleted'"],
+  [/^POST \/v1\/organizations\/:oid\/sso\/enable$/, "'organization.sso_enabled'"], [/^POST \/v1\/organizations\/:oid\/sso\/disable$/, "'organization.sso_disabled'"],
+  [/^POST \/v1\/organizations\/:oid\/sso\/domains$/, "'organization.sso_domain_added'"], [/^DELETE \/v1\/organizations\/:oid\/sso\/domains\/:id$/, "'organization.sso_domain_removed'"],
+  [/^POST \/v1\/(organizations\/:oid\/sso\/domains\/:id\/verify|instance\/sso\/:id\/domains\/:did\/confirm)$/, "'organization.sso_domain_verified'"],
+  [/^PATCH \/v1\/instance\/sso\/:id$/, "'organization.sso_reach_updated'"], [/^DELETE \/v1\/(organizations\/:oid\/sso\/people\/:uid|auth\/sso\/account\/:id)$/, "'organization.sso_unlinked'"],
+  [/^POST \/v1\/auth\/sso\/link$/, "'organization.sso_linked'"],
   // TES-537: a sign-in link (src/auth/magic-link.ts records auth.magic_link_sent; using one records auth.login with method magic_link).
   [/^POST \/v1\/auth\/magic-link$/, "'auth.magic_link_sent'"], [/^POST \/v1\/auth\/magic-link\/verify$/, "'magic_link'"],
   [/^PATCH \/v1\/instance\/sign-in-methods$/, "'instance.sign_in_methods_updated'"],
@@ -255,6 +262,8 @@ const RECORDED: [RegExp, string][] = [
 ]
 /** Routes that are not activity events, and why. */
 const EXEMPT: [RegExp, string][] = [
+  [/^POST \/v1\/auth\/sso\/(lookup|link\/check)$/, 'TES-582: reads: whether a domain has single sign-on, and what waits for a confirmation; the address and the ticket are in the body to keep them out of access logs'],
+  [/^POST \/v1\/organizations\/:oid\/sso\/test$/, 'TES-582: only the address at the provider; the way back records organization.sso_tested'],
   [/^POST \/v1\/instance\/allowed-addresses\/test$/, 'a read: whether an address is on the list; the address is in the body to keep it out of access logs'],
   [/^POST \/v1\/projects\/:pid\/ai\/agents\/:id\/goals\/try$/, 'TES-935: a read: what a check of a goal nobody saved would find; nothing is stored'],
   [/^POST \/v1\/(organizations\/:oid|projects\/:pid|instance)\/digests(\/:id)?\/preview$/, 'TES-819: a read: the digest rendered for the caller (or a definition not saved yet); a preview as one recipient records digest.previewed'],

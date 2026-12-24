@@ -198,7 +198,7 @@ test('TES-894: a suspended organization refuses its administrators every write o
   for (const area of ['notification-channels', 'notification-rules', 'notification-deliveries', 'digests', 'client-details', 'tokens', 'invitations']) assert.ok(writes.some((w) => w.includes(`/${area}`)), area)
   // What stays open says so in its facts, and is this list: a route added to it needs a reason in this review.
   const removes = new Set(h.http.routes.filter((r) => r.path.startsWith('/v1/organizations/:oid') && factsOf(r)?.whileReadOnly).map((r) => `${r.method} ${r.path}`))
-  assert.deepEqual([...removes].sort(), ['DELETE /v1/organizations/:oid/agent-connections/:id', 'DELETE /v1/organizations/:oid/invitations/:id', 'DELETE /v1/organizations/:oid/members/:userId', 'DELETE /v1/organizations/:oid/tokens/:id'])
+  assert.deepEqual([...removes].sort(), ['DELETE /v1/organizations/:oid/agent-connections/:id', 'DELETE /v1/organizations/:oid/invitations/:id', 'DELETE /v1/organizations/:oid/members/:userId', 'DELETE /v1/organizations/:oid/sso/people/:uid', 'DELETE /v1/organizations/:oid/tokens/:id'])
   const wrong: string[] = []
   await suspend(true)
   try {
