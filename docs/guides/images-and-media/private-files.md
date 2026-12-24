@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-23
+updated: 2026-12-24
 ---
 
 # Media library: private files and folders
@@ -63,19 +63,7 @@ To give a token the grant, tick **Private media files** under **Advanced › Doc
 
 A lock marks a private file or folder: on tiles and in the list, in the folder tree and the breadcrumb, on the file's page and in the pickers of fields. Point at it to read why the file is private. Public files have no mark.
 
-To change a file:
-
-1. Open **Media** and click the file.
-2. Under **Visibility**, click **Make private** or **Make public**.
-3. Read what changes and confirm.
-
-To change many files:
-
-1. Select them.
-2. Click **Make private** or **Make public** in the selection bar.
-3. The confirmation says how many files change, how many stay private because of their folder, and which published documents lose a file. **Undo** takes the change back.
-
-More than 500 files change in batches, with progress.
+**Make private** and **Make public** are under **Visibility** on the file's page, and in the selection bar for many files: [Keep a file private](../../manual/upload-files.md#keep-a-file-private). The confirmation says how many files change, how many stay private because of their folder, and which published documents lose a file. **Undo** takes the change back. More than 500 files change in batches, with progress.
 
 - **Upload:** the arrow next to **Upload** has **Upload as private files…**. **Import from URL** has a checkbox.
 - **Find them:** the **Visibility** filter, and the **Visibility** column of a wide list.
@@ -84,8 +72,7 @@ More than 500 files change in batches, with progress.
 
 A file is private when it is private itself, or when any folder above it is. There are no public files inside a private folder.
 
-1. Open the folder's **⋯** menu, in the tree or in the breadcrumb.
-2. Choose **Make private**. For a new folder, tick **Private folder** when you create it.
+A folder's **⋯** menu has **Make private**, and a new folder has the switch **Private folder**.
 
 - **Uploads:** a file uploaded into a private folder is private from its first moment.
 - **Subfolders:** they are private too. Their lock is muted and names the folder that closes them.

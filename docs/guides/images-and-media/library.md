@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-23
+updated: 2026-12-24
 ---
 
 # Media library: the library and uploads
@@ -99,10 +99,8 @@ The tree works with the keyboard:
 
 ### Create, rename and delete
 
-1. To create a folder, click **New folder** in the pane's header (in the **Folders** sheet below 1024 px). It goes inside the open folder.
-2. To rename, move or delete a folder, open its **⋯** menu in the tree or in the breadcrumb.
+**New folder** in the pane's header (in the **Folders** sheet below 1024 px) creates one inside the open folder. The **⋯** menu of a folder, in the tree or in the breadcrumb, has the rest ([Keep order with folders and tags](../../manual/upload-files.md#keep-order-with-folders-and-tags)):
 
-- **New folder inside** creates a subfolder.
 - **Rename** keeps the files and subfolders inside.
 - **Move to…** moves the folder, with everything in it, under another folder or to the top level.
 - **Make private** and **Make public** change who opens the files in it.
@@ -168,8 +166,7 @@ Agents use `list_asset_folders`, `update_asset_folder` (create, rename, move or 
 
 ## Storage overview
 
-1. Open **Media** in the Studio.
-2. Open **Display** and pick the **Storage** layout. The URL becomes `/media?view=storage`.
+The **Storage** layout of the library, in **Display**, has the address `/media?view=storage`.
 
 The overview shows how much space the media takes and where it goes:
 
@@ -201,7 +198,7 @@ Agents use `get_media_stats` (see [Media for agents](../images-and-media.md#medi
 
 Click a file to open its page, `/p/<project>/<dataset>/media/<assetId>`. It is a link you can share.
 
-- **Back to the library** (or Esc) returns to the library with its search, filters, sort, folder and scroll position. The file you came from has the focus.
+- **Media library** (or Esc) returns to the library with its search, filters, sort, folder and scroll position. The file you came from has the focus.
 - **← n / m →** in the header, or the ← and → keys, move to the previous and next file of the list you came from.
 - An old link with `?asset=<id>` opens the page.
 
@@ -278,10 +275,7 @@ Plugins add actions to the same menus ([Asset AI actions](../../reference/plugin
 
 ### For a selection
 
-1. Select images in **Media**. To find images without alt text, set the filter **Alt text** to **Missing alt text** and press Ctrl/⌘+A.
-2. Choose **AI** in the selection bar.
-3. Tick what to fill: alt text (in every language), title, description, tags, focal point.
-4. Choose **Fill in**.
+**AI** in the selection bar fills alt text (in every language), title, description, tags and the focal point of the selected images ([Let AI describe your images](../../manual/edit-an-image.md#let-ai-describe-your-images)).
 
 It works through the images one by one, with progress and a **Stop** button. It fills only what is empty and saves it at once. One failing image does not stop the run; AI that is off or over its budget does.
 
@@ -686,12 +680,12 @@ It edits still JPEG, PNG, WebP, AVIF and GIF images. SVG files and animated imag
 
 **In the Studio:**
 
-1. Open the image in **Media** and choose **Edit** (or **⋯ › Edit image**).
-2. Rotate left or right, flip, crop and scale down:
-   - **Crop:** free, or at 1:1, 4:3, 3:2, 16:9, 4:5 or 9:16. Drag the frame or its handles. With the keyboard, focus the frame or a handle and use the arrow keys (Shift moves 10 %).
-   - **Scale down to width:** the height follows. A larger width than the image's does nothing; the editor never enlarges.
-3. Choose **Preview**. The server renders the result, shows its size, the documents that use the image and what happens to the focal point.
-4. Pick which documents to update (**Everywhere, now** or **In drafts**, like [Replacing a file](#replacing-a-file)) and choose **Save as new version**.
+**Edit** on the file's page opens it ([Turn, flip or crop the file itself](../../manual/edit-an-image.md#turn-flip-or-crop-the-file-itself)).
+
+- **Crop:** free, or at 1:1, 4:3, 3:2, 16:9, 4:5 or 9:16. With the keyboard, focus the frame or a handle and use the arrow keys (Shift moves 10 %).
+- **Scale down to width:** the height follows. A larger width than the image's does nothing; the editor never enlarges.
+- **Preview** renders the result on the server. It shows its size, the documents that use the image and what happens to the focal point.
+- **Everywhere, now** or **In drafts** says which documents change, like [Replacing a file](#replacing-a-file).
 
 What a save keeps and changes:
 

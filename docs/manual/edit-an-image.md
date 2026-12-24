@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-23
+updated: 2026-12-24
 ---
 
 # Edit an image, alt text and focus point
@@ -41,6 +41,24 @@ This changes only this post. To set it for every post, open the image in **Media
 3. Click **Preview**, check the result and save it.
 
 The first file stays under **Versions**, so you can go back.
+
+## Mark things in a picture
+
+Some images can carry points: numbered marks that lead to a page, for example the products in a photo. The image then has a button **Points**.
+
+1. Open the post and click **Points** under the image.
+2. Click the place in the picture. Drag the mark to move it.
+3. Write a **Label** and choose where it leads: a **Document** or a **URL**.
+4. Click **Done** and publish the post.
+
+## Let AI describe your images
+
+You see this when your project uses AI and your role may use it.
+
+- **One image:** open it in **Media**, click **AI** next to **Details** and choose **Fill missing metadata**. Tick what is right, accept it and click **Save changes**.
+- **Many images:** in **Media**, choose the filter **Alt text**, **Missing alt text**. Tick the images, click **AI** in the bar above them, tick what to fill and click **Fill in**. It fills only what is empty and saves it at once.
+
+Read the texts. AI does not know the names of people and places.
 
 ## Common questions
 

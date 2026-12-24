@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-23
+updated: 2026-12-24
 ---
 
 # Separe documentation
@@ -55,6 +55,7 @@ For the people who write, check and publish. Short pages, one task each, no code
 |---|---|
 | [Upload and organize files](manual/upload-files.md) | Put images, videos and documents into the media library, so the whole team can use them. |
 | [Edit an image, alt text and focus point](manual/edit-an-image.md) | Crop or turn an image, describe it for people who cannot see it, and choose the part that must always stay visible. |
+| [Add video and audio](manual/video-and-audio.md) | Put a video or a recording into a post, with a good first picture, subtitles and the spoken text. |
 
 ### Working together
 
