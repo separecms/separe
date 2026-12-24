@@ -1,5 +1,5 @@
 // TES-561: preview links in the Studio. One set of parts for the places a link is managed: the Preview link part of the
-// Share dialog of a document or a release (make a link, see its links; TES-888: components/sharing/ShareDialog.tsx),
+// Share dialog of a document, a release or files (make a link, see its links; TES-888: components/sharing/ShareDialog.tsx),
 // and Settings › Preview links (every link of the project, and who can share). Agents use create_preview_link,
 // list_preview_links, update_preview_link and revoke_preview_links.
 import { DateTimeInput } from '@/components/app/DateTimeInput'
@@ -19,6 +19,7 @@ import {
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
+import { Switch } from '@/components/ui/switch'
 import { Badge } from '@/components/ui/badge'
 import { Checkbox } from '@/components/ui/checkbox'
 import { Skeleton } from '@/components/ui/skeleton'
@@ -29,6 +30,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { ActionError, CopyButton, EmptyState, ErrorState, SecretOnce } from '@/components/app/common'
 import { TimeAgo } from '@/components/app/TimeAgo'
 import { confirmDialog } from '@/components/app/confirm'
+import { Notice } from '@/components/app/Notice'
 import { QrCode } from '@/components/identity/QrCode'
 
 const CUSTOM = 'custom'
@@ -68,8 +70,23 @@ function ExpiryField({ id, settings, value, onChange, day, onDay, disabled }: {
 
 const expiryBody = (value: string, day: string, max: number) => (value === CUSTOM ? { expiresAt: endOfLocalDay(day, max) } : { expiresInDays: Number(value) })
 
+/** Files: may the visitor download them. Honest about what "off" does. */
+function DownloadField({ id, checked, onChange, disabled, noPreview = 0 }: { id: string; checked: boolean; onChange: (v: boolean) => void; disabled?: boolean; noPreview?: number }) {
+  return (
+    <div className="space-y-1.5">
+      <div className="flex items-center gap-2.5">
+        <Switch id={id} checked={checked} onCheckedChange={onChange} disabled={disabled} aria-describedby={`${id}-hint`} data-testid="preview-allow-download" />
+        <Label htmlFor={id}>Allow download</Label>
+      </div>
+      <p id={`${id}-hint`} className="text-xs text-muted-foreground">
+        {checked ? 'Visitors can download the original files.' : <>Visitors only see the files. This does not stop a copy: what a browser shows can be saved.{noPreview > 0 && <> {noPreview === 1 ? '1 file has' : `${noPreview} files have`} no preview, so only the name shows.</>}</>}
+      </p>
+    </div>
+  )
+}
+
 /** The link, ready to hand over: the address, Copy, Open and a QR code for a phone. */
-export function LinkResult({ url, shownOnce }: { url: string; shownOnce?: boolean }) {
+export function LinkResult({ url, shownOnce, what = 'read the preview' }: { url: string; shownOnce?: boolean; /** What whoever has it can do. */ what?: string }) {
   return (
     <div className="space-y-3" data-testid="preview-link-result">
       {shownOnce && <SecretOnce title="Copy the link now" description="This server does not keep links (no SEPARE_SECRET_KEY), so it cannot show this one again. You can always make a new link." />}
@@ -82,14 +99,14 @@ export function LinkResult({ url, shownOnce }: { url: string; shownOnce?: boolea
             <CopyButton text={url} label="Copy link" />
             <Button asChild variant="outline" size="sm"><a href={url} target="_blank" rel="noreferrer"><ExternalLink />Open</a></Button>
           </div>
-          <p className="text-xs text-muted-foreground">Anyone with this link can read the preview until it expires or you revoke it. Send it only to the person it is for.</p>
+          <p className="text-xs text-muted-foreground">Anyone with this link can {what} until it expires or you revoke it. Send it only to the person it is for.</p>
         </div>
       </div>
     </div>
   )
 }
 
-/** Change a link's label or expiry. */
+/** Change a link's label or expiry, and whether files can be downloaded. */
 function EditLinkDialog({ link, settings, onClose, onSaved }: { link: PreviewLink | null; settings: PreviewLinkSettingsView['effective'] | undefined; onClose: () => void; onSaved: () => void }) {
   const p = useProject()
   const papi = previewLinksApi(p.pid)
@@ -97,15 +114,16 @@ function EditLinkDialog({ link, settings, onClose, onSaved }: { link: PreviewLin
   const [label, setLabel] = useState('')
   const [expiry, setExpiry] = useState('keep')
   const [day, setDay] = useState('')
+  const [download, setDownload] = useState(true)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<unknown>(null)
-  useEffect(() => { if (link) { setLabel(link.label); setExpiry('keep'); setDay(localDay(1)); setError(null) } }, [link])
+  useEffect(() => { if (link) { setLabel(link.label); setDownload(link.allowDownload !== false); setExpiry('keep'); setDay(localDay(1)); setError(null) } }, [link])
   const save = async (e: FormEvent) => {
     e.preventDefault()
     if (!link || !settings) return
     setBusy(true); setError(null)
     try {
-      await papi.update(link.id, { ...(label.trim() !== link.label ? { label: label.trim() } : {}), ...(expiry === 'keep' ? {} : expiryBody(expiry, day, settings.maxExpiryDays)) })
+      await papi.update(link.id, { ...(label.trim() !== link.label ? { label: label.trim() } : {}), ...(expiry === 'keep' ? {} : expiryBody(expiry, day, settings.maxExpiryDays)), ...(link.allowDownload !== null && download !== link.allowDownload ? { allowDownload: download } : {}) })
       toast.success('Preview link changed')
       onSaved(); onClose()
     } catch (err) { setError(err) } finally { setBusy(false) }
@@ -139,6 +157,7 @@ function EditLinkDialog({ link, settings, onClose, onSaved }: { link: PreviewLin
               <p className="text-xs text-muted-foreground">Extend or shorten it, at most {daysLabel(settings.maxExpiryDays)} from now.</p>
             </div>
           )}
+          {link?.target.kind === 'files' && <DownloadField id={`${id}-download`} checked={download} onChange={setDownload} disabled={busy} />}
           {error ? <ActionError error={error} /> : null}
           <DialogFooter>
             <Button type="button" variant="outline" onClick={onClose} disabled={busy}>Cancel</Button>
@@ -191,13 +210,14 @@ export function PreviewLinkList({ links, settings, onChanged, showTarget, target
                 </div>
                 {showTarget && (
                   <p className="truncate text-sm">
-                    <span className="text-muted-foreground">{l.target.kind === 'release' ? 'Release' : 'Document'}: </span>
+                    <span className="text-muted-foreground">{l.target.kind === 'release' ? 'Release' : l.target.kind === 'files' ? (l.files?.shared === 1 ? 'File' : 'Files') : 'Document'}: </span>
                     {href ? <Link to={href} className="underline-offset-2 hover:underline">{l.target.title || l.target.id}</Link> : l.target.title || l.target.id}
                   </p>
                 )}
                 <p className="text-xs text-muted-foreground">
                   {l.createdBy.name || 'Someone'} · made <TimeAgo date={l.createdAt} /> · {l.status === 'revoked' ? <>revoked <TimeAgo date={l.revokedAt} /></> : <>{Date.parse(l.expiresAt) > Date.now() ? 'expires' : 'expired'} <TimeAgo date={l.expiresAt} title={fullDate(l.expiresAt)} /></>}
                   {' · '}{l.openCount === 0 ? 'never opened' : <>opened {l.openCount === 1 ? 'once' : `${l.openCount} times`}, last <TimeAgo date={l.lastOpenedAt} /></>}
+                  {l.files && <>{!l.allowDownload && ' · view only'}{(l.allowDownload || !!l.downloadCount) && ` · ${l.downloadCount === 1 ? '1 download' : `${l.downloadCount} downloads`}`}{l.files.private > 0 && ` · ${l.files.private} private`}{l.files.count < l.files.shared && l.files.count > 0 && ` · shows ${l.files.count} of ${l.files.shared} files`}</>}
                 </p>
               </div>
               <div className="flex shrink-0 items-center gap-1">
@@ -207,7 +227,7 @@ export function PreviewLinkList({ links, settings, onChanged, showTarget, target
                     <DropdownMenuTrigger asChild><Button variant="ghost" size="icon-sm" aria-label={`Actions for the link ${l.label || l.id}`} data-testid="preview-link-menu"><MoreHorizontal /></Button></DropdownMenuTrigger>
                     <DropdownMenuContent align="end" className="w-52">
                       {l.url && <DropdownMenuItem asChild><a href={l.url} target="_blank" rel="noreferrer"><ExternalLink />Open the preview</a></DropdownMenuItem>}
-                      {!p.suspended && <DropdownMenuItem onSelect={() => setEditing(l)} data-testid="preview-link-edit-item"><Pencil />Change label or expiry</DropdownMenuItem>}
+                      {!p.suspended && <DropdownMenuItem onSelect={() => setEditing(l)} data-testid="preview-link-edit-item"><Pencil />{l.target.kind === 'files' ? 'Change the link…' : 'Change label or expiry'}</DropdownMenuItem>}
                       <DropdownMenuItem variant="destructive" onSelect={async () => { if (await revokeLinks(p.pid, [l])) onChanged() }} data-testid="preview-link-revoke"><Ban />Revoke</DropdownMenuItem>
                     </DropdownMenuContent>
                   </DropdownMenu>
@@ -224,13 +244,15 @@ export function PreviewLinkList({ links, settings, onChanged, showTarget, target
 
 /** The Share dialog's line about a preview link of this target. */
 export function previewDescription(target: PreviewTarget): ReactNode {
+  const n = target.files?.ids.length ?? 0
+  if (target.kind === 'files') return <>A page with {n === 1 ? (target.title ? `“${target.title}”` : 'this file') : `these ${n} files`}. No account needed, and nothing else of the project is visible.</>
   return target.kind === 'release'
     ? <>A read-only page with the documents of {target.title ? `“${target.title}”` : 'this release'} as they will be once it is published. No account needed.</>
     : <>A read-only page with the current draft{target.title ? <> of “{target.title}”</> : ''}. No account needed, and nothing else of the project is visible.</>
 }
 
 /**
- * The Preview link part of the Share dialog (TES-888): make a link to a document or a release, and see and manage the
+ * The Preview link part of the Share dialog (TES-888): make a link to a document, a release or files, and see and manage the
  * links it already has. `active` while it is shown (it loads then); `onDone` closes the dialog. Who can share decides
  * whether a link can be made here: the others read why and where it is changed.
  */
@@ -246,8 +268,11 @@ export function SharePreviewPanel({ target, active, onDone, before }: {
   const open = active
   const enabled = active && p.can('preview:share')
   const settingsQ = usePreviewSharing(enabled)
-  const filter = target.kind === 'release' ? { release: target.id } : { document: target.id }
-  const listQ = useQuery({ queryKey: papi.key('target', p.ds, target.kind, target.id), queryFn: () => papi.list({ dataset: p.ds, ...filter, pageSize: 200 }), enabled })
+  const files = target.files
+  // The links of one file are every link it is in; a selection has no list of its own.
+  const listed = !files || files.ids.length === 1
+  const filter = files ? { file: files.ids[0] } : target.kind === 'release' ? { release: target.id } : { document: target.id }
+  const listQ = useQuery({ queryKey: papi.key('target', p.ds, target.kind, target.id), queryFn: () => papi.list({ dataset: p.ds, ...filter, pageSize: 200 }), enabled: enabled && listed })
   const s = settingsQ.data?.effective
   const [tab, setTab] = useState('new')
   const [label, setLabel] = useState('')
@@ -255,8 +280,9 @@ export function SharePreviewPanel({ target, active, onDone, before }: {
   const [day, setDay] = useState('')
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<unknown>(null)
+  const [download, setDownload] = useState(true)
   const [made, setMade] = useState<{ url: string; shownOnce: boolean } | null>(null)
-  useEffect(() => { if (open) { setTab('new'); setLabel(''); setMade(null); setError(null); setDay(localDay(1)) } }, [open, target.id])
+  useEffect(() => { if (open) { setTab('new'); setLabel(''); setMade(null); setError(null); setDay(localDay(1)); setDownload(true) } }, [open, target.id])
   useEffect(() => { if (s && !expiry) setExpiry(String(s.defaultExpiryDays)) }, [s, expiry])
   const refresh = () => { void qc.invalidateQueries({ queryKey: papi.key() }) }
   const links = listQ.data?.links ?? []
@@ -269,24 +295,25 @@ export function SharePreviewPanel({ target, active, onDone, before }: {
     setBusy(true); setError(null)
     try {
       await before?.()
-      const r = await papi.create({ dataset: p.ds, ...filter, label: label.trim() || undefined, ...expiryBody(expiry, day, s.maxExpiryDays) })
+      const r = await papi.create({ dataset: p.ds, ...(files ? { files: files.ids, allowDownload: download } : filter), label: label.trim() || undefined, ...expiryBody(expiry, day, s.maxExpiryDays) })
       setMade({ url: r.url, shownOnce: r.shownOnce })
       refresh()
     } catch (err) { setError(err) } finally { setBusy(false) }
   }
 
   const noShare = settingsQ.data && !settingsQ.data.canShare
+  const anyone = files && files.ids.length === 1 ? 'open the file' : files ? 'open the files' : undefined
   let body: ReactNode
   if (settingsQ.error) body = <ErrorState error={settingsQ.error} onRetry={() => settingsQ.refetch()} />
   else if (!s) body = <div className="space-y-3" aria-busy="true" aria-label="Loading"><Skeleton className="h-9" /><Skeleton className="h-9" /><Skeleton className="h-20" /></div>
   else {
     body = (
       <Tabs value={tab} onValueChange={setTab}>
-        <TabsList variant="segmented" className="w-full sm:w-auto">
+        {listed && <TabsList variant="segmented" className="w-full sm:w-auto">
           <TabsTrigger value="new" data-testid="preview-tab-new">New link</TabsTrigger>
           <TabsTrigger value="links" data-testid="preview-tab-links">Links{links.length > 0 && <span className="ml-1.5 text-xs text-muted-foreground tabular-nums">{links.length}</span>}</TabsTrigger>
-        </TabsList>
-        <TabsContent value="new" className="pt-3">
+        </TabsList>}
+        <TabsContent value="new" className={cn(listed && 'pt-3')}>
           {noShare ? (
             <EmptyState size="compact" variant="card" icon={Link2} title={s.share === 'nobody' ? 'Preview links are off in this project' : 'Only project admins share preview links here'} data-testid="preview-share-off">
               {s.share === 'nobody' ? 'Nobody makes preview links, and the links already made do not open.' : 'Ask a project admin for a link.'} {p.can('admin') ? <Link className="underline underline-offset-2 hover:text-foreground" to={p.to('settings', 'preview-links', 'settings')}>Change who can share</Link> : 'A project admin changes it in Settings › Preview links.'}
@@ -295,7 +322,7 @@ export function SharePreviewPanel({ target, active, onDone, before }: {
             <EmptyState size="compact" variant="card" icon={Link2} title="Releases are not shared in this project">A project admin allows it in Settings › Preview links. Single documents can be shared from their editor.</EmptyState>
           ) : made ? (
             <div className="space-y-4">
-              <LinkResult url={made.url} shownOnce={made.shownOnce} />
+              <LinkResult url={made.url} shownOnce={made.shownOnce} what={anyone} />
               <div className="flex justify-end gap-2">
                 <Button variant="outline" onClick={() => { setMade(null); setLabel('') }}><Plus />Another link</Button>
                 <Button onClick={onDone} data-testid="preview-done">Done</Button>
@@ -303,12 +330,18 @@ export function SharePreviewPanel({ target, active, onDone, before }: {
             </div>
           ) : (
             <form onSubmit={create} className="space-y-4" data-testid="preview-link-form">
+              {files && files.private > 0 && (
+                <Notice size="sm" data-testid="preview-private-files" title={files.ids.length === 1 ? 'This file is private' : files.private === files.ids.length ? `All ${files.private} files are private` : `${files.private} of these ${files.ids.length} files ${files.private === 1 ? 'is' : 'are'} private`}>
+                  Anybody with the link can open {files.private === 1 ? 'it' : 'them'} until the link expires or you revoke it. Everywhere else {files.private === 1 ? 'it stays' : 'they stay'} private.
+                </Notice>
+              )}
               <div className="space-y-1.5">
                 <Label htmlFor={`${id}-label`}>For whom <span className="font-normal text-muted-foreground">(optional)</span></Label>
                 <Input id={`${id}-label`} value={label} onChange={(e) => setLabel(e.target.value)} maxLength={120} placeholder="For example: Jana, the client's legal team" disabled={busy} data-testid="preview-label" />
                 <p className="text-xs text-muted-foreground">Only your team sees this, in the list of links. One link per person makes it easy to revoke one.</p>
               </div>
               <ExpiryField id={`${id}-expiry`} settings={s} value={expiry} onChange={setExpiry} day={day} onDay={setDay} disabled={busy} />
+              {files && <DownloadField id={`${id}-download`} checked={download} onChange={setDownload} disabled={busy} noPreview={files.noPreview} />}
               {error ? <ActionError error={error} /> : null}
               <div className="flex items-center justify-between gap-3">
                 <p className="text-xs text-muted-foreground">{live > 0 ? `${live} ${live === 1 ? 'link is' : 'links are'} valid now.` : ''}</p>
@@ -320,7 +353,7 @@ export function SharePreviewPanel({ target, active, onDone, before }: {
         <TabsContent value="links" className="pt-3">
           {listQ.error ? <ErrorState error={listQ.error} onRetry={() => listQ.refetch()} />
             : !listQ.data ? <div className="space-y-2" aria-busy="true" aria-label="Loading the links"><Skeleton className="h-16" /><Skeleton className="h-16" /></div>
-              : !links.length ? <EmptyState size="compact" variant="card" icon={Link2} title="No preview links yet">Links you make for this {target.kind} are listed here, with who opened them and when they end.</EmptyState>
+              : !links.length ? <EmptyState size="compact" variant="card" icon={Link2} title="No preview links yet">Links you make for this {files ? 'file' : target.kind} are listed here, with who opened them and when they end.</EmptyState>
                 : <div className="max-h-[50svh] overflow-y-auto"><PreviewLinkList links={links} settings={s} onChanged={refresh} /></div>}
         </TabsContent>
       </Tabs>

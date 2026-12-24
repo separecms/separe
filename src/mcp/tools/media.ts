@@ -288,7 +288,7 @@ registerToolProvider((tc) => {
       name: 'get_media_stats', toolset: 'media', title: 'Media storage overview', perm: 'content:read', group: 'content.read', annotations: { title: 'Media storage overview', ...ANN.read },
       description: 'How much space the media library takes and where it goes, for one dataset: totals (files, bytes) and byKind (image, vector, pdf, document, video, audio, archive, other); '
         + 'growth per upload month with running totals (current files only, deleted files are not counted); the largest files with usageCount and optimizable '
-        + '(true: the image is larger than the upload limit); unused (files no document references; list them with list_assets usage: "unused"); '
+        + '(true: the image is larger than the upload limit); unused (files no document references; list_assets usage: "unused"); unusedPublic (those anyone can open; its biggest files); '
         + 'missingAlt (images without alt text in the default language; list them with list_assets alt: "missing", fix with update_assets); '
         + 'project (every dataset you may read, each file counted once) and quota (the organization storage limit and usage, when one is set). '
         + 'Use it to answer "what takes the most space", "what is unused" and "which images lack alt text".',

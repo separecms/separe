@@ -51,6 +51,20 @@ test('Storage view: totals, kinds, growth, largest files, Show links and live up
   await expect(page.getByTestId('asset-page')).toHaveCount(0)
   await expect(view).toBeVisible()
 
+  // TES-979: public files that nothing uses, by name, and the library filtered to them. A private one is not there.
+  const open = page.getByTestId('storage-unused-public')
+  await expect(open.getByRole('button', { name: /^Open small\.png/ })).toBeVisible()
+  await expect(open.getByRole('button', { name: /^Open big-photo\.png/ })).toHaveCount(0)
+  expect((await api.post(`/p/${pid}/v1/assets/production/bulk`, { data: { action: 'update', ids: [small._id], visibility: 'private' } })).ok()).toBeTruthy()
+  await expect(open.getByRole('button', { name: /^Open small\.png/ })).toHaveCount(0, { timeout: 15_000 })
+  await expect(page.getByTestId('storage-unused')).toHaveText('2')
+  await page.getByTestId('storage-show-unused-public').click()
+  await expect(page).toHaveURL(/usage=unused/)
+  await expect(page).toHaveURL(/visibility=public/)
+  await expect(page.locator('[data-asset-id]')).toHaveCount(1) // the PDF
+  await page.goBack()
+  await expect(view).toBeVisible()
+
   // Live: a new upload elsewhere updates the overview without a reload.
   await upload(api, pid, 'late.png', png(30, 30))
   await expect(page.getByTestId('storage-unused')).toHaveText('3', { timeout: 15_000 })

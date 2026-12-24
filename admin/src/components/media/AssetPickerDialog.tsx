@@ -15,6 +15,7 @@ import { Button } from '@/components/ui/button'
 import { Skeleton } from '@/components/ui/skeleton'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { EmptyState, NoMatches, ErrorState } from '@/components/app/common'
+import { Notice } from '@/components/app/Notice'
 import { EMPTY_FILTERS, ROOT_FOLDER, useInvalidateMedia, useMediaList, type AssetKind, type MediaFilters } from './api'
 import { FolderPickerButton, useFolderIndex } from './folders'
 import { MediaListHeader } from './MediaListHeader'
@@ -141,6 +142,11 @@ export function AssetPickerDialog({ open, onOpenChange, kind, accept, onSelect, 
             <input ref={fileInput} type="file" hidden multiple={multiple} accept={effectiveAccept} onChange={(e) => { upload(e.target.files); e.target.value = '' }} />
           </>}
         </div>
+        {isPrivate && p.dataset?.visibility !== 'private' && assets.some((a) => a.visibility !== 'private') && (
+          <Notice tone="info" size="sm" data-testid="picker-public-files" title="Files without a lock are public">
+            This document is private, but a public file stays public in it: anyone with its address can open it.{p.can('assets:write') && ' “Upload new” keeps the file private.'}
+          </Notice>
+        )}
         <div className="-mx-1 min-h-0 flex-1 overflow-y-auto px-1 pb-1">
           {list.error ? <ErrorState size="compact" error={list.error} onRetry={() => list.refetch()} />
             : list.isLoading ? <div className="grid grid-cols-2 gap-3 sm:grid-cols-4 lg:grid-cols-5">{Array.from({ length: 10 }, (_, i) => <Skeleton key={i} className="aspect-square rounded-xl" />)}</div>

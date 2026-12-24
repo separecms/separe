@@ -504,18 +504,21 @@ test('TES-852: the guide page "Publishing" is locked: everyone reads it (the web
   assert.throws(() => app.content.actions(as(DEMO_LOCKED.reader), [{ actionType: 'edit', id: DEMO_LOCKED.id, patch: { set: { title: 'x' } } }], { dryRun: true }), (e: any) => e?.code === 'document_locked')
 })
 
-test('TES-561: preview links: a draft post and the open release are shared, one link expired and one was revoked', () => {
+test('TES-561: preview links: a draft post, the open release and three files are shared, one link expired and one was revoked', () => {
   const svc = previewLinks(app)
   assert.equal(svc.shareRefusal(project, ctx.access), null, 'the demo shares (Who can share: editors)')
   const links = svc.list(project, ctx.access)
-  assert.deepEqual(links.map((l) => l.status).sort(), ['active', 'active', 'expired', 'revoked'])
+  assert.deepEqual(links.map((l) => l.status).sort(), ['active', 'active', 'active', 'expired', 'revoked'])
   const release = links.find((l) => l.target.kind === 'release')!
   assert.deepEqual([release.target.title, release.status, release.label], ['Services rewrite', 'active', 'Northwind, review of the new Services copy'])
   const post = links.find((l) => l.target.id === 'editing-in-two-passes' && l.status === 'active')!
   assert.deepEqual([post.target.title, post.label, post.createdBy.name !== ''], ['Edit in two passes', 'Jonas, freelance copy editor', true])
-  // Both open for someone without an account: the resolver finds a readable target behind each (the page is test/preview-links.test.ts).
+  // TES-979: three files, the venue contract among them: private everywhere but behind this link.
+  const files = links.find((l) => l.target.kind === 'files')!
+  assert.deepEqual([files.target.title, files.files, files.allowDownload, files.label], ['venue-contract-2026.pdf and 2 more', { shared: 3, count: 3, private: 1 }, true, 'Old Market Hall, contract and programme'])
+  // They open for someone without an account: the resolver finds a readable target behind each (the page is test/preview-links.test.ts).
   const row = (id: string) => app.admin.db.prepare('SELECT * FROM preview_links WHERE id = ?').get(id) as never
-  for (const l of [release, post]) assert.ok(svc.linkAccess(row(l.id), project, ctx.ds), `${l.label}: its creator still reads the dataset`)
+  for (const l of [release, post, files]) assert.ok(svc.linkAccess(row(l.id), project, ctx.ds), `${l.label}: its creator still reads the dataset`)
 })
 
 test('TES-585: project discussions: three categories, a pinned announcement, an answered question, a locked thread, files, reactions, unread and waiting for the admin', () => {

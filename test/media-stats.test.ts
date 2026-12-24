@@ -170,3 +170,17 @@ test('MCP get_media_stats: read-only, the same numbers, no thumbnails; list_asse
   const la = await rpc('tools/call', { name: 'list_assets', arguments: { dataset: 'production', alt: 'missing' } })
   assert.equal(JSON.parse(la.result.content[0].text).total, 2)
 })
+
+test('TES-979: public files that nothing uses, with the biggest of them; private ones are not among them', async () => {
+  const before = (await h.call('GET', `${P}/assets/production/stats`, { token: reader })).json
+  assert.equal(before.unusedPublic.count, before.unused.count, 'every unused file is public so far')
+  assert.deepEqual(before.unusedPublic.files.map((f: any) => f.usageCount), Array(before.unused.count).fill(0))
+  assert.ok(!before.unusedPublic.files.some((f: any) => f._id === big._id), 'a used file is not listed')
+  const closed = await h.call('POST', `${P}/assets/production/bulk`, { body: { action: 'update', ids: [pdf._id], visibility: 'private' } })
+  assert.equal(closed.status, 200, closed.text)
+  const owner = (await h.call('GET', `${P}/assets/production/stats`)).json
+  assert.deepEqual([owner.unused.count, owner.unusedPublic.count, owner.unusedPublic.bytes], [before.unused.count, before.unused.count - 1, before.unused.bytes - pdf.size])
+  const list = (await h.call('GET', `${P}/assets/production?usage=unused&visibility=public`)).json
+  assert.equal(list.total, owner.unusedPublic.count, 'the same as the filter the Studio opens')
+  assert.equal((await h.call('GET', `${P}/assets/secret/stats`, { token: secretOnlyToken })).json.unusedPublic, null, 'nothing is public in a private dataset')
+})
