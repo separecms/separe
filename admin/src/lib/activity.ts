@@ -86,7 +86,8 @@ export interface InstanceLimits { maxRetentionDays: number; requiredCategories: 
 /** TES-485: the instance's logging limits (GET/PUT /v1/instance/logging). */
 export interface LoggingLimits {
   activity: { maxRetentionDays: number; requiredCategories: string[]; agentReads: boolean; exports: boolean }
-  analytics: { maxRetentionDays: number; logParams: boolean }
+  /** maxLogGb: the size of the request logs of all projects together (GB). */
+  analytics: { maxRetentionDays: number; maxLogGb: number; logParams: boolean }
 }
 export interface ArchiveTarget { id: string; name: string; kind: string }
 export interface ActivitySettingsInfo {
@@ -374,7 +375,10 @@ export function activityApi(base: string) {
 export type ActivityApi = ReturnType<typeof activityApi>
 
 /** TES-485: the instance's logging limits (instance admins). */
-export interface LoggingInfo { limits: LoggingLimits; stored: Partial<LoggingLimits>; defaults: LoggingLimits }
+export interface LoggingInfo { limits: LoggingLimits; stored: Partial<LoggingLimits>; defaults: LoggingLimits
+  /** What the request logs of all projects take. deletesFrom: an upgraded server over the default limit keeps them until then. */
+  requestLog?: { bytes: number; limitBytes: number; completeSince?: string; limitedBy?: 'size'; deletesFrom?: string } | null
+}
 export const loggingApi = {
   get: () => api<LoggingInfo>('/v1/instance/logging'),
   save: (limits: LoggingLimits | null) => api<LoggingInfo>('/v1/instance/logging', { method: 'PUT', body: limits }),

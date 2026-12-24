@@ -110,6 +110,9 @@ export function SourceBadge({ source, drill }: { source: string | null | undefin
   return drill ? <DrillValue dim="source" value={source} className="no-underline hover:no-underline">{badge}</DrillValue> : badge
 }
 
+/** A reason names a time as the API writes it (ISO, UTC); a person reads it in their own zone. */
+const localTimes = (s: string) => s.replace(/\d{4}-\d\d-\d\dT[\d:.]+Z/g, (t) => new Date(t).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' }))
+
 /** Filters the server could apply to only part of the range: never silently ignored. */
 export function ApproximateNote({ items }: { items?: Approximate[] | null }) {
   const { f } = useFilters()
@@ -123,8 +126,8 @@ export function ApproximateNote({ items }: { items?: Approximate[] | null }) {
   return (
     <>
       {chosen.length > 0 && (
-        <Notice size="sm" title="Some filters apply to only part of this period" data-testid="approximate-note">
-          <ul>{chosen.map((a) => <li key={a.filter + a.reason}><span className="font-mono">{a.filter}</span>: {a.reason}</li>)}</ul>
+        <Notice size="sm" title={chosen.every((a) => a.filter === 'range') ? 'Only part of this period is covered' : 'Some filters apply to only part of this period'} data-testid="approximate-note">
+          <ul>{chosen.map((a) => <li key={a.filter + a.reason}>{a.filter !== 'range' && <><span className="font-mono">{a.filter}</span>: </>}{localTimes(a.reason)}</li>)}</ul>
         </Notice>
       )}
       {quiet.map((a) => <p key={a.reason} className="text-xs text-muted-foreground" data-testid="approximate-default">{hiddenLabel(hidden)} hidden: {a.reason}.</p>)}

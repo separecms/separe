@@ -8,7 +8,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { BellRing, Database, Eraser, Loader2, Lock, SlidersHorizontal } from 'lucide-react'
 import { toast } from 'sonner'
 import { useProject } from '@/lib/project'
-import { analyticsKeys, fmtCount, type EraseResult, type Settings } from '@/lib/analytics'
+import { analyticsKeys, fmtBytes, fmtCount, type EraseResult, type Settings } from '@/lib/analytics'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { TimeAgo } from '@/components/app/TimeAgo'
 import { Button } from '@/components/ui/button'
@@ -57,7 +57,7 @@ function RecordingSettings() {
   const src = useAnalyticsSource()
   const qc = useQueryClient()
   const api = src.api
-  const q = useQuery({ queryKey: analyticsKeys.of(p.pid, 'settings', null), queryFn: () => api.settings() })
+  const q = useQuery({ queryKey: analyticsKeys.of(p.pid, 'settings', null), queryFn: () => api.settings(), refetchInterval: (x) => (x.state.data?.storage?.erasing ? 3000 : false) })
   const [s, setS] = useState<Settings | null>(null)
   const [busy, setBusy] = useState(false)
   const [erase, setErase] = useState(false)
@@ -141,9 +141,14 @@ function RecordingSettings() {
         {!st ? <p className="text-sm text-muted-foreground">Not available.</p> : (
           <div className="flex flex-wrap gap-x-6 gap-y-2 text-sm">
             <span className="flex items-center gap-1.5"><Database className="size-4 text-muted-foreground" /><span className="tabular-nums">{fmtCount(st.rows.requests)}</span> logged requests</span>
+            {st.log && <span><span className="tabular-nums">{fmtBytes(st.log.bytes)}</span> request log</span>}
             <span><span className="tabular-nums">{fmtCount(st.rows.rollup_minute + st.rows.rollup_hour)}</span> rollup rows</span>
             <span><span className="tabular-nums">{fmtCount(st.rows.queries)}</span> query fingerprints</span>
             {st.oldestRequest && <span className="text-muted-foreground">oldest request <TimeAgo date={st.oldestRequest} /></span>}
+            {st.erasing && <p className="flex basis-full items-center gap-1.5" role="status" data-testid="analytics-erasing"><Loader2 className="size-4 animate-spin text-muted-foreground" />Erasing. Requests are recorded again when it is done.</p>}
+            {st.log?.limitedBy === 'size' && st.log.completeSince && (
+              <p className="basis-full text-muted-foreground" data-testid="analytics-log-size">The request log is complete since <TimeAgo date={st.log.completeSince} />. Older requests were deleted because the logs of this server reached their size limit{lim?.maxLogGb ? ` (now ${lim.maxLogGb} GB)` : ''}. Charts still count them.</p>
+            )}
           </div>
         )}
       </Panel>
@@ -174,7 +179,8 @@ function EraseDialog({ open, onOpenChange, pid, projectName, onDone }: { open: b
     setBusy(true)
     try {
       const r: EraseResult = await src.api.erase({ confirm: pid })
-      toast.success('Analytics data erased', { description: `${fmtCount(r.total)} rows deleted` })
+      if (r.erasing) toast.info('Erasing the analytics data', { description: 'It takes a while and goes on in the background. Storage on this page shows when it is done.' })
+      else toast.success('Analytics data erased', { description: `${fmtCount(r.total)} rows deleted` })
       onDone(); close(false)
     } catch (e) { toastError(e) } finally { setBusy(false) }
   }

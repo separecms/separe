@@ -98,16 +98,22 @@ export interface SettingsInfo {
   settings: Settings; stored: Partial<Settings>; defaults: Settings
   instance: { enabled: boolean; minuteDays: number; hourDays: number; maxLogRate: number; flushMs: number; minuteStatsHours: number; alertMs: number; emailDelivers: boolean }
   webhooks: { id: string; name: string; enabled: boolean }[]
-  storage: { rows: Record<string, number>; oldestRequest: string | null } | null
+  storage: {
+    rows: Record<string, number>; oldestRequest: string | null
+    /** An erase of the project is not finished. */
+    erasing?: boolean
+    /** Requests are complete from `completeSince` on; `limitedBy: size`: older ones went because of the server's size limit. */
+    log?: { bytes: number; completeSince: string | null; limitedBy: 'size' | 'retention' }
+  } | null
   /** TES-485: what the instance allows (settings above it are disabled). */
-  limits?: { maxRetentionDays: number; logParams: boolean }
+  limits?: { maxRetentionDays: number; logParams: boolean; maxLogGb?: number }
   /** TES-823: how the request log keeps addresses: the project's client details policy. */
   ip?: { mode: 'truncated' | 'hashed' | 'none'; follows: 'client_details' }
   /** TES-298: the project's email delivery (alert emails use the project's email settings). */
   emailStatus?: AlertEmailStatus
 }
 export interface AlertEmailStatus { mode: 'delivers' | 'sandbox' | 'failing' | 'not_configured' | 'dev_inbox' | 'log' | 'memory'; ok: boolean; provider: string; inherited: boolean; sandbox: string[] | null; message: string; hint: string | null }
-export interface EraseResult { dryRun?: boolean; erased?: boolean; projectId: string; rows: Record<string, number>; total: number; oldestRequest?: string | null }
+export interface EraseResult { dryRun?: boolean; erased?: boolean; /** A large erase goes on after the answer. */ erasing?: boolean; projectId: string; rows: Record<string, number>; total: number; oldestRequest?: string | null }
 export interface TestAlertResult { email: { to: string; ok: boolean; error?: string }[]; webhooks: { id: string; queued: boolean; reason?: string }[]; emailDelivers: boolean; emailStatus?: AlertEmailStatus }
 
 export const analyticsKeys = {
