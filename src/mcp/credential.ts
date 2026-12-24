@@ -12,6 +12,7 @@ import type { SepareError } from '../lib/errors.ts'
 import { agents } from '../agent/index.ts'
 import { EMPTY_POLICY, storedPolicy, unionAsks } from './policy.ts'
 import { projectsForPrincipal, projectsForUser } from '../organizations/access.ts' // 0.18 (WS-O1)
+import { personalAccessFresh } from '../auth/sso/reach.ts' // TES-582
 import type { OrganizationToken } from '../organizations/store.ts'
 import { instanceTokenReaches, instanceTokenStatus, type InstanceToken } from '../identity/instance-tokens.ts' // TES-475
 
@@ -87,7 +88,7 @@ export function fromToken(app: App, token: ApiToken): McpCredential {
   const user = token.createdBy && client ? app.admin.userById(token.createdBy) ?? null : null
   // TES-446: a one-project OAuth grant is personal agent access: its organization can turn it off.
   const oid = app.admin.project(token.projectId)?.organizationId ?? null
-  const off = () => !!client && !personalAgentAccessAllowed(app, oid)
+  const off = (): 'disabled' | 'sso' | null => (!client ? null : !personalAgentAccessAllowed(app, oid) ? 'disabled' : token.createdBy && !personalAccessFresh(app, token.createdBy, oid) ? 'sso' : null) // TES-582
   // TES-551 (M3): a token linked to a custom agent acts as it: the agent's access, kill switches, tools and approvals.
   const agent = token.actsAsAgentId ? app.identity.agentOfToken?.(token) ?? null : null
   const linkProblem = () => (token.actsAsAgentId ? app.identity.agentLinkProblem?.(token) ?? null : null)
@@ -102,7 +103,7 @@ export function fromToken(app: App, token: ApiToken): McpCredential {
       const a = { ...resolveAccess({ kind: 'token', token, via: 'mcp' }, pid, () => undefined, app.identity.aiContext?.(pid)), agent: svc.tagFor(token, 'mcp') }
       return token.actsAsAgentId && app.identity.agentLink ? app.identity.agentLink(a) : a
     },
-    denial: (pid) => (pid !== token.projectId ? null : off() && oid ? partUnavailable(app, oid, 'disabled', pid) : linkProblem()),
+    denial: (pid) => { const why = off(); return pid !== token.projectId ? null : why && oid ? partUnavailable(app, oid, why, pid) : linkProblem() },
     defaultProjectId: () => token.projectId,
     instancePrincipal: () => null,
     organizationPrincipal: () => null,
@@ -251,7 +252,7 @@ export function fromPersonal(app: App, user: User, pat: PersonalToken, client: s
       const oid = projectPart(pid)
       if (!oid || orphaned || !app.identity.userAccess(pid, user)) return null
       const why = partDenial(app, pat, oid)
-      return why === 'revoked' || why === 'disabled' ? partUnavailable(app, oid, why, pid) : null
+      return why && why !== 'not_granted' ? partUnavailable(app, oid, why, pid) : null
     },
     organizations: reach, scope: pat.scope,
     // TES-717: a connection limited to some projects of any organization is not the instance admin: the instance

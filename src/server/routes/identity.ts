@@ -32,10 +32,12 @@ import { putSessionSettings, resetSessionSettings, resolveSessionSettings, sessi
 import { SESSION_DEFAULTS } from '../../auth/sessions.ts'
 import { endRemembered } from '../../auth/step-up-remember.ts' // TES-693
 import { passwordSignInEnabled, requirePasswordSignIn } from '../../auth/sign-in-methods.ts' // TES-537
+import { assertOwnAccount } from '../../auth/sso/reach.ts' // TES-582
+import { assertNotLastEmergency } from '../../auth/sso/emergency.ts' // TES-582
 import { requirementFor, twoFactorChanged, twoFactorDue } from '../../auth/two-factor-policy.ts' // TES-835
 import { forgetDevices, revokeMagicLinks } from '../../auth/magic-link.ts' // TES-537
 import { requireStepUp } from '../../auth/step-up.ts' // TES-537
-import { isSuperadmin, parseTypeScope, UNRESTRICTED, type TypeScope } from '../../auth/permissions.ts'
+import { isSuperadmin, parseTypeScope, reachOf, UNRESTRICTED, type TypeScope } from '../../auth/permissions.ts'
 import { assertWriteScopeAvailable, parseWriteScope, type WriteScope } from '../../auth/write-scope.ts' // TES-583
 import { checkWriteScope, writeLimitOf, writeScopeWarnings } from '../../content/write-scope.ts'
 import { memberForNonAdmin, seesEmailOf, seesMemberAccounts, seesMemberEmails } from '../../identity/member-view.ts'
@@ -174,7 +176,8 @@ export function registerIdentity(http: Http, app: App, h: Helpers) {
     return c.json({
       user: u, hasPassword: !!full?.passwordHash,
       twoFactor: { enabled: !!t?.enabledAt, enabledAt: t?.enabledAt ?? null, recoveryCodesLeft: t?.enabledAt ? store.recoveryCodesLeft(u.id) : 0 },
-      sessions: sessionsOut(app, u.id, getCookie(c, cookieName(c, 'separe_session')), false),
+      // TES-582: a session limited to one organization shows itself, not where else the person is signed in.
+      sessions: sessionsOut(app, u.id, getCookie(c, cookieName(c, 'separe_session')), false).filter((s) => s.current || !reachOf(u)?.only),
     })
   })
   http.get('/v1/auth/sign-ins', (c) => { const u = sessionUser(c); return c.json(signInsAnswer(app, u.id, c.req.query())) }) // TES-377
@@ -246,9 +249,10 @@ export function registerIdentity(http: Http, app: App, h: Helpers) {
   // TES-537: setting up needs a step-up confirmation; turning off and new recovery codes need a two-factor code.
   // TES-693: setup always asks (a remembered confirmation does not count), and every change of two-factor authentication
   // ends the remembered confirmations of the account.
-  http.post('/v1/auth/2fa/setup', async (c) => { const u = sessionUser(c); const b = await body(c); await requireStepUp(c, app, h, u, { ...b, currentPassword: b.currentPassword ?? b.password }, { noRecent: true, always: true }); return c.json(await id.startTwoFactor(u)) }) // TES-537 (second review): a passwordless account confirms with a link, not a recent sign-in
+  http.post('/v1/auth/2fa/setup', async (c) => { const u = sessionUser(c); assertOwnAccount(app, u); const b = await body(c); await requireStepUp(c, app, h, u, { ...b, currentPassword: b.currentPassword ?? b.password }, { noRecent: true, always: true }); return c.json(await id.startTwoFactor(u)) }) // TES-537 (second review): a passwordless account confirms with a link, not a recent sign-in
   http.post('/v1/auth/2fa/enable', async (c) => {
     const u = sessionUser(c)
+    assertOwnAccount(app, u) // TES-582
     const b = await body(c)
     const r = await id.enableTwoFactor(u, b.code)
     // Other sessions were established with a single factor: sign them out.
@@ -257,7 +261,7 @@ export function registerIdentity(http: Http, app: App, h: Helpers) {
     twoFactorChanged(app) // TES-835: a required setup is done (the session opens everything again)
     return c.json(r)
   })
-  http.post('/v1/auth/2fa/disable', async (c) => { const u = sessionUser(c); const b = await body(c); if (!id.twoFactorEnabled(u.id)) throw new SepareError(409, 'not_enabled', 'Two-factor authentication is off'); await requireStepUp(c, app, h, u, b, { codeOnly: 'any' }); await id.disableTwoFactor(u); endRemembered(app, u, 'two_factor_changed'); twoFactorChanged(app); return c.json({ ok: true }) })
+  http.post('/v1/auth/2fa/disable', async (c) => { const u = sessionUser(c); const b = await body(c); if (!id.twoFactorEnabled(u.id)) throw new SepareError(409, 'not_enabled', 'Two-factor authentication is off'); assertNotLastEmergency(app, u); await requireStepUp(c, app, h, u, b, { codeOnly: 'any' }); await id.disableTwoFactor(u); endRemembered(app, u, 'two_factor_changed'); twoFactorChanged(app); return c.json({ ok: true }) })
   http.post('/v1/auth/2fa/recovery-codes', async (c) => { const u = sessionUser(c); const b = await body(c); if (!id.twoFactorEnabled(u.id)) throw new SepareError(409, 'not_enabled', 'Two-factor authentication is off'); await requireStepUp(c, app, h, u, b, { codeOnly: 'totp' }); const r = await id.regenerateRecoveryCodes(u); endRemembered(app, u, 'two_factor_changed'); return c.json(r) })
 
   // ================================================================ instance user administration (TES-036)

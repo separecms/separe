@@ -6,6 +6,7 @@ import type { App } from '../context.ts'
 import type { AgentService } from '../../agent/index.ts'
 import { OAuthError, type ApproveChoice } from '../../agent/oauth.ts'
 import { SepareError, forbidden, unauthorized } from '../../lib/errors.ts'
+import { metByProvider } from '../../auth/sso/reach.ts' // TES-582
 import type { Env, Http, Helpers } from './shared.ts'
 import { clientIp } from '../../identity/request.ts'
 import { networkKey } from '../../lib/rate-limit.ts' // TES-598: IPv6 by /64
@@ -97,16 +98,16 @@ export function registerOauth(http: Http, app: App, h: Helpers, svc: AgentServic
   }
   /** OAuth errors of the consent API as SepareErrors (as studio() does for a whole answer). */
   const oauthErrors = <T>(fn: () => T): T => { try { return fn() } catch (e) { if (e instanceof OAuthError) throw new SepareError(e.status, e.error, e.message); throw e } }
-  http.get('/v1/oauth/requests/:id', (c) => studio(c, () => oauth.requestInfo(c.req.param('id'), userOf(c).id)))
+  http.get('/v1/oauth/requests/:id', (c) => studio(c, () => oauth.requestInfo(c.req.param('id'), userOf(c))))
   http.post('/v1/oauth/requests/:id/approve', async (c) => {
     const u = userOf(c)
-    assertAgentCredentialsAllowed(app, u, 'Connecting an app') // TES-835
+    assertAgentCredentialsAllowed(app, u, 'Connecting an app', c.get('session') ? metByProvider(app, c.get('session')!) : null) // TES-835
     const b = await body(c)
     const choice = consentChoice(b)
     // TES-596 (review): a grant that can administer (the instance scope of "*", or admin where the person has it) is
     // confirmed with the step-up, and the administrators of what it reaches hear about it. Third review: the check reads
     // the plan that is then issued (one resolution of the choice), never a second reading of the body.
-    const plan = oauthErrors(() => oauth.plan(c.req.param('id'), u.id, choice))
+    const plan = oauthErrors(() => oauth.plan(c.req.param('id'), u, choice))
     const power: PersonalReach = plan.reach
     const capable = adminCapablePersonal(app, u, power)
     if (capable) await confirmAdminCredential(c, app, h, b, 'Connecting an app that can administer', undefined, { always: power.scope === 'instance' }) // TES-693: instance-wide always asks

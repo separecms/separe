@@ -12,7 +12,7 @@ import { installModuleMiddleware, registerModuleRoutes } from '../modules/index.
 import { Routes, assertRouteFacts, routeOf } from './route-facts.ts' // TES-894
 import { cookieMaxAge, sessionEndedError } from '../auth/sessions.ts' // TES-429
 import type { SessionRow } from '../store/sqlite/admin-store.ts'
-import { assertCan, instancePermissions, type Access, type Principal } from '../auth/permissions.ts'
+import { assertCan, instancePermissions, reachOf, userReaches, withReach, type Access, type Principal } from '../auth/permissions.ts'
 import type { Permission } from '../store/types.ts'
 import { randomSecret } from '../lib/ids.ts'
 import { signMediaUrlsIn, signsMedia } from '../media/private.ts' // TES-022
@@ -28,7 +28,8 @@ import { registerClientDetails } from './routes/client-details.ts' // TES-700
 import { safeEqual } from '../auth/crypto.ts'
 
 
-import { seeAsPrincipal, seeAsGuard } from '../identity/see-as.ts' // TES-493
+import { seeAsGuard } from '../identity/see-as.ts' // TES-493
+import { adminLeftOut, explainRefusal, metByProvider, personalAccessFresh, sessionGate, sessionPrincipal } from '../auth/sso/reach.ts' // TES-582
 import { type Env, type Helpers, checkApiVersion } from './routes/shared.ts'
 import { UNSUBSCRIBE_PATH } from '../email/unsubscribe.ts' // TES-530
 import type { Ctx } from '../content/service.ts'
@@ -74,6 +75,7 @@ import { moduleEnabled, moduleOff } from '../modules.ts' // 0.17 (WS-C)
 import { registerModules } from './routes/modules.ts' // 0.17 (WS-C)
 import { registerTypeLocks } from './routes/type-locks.ts' // TES-684
 import { registerSignIn } from './routes/sign-in.ts' // TES-537
+import { registerSso } from './routes/sso.ts' // TES-582
 import { registerAllowedAddresses } from './routes/allowed-addresses.ts' // TES-993
 import { addressGate, watchStream } from '../auth/allowed-addresses.ts' // TES-993
 import { registerTwoFactor } from './routes/two-factor.ts' // TES-835
@@ -157,13 +159,16 @@ function apiGrantPrincipal(app: App, secret: string, path: string): Principal {
   const oid = pid ? app.admin.project(pid)?.organizationId : undefined
   if (p.kind !== 'personal') {
     if (oid && p.kind === 'token' && p.token.projectId === pid && !personalAgentAccessAllowed(app, oid)) throw partUnavailable(app, oid, 'disabled', pid ?? undefined)
+    // TES-582: on every route, also those that name no project: the grant acts for a person who has to have signed in lately.
+    const home = p.kind === 'token' && p.token.createdBy ? app.admin.project(p.token.projectId)?.organizationId : undefined
+    if (p.kind === 'token' && home && !personalAccessFresh(app, p.token.createdBy!, home)) throw partUnavailable(app, home, 'sso', p.token.projectId)
     return p
   }
   if (orphanedInstanceScope(p.credential, p.user)) throw new SepareError(401, 'invalid_token', 'This login is no longer valid: its user is not an instance admin any more', { hint: ORPHANED_SCOPE_HINT })
   const token = pid ? personalTokenFor(app, p.user, p.credential, pid) : null
   if (!token && oid && pid && app.identity.userAccess(pid, p.user)) {
     const why = partDenial(app, p.credential, oid)
-    if (why === 'revoked' || why === 'disabled') throw partUnavailable(app, oid, why, pid)
+    if (why && why !== 'not_granted') throw partUnavailable(app, oid, why, pid)
   }
   return token ? { kind: 'token', token: { ...token, credential: 'personal' } } : p
 }
@@ -220,7 +225,7 @@ function reachesTarget(app: App, p: Principal, path: string, params: Record<stri
   if (params.oid) {
     if (p.kind === 'organization') return p.token.organizationId === params.oid
     const user = p.kind === 'user' || p.kind === 'personal' ? p.user : null
-    return !!user && (user.isInstanceAdmin || !!app.identity.orgs.role(params.oid, user.id))
+    return !!user && userReaches(user, params.oid) && (user.isInstanceAdmin || !!app.identity.orgs.role(params.oid, user.id))
   }
   return true
 }
@@ -320,7 +325,9 @@ export function createHttpApp(app: App) {
       // TES-743 (F3): a caller without access to the project learns no more than about an unknown one.
       let ds: string | undefined
       try { ds = c.req.param('dataset') } catch { ds = undefined }
-      const outside = boundaryAnswer(app, c.get('principal'), c.req.method, c.req.path, err, ds)
+      // TES-582: people of an organization learn that their session does not open it, not that it does not exist.
+      const limited = explainRefusal(app, c.get('principal'), c.req.path, err)
+      const outside = limited ? null : boundaryAnswer(app, c.get('principal'), c.req.method, c.req.path, err, ds)
       if (outside) {
         // TES-902: a refusal (401, 403) answered as an unknown project is still a refused request for the activity log.
         if (err.status === 401 || err.status === 403) c.set('refusedAs', err.status)
@@ -328,6 +335,7 @@ export function createHttpApp(app: App) {
         for (const k of [...c.res.headers.keys()]) if (k !== 'set-cookie') c.header(k, undefined)
         err = outside
       }
+      if (limited) err = limited
     }
     // TES-429: "sign in" answers to a request whose session cookie ended say why, so the Studio can explain it.
     const ended = c.get('sessionEnded')
@@ -421,7 +429,7 @@ export function createHttpApp(app: App) {
     try { return new URL(origin).host.toLowerCase() === (requestHost(c) ?? '') } catch { return false }
   }
   // Public sign-in endpoints a foreign page must not drive (login CSRF, session swapping).
-  const AUTH_FORMS = /^\/v1\/auth\/(login|login\/2fa|handoff|setup|setup\/check|accept-invite|accept-invite\/check|reset-password|reset-password\/check|forgot-password|confirm-email|magic-link|magic-link\/verify)$/ // TES-537: sign-in links
+  const AUTH_FORMS = /^\/v1\/auth\/(login|login\/2fa|handoff|setup|setup\/check|accept-invite|accept-invite\/check|reset-password|reset-password\/check|forgot-password|confirm-email|magic-link|magic-link\/verify|sso\/lookup|sso\/link|sso\/link\/check)$/ // TES-537: sign-in links; TES-582
 
   // TES-357: X-Request-Id on every response (before analytics, which records the id).
   http.use('*', requestIdMiddleware())
@@ -534,6 +542,7 @@ export function createHttpApp(app: App) {
     // WS-O: in-process dispatch from an MCP management tool carries its principal in the env (never from the network).
     const internal = internalPrincipal(c.env)
     if (internal) {
+      sessionGate(app, internal, c.req.method, c.req.path) // TES-582: a limited session stays limited in process
       seeAsGuard(app, internal, c.req.method, c.req.path, clientIp(c)) // TES-493: the limits of the mode hold for in-process dispatch too
       await boundaryGuard(app, c, internal, true) // TES-856: the agent boundaries hold for in-process dispatch too
       c.set('principal', internal)
@@ -599,13 +608,18 @@ export function createHttpApp(app: App) {
       const passive = c.req.header('x-separe-passive') === '1' || c.req.path === '/v1/auth/session' ||
         (c.req.method === 'GET' && (c.req.header('accept') ?? '').includes('text/event-stream'))
       const s = cookie ? app.admin.session(cookie, { touch: !passive }) : undefined
-      if (s) {
+      // TES-582: what the session opens, decided in one place (src/auth/sso/reach.ts); null when it ended with its sign-in
+      // at the organization's provider.
+      const signedIn = s ? sessionPrincipal(app, s, clientIp(c)) : null
+      if (s && !signedIn) c.set('sessionEnded', { reason: 'sso', remember: s.session.remember })
+      else if (s && signedIn) {
         c.set('session', s.session)
         // TES-493: a session that sees Separe as another user acts as that user (with the limits of the mode) on every
         // route. Past the time limit this throws see_as_expired once and the session is the admin again.
-        principal = seeAsPrincipal(app, s, clientIp(c)) ?? { kind: 'user', user: s.user, csrf: s.csrf }
+        principal = signedIn
         // TES-835: past the deadline of a required two-factor authentication, the session opens the setup and sign-out only.
-        twoFactorGate(app, s.user, c.req.method, c.req.path)
+        twoFactorGate(app, withReach(s.user, signedIn.kind === 'user' ? reachOf(signedIn.user) : null), c.req.method, c.req.path, metByProvider(app, s.session))
+        sessionGate(app, principal, c.req.method, c.req.path) // TES-582
         if (s.touched && s.session.remember) setSessionCookie(c, cookie!, s.session) // a remembered cookie slides with the session
       }
       else if (cookie) {
@@ -884,7 +898,7 @@ export function createHttpApp(app: App) {
     const k = c.get('principal').kind
     if (k !== 'user' && k !== 'anonymous') throw forbidden('instance:admin')
     const u = userOf(c)
-    if (!u.isInstanceAdmin) throw forbidden('instance:admin')
+    if (!u.isInstanceAdmin) throw adminLeftOut(app, c.get('principal')) ?? forbidden('instance:admin') // TES-582: an instance admin whose session leaves it out learns why
     // WS-O3: an instance admin's credential scoped to one organization is not the superadmin (defence in depth: such
     // principals only arrive through internal dispatch).
     const p = c.get('principal')
@@ -899,6 +913,7 @@ export function createHttpApp(app: App) {
   registerAuth(core, app, h)
   registerSignIn(core, app, h) // TES-537: sign-in methods and the magic link
   registerTwoFactor(core, app, h) // TES-835: required two-factor authentication
+  registerSso(core, app, h) // TES-582
   registerAllowedAddresses(core, app, h) // TES-993
   registerDocs(core, app, h) // built-in documentation for the Studio's Help page
   registerSkills(core, app, h) // TES-270: agent skills (public)

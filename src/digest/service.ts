@@ -21,7 +21,7 @@
 // The personal daily digest (./personal.ts) is core and never depends on this module.
 import type { App } from '../server/context.ts'
 import type { Access, Principal } from '../auth/permissions.ts'
-import { inDatasetScope, isSuperadmin } from '../auth/permissions.ts'
+import { inDatasetScope, isSuperadmin, userReaches } from '../auth/permissions.ts'
 import type { User } from '../store/types.ts'
 import { SepareError } from '../lib/errors.ts'
 import { nowIso } from '../lib/ids.ts'
@@ -279,7 +279,7 @@ export class Digests {
     if (!r.roles.length) return true
     const keys = d.level === 'project'
       ? (() => { const a = this.app.identity.userAccess(d.projectId!, user); return [a?.role, a?.customRole?.id, a?.customRole?.name] })()
-      : d.level === 'organization' ? [this.app.identity.orgs.role(d.organizationId!, user.id)] : [user.isInstanceAdmin ? 'admin' : null]
+      : d.level === 'organization' ? [userReaches(user, d.organizationId) ? this.app.identity.orgs.role(d.organizationId!, user.id) : null] : [user.isInstanceAdmin ? 'admin' : null]
     return keys.some((k) => k && r.roles.includes(k))
   }
   #namedEvenIfOptedOut(d: StoredDigest, user: User): boolean {
@@ -631,8 +631,8 @@ export class Digests {
   /** The digests a person gets, or could subscribe to (Account › Notifications, GET /v1/auth/digests). */
   mine(user: User) {
     const app = this.app
-    const projects = app.admin.projectsForUser(user.id).filter((p) => !p.archivedAt).map((p) => p.id)
-    const orgs = app.identity.orgs.forUser(user.id).filter((o) => o.role).map((o) => o.organization.id)
+    const projects = app.admin.projectsForUser(user.id).filter((p) => !p.archivedAt && userReaches(user, p.organizationId)).map((p) => p.id)
+    const orgs = app.identity.orgs.forUser(user.id).filter((o) => o.role && userReaches(user, o.organization.id)).map((o) => o.organization.id)
     const subs = this.store.subscriptionsOf(user.id)
     const out = []
     for (const d of [...this.store.forPlaces(projects, orgs), ...(user.isInstanceAdmin ? this.store.instanceDigests() : [])]) {

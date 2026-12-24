@@ -8,7 +8,7 @@
 import sharp from 'sharp'
 import type { App } from '../server/context.ts'
 import type { Access, Principal } from '../auth/permissions.ts'
-import { can, isSuperadmin } from '../auth/permissions.ts'
+import { can, isSuperadmin, userReaches } from '../auth/permissions.ts'
 import type { Project, User } from '../store/types.ts'
 import type { TypeDef, FieldDef } from '../schema/types.ts'
 import type { Ctx } from '../content/service.ts'
@@ -149,7 +149,7 @@ export class ProfileService {
     if (this.ownerOf(p) === targetId || isSuperadmin(p)) return 'owner'
     if (person.id === targetId) return 'members' // seen as this person by an administrator who is not an instance admin
     const orgs = this.app.identity.orgs
-    const mine = new Set(orgs.forUser(person.id).map((o) => o.organization.id))
+    const mine = new Set(orgs.forUser(person.id).map((o) => o.organization.id).filter((oid) => userReaches(person, oid)))
     return orgs.forUser(targetId).some((o) => mine.has(o.organization.id)) ? 'members' : null
   }
   /**
@@ -173,7 +173,7 @@ export class ProfileService {
     if (theirs.length !== 1) return false
     const oid = theirs[0].organization.id
     if (this.app.identity.store.userProjects(targetId).some((m) => this.app.admin.project(m.id)?.organizationId !== oid)) return false
-    return orgs.forUser(p.user.id).some((o) => o.organization.id === oid && o.role === 'administrator')
+    return orgs.forUser(p.user.id).some((o) => o.organization.id === oid && o.role === 'administrator' && userReaches(p.user, oid))
   }
   /** TES-528 (TES-504): an agent credential that acts as a person (a personal agent token, an OAuth grant). */
   isAgentOfPerson(p: Principal): boolean {

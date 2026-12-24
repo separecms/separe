@@ -19,6 +19,9 @@ import { newId, randomSecret, sha256, nowIso } from '../lib/ids.ts'
 import { fetchUrl } from '../media/media.ts'
 import { CredentialStore, type CredentialScope, type PartInput } from './credentials.ts'
 import { projectsForUser, organizationsOf } from '../organizations/access.ts' // 0.18 (WS-O1)
+import { reachOf, withReach } from '../auth/permissions.ts' // TES-582
+import { assertMayMint, credentialBeyond, everythingFor } from '../auth/sso/reach.ts' // TES-582
+import type { SepareError } from '../lib/errors.ts'
 import { personalAgentAccessAllowed } from './reach.ts' // TES-446
 import { readCache } from '../store/read-cache.ts' // WS-X
 import { stmt, runDeferred } from '../store/sqlite/db.ts'
@@ -443,18 +446,27 @@ export class OAuthServer {
     return r
   }
 
+  /**
+   * The person who answers a request. TES-582: the routes pass the session's user, which holds what the session opens
+   * (src/auth/sso/reach.ts): a grant never reaches further. The stored account decides whether it is still active.
+   */
+  #person(who: string | User): User | undefined {
+    const stored = this.app.admin.userById(typeof who === 'string' ? who : who.id)
+    return stored && typeof who !== 'string' ? withReach(stored, reachOf(who)) : stored
+  }
+
   /** Consent screen data: who asks for what, and which organizations and projects the signed-in user can grant. */
-  requestInfo(id: string, userId: string) {
+  requestInfo(id: string, who: string | User) {
     const r = this.#request(id)
     const client = this.client(r.client_id)!
-    const user = this.app.admin.userById(userId)!
+    const user = this.#person(who)!
     // 0.18 (WS-O1): every project the user can open (organization administrators: all of their organizations' projects).
     // TES-446: organizations that turned off personal agent access are listed as unavailable, their projects left out.
     const projects = projectsForUser(this.app, user).filter((p) => personalAgentAccessAllowed(this.app, p.organizationId)).map((p) => ({ ...p, role: this.app.identity.userAccess(p.id, user)?.role ?? null }))
     const asked: Permission[] = r.scope ? r.scope.split(' ') : OAUTH_SCOPES
     // TES-899: the same app connected by this person before: its choices are preselected, and a request that adds scopes
     // is a step-up (the scopes it adds are marked; the ones it needs are ticked). First connections are unchanged.
-    const existing = this.#existing(r, user)
+    const existing = this.#reachedBy(user, r) ? this.#existing(r, user) : null // TES-582: a connection beyond the session is not shown
     const requested = this.#requested(r, user.id)
     const added = existing ? asked.filter((p) => p !== 'content:read' && !existing.permissions.includes(p)) : []
     const needed = added.length ? this.#needed(r, user.id, asked, added) : []
@@ -556,17 +568,34 @@ export class OAuthServer {
     return added.filter((p) => wanted.has(p))
   }
 
+  /** TES-582: do this person's earlier connections of the app stay inside what the session opens? A new one replaces them. */
+  #reachedBy(user: User, r: Row): boolean { return !this.#beyond(user, r) }
+  #beyond(user: User, r: Row): SepareError | null {
+    if (!reachOf(user)) return null
+    for (const g of this.#previous(user.id, r.client_id, r.resource)) {
+      const c = g.project_id ? { scope: 'organizations' as const, organizations: [{ organizationId: String(g.project_organization) }] } : agentsCredentials(this.app).personal(g.personal_token_id)
+      const e = c && credentialBeyond(this.app, user, c)
+      if (e) return e
+    }
+    return null
+  }
+
   /** Approve a request: plan it, then issue exactly that plan (one call). */
-  approve(id: string, userId: string, choice: ApproveChoice) { return this.issue(this.plan(id, userId, choice)) }
+  approve(id: string, who: string | User, choice: ApproveChoice) { return this.issue(this.plan(id, who, choice)) }
 
   /**
    * TES-596 (third review): everything approve checks and resolves, without issuing: the grant's reach (scope, parts,
    * permissions) is what issue() writes, so a check of the reach (src/auth/credential-power.ts) can never disagree with it.
    */
-  plan(id: string, userId: string, choice: ApproveChoice): ApprovalPlan {
+  plan(id: string, who: string | User, choice: ApproveChoice): ApprovalPlan {
     const r = this.#request(id)
-    const user = this.app.admin.userById(userId)
+    const user = this.#person(who)
     if (!user || user.status !== 'active') throw new OAuthError(403, 'access_denied', 'Your account cannot approve access')
+    const userId = user.id
+    // TES-582: a session that leaves something out makes no connection beyond itself, and replaces none that is.
+    assertMayMint(this.app, user)
+    const beyond = this.#beyond(user, r)
+    if (beyond) throw beyond
     // WS-O: several projects (or "*" = all of the user's projects, now and later) make a user-level grant.
     // TES-446: so does a choice of organizations (one grant spans organizations, one part per organization).
     const multi = choice.organizations !== undefined && choice.organizations !== null || choice.projectId === '*' || choice.projects === '*' || (Array.isArray(choice.projects) && choice.projects.length > 1)
@@ -654,9 +683,9 @@ export class OAuthServer {
     const orgsOfUser = new Set(organizationsOf(this.app, { kind: 'user', user }).map((o) => o.organization.id))
     const mineIn = (oid: string | null) => new Set(projectsForUser(this.app, user, oid).map((p) => p.id))
     let scope: CredentialScope = 'organizations'
-    const parts: PartInput[] = []
+    let parts: PartInput[] = []
     const all = choice.organizations === '*' || choice.projects === '*' || choice.projectId === '*'
-    if (all) scope = user.isInstanceAdmin ? 'instance' : 'all'
+    if (all) { const e = everythingFor(this.app, user); scope = e.scope; parts = e.organizations } // TES-582: never more than the session opens
     else if (Array.isArray(choice.organizations)) {
       if (!choice.organizations.length) throw new OAuthError(400, 'invalid_request', 'Choose at least one organization, or "*" for all of them')
       for (const o of choice.organizations) {

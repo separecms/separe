@@ -108,12 +108,12 @@ function recipients(app: App, reach: NoticeReach): Set<string> {
   if (!to.size) for (const u of app.admin.listUsers()) if (u.isInstanceAdmin) active(u)
   return to
 }
-function notify(app: App, reach: NoticeReach, event: string, detail: string, except?: string, by?: User | null): Promise<void> {
+export function noticeAdministrators(app: App, reach: NoticeReach, event: string, detail: string, except?: string, by?: User | null, page?: { url: string; label: string }): Promise<void> {
   const to = recipients(app, reach)
   if (except) to.delete(except)
   // TES-673: the promise settles when every notice was handed to the transport (the CLI waits for it before it exits).
   // 2026-12-01: the details name who and through what; not where from (the notice goes to other people).
-  return Promise.all([...to].map((email) => app.identity.mailer.send(securityNoticeEmail({ to: email, event, detail, url: sessionsUrl(app), details: app.identity.details({ to: email, account: null, by: by?.email ?? null }) }))
+  return Promise.all([...to].map((email) => app.identity.mailer.send(securityNoticeEmail({ to: email, event, detail, url: page?.url ?? sessionsUrl(app), ...(page ? { buttonLabel: page.label } : {}), details: app.identity.details({ to: email, account: null, by: by?.email ?? null }) }))
     .catch((e) => console.error('[separe] security notice', (e as Error).message)))).then(() => undefined)
 }
 
@@ -123,7 +123,7 @@ function notify(app: App, reach: NoticeReach, event: string, detail: string, exc
  */
 export function noticeAdminCredential(app: App, by: User | null, what: string, reach: NoticeReach, except?: string): Promise<void> {
   const who = by?.email ?? 'Someone'
-  return notify(app, reach, `${who} created ${what}`, `${who} created ${what}. It can administer what it reaches until it expires or is revoked. If you do not know about this, revoke it and review the server's sessions.`, except, by)
+  return noticeAdministrators(app, reach, `${who} created ${what}`, `${who} created ${what}. It can administer what it reaches until it expires or is revoked. If you do not know about this, revoke it and review the server's sessions.`, except, by)
 }
 
 /**
@@ -171,7 +171,7 @@ export const confirmAdminRole = (c: Context<Env>, app: App, h: Helpers, b: Recor
 /** A security notice to the people in charge: someone was given (or invited with) a role that administers. */
 export function noticeAdminRole(app: App, by: User | null, what: string, reach: NoticeReach) {
   const who = by?.email ?? 'Someone'
-  notify(app, reach, `${who} gave ${what}`, `${who} gave ${what}. Whoever holds it administers what it covers and can create lasting credentials. If you do not know about this, change the role and review the server's sessions.`, undefined, by)
+  noticeAdministrators(app, reach, `${who} gave ${what}`, `${who} gave ${what}. Whoever holds it administers what it covers and can create lasting credentials. If you do not know about this, change the role and review the server's sessions.`, undefined, by)
 }
 
 /** The notice reach of a personal credential: the instance, or its organizations (all of the person's for scope "all"). */

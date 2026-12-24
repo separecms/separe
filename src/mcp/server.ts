@@ -7,7 +7,7 @@ import { createHash } from 'node:crypto'
 import type { App } from '../server/context.ts'
 import type { Access, Principal } from '../auth/permissions.ts'
 import { NO_WRITE_SCOPES } from '../auth/write-scope.ts' // TES-583
-import { can, expand, instancePermissions, readsAnything, scopeReads, UNRESTRICTED } from '../auth/permissions.ts'
+import { can, expand, instancePermissions, readsAnything, scopeReads, UNRESTRICTED, userReaches } from '../auth/permissions.ts'
 import { SepareError, forbidden, clientError, isSqliteBusy } from '../lib/errors.ts'
 import { providerErrorFor } from '../ai/provider-errors.ts' // TES-934
 import { writePause, maintenanceInProgress } from '../store/maintenance/pause.ts' // TES-460
@@ -964,7 +964,7 @@ function assertMayHold(app: App, cred: McpCredential, project: Project | null, a
   } else if (outside?.scope === 'organization') {
     const p = cred.organizationPrincipal()
     const admin = !!p && (p.kind === 'organization' ? p.token.organizationId === outside.organizationId && p.token.role === 'administrator'
-      : 'user' in p && !!p.user && (p.user.isInstanceAdmin || app.identity.orgs.role(outside.organizationId, p.user.id) === 'administrator'))
+      : 'user' in p && !!p.user && userReaches(p.user, outside.organizationId) && (p.user.isInstanceAdmin || app.identity.orgs.role(outside.organizationId, p.user.id) === 'administrator'))
     if (!admin) throw forbidden('organization administrator')
   } else if (access && !can(access, perm as never)) throw forbidden(perm)
 }

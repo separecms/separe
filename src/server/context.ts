@@ -5,6 +5,7 @@ import { join } from 'node:path'
 import { people } from '../content/people.ts' // TES-560
 import { allowPrivateNetwork } from '../lib/outbound.ts'
 import type { Config } from '../config.ts'
+import { SsoStore } from '../auth/sso/store.ts' // TES-582
 import { AdminStore } from '../store/sqlite/admin-store.ts'
 import { SqliteContentStore } from '../store/sqlite/content-store.ts'
 import type { ContentStore, Dataset, Project, User } from '../store/types.ts'
@@ -81,6 +82,8 @@ export class App {
   content: ContentService
   /** WS-B: roles, invitations, email, 2FA, audit log. */
   identity: Identity
+  /** TES-582: single sign-on: connections, domains, identities (src/auth/sso/). */
+  sso: SsoStore
   /** The activity log: services and route handlers record their events with `app.activity.record({ action, … })` (src/activity/log.ts). */
   get activity(): ActivityLog { return this.identity?.activity }
   /** TES-517 (B5): the periodic jobs of this process (started in main.ts; `jobs.list()` says what runs). */
@@ -120,6 +123,7 @@ export class App {
     this.config = config
     const { db, kind, label } = openMainDatabase(config) // P (TES-013): SQLite, or Postgres with SEPARE_DATABASE_URL
     this.admin = new AdminStore(db)
+    this.sso = new SsoStore(db) // TES-582
     this.store = new SqliteContentStore(db) // the same store runs on Postgres through the PgDatabase adapter
     this.database = kind
     this.storageInfo = { database: label, blobs: '' }

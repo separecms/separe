@@ -86,8 +86,39 @@ export function inProjectScope(p: Principal, projectId: string): boolean {
   return p.kind !== 'user' || !p.projectScope || p.projectScope.includes(projectId)
 }
 
+/**
+ * TES-582: what a Studio session reaches, when that is less than its person does (src/auth/sso/reach.ts decides it).
+ * It travels on the session's `user` object, not beside it, because that object is what the code hands on: whoever
+ * asks for the access of "this user" later (a stream that checks again, a file link, a lookup by role) asks with the
+ * limit still on it. A symbol, so it is never part of a JSON answer.
+ */
+export interface SessionReach {
+  /** the one organization a session of single sign-on opens; null: every organization of the person */
+  only: string | null
+  /** organizations that ask for single sign-on, which this session does not have */
+  closed: readonly string[]
+  /** the session does not carry the person's instance admin rights */
+  noAdmin: boolean
+}
+const SESSION_REACH = Symbol('separe.sessionReach')
+/** The limit of the session this user object came from, or null (a full session, or a user read from the store). */
+export const reachOf = (user: object | null | undefined): SessionReach | null => (user as { [SESSION_REACH]?: SessionReach } | null | undefined)?.[SESSION_REACH] ?? null
+/** The same user as a session with this reach sees them. */
+export function withReach<U extends { isInstanceAdmin: boolean }>(user: U, reach: SessionReach | null): U {
+  if (!reach) return user
+  return { ...user, isInstanceAdmin: user.isInstanceAdmin && !reach.noAdmin, [SESSION_REACH]: reach } as U
+}
+/** Does the session of this user object open the organization? Always true for a user without a limit. */
+export function userReaches(user: object | null | undefined, organizationId: string | null | undefined): boolean {
+  const r = reachOf(user)
+  if (!r) return true
+  if (organizationId && r.closed.includes(organizationId)) return false
+  return !r.only || r.only === organizationId
+}
+
 /** TES-446: does a user principal (an agent credential acting as its user) reach this organization? */
-export function inOrganizationScope(p: { organizationScope?: string[] | null; organizationExcluded?: string[] }, organizationId: string | null | undefined): boolean {
+export function inOrganizationScope(p: { user?: object; organizationScope?: string[] | null; organizationExcluded?: string[] }, organizationId: string | null | undefined): boolean {
+  if (!userReaches(p.user, organizationId)) return false // TES-582
   if (organizationId && p.organizationExcluded?.includes(organizationId)) return false
   return !p.organizationScope || (!!organizationId && p.organizationScope.includes(organizationId))
 }
@@ -329,6 +360,7 @@ export function personOf(a: Pick<Access, 'principal'>): string | null {
 export function isSuperadmin(p: Principal, opts: { notSeeAs?: boolean; notAgent?: boolean; fresh?: (userId: string) => { isInstanceAdmin?: boolean } | null | undefined } = {}): boolean {
   if (p.kind !== 'user' || p.organizationScope) return false
   if ((opts.notSeeAs && p.seeAs) || (opts.notAgent && p.agent)) return false
+  if (reachOf(p.user)?.noAdmin) return false // TES-582: also for `fresh`, which reads the user without the session's limit
   return !!(opts.fresh ? opts.fresh(p.user.id) : p.user)?.isInstanceAdmin
 }
 

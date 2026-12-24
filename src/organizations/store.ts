@@ -9,6 +9,7 @@ import { stmt, runDeferred, tx } from '../store/sqlite/db.ts'
 import { readCache } from '../store/read-cache.ts'
 import { instanceSettings } from '../store/settings.ts'
 import type { AgentPolicy } from '../store/types.ts'
+import { forgetRemoved, noteRemoved } from '../auth/sso/removed.ts' // TES-582
 import { HookList, aroundHooks, type AroundHook } from '../lib/hooks.ts' // TES-878
 
 type Row = Record<string, any>
@@ -121,6 +122,7 @@ export function joinOrganizationOfProject(db: DatabaseSync, projectId: string, u
   const granted = role === 'administrator' ? 'developer' : isOrganizationRole(role) ? role : 'member'
   stmt(db, 'INSERT INTO organization_members (organization_id, user_id, role, created_at) VALUES (?,?,?,?) ON CONFLICT (organization_id, user_id) DO NOTHING')
     .run(r.id, userId, granted, nowIso())
+  forgetRemoved(db, r.id, userId) // TES-582: added to a project again
 }
 
 export class OrganizationStore {
@@ -219,10 +221,12 @@ export class OrganizationStore {
     this.#run(`INSERT INTO organization_members (organization_id,user_id,role,created_at) VALUES (?,?,?,?) ON CONFLICT (organization_id,user_id) DO UPDATE SET role = excluded.role,
       role_since = CASE WHEN organization_members.role <> excluded.role THEN excluded.created_at ELSE organization_members.role_since END`,
       organizationId, userId, role, nowIso())
+    forgetRemoved(this.db, organizationId, userId) // TES-582
   }
   /** Remove a member and their memberships in the organization's projects (those in the trash too: a restore never brings back access that was taken away); returns how many project memberships went. */
   removeMember(organizationId: string, userId: string): number {
     return tx(this.db, () => {
+      noteRemoved(this.db, organizationId, userId) // TES-582: single sign-on does not bring them back
       const n = Number(this.#run('DELETE FROM memberships WHERE user_id = ? AND project_id IN (SELECT id FROM projects WHERE organization_id = ?)', userId, organizationId).changes)
       this.#run('DELETE FROM organization_members WHERE organization_id = ? AND user_id = ?', organizationId, userId)
       return n

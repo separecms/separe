@@ -196,6 +196,7 @@ export const ROUTE_RULES: RouteRule[] = [
   ['*', `${I}/allowed-addresses/**`, studio('allowed-addresses')], // TES-993
   ['*', `${I}/firewall/**`, studio('firewall')], ['*', `${I}/security/**`, studio('security-traffic')],
   [W, `${I}/approval-rules`, studio('approval-rules')], [W, '/v1/inbox/tasks/:id/decide', A], // an agent only withdraws its own request (the route refuses it the rest)
+  [W, `${I}/sso/**`, studio('sign-in')], // TES-582
   [W, `${I}/updates/start`, studio('updates')],
   [W, `${I}/deleted-projects`, studio('project-trash')], // TES-925: how long a deleted project can be restored
   [W, `${I}/modules`, approval('modules')], [W, `${I}/plugins`, approval('modules')],
@@ -231,6 +232,7 @@ export const ROUTE_RULES: RouteRule[] = [
   ['POST', `${O}/project-snapshots/:source/:id/new-project`, ({ body }) => (dry(body) ? AGENT : studio('snapshots'))], // TES-925
   [W, `${O}/members/**`, studio('members')], [W, `${O}/invitations/**`, studio('members')], [W, `${O}/roles/**`, studio('members')],
   [W, `${O}/tokens/**`, studio('tokens')], [W, `${O}/agent-connections/**`, studio('tokens')],
+  [W, `${O}/sso/**`, studio('sign-in')], // TES-582
   [W, `${O}/two-factor/**`, studio('sign-in')], ['*', `${O}/sign-ins`, studio('sign-ins')],
   [W, `${O}/brand/**`, studio('brand')],
   ['DELETE', `${O}/email`, studio('email-transport')], [W, `${O}/email`, ({ body }) => emailBoundary(body)], [W, `${O}/email/**`, A],

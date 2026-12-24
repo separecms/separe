@@ -237,7 +237,7 @@ export function signInStatus(app: App) {
   const magicLink = magicOn && !email.problem
   const trouble = !password && (!magicLink || email.failing)
   return {
-    password, magicLink,
+    password, magicLink, sso: app.sso.connections().some((c) => c.enabled), // TES-582: whether the sign-in page offers it
     ...(trouble ? { recovery: {
       message: magicLink ? 'This server could not send email recently, so sign-in links may not arrive.' : 'Sign-in is by email link only, and this server cannot send email right now.',
       hint: `An administrator turns password sign-in back on with this command on the server: ${RECOVERY_COMMAND} (Docker: docker compose exec separe ${RECOVERY_COMMAND}). Then everyone signs in with their password again.`,

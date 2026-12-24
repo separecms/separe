@@ -26,6 +26,7 @@ import { SepareError } from '../lib/errors.ts'
 import { isObj } from '../lib/json.ts'
 import { nowIso } from '../lib/ids.ts'
 import { readCache } from '../store/read-cache.ts'
+import { reachOf, userReaches } from './permissions.ts' // TES-582
 
 export const INSTANCE_KEY = 'instance.twoFactor'
 export const GRACE_DEFAULT_DAYS = 7
@@ -159,17 +160,24 @@ function sourcesFor(app: App, user: Pick<User, 'id' | 'isInstanceAdmin' | 'creat
   return out.sort((a, b) => Date.parse(a.deadline) - Date.parse(b.deadline))
 }
 
-/** What the policies ask of a person right now. */
-export function requirementFor(app: App, user: Pick<User, 'id' | 'isInstanceAdmin' | 'createdAt'>): Requirement {
+/**
+ * What the policies ask of a person right now. TES-582: in a session of single sign-on, only the policies of what the
+ * session reaches count, and `metIn` names the organization whose provider asks for a second factor itself (its policy
+ * and its projects' are met by that; the server's own policy is not).
+ */
+export function requirementFor(app: App, user: Pick<User, 'id' | 'isInstanceAdmin' | 'createdAt'>, metIn: string | null = null): Requirement {
   if (!anyPolicy(app)) { const enabled = app.identity.twoFactorEnabled(user.id); return { required: false, enabled, state: enabled ? 'on' : 'not_required', deadline: null, daysLeft: null, sources: [] } }
   const m = memoOf(app)
   const now = Date.now()
   let hit = m.users.get(user.id)
   if (!hit || now - hit.at >= CACHE_MS) {
-    hit = { at: now, sources: sourcesFor(app, user), enabled: app.identity.twoFactorEnabled(user.id) }
+    hit = { at: now, sources: sourcesFor(app, app.admin.userById(user.id) ?? user), enabled: app.identity.twoFactorEnabled(user.id) }
     m.users.set(user.id, hit)
   }
-  const { sources, enabled } = hit
+  const { enabled } = hit
+  const orgOf = (s: PolicySource) => (s.level === 'organization' ? s.id : s.level === 'project' ? app.identity.orgs.ofProject(s.id!) : null)
+  const limited = metIn !== null || reachOf(user) !== null
+  const sources = !limited ? hit.sources : hit.sources.filter((s) => (s.level === 'instance' ? !s.roles || user.isInstanceAdmin : orgOf(s) !== metIn && userReaches(user, orgOf(s))))
   if (!sources.length) return { required: false, enabled, state: enabled ? 'on' : 'not_required', deadline: null, daysLeft: null, sources }
   const deadline = sources[0].deadline
   const left = Date.parse(deadline) - now
@@ -178,8 +186,8 @@ export function requirementFor(app: App, user: Pick<User, 'id' | 'isInstanceAdmi
 }
 
 /** The answer of GET /v1/auth/me and GET /v1/auth/two-factor: the requirement and whether to show the prompt now. */
-export function requirementView(app: App, user: Pick<User, 'id' | 'isInstanceAdmin' | 'createdAt'>) {
-  const r = requirementFor(app, user)
+export function requirementView(app: App, user: Pick<User, 'id' | 'isInstanceAdmin' | 'createdAt'>, metIn: string | null = null) {
+  const r = requirementFor(app, user, metIn)
   const prompt = r.state === 'grace' ? app.identity.store.twoFactorPrompt(user.id) : undefined
   const snoozedUntil = prompt?.snoozedUntil && Date.parse(prompt.snoozedUntil) > Date.now() ? prompt.snoozedUntil : null
   return { ...r, snoozedUntil, prompt: r.state === 'grace' && !snoozedUntil }
@@ -206,7 +214,8 @@ export function twoFactorDue(app: App, m: { userId?: string; id?: string; twoFac
 const OPEN: readonly [string, RegExp][] = [
   ['GET', /^\/v1\/auth\/(me|status|session|account|two-factor|step-up)$/],
   ['POST', /^\/v1\/auth\/(logout|session|2fa\/setup|2fa\/enable|step-up\/link|step-up\/verify)$/],
-  ['POST', /^\/v1\/auth\/(login|login\/2fa|handoff|magic-link|magic-link\/verify|setup|setup\/check|accept-invite|accept-invite\/check|reset-password|reset-password\/check|forgot-password|confirm-email)$/],
+  ['POST', /^\/v1\/auth\/(login|login\/2fa|handoff|magic-link|magic-link\/verify|setup|setup\/check|accept-invite|accept-invite\/check|reset-password|reset-password\/check|forgot-password|confirm-email|sso\/(lookup|link|link\/check))$/],
+  ['GET', /^\/v1\/auth\/sso\/(start|callback)$/], // TES-582
 ]
 /** API paths (everything else, like the Studio's files, public media and /healthz, is not a session's business here). */
 const API_PATH = /^\/(v1|v\d{4}-\d{2}-\d{2}|p|mcp|oauth)(\/|$)/
@@ -222,17 +231,17 @@ export function setupRequiredError(r: Requirement): SepareError {
  * TES-835: refuse every API request of a session whose person is past their deadline, except the setup and signing out.
  * `user` is the person signed in (never the user an admin sees as). Tokens and agent credentials are not sessions.
  */
-export function twoFactorGate(app: App, user: User, method: string, path: string) {
+export function twoFactorGate(app: App, user: User, method: string, path: string, metIn: string | null = null) {
   if (!API_PATH.test(path)) return
   if (OPEN.some(([m, re]) => (m === method || (m === 'GET' && method === 'HEAD')) && re.test(path))) return
   if (!anyPolicy(app)) return // no SQL on a server without policies (cached delivery reads stay free)
-  const r = requirementFor(app, user)
+  const r = requirementFor(app, user, metIn)
   if (r.state === 'overdue') throw setupRequiredError(r)
 }
 
 /** TES-835 (6): no new personal agent tokens or app connections for a person who must have two-factor authentication and has not. */
-export function assertAgentCredentialsAllowed(app: App, user: User, what: string) {
-  const r = requirementFor(app, user)
+export function assertAgentCredentialsAllowed(app: App, user: User, what: string, metIn: string | null = null) {
+  const r = requirementFor(app, user, metIn)
   if (!r.required || r.enabled) return
   throw new SepareError(403, 'two_factor_required', `${what} needs two-factor authentication on your account`, {
     details: { deadline: r.deadline, sources: r.sources.map(({ level, id, name }) => ({ level, id, name })) },

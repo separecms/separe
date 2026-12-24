@@ -21,6 +21,7 @@
 import type { App } from '../server/context.ts'
 import type { Access } from '../auth/permissions.ts'
 import { can } from '../auth/permissions.ts'
+import { personalAccessFresh } from '../auth/sso/reach.ts' // TES-582
 import type { Project, User } from '../store/types.ts'
 import type { Ctx } from '../content/types.ts'
 import { SepareError } from '../lib/errors.ts'
@@ -392,6 +393,7 @@ export class ChatService {
   #ctxOf(conn: ChatConnection, user: User): Ctx | string {
     const project = this.app.admin.project(conn.projectId!)
     if (!project) return 'This project no longer exists.'
+    if (!personalAccessFresh(this.app, user.id, project.organizationId)) return `${project.name} opens with your organization\'s single sign-on. Sign in to Separe there once, then ask me again.` // TES-582
     const access = this.app.identity.userAccess(project.id, user)
     const dataset = conn.dataset ?? project.settings.defaultDataset
     if (!access || !can(access, 'content:read', dataset)) return `You have no access to ${project.name} in Separe.`
@@ -546,7 +548,7 @@ export class ChatService {
 
   /** The connection and direct thread a person is reached in for a project, or null (no connection, never talked to it). */
   directTo(projectId: string, userId: string): { conn: ChatConnection; threadId: string } | null {
-    if (!chatOn(this.app, projectId)) return null
+    if (!chatOn(this.app, projectId) || !personalAccessFresh(this.app, userId, this.app.admin.project(projectId)?.organizationId)) return null // TES-582
     const links = this.store.linksOf(userId)
     if (!links.length) return null
     for (const conn of this.store.connections(projectId)) {

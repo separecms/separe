@@ -2,7 +2,8 @@
 // of project tokens (Settings › API › Connections), the tool catalog for policy editors, and approval requests (review queue).
 import type { Context } from 'hono'
 import type { App } from '../context.ts'
-import { assertKnownTypes, assertTypesWithin, inDatasetScope, isScopedAccess, parseTypeScope, TOKEN_TYPES, type Access } from '../../auth/permissions.ts'
+import { assertKnownTypes, assertTypesWithin, inDatasetScope, isScopedAccess, parseTypeScope, reachOf, TOKEN_TYPES, type Access } from '../../auth/permissions.ts'
+import { assertMayMint, credentialBeyond, everythingFor, metByProvider } from '../../auth/sso/reach.ts' // TES-582
 import { assertWriteScopeAvailable, parseWriteScope, type WriteScope } from '../../auth/write-scope.ts' // TES-583
 import { writeScopeWarnings } from '../../content/write-scope.ts'
 import { SepareError, badRequest, notFound, unauthorized } from '../../lib/errors.ts'
@@ -43,6 +44,8 @@ export function registerAgentAccess(http: Http, app: App, h: Helpers) {
     if (p.agent) throw new SepareError(403, 'human_required', `${what} needs a person signed in to the Studio; agents cannot do this`)
     return p.user
   }
+  /** TES-582: the organization whose provider asks for a second factor itself, in a session of its single sign-on. */
+  const metIn = (c: Context<Env>) => { const s = c.get('session'); return s ? metByProvider(app, s) : null }
   /** The calling agent's own policy (a token principal carries it), to cap what it may grant to others. */
   const callerPolicy = (a: Access) => (a.principal.kind === 'token' ? a.principal.token.agentPolicy ?? EMPTY_POLICY : null)
   const callerTokenId = (a: Access) => (a.principal.kind === 'token' ? a.principal.token.id : null)
@@ -160,7 +163,7 @@ export function registerAgentAccess(http: Http, app: App, h: Helpers) {
     if ('organizationId' in b) throw badRequest('organizationId was replaced by organizations', undefined, 'Send "organizations": [{ "id": "<organization>" }] (or "*" for all of them, the default)')
     if (b.organizations !== undefined && b.projects !== undefined && b.projects !== null) throw badRequest('Send organizations or projects, not both', undefined, 'organizations: [{ "id": "<org>", "projects": ["<project>"] }] names projects per organization')
     const mine = organizationsOf(app, { kind: 'user', user: u })
-    const all = (): { scope: CredentialScope; organizations: PartInput[] } => ({ scope: u.isInstanceAdmin ? 'instance' : 'all', organizations: [] })
+    const all = (): { scope: CredentialScope; organizations: PartInput[] } => everythingFor(app, u) // TES-582: never more than the session opens
     const checkPerms = (v: unknown, where: string): Permission[] | null => {
       const perms = strList(v, where) as Permission[] | null
       for (const p of perms ?? []) if (!PERMISSIONS.includes(p)) throw badRequest(`Unknown permission ${p} in ${where}`, { allowed: PERMISSIONS })
@@ -262,10 +265,20 @@ export function registerAgentAccess(http: Http, app: App, h: Helpers) {
     return t
   }
 
+  /** TES-582: credentialBeyond() for a connected app: its project, or the credential behind it. */
+  const grantBeyond = (u: User, g: ReturnType<typeof svc.oauth.userGrants>[number]): SepareError | null => {
+    if (g.scope.kind === 'project') { const oid = app.identity.orgs.ofProject(g.scope.projectId); return credentialBeyond(app, u, { scope: 'organizations', organizations: oid ? [{ organizationId: oid }] : [] }) }
+    const t = g.personalTokenId ? store.personal(g.personalTokenId) : undefined
+    return t ? credentialBeyond(app, u, t) : null
+  }
+  /** Taking access away is refused only to a session limited to one organization, for what reaches beyond it. */
+  const assertInside = (u: User, beyond: SepareError | null) => { if (beyond && reachOf(u)?.only) throw beyond }
+
   http.get('/v1/auth/agent-access', (c) => {
     const u = human(c, 'Managing agent access')
-    const tokens = store.personalForUser(u.id)
-    const grants = svc.oauth.userGrants(u.id)
+    // TES-582: a session limited to one organization sees the credentials that stay inside it.
+    const tokens = store.personalForUser(u.id).filter((t) => !reachOf(u)?.only || !credentialBeyond(app, u, t))
+    const grants = svc.oauth.userGrants(u.id).filter((g) => !reachOf(u)?.only || !grantBeyond(u, g))
     // TES-700: the client of each credential's last use, while client details keeps it.
     const refOf = (g: { tokenId: string | null; personalTokenId: string | null }) => (g.tokenId ? `api:${g.tokenId}` : g.personalTokenId ? `personal:${g.personalTokenId}` : '')
     const used = clientDetailsOf(app, 'token', [...tokens.map((t) => `personal:${t.id}`), ...grants.map(refOf)])
@@ -287,7 +300,8 @@ export function registerAgentAccess(http: Http, app: App, h: Helpers) {
   })
   http.post('/v1/auth/agent-tokens', async (c) => {
     const u = human(c, 'Creating a personal agent token')
-    assertAgentCredentialsAllowed(app, u, 'Creating a personal agent token') // TES-835
+    assertAgentCredentialsAllowed(app, u, 'Creating a personal agent token', metIn(c)) // TES-835
+    assertMayMint(app, u) // TES-582
     const b = await body(c)
     const { organizations: _o, projects: _p, organizationId: _x, ...rest } = b
     const reach = scopeInput(u, b) // TES-446
@@ -311,6 +325,9 @@ export function registerAgentAccess(http: Http, app: App, h: Helpers) {
   http.patch('/v1/auth/agent-tokens/:id', async (c) => {
     const u = human(c, 'Changing a personal agent token')
     const cur = own(u, c.req.param('id'))
+    assertMayMint(app, u) // TES-582: changing one is making one
+    const beyond = credentialBeyond(app, u, cur)
+    if (beyond) throw beyond
     const b = await body(c)
     const { organizations: _o, projects: _p, organizationId: _x, ...rest } = b
     const patch: Parameters<typeof store.updatePersonal>[1] = parseInput(u, rest, true, cur)
@@ -339,6 +356,7 @@ export function registerAgentAccess(http: Http, app: App, h: Helpers) {
   http.delete('/v1/auth/agent-tokens/:id', (c) => {
     const u = human(c, 'Revoking a personal agent token')
     const cur = own(u, c.req.param('id'))
+    assertInside(u, credentialBeyond(app, u, cur)) // TES-582
     // An OAuth-backed credential is revoked by disconnecting its grant (that also kills the access and refresh tokens).
     const grant = svc.oauth.userGrants(u.id).find((g) => g.personalTokenId === cur.id)
     if (grant) svc.oauth.revokeGrant(grant.id)
@@ -350,6 +368,7 @@ export function registerAgentAccess(http: Http, app: App, h: Helpers) {
     const u = human(c, 'Disconnecting an app')
     const g = svc.oauth.userGrants(u.id).find((x) => x.id === c.req.param('id'))
     if (!g) throw notFound('Connected app', 'GET /v1/auth/agent-access lists your connected apps (grants)')
+    assertInside(u, grantBeyond(u, g)) // TES-582
     svc.oauth.revokeGrant(g.id)
     app.activity.record({ action: 'oauth.grant_revoked', projectId: g.scope.kind === 'project' ? g.scope.projectId : null, actor: c.get('principal'), target: { type: 'oauth_grant', id: g.id }, details: { client: g.client.name } })
     return c.json({ ok: true })

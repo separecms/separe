@@ -89,7 +89,7 @@ export function registerSiteAddress(http: Http, app: App, h: Helpers) {
       // TES-398: a person signed in with a browser session keeps it on the new address (a one-time ticket). Tokens,
       // agents and OAuth connections get none: they do not sign in with a browser.
       const session = c.get('session')
-      if (session) handoff = createHandoff(app, { userId: me.id, to: r.to, remember: !!session.remember })
+      if (session) handoff = createHandoff(app, { userId: me.id, to: r.to, remember: !!session.remember, origin: { ...(session.sso ? { ssoConnectionId: session.sso.connectionId, ssoAt: session.sso.at } : {}), secondFactor: !!session.secondFactorAt } })
     }
     c.header('Cache-Control', 'private, no-store')
     return c.json({ ...r, siteAddress: siteAddressView(app), handoff })

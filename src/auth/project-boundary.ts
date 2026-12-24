@@ -20,7 +20,7 @@
 // Three kinds of routes keep (some of) their own answers, listed below: public form intake, routes that carry their own
 // credential, and the reads of a public dataset. test/project-boundary.test.ts walks every registered project route.
 import type { App } from '../server/context.ts'
-import type { Principal } from './permissions.ts'
+import { userReaches, type Principal } from './permissions.ts'
 import { SepareError } from '../lib/errors.ts'
 
 /** The answer for a project the caller cannot see, whether it exists or not. */
@@ -53,7 +53,7 @@ export function isPublicProject(app: App, pid: string): boolean {
 export function reachesProject(app: App, p: Principal | undefined, pid: string): boolean {
   if (!p || p.kind === 'anonymous') return false
   if (p.kind === 'token' && p.token.projectId === pid && (!p.token.credential || p.token.credential === 'project')) return true
-  if (p.kind === 'user' && app.identity.store.grant(pid, p.user.id)) return true // a member of the project
+  if (p.kind === 'user' && app.identity.store.grant(pid, p.user.id) && userReaches(p.user, app.identity.orgs.ofProject(pid))) return true // a member of the project (TES-582: whose session opens it)
   try { return app.identity.access(p, pid).perms.size > 0 } catch { return false }
 }
 

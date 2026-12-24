@@ -18,7 +18,7 @@ import type { DatabaseSync } from 'node:sqlite'
 import { newId, nowIso } from '../lib/ids.ts'
 import { stmt } from '../store/sqlite/db.ts'
 import { SepareError, badRequest, forbidden, notFound } from '../lib/errors.ts'
-import { can, type Principal, type SeeAsTag } from '../auth/permissions.ts'
+import { can, reachOf, userReaches, withReach, type Principal, type SeeAsTag } from '../auth/permissions.ts'
 import type { User } from '../store/types.ts'
 import type { App } from '../server/context.ts'
 import type { ActivityAction } from '../activity/actions.ts'
@@ -127,8 +127,9 @@ const HIGHER_HINT = 'You can see as people whose role you could grant yourself. 
  */
 export function authorizeSeeAs(app: App, admin: User, target: User | undefined, where: { projectId?: string | null; organizationId?: string | null }): { scope: SeeAsScope; scopeId: string | null } {
   const orgs = app.identity.orgs
-  const fresh = app.admin.userById(admin.id)
-  if (!fresh || fresh.status !== 'active') throw forbidden('admin')
+  const stored = app.admin.userById(admin.id)
+  if (!stored || stored.status !== 'active') throw forbidden('admin')
+  const fresh = withReach(stored, reachOf(admin)) // TES-582: with the limit of the session that asks
   if (fresh.isInstanceAdmin) {
     if (!target) throw notFound('User')
     checkTarget(fresh, target)
@@ -150,7 +151,7 @@ export function authorizeSeeAs(app: App, admin: User, target: User | undefined, 
   if (where.organizationId) {
     const org = orgs.get(where.organizationId)
     // Outsiders get the same answer as for an unknown organization.
-    if (!org || orgs.role(org.id, fresh.id) !== 'administrator') throw forbidden('organization:administrator')
+    if (!org || !userReaches(fresh, org.id) || orgs.role(org.id, fresh.id) !== 'administrator') throw forbidden('organization:administrator')
     if (!target || (orgs.role(org.id, target.id) == null && orgs.memberProjectIds(org.id, target.id).length === 0)) throw notFound('User')
     checkTarget(fresh, target)
     if (target.isInstanceAdmin) throw higher('an instance admin')
@@ -211,7 +212,8 @@ export function seeAsPrincipal(app: App, s: { user: User; csrf: string; session:
   }
   store.count(row)
   const tag: SeeAsTag = { id: row.id, admin: personOf(s.user), scope: row.scope, scopeId: row.scopeId, readOnly: row.readOnly, startedAt: row.startedAt, expiresAt: row.expiresAt }
-  return { kind: 'user', user: target!, csrf: s.csrf, seeAs: tag,
+  // TES-582: what the admin's session does not open stays closed in the mode too.
+  return { kind: 'user', user: withReach(target!, reachOf(s.user)), csrf: s.csrf, seeAs: tag,
     ...(row.scope === 'organization' ? { organizationScope: [row.scopeId!] } : {}),
     ...(row.scope === 'project' ? { projectScope: [row.scopeId!] } : {}) }
 }

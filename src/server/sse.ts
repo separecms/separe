@@ -15,6 +15,7 @@ import { getCookie } from 'hono/cookie'
 import type { App } from './context.ts'
 import type { Principal } from '../auth/permissions.ts'
 import { recheckSeeAs } from '../identity/see-as.ts' // TES-493
+import { recheckSession } from '../auth/sso/reach.ts' // TES-582
 import { recheckInstancePrincipal } from '../identity/instance-tokens.ts' // TES-475
 import type { Env } from './routes/shared.ts'
 import { cookieName } from '../auth/cookie-name.ts' // TES-746: the port in the cookie name on loopback hosts
@@ -136,8 +137,8 @@ export function principalRecheck(app: App, c: Context<Env>, other: (p: Principal
       if (!s) return null
       // TES-493: a stream opened in "See as another user" goes on while that mode is on; one opened before it ends.
       const seen = recheckSeeAs(app, principal, s.session.idHash)
-      if (seen !== undefined) return seen
-      return s.user.id === principal.user.id ? { kind: 'user', user: s.user, csrf: s.csrf } : null
+      if (seen === null) return null
+      return recheckSession(app, principal, s) // TES-582: the session's limit as it is now; null when it ended with its sign-in
     }
     return other(principal)
   }

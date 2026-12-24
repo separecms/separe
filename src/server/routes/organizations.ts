@@ -28,6 +28,7 @@ import { STEP_UP_FIELDS, confirmAdminCredential, confirmAdminRole, fewerApproval
 import { studio as studioUrl } from '../../email/notices.ts'
 import { organizationBackups } from '../../backups/organization.ts' // TES-925
 import { assertCallerLive } from '../../auth/credential-recovery.ts' // TES-597 (review M1)
+import { assertNotLastEmergency } from '../../auth/sso/emergency.ts' // TES-582
 import { twoFactorDue } from '../../auth/two-factor-policy.ts' // TES-835
 import { orgCaller, organizationRequired, organizationSuspended, lastAdministrator, transferNotAllowed, organizationsOf, organizationRef, principalOrganization, callerProjectIds, limitedMemberIds, memberCountFor, organizationCounts, type OrgCaller } from '../../organizations/access.ts'
 export { organizationsOf, organizationRef, principalOrganization } from '../../organizations/access.ts'
@@ -383,6 +384,7 @@ export function registerOrganizations(http: Http, app: App, h: Helpers) {
     // organization tokens (people only), so an agent that could make an address it controls administrator would get around that rule.
     if ((b.role === 'administrator') !== (cur === 'administrator')) human(caller, 'Granting or removing the organization administrator role')
     if (cur === 'administrator' && b.role !== 'administrator' && orgs.administratorCount(oid) <= 1) throw lastAdministrator()
+    if (cur === 'administrator' && b.role !== 'administrator') assertNotLastEmergency(app, { id: uid }, oid) // TES-582
     const powerful = orgRoleAdministers(b.role) && !orgRoleAdministers(cur) // TES-596 (third review)
     if (powerful) await confirmAdminRole(c, app, h, b, 'Giving the administrator role')
     orgs.setMember(oid, uid, b.role)
@@ -419,6 +421,7 @@ export function registerOrganizations(http: Http, app: App, h: Helpers) {
       if (!cur) throw notFound('Member', 'GET /v1/organizations/<id>/members lists the members with their user ids')
       if (cur === 'administrator' && !self) human(caller, 'Removing an organization administrator') // WS-O3 (O3-07)
       if (cur === 'administrator' && orgs.administratorCount(oid) <= 1) throw lastAdministrator()
+      assertNotLastEmergency(app, { id: uid }, oid) // TES-582
       // TES-603: leaving the organization ends the person's project memberships there, owner roles included. As in
       // PATCH …/members (src/identity/bulk-members.ts), a project keeps one owner, and only an owner removes an owner.
       const owned = id.store.userProjects(uid).filter((x) => x.organizationId === oid && x.role === 'owner' && !x.roleId)

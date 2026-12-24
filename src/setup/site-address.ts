@@ -24,6 +24,7 @@ import { request as httpRequest, type IncomingMessage } from 'node:http'
 import { request as httpsRequest } from 'node:https'
 import { connect as tlsConnect, type PeerCertificate } from 'node:tls'
 import type { App } from '../server/context.ts'
+import type { SessionOrigin } from '../store/sqlite/admin-store.ts'
 import { SepareError } from '../lib/errors.ts'
 import { nowIso, randomSecret, sha256 } from '../lib/ids.ts'
 import { mediaOnlyHosts } from '../config.ts'
@@ -583,16 +584,17 @@ export function setSiteAddressDirect(app: App, input: unknown, by: string | null
 // in a Referer, and removes it from the address bar before it redeems it.
 const HANDOFF_KEY = 'instance.site_address.handoffs'
 export const HANDOFF_TTL_MS = 10 * 60_000
-interface Handoff { hash: string; userId: string; host: string; remember: boolean; expires: number }
+/** TES-582: `origin` is how the session was made (single sign-on, a second factor): the new one opens no more. */
+interface Handoff { hash: string; userId: string; host: string; remember: boolean; expires: number; origin?: SessionOrigin }
 const readHandoffs = (db: Db, now = Date.now()): Handoff[] => {
   try { return (JSON.parse(get(db, HANDOFF_KEY) ?? '[]') as Handoff[]).filter((x) => x.expires > now) } catch { return [] }
 }
 
 /** A ticket for `userId` to sign in on `to` (the new site address) without the password. */
-export function createHandoff(app: App, o: { userId: string; to: string; remember: boolean }): { ticket: string; url: string; expiresAt: string } {
+export function createHandoff(app: App, o: { userId: string; to: string; remember: boolean; origin?: SessionOrigin }): { ticket: string; url: string; expiresAt: string } {
   const ticket = randomSecret(32)
   const expires = Date.now() + HANDOFF_TTL_MS
-  put(app.admin.db, HANDOFF_KEY, [...readHandoffs(app.admin.db).slice(-20), { hash: sha256(ticket), userId: o.userId, host: hostPortOf(o.to), remember: o.remember, expires }])
+  put(app.admin.db, HANDOFF_KEY, [...readHandoffs(app.admin.db).slice(-20), { hash: sha256(ticket), userId: o.userId, host: hostPortOf(o.to), remember: o.remember, expires, ...(o.origin ? { origin: o.origin } : {}) }])
   return { ticket, url: `${o.to}/admin/#handoff=${encodeURIComponent(ticket)}`, expiresAt: new Date(expires).toISOString() }
 }
 
@@ -601,7 +603,7 @@ export function createHandoff(app: App, o: { userId: string; to: string; remembe
  * on the wrong host (compare-and-set, so two processes cannot both redeem it). Null when it is unknown, expired, used
  * or for another host.
  */
-export function redeemHandoff(app: App, ticket: unknown, host: string | null | undefined): { userId: string; remember: boolean } | null {
+export function redeemHandoff(app: App, ticket: unknown, host: string | null | undefined): { userId: string; remember: boolean; origin: SessionOrigin } | null {
   if (typeof ticket !== 'string' || ticket.length < 20 || ticket.length > 200) return null
   const db = app.admin.db
   const hash = sha256(ticket)
@@ -615,7 +617,7 @@ export function redeemHandoff(app: App, ticket: unknown, host: string | null | u
     const swapped = raw === null ? false : instanceSettings(db).compareAndSet(HANDOFF_KEY, raw, rest)
     if (!swapped) continue // another process changed the list: read it again
     if (hit.expires <= Date.now() || !host || host.toLowerCase().replace(/:(443|80)$/, '') !== hit.host) return null
-    return { userId: hit.userId, remember: hit.remember }
+    return { userId: hit.userId, remember: hit.remember, origin: hit.origin ?? {} }
   }
   return null
 }

@@ -231,7 +231,7 @@ const SUMMARIES = {
 
   // Sign-in and accounts
   'auth.login': () => 'Signed in',
-  'auth.login_failed': (d) => `Failed sign-in${d.email ? ` for ${d.email}` : ''}`,
+  'auth.login_failed': (d) => `Failed sign-in${d.email ? ` for ${d.email}` : ''}${d.method === 'sso' ? ' with single sign-on' : ''}${str(d.explanation) ? `: ${d.explanation}` : ''}`,
   'auth.logout': () => 'Signed out',
   'auth.step_up_link_sent': (d) => `Asked for a confirmation link${d.action ? ` to ${d.action}` : ''}`, // TES-537
   'auth.step_up': () => 'Confirmed it was them with a link sent by email', // TES-537
@@ -326,6 +326,20 @@ const SUMMARIES = {
   'organization.invite.created': (d, l) => `Invited ${d.email ?? l} to the organization${str(d.role) ? ` as ${d.role}` : ''}`,
   'organization.invite.resent': (d, l) => `Sent the organization invitation to ${d.email ?? l} again`,
   'organization.invite.revoked': (d, l) => `Withdrew the organization invitation of ${d.email ?? l}`,
+  // TES-582: single sign-on. The reasons are sentences of src/auth/sso/reasons.ts.
+  'organization.sso_updated': (d) => `Changed single sign-on${fields(d.fields)}`,
+  'organization.sso_enabled': (d) => (d.settings ? 'Switched single sign-on to the tested settings' : 'Turned single sign-on on'),
+  'organization.sso_disabled': (d) => `Turned single sign-on off${d.via === 'cli' ? ' on the server' : ''}`,
+  'organization.sso_deleted': () => 'Deleted the single sign-on connection',
+  'organization.sso_required': (d) => (d.required === false ? `Stopped requiring single sign-on${str(d.because) ? `: ${d.because}` : ''}` : 'Required single sign-on'),
+  'organization.sso_tested': (d) => (d.ok ? 'Tested single sign-on: it works' : `Tested single sign-on: it failed${str(d.explanation) ? ` (${d.explanation})` : ''}`),
+  'organization.sso_domain_added': (d) => `Added the domain ${str(d.domain) ? d.domain : ''} to single sign-on`,
+  'organization.sso_domain_verified': (d) => `${d.by === 'admin' ? 'Confirmed' : 'Verified'} the domain ${str(d.domain) ? d.domain : ''} for single sign-on`,
+  'organization.sso_domain_removed': (d) => `Removed the domain ${str(d.domain) ? d.domain : ''} from single sign-on`,
+  'organization.sso_reach_updated': (d) => (d.reach === 'server' ? 'Let single sign-on open the whole server' : 'Limited single sign-on to its organization'),
+  'organization.sso_linked': (d, l) => `Connected ${person(d, l)} to their sign-in at the provider`,
+  'organization.sso_unlinked': (d, l) => `Disconnected ${person(d, l)} from their sign-in at the provider`,
+  'organization.sso_emergency_sign_in': (d, l) => `${d.email ?? l} signed in without single sign-on, as an emergency administrator`,
   'organization.member.added': (d, l) => `Added ${person(d, l)} to the organization${str(d.role) ? ` as ${d.role}` : ''}`,
   'organization.member.removed': (d, l) => `Removed ${person(d, l)} from the organization`,
   'organization.member.role_changed': (d, l) => `Changed the organization role of ${person(d, l)}${str(d.to) ? ` to ${d.to}` : ''}`,

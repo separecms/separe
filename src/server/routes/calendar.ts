@@ -17,6 +17,8 @@ import { isObj } from '../../lib/json.ts'
 import { calendar, CALENDAR_LIMITS, type CalendarQuery } from '../../calendar/service.ts'
 import { CalendarFeeds } from '../../calendar/feeds.ts'
 import { assertCallerLive } from '../../auth/credential-recovery.ts' // TES-597 (review M1)
+import { assertFullSession } from '../../auth/sso/reach.ts' // TES-582
+import { userReaches } from '../../auth/permissions.ts'
 import { type Env, type Http, type Helpers, checkApiVersion, queryInt } from './shared.ts'
 
 export function registerCalendar(http: Http, app: App, h: Helpers) {
@@ -116,13 +118,16 @@ export function registerCalendar(http: Http, app: App, h: Helpers) {
     c.header('Cache-Control', 'private, no-store')
     return c.json({ feed: view(out.feed), url: out.url }, 201)
   })
+  /** TES-582: a session limited to one organization sees and revokes the feeds of its projects only. */
+  const reached = (user: User, f: { projectId: string }) => userReaches(user, app.identity.orgs.ofProject(f.projectId))
   http.get('/v1/calendar/feeds', (c) => {
     const user = person(c, false)
     c.header('Cache-Control', 'private, no-store')
-    return c.json({ feeds: feeds.list(user.id).map(view) })
+    return c.json({ feeds: feeds.list(user.id).filter((f) => reached(user, f)).map(view) })
   })
   http.delete('/v1/calendar/feeds/:id', (c) => {
     const user = person(c, true)
+    if (feeds.list(user.id).some((f) => f.id === c.req.param('id') && !reached(user, f))) assertFullSession(app, user)
     const f = feeds.revoke(user, c.req.param('id'))
     return c.json({ ok: true, revoked: f.id })
   })

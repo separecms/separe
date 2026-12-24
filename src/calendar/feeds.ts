@@ -10,6 +10,7 @@ import { SepareError } from '../lib/errors.ts'
 import { newId, nowIso, randomSecret, sha256 } from '../lib/ids.ts'
 import { stmt, runDeferred } from '../store/sqlite/db.ts'
 import { can } from '../auth/permissions.ts'
+import { personalAccessFresh } from '../auth/sso/reach.ts' // TES-582
 import { addDays, localToday } from '../views/relative.ts'
 import { calendar, checkCalendarFilter, type CalendarEntry, type CalendarFilter } from './service.ts'
 import { toIcal } from './ical.ts'
@@ -96,6 +97,7 @@ export class CalendarFeeds {
     const project = this.app.admin.project(projectId)
     const ds = project && this.app.admin.dataset(projectId, r.dataset)
     if (!project || !ds) return null
+    if (!personalAccessFresh(this.app, user.id, project.organizationId)) return null // TES-582: the organization requires single sign-on and the person did not sign in there lately
     const ctx: Ctx = { project, ds, access: this.app.identity.access({ kind: 'user', user }, projectId) }
     if (!can(ctx.access, 'content:read', ds.name)) return null
     const feed = toFeed(r)

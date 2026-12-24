@@ -10,7 +10,7 @@
 //   - an agent sees only its own requests and may withdraw them; it never approves or rejects (403 human_required).
 // Routes: src/server/routes/approvals.ts. MCP: list_tasks { scope }, decide_task (src/mcp/tools/tasks.ts).
 import type { App } from '../server/context.ts'
-import type { Principal } from '../auth/permissions.ts'
+import { userReaches, type Principal } from '../auth/permissions.ts'
 import type { User } from '../store/types.ts'
 import type { McpCredential } from '../mcp/credential.ts'
 import { SepareError, badRequest, forbidden } from '../lib/errors.ts'
@@ -93,6 +93,7 @@ export function approvalDeciders(app: App, home: ApprovalHome): User[] {
 /** May this person decide requests at this level? */
 export function mayDecide(app: App, user: User, home: ApprovalHome): boolean {
   if (user.status !== 'active') return false
+  if (home.scope === 'organization' && !userReaches(user, home.organizationId)) return false // TES-582: what the person's session does not open
   if (user.isInstanceAdmin) return true
   return home.scope === 'organization' && app.identity.orgs.role(home.organizationId, user.id) === 'administrator'
 }

@@ -33,7 +33,7 @@ import { projectsForUser, projectsForPrincipal } from '../../organizations/acces
 import { normalizeNewProject, createNewProject } from '../../setup/project.ts'
 import { setupTokenWhere, startWizard, wizardActive } from '../../setup/wizard.ts' // TES-396, TES-758
 import { sessionView } from '../../auth/sessions.ts' // TES-429
-import type { SessionRow } from '../../store/sqlite/admin-store.ts'
+import type { SessionOrigin, SessionRow } from '../../store/sqlite/admin-store.ts'
 import { magicLinkDisabled, magicLinkEnabled, magicLinkUsable, passwordSignInEnabled, requirePasswordSignIn, signInStatus } from '../../auth/sign-in-methods.ts' // TES-537
 import { DEVICE_COOKIE, DEVICE_MAX_AGE_S, DEVICE_PATH, NONCE_PATH, deviceCookieFor, knownDevice, passesNetworkLimit } from '../../auth/magic-link.ts' // TES-537
 import { checkSignIn, isNewCountry, sendNewSignInNotice, type SignInCheck } from '../../auth/new-sign-in.ts' // 2026-12-01
@@ -42,6 +42,10 @@ import { requireStepUp } from '../../auth/step-up.ts' // TES-537
 import { requirementView } from '../../auth/two-factor-policy.ts' // TES-835
 import { endRemembered } from '../../auth/step-up-remember.ts' // TES-693
 import { agentAccessHeld, createdTokensNotice, recoverAccess, recoveryAnswer, recoveryDetails, recoverySentence, type Recovery } from '../../auth/credential-recovery.ts' // TES-597
+import { assertFullSession, metByProvider, ssoOfSession, ssoSessionValid } from '../../auth/sso/reach.ts' // TES-582
+import { noteEmergencySignIn } from '../../auth/sso/notices.ts' // TES-582
+import { reachOf, userReaches } from '../../auth/permissions.ts'
+import type { FirstFactor, SsoSignIn } from '../../identity/service.ts'
 import { cookieName } from '../../auth/cookie-name.ts' // TES-746: the port in the cookie name on loopback hosts
 
 // Verifying against a dummy hash for unknown emails keeps login timing independent of account existence.
@@ -61,7 +65,7 @@ export function signInContext(c: Context<Env>) {
  * gives a persistent cookie and the long idle window; without it the cookie ends with the browser session and the
  * session after the idle timeout (src/auth/sessions.ts).
  */
-export function startSession(app: App, h: Helpers, c: Context<Env>, user: User, method: string, remember: boolean) {
+export function startSession(app: App, h: Helpers, c: Context<Env>, user: User, method: string, remember: boolean, /** TES-582: single sign-on and an own second factor, when the sign-in had them */ origin: SessionOrigin = {}) {
   // 2026-12-01: a device or network new for the account sends a security notice (src/auth/new-sign-in.ts), checked
   // before the session exists. A failure here never fails or slows the sign-in.
   const ua = c.req.header('user-agent') ?? null
@@ -69,8 +73,9 @@ export function startSession(app: App, h: Helpers, c: Context<Env>, user: User, 
   let newCountry = false // TES-767: Security › Sign-ins flags a country the account never signed in from
   try { newCountry = isNewCountry(app, user.id, geoCountry(c)) } catch { newCountry = false }
   try { check = checkSignIn(app, user, { ip: clientIp(c), userAgent: ua, method, knownBrowser: knownDevice(app, getCookie(c, cookieName(c, DEVICE_COOKIE)), user.id) }) } catch (e) { console.error('[separe] new sign-in check', (e as Error).message) }
-  const s = app.admin.createSession(user.id, { remember })
+  const s = app.admin.createSession(user.id, { remember, ...origin })
   app.identity.store.tagSession(s.cookie, clientIp(c), c.req.header('user-agent') ?? null)
+  if (origin.ssoConnectionId && method.startsWith('sso')) app.sso.signedIn(origin.ssoConnectionId, user.id) // TES-582
   app.admin.touchLogin(user.id)
   h.setSessionCookie(c, s.cookie, s.session)
   // TES-537 (review): this browser signed in to this account here: it passes the sign-in link sending cap later.
@@ -82,6 +87,7 @@ export function startSession(app: App, h: Helpers, c: Context<Env>, user: User, 
     details: { method, session: sessionPublicId(sha256(s.cookie)), remember, ...signInContext(c),
       ...(check?.newDevice ? { newDevice: true } : {}), ...(check?.newNetwork ? { newNetwork: true } : {}), ...(newCountry ? { newCountry: true } : {}), ...(check?.notify ? { notice: true } : {}) } })
   if (check?.notify) { try { sendNewSignInNotice(app, user, check, { method, userAgent: ua, country: requestFacts().country }) } catch (e) { console.error('[separe] new sign-in notice', (e as Error).message) } }
+  if (origin.secondFactor && !origin.ssoConnectionId) noteEmergencySignIn(app, user) // TES-582
   // TES-700: the session's country, kept as long as client details says (the sessions list shows it).
   captureClient(app, { kind: 'session', ref: sessionPublicId(sha256(s.cookie)), area: 'security', userId: user.id, countryOnly: true })
   return s
@@ -216,12 +222,14 @@ export function registerAuth(http: Http, app: App, h: Helpers) {
     const firstFactor = id.challengeVia(String(b.challenge ?? ''))
     if (firstFactor === 'password') requirePasswordSignIn(app)
     if (firstFactor === 'magic_link' && !magicLinkEnabled(app)) throw magicLinkDisabled() // TES-537 (review): links went off meanwhile
+    const sso = id.challengeSso(String(b.challenge ?? '')) // TES-582: the connection may be gone meanwhile
+    if (sso && !(pending && ssoSessionValid(app, pending, sso))) throw new SepareError(401, 'invalid_challenge', 'Sign-in expired; start again with your organization\'s sign-in')
     const network = networkKey(clientIp(c)) // TES-602: wrong second factors count against the network too
     if (!id.limits.loginNetwork.allowed(network)) {
       const who = pending ? app.admin.userById(pending) : undefined
       if (!who || !passesNetworkLimit(app, network, who.email, getCookie(c, cookieName(c, DEVICE_COOKIE)), who.id)) throw loginNetworkLimited(id.limits.loginNetwork.retryAfter(network))
     }
-    let done: { userId: string; method: 'totp' | 'recovery'; remember: boolean; via: 'password' | 'magic_link' }
+    let done: { userId: string; method: 'totp' | 'recovery'; remember: boolean; via: FirstFactor; sso: SsoSignIn | null }
     try { done = id.completeChallenge(String(b.challenge ?? ''), { code: b.code, recoveryCode: b.recoveryCode }) } catch (e) {
       // TES-377: a wrong second factor is a failed sign-in of that user (with `locked` once the code allowance is used up).
       if (pending && e instanceof SepareError && e.code === 'invalid_code') {
@@ -238,7 +246,7 @@ export function registerAuth(http: Http, app: App, h: Helpers) {
     const remember = done.remember && (b.remember === undefined || rememberOf(b.remember))
     const user = app.admin.userById(userId)
     if (!user || user.status !== 'active') throw new SepareError(401, 'invalid_credentials', 'Wrong email or password')
-    const s = startSession(app, h, c, user, `${via}${method === 'totp' ? '+totp' : '+recovery_code'}`, remember) // TES-537: magic_link+totp after a link
+    const s = startSession(app, h, c, user, `${via}${method === 'totp' ? '+totp' : '+recovery_code'}`, remember, { secondFactor: true, ...(done.sso ? { ssoConnectionId: done.sso.connectionId, ssoAt: done.sso.at } : {}) }) // TES-537: magic_link+totp after a link
     let recoveryCodesLeft: number | undefined
     if (method === 'recovery') {
       recoveryCodesLeft = id.store.recoveryCodesLeft(user.id)
@@ -258,7 +266,7 @@ export function registerAuth(http: Http, app: App, h: Helpers) {
     if (!r || !user || user.status !== 'active') {
       throw new SepareError(401, 'handoff_invalid', 'This sign-in link is expired, was used already, or belongs to another address', { hint: 'Sign in with your email and password (POST /v1/auth/login)' })
     }
-    const s = startSession(app, h, c, user, 'site_address_handoff', r.remember)
+    const s = startSession(app, h, c, user, 'site_address_handoff', r.remember, r.origin)
     return c.json({ user, csrfToken: s.csrf })
   })
 
@@ -316,13 +324,13 @@ export function registerAuth(http: Http, app: App, h: Helpers) {
     const session = c.get('session') // TES-429: cookie sign-ins only
     // TES-835: what the two-factor policies ask of the person signed in (never of the user an admin sees as). Past the
     // deadline the session opens nothing but the setup: the answer names no project or organization.
-    const twoFactorPolicy = session && p.kind === 'user' && !p.seeAs ? requirementView(app, user) : undefined
+    const twoFactorPolicy = session && p.kind === 'user' && !p.seeAs ? requirementView(app, user, metByProvider(app, session)) : undefined
     if (twoFactorPolicy?.state === 'overdue') {
       return c.json({ user, csrfToken: p.kind === 'user' ? p.csrf : undefined, projects: [], organizations: [], singleOrganization: app.identity.orgs.count() === 1, twoFactor: false, twoFactorPolicy, session: sessionOf(app, session!) })
     }
     const ref = (oid: string) => organizationRef(app, oid)
     const brand = (pr: Project) => brandSummary(app, { scope: 'project', project: pr }) // TES-830: the switchers and menus show the mark
-    const projects = user.isInstanceAdmin ? app.admin.listProjects().map((pr) => ({ ...pr, role: 'owner' as Role, organization: ref(pr.organizationId), brand: brand(pr) }))
+    const projects = user.isInstanceAdmin ? app.admin.listProjects().filter((pr) => userReaches(user, pr.organizationId)).map((pr) => ({ ...pr, role: 'owner' as Role, organization: ref(pr.organizationId), brand: brand(pr) }))
       : (p.kind === 'user' ? projectsForPrincipal(app, p) : projectsForUser(app, user)).map((pr) => {
         // 0.18 (WS-O1): memberships plus the projects of the organizations the user administers (admin there).
         const g = id.grantFor(pr.id, user.id, pr.organizationId)
@@ -334,6 +342,7 @@ export function registerAuth(http: Http, app: App, h: Helpers) {
     // switcher and All organizations, and instance admins find the organization's sections in Server admin.
     return c.json({ user, csrfToken: p.kind === 'user' ? p.csrf : undefined, projects, organizations, singleOrganization: app.identity.orgs.count() === 1, twoFactor: id.twoFactorEnabled(user.id), ...(twoFactorPolicy?.required ? { twoFactorPolicy } : {}),
       ...(session ? { session: sessionOf(app, session) } : {}),
+      ...(session && p.kind === 'user' ? ssoOfSession(app, p) : {}), // TES-582
       // TES-493: the session sees Separe as this user on behalf of seeAs.admin (the Studio's bar reads it).
       ...(p.kind === 'user' && p.seeAs && session ? { seeAs: seeAsView(app, app.identity.seeAs.active(session.idHash)!) } : {}),
       ...(user.isInstanceAdmin && wizardActive(app) ? { setupWizard: true } : {}) }) // TES-396: the first-run wizard resumes after sign-in
@@ -347,6 +356,7 @@ export function registerAuth(http: Http, app: App, h: Helpers) {
     // TES-597: a changed password revokes the person's agent credentials too, unless they keep them (revokeAgentAccess: false).
     if (b.revokeAgentAccess !== undefined && typeof b.revokeAgentAccess !== 'boolean') throw badRequest('revokeAgentAccess must be true or false', undefined, 'Leave it out (or true) to revoke your personal agent tokens and connected apps with the password change; false keeps them')
     if (b.password !== undefined) {
+      assertFullSession(app, user) // TES-582: not from a session limited to one organization
       requirePasswordSignIn(app, 'Setting a password') // TES-537: stored passwords stay as they are while password sign-in is off
       // TES-537: a new or first password needs a step-up confirmation (the current password, a code, a link or a recent sign-in).
       await requireStepUp(c, app, h, user, b, { always: true }) // TES-693: always asks
@@ -402,7 +412,7 @@ export function registerAuth(http: Http, app: App, h: Helpers) {
     const sessionUser = p.kind === 'user' ? p.user : null
     const ticket = String(b.ticket ?? '')
     const remember = rememberOf(b.remember) // TES-429
-    const r = await id.acceptInvitation(ticket, { sessionUser, password: b.password, name: b.name, signIn: { password: passwordSignInEnabled(app), magicLink: magicLinkUsable(app) } }) // TES-537
+    const r = await id.acceptInvitation(ticket, { sessionUser, within: reachOf(sessionUser)?.only ?? null, password: b.password, name: b.name, signIn: { password: passwordSignInEnabled(app), magicLink: magicLinkUsable(app) } }) // TES-537
     if (r) {
       welcomeOnInvite(app, r.user.id) // TES-778: a newly invited member gets the welcome (unless they have seen it)
       const s = r.newSession ? startSession(app, h, c, r.user, 'invitation', remember) : null

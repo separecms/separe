@@ -20,6 +20,7 @@ import { DATASET_NAME } from '../../lib/names.ts'
 import { notInTrash, parentNotInTrash } from '../live-projects.ts' // TES-925
 import { HookList, aroundHooks, type AroundHook } from '../../lib/hooks.ts' // TES-878
 import { DEFAULT_ORGANIZATION_ID, joinOrganizationOfProject } from '../../organizations/store.ts' // 0.18 (WS-O1)
+import { noteRemoved } from '../../auth/sso/removed.ts' // TES-582
 import { DEFAULT_LIMITS, sessionClock, sessionDeadline, touchInterval, type SessionEnd, type SessionLimits, type SessionTimes } from '../../auth/sessions.ts' // TES-429
 
 type Row = Record<string, any>
@@ -106,9 +107,18 @@ export interface Delivery {
 }
 
 /** TES-429: a session row (the cookie's hash and its times). */
-export interface SessionRow extends SessionTimes { idHash: string }
-/** TES-429: why a cookie no longer signs in, and whether it was a remembered session. */
-export interface SessionEndReason { reason: SessionEnd | 'revoked'; remember: boolean }
+export interface SessionRow extends SessionTimes {
+  idHash: string
+  /** TES-582: the connection a session of single sign-on came from, and when the provider answered; null for every other session. */
+  sso: { connectionId: string; at: string } | null
+  /** TES-582: when the person's own second factor was asked for and right in this session; null when it was not. */
+  secondFactorAt: string | null
+}
+/** TES-429: why a cookie no longer signs in, and whether it was a remembered session. TES-582: `sso`, the organization asks for a new sign-in with its provider. */
+export interface SessionEndReason { reason: SessionEnd | 'revoked' | 'sso'; remember: boolean }
+/** TES-582: how a session was made (none: the person's own sign-in, without a second factor). */
+export interface SessionOrigin { ssoConnectionId?: string; /** the sign-in at the provider (default: now) */ ssoAt?: string; secondFactor?: boolean }
+const originOf = (r: Row) => ({ sso: r.sso_connection_id ? { connectionId: r.sso_connection_id as string, at: r.sso_at as string } : null, secondFactorAt: (r.second_factor_at as string | null) ?? null })
 
 /** TES-460: the last touch of each session made by this process (the stored row may wait in the deferred queue). */
 const touchedAt = new Map<string, string>()
@@ -177,6 +187,7 @@ export class AdminStore {
   deleteUser(id: string) { aroundHooks(this.deletion.user, [id], () => this.#deleteUser(id)) }
   #deleteUser(id: string) {
     const run = () => {
+      for (const oid of this.organizationsWith(id)) noteRemoved(this.db, oid, id) // TES-582
       // The person's assistant conversations go with them (GDPR), with their messages and proposals, not 90 days later.
       // TES-551: so do their AI runs (with their steps) and every proposal they made (AI actions too).
       const conv = 'SELECT id FROM ai_threads WHERE user_id = ?'
@@ -207,11 +218,12 @@ export class AdminStore {
   sessionLimits: () => SessionLimits = () => DEFAULT_LIMITS
 
   /** TES-429: `remember` marks a "Remember me" sign-in (a persistent cookie and the long idle window). */
-  createSession(userId: string, opts: { remember?: boolean } = {}): { cookie: string; csrf: string; session: SessionRow } {
+  createSession(userId: string, opts: { remember?: boolean } & SessionOrigin = {}): { cookie: string; csrf: string; session: SessionRow } {
     const cookie = randomSecret(32); const csrf = randomSecret(18); const now = new Date(sessionClock.now()).toISOString()
-    const session: SessionRow = { idHash: sha256(cookie), createdAt: now, lastSeenAt: now, remember: !!opts.remember }
-    this.#run('INSERT INTO sessions (id_hash,user_id,csrf_token,created_at,expires_at,last_seen_at,remember) VALUES (?,?,?,?,?,?,?)',
-      session.idHash, userId, csrf, now, new Date(sessionDeadline(session, this.sessionLimits()).at).toISOString(), now, session.remember ? 1 : 0)
+    const session: SessionRow = { idHash: sha256(cookie), createdAt: now, lastSeenAt: now, remember: !!opts.remember,
+      sso: opts.ssoConnectionId ? { connectionId: opts.ssoConnectionId, at: opts.ssoAt ?? now } : null, secondFactorAt: opts.secondFactor ? now : null }
+    this.#run('INSERT INTO sessions (id_hash,user_id,csrf_token,created_at,expires_at,last_seen_at,remember,sso_connection_id,sso_at,second_factor_at) VALUES (?,?,?,?,?,?,?,?,?,?)',
+      session.idHash, userId, csrf, now, new Date(sessionDeadline(session, this.sessionLimits()).at).toISOString(), now, session.remember ? 1 : 0, session.sso?.connectionId ?? null, session.sso?.at ?? null, session.secondFactorAt)
     return { cookie, csrf, session }
   }
   /**
@@ -226,8 +238,8 @@ export class AdminStore {
     // WS-X: unknown cookies are not cached (anyone can send them); known sessions are, until a session or user changes.
     // TES-687: an activity stamp (last_seen_at, expires_at) is no change: it drops only this session's entry, below.
     const load = () => {
-      const r = this.#get('SELECT s.csrf_token, s.created_at AS s_created_at, s.last_seen_at, s.remember, u.* FROM sessions s JOIN users u ON u.id = s.user_id WHERE s.id_hash = ?', hash)
-      return r && { user: toUser(r), csrf: r.csrf_token as string, session: { idHash: hash, createdAt: r.s_created_at as string, lastSeenAt: r.last_seen_at as string, remember: !!r.remember }, status: r.status as string }
+      const r = this.#get('SELECT s.csrf_token, s.created_at AS s_created_at, s.last_seen_at, s.remember, s.sso_connection_id, s.sso_at, s.second_factor_at, u.* FROM sessions s JOIN users u ON u.id = s.user_id WHERE s.id_hash = ?', hash)
+      return r && { user: toUser(r), csrf: r.csrf_token as string, session: { idHash: hash, createdAt: r.s_created_at as string, lastSeenAt: r.last_seen_at as string, remember: !!r.remember, ...originOf(r) }, status: r.status as string }
     }
     let r = this.#cachedPositive(key, load)
     if (!r || r.status === 'disabled') return
@@ -395,7 +407,16 @@ export class AdminStore {
       projectId, userId, role, nowIso())
     joinOrganizationOfProject(this.db, projectId, userId) // 0.18 (WS-O1)
   }
-  removeMember(projectId: string, userId: string) { this.#run('DELETE FROM memberships WHERE project_id = ? AND user_id = ?', projectId, userId) }
+  removeMember(projectId: string, userId: string) {
+    this.#run('DELETE FROM memberships WHERE project_id = ? AND user_id = ?', projectId, userId)
+    // TES-582: whoever was in the organization through this project only has left it: single sign-on does not bring them back.
+    const o = this.#get('SELECT organization_id AS id FROM projects WHERE id = ?', projectId)
+    if (o && !this.organizationsWith(userId).includes(o.id)) noteRemoved(this.db, o.id, userId)
+  }
+  /** The organizations a person is in, by a role there or by a project (one in the trash too). */
+  organizationsWith(userId: string): string[] {
+    return this.#all('SELECT organization_id AS id FROM organization_members WHERE user_id = ? UNION SELECT p.organization_id AS id FROM memberships m JOIN projects p ON p.id = m.project_id WHERE m.user_id = ?', userId, userId).map((r) => r.id as string)
+  }
 
   // ---------- datasets ----------
   /** WS-X: cached; `contentVersion` of the returned datasets is not kept current (use contentVersion()). */

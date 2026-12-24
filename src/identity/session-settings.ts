@@ -102,5 +102,5 @@ export function resetSessionSettings(app: App) { writeStored(app, null); limitRe
  */
 export function startSessionCleanup(app: App, intervalMs = 3600e3): () => void {
   // TES-537: and the sign-in link rows past the longest rate-limit window (a day).
-  return app.jobs.every('session-cleanup', { intervalMs, firstMs: 60_000, run: () => { app.identity.store.pruneSessions(app.admin.sessionLimits()); pruneMagicLinks(app); pruneSignInDevices(app) } })
+  return app.jobs.every('session-cleanup', { intervalMs, firstMs: 60_000, run: () => { app.identity.store.pruneSessions(app.admin.sessionLimits()); pruneMagicLinks(app); pruneSignInDevices(app); app.sso.prune() } })
 }

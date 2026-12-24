@@ -17,7 +17,7 @@ export interface SecurityEvent extends StoredEvent {
 }
 
 const METHOD_WORD: Record<string, string> = {
-  password: 'with a password', magic_link: 'with a sign-in link', setup: 'by setting up the server', invitation: 'by accepting an invitation',
+  password: 'with a password', magic_link: 'with a sign-in link', sso: 'with single sign-on', setup: 'by setting up the server', invitation: 'by accepting an invitation',
   site_address_handoff: 'after a site address change', link: 'with an email link',
 }
 const FACTOR_WORD: Record<string, string> = { totp: 'and an authenticator code', recovery_code: 'and a recovery code' }

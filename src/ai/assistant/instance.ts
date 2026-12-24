@@ -14,7 +14,8 @@
 //     person where to do it in the Studio.
 import type { App } from '../../server/context.ts'
 import type { Principal } from '../../auth/permissions.ts'
-import { isSuperadmin } from '../../auth/permissions.ts'
+import { isSuperadmin, reachOf, userReaches } from '../../auth/permissions.ts'
+import { ssoSessionLimited } from '../../auth/sso/reach.ts' // TES-582
 import type { GlobalTool, Tool } from '../../mcp/registry.ts'
 import { SepareError } from '../../lib/errors.ts'
 import { routePathOf } from '../../lib/route-path.ts'
@@ -54,7 +55,7 @@ const IRREVERSIBLE_PATH = /\/(restore|purge|erase|wipe|reset)(\/|$|\?)/i
 /** The person's role outside projects: an instance admin, an administrator of some organization, or a member. */
 export function instanceRole(app: App, p: Person): InstanceRole {
   if (isSuperadmin(p)) return 'instance_admin'
-  return app.identity.orgs.forUser(p.user.id).some((x) => x.role === 'administrator') ? 'organization_admin' : 'member'
+  return app.identity.orgs.forUser(p.user.id).some((x) => x.role === 'administrator' && userReaches(p.user, x.organization.id)) ? 'organization_admin' : 'member'
 }
 
 const signedIn = () => new SepareError(403, 'forbidden', 'The assistant is a Studio feature for signed-in people', { hint: 'Agents use the MCP server with their own token' })
@@ -76,6 +77,9 @@ function instanceProvider(app: App): LlmProvider | null {
 function refusal(app: App, p: Principal | null | undefined): SepareError | null {
   if (!p || p.kind !== 'user' || p.agent) return signedIn()
   if (!moduleEnabled(app, 'ai')) return moduleDisabled('ai')
+  // TES-582: these conversations are about the whole server and everything of the person, more than such a session opens.
+  const only = reachOf(p.user)?.only
+  if (only) return ssoSessionLimited(app, only)
   const provider = instanceProvider(app)
   if (!provider) return new SepareError(409, 'llm_not_configured', 'This server has no LLM configured', { hint: LLM_HINT })
   if (typeof provider.chat !== 'function') return new SepareError(422, 'llm_chat_unavailable', 'The configured model does not support chat', { hint: 'Add an Anthropic, OpenAI, OpenRouter or OpenAI-compatible model in Server admin › AI' })

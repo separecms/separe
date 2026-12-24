@@ -35,6 +35,8 @@ export const TRACKED_TABLES = [
   'restricted_documents', 'document_access',
   // TES-584: whether a dataset has a review that is open or approved (asked twice in every commit).
   'document_reviews',
+  // TES-582: single sign-on: the connections, their domains and who signs in with them (read for every session).
+  'sso_connections', 'sso_domains', 'sso_identities',
 ] as const
 /**
  * Tables where only some columns are cached: an UPDATE of other columns does not drop the cache (SQLite triggers
@@ -61,7 +63,7 @@ export const TRACKED_COLUMNS: Record<string, string[]> = {
   // (src/auth/sessions.ts touchInterval). The touching process drops that session's entry (AdminStore.session()); a
   // process that did not see another's touch re-reads the row before it calls a session ended. Sign-in, sign-out and
   // revocation (INSERT, DELETE) and changes to users, memberships and roles still drop every entry at once.
-  sessions: ['id_hash', 'user_id', 'csrf_token', 'created_at', 'ip', 'user_agent', 'remember', 'step_up_until'], // TES-693: step_up_until
+  sessions: ['id_hash', 'user_id', 'csrf_token', 'created_at', 'ip', 'user_agent', 'remember', 'step_up_until', 'sso_connection_id', 'sso_at', 'second_factor_at'], // TES-693: step_up_until; TES-582: how it was made
 }
 const TRACKED = new Set<string>(TRACKED_TABLES)
 export const isTrackedTable = (t: string) => TRACKED.has(t)

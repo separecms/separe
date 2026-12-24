@@ -4,7 +4,7 @@
 import type { App } from '../server/context.ts'
 import type { Principal } from '../auth/permissions.ts'
 import type { ApiToken, User } from '../store/types.ts'
-import { TOKEN_TYPES, tokenRolePermissions, inOrganizationScope, organizationReadOnlyIn, projectLimitIn, reachesProject } from '../auth/permissions.ts'
+import { TOKEN_TYPES, tokenRolePermissions, inOrganizationScope, organizationReadOnlyIn, projectLimitIn, reachesProject, userReaches } from '../auth/permissions.ts'
 import { SepareError, unauthorized } from '../lib/errors.ts'
 import type { Organization, OrganizationRole, OrganizationToken } from './store.ts'
 
@@ -216,7 +216,8 @@ export function projectsForUser(app: App, user: User, organizationId?: string | 
     for (const { organization, role } of orgs.forUser(user.id)) if (role === 'administrator') for (const pid of orgs.projectIds(organization.id)) ids.add(pid)
     return app.admin.listProjects().filter((p) => ids.has(p.id))
   })()
-  return organizationId ? list.filter((p) => p.organizationId === organizationId) : list
+  // TES-582: a user object from a session holds what the session does not open (src/auth/sso/reach.ts).
+  return list.filter((p) => (!organizationId || p.organizationId === organizationId) && userReaches(user, p.organizationId))
 }
 
 /**

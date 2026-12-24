@@ -10,6 +10,7 @@
 //
 // MCP: get_settings / update_settings { section: "twoFactor" } at every scope; reminders through call_api.
 import type { Context } from 'hono'
+import { metByProvider } from '../../auth/sso/reach.ts' // TES-582
 import type { App } from '../context.ts'
 import type { Env, Http, Helpers } from './shared.ts'
 import { SepareError, badRequest } from '../../lib/errors.ts'
@@ -32,15 +33,17 @@ export function registerTwoFactor(http: Http, app: App, h: Helpers) {
   const id = app.identity
 
   // ---------------------------------------------------------------- the person
+  /** TES-582: the organization whose provider asks for a second factor itself, in a session of its single sign-on. */
+  const metIn = (c: Context<Env>) => { const s = c.get('session'); return s ? metByProvider(app, s) : null }
   http.get('/v1/auth/two-factor', (c) => {
     const u = h.userOf(c)
     c.header('Cache-Control', 'private, no-store')
-    return c.json(requirementView(app, u))
+    return c.json(requirementView(app, u, metIn(c)))
   })
   http.post('/v1/auth/two-factor/remind-later', (c) => {
     const u = h.userOf(c)
     if (!c.get('session') || c.get('internal')) throw new SepareError(403, 'people_only', 'Remind me tomorrow is for a person signed in to the Studio', { hint: 'Agents and tokens have no prompt to postpone' })
-    const r = requirementFor(app, u)
+    const r = requirementFor(app, u, metIn(c))
     if (r.state !== 'grace') {
       const overdue = r.state === 'overdue'
       const hint = overdue ? 'POST /v1/auth/2fa/setup, then POST /v1/auth/2fa/enable { code }' : 'GET /v1/auth/two-factor shows what the policies ask of you'
@@ -48,7 +51,7 @@ export function registerTwoFactor(http: Http, app: App, h: Helpers) {
     }
     const until = new Date(Math.min(Date.now() + DAY_MS, Date.parse(r.deadline!))).toISOString()
     id.store.snoozeTwoFactor(u.id, until)
-    return c.json(requirementView(app, u))
+    return c.json(requirementView(app, u, metIn(c)))
   })
 
   // ---------------------------------------------------------------- the levels

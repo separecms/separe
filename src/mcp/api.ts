@@ -16,7 +16,7 @@ import { callApi, routeFor, routeTable, type ApiCall } from './dispatch.ts'
 import { SepareError } from '../lib/errors.ts'
 import { routePath } from '../lib/route-path.ts'
 import { changesPublished } from './policy.ts'
-import { can, type Principal } from '../auth/permissions.ts'
+import { can, reachOf, withReach, type Principal } from '../auth/permissions.ts'
 import { PUBLISHING_BULK } from '../content/bulk.ts' // TES-533
 import { searchDocs } from '../server/routes/docs.ts' // TOOL-3: the docs section of a route
 import { mediaChangeOf, opensGroups } from '../media/opens.ts' // TES-982
@@ -735,7 +735,7 @@ function personOf(tc: ToolContext, readOnly: boolean): Principal {
   if (!readOnly && !writes) {
     throw new SepareError(403, 'forbidden', 'A read-only credential cannot change notification settings', { details: { required: 'a write permission' }, hint: 'A read-only credential cannot change notification settings; use Account › Notifications or a credential with write access' })
   }
-  return { kind: 'user', user }
+  return { kind: 'user', user: withReach(user, reachOf(cred.user)) } // TES-582: with the limit of the session, for an in-process call
 }
 
 /** Routes whose path shares a word with a path that matched none ("webhooks" finds /hooks), same method first. */

@@ -6,6 +6,7 @@ import type { Permission, User } from '../store/types.ts'
 import type { CredentialStore, PersonalToken } from './credentials.ts'
 import { SepareError } from '../lib/errors.ts'
 import { organizationsOf } from '../organizations/access.ts'
+import { personalAccessFresh, staleSignIn } from '../auth/sso/reach.ts' // TES-582
 
 /** Does the organization allow personal agent access (settings.personalAgentAccess, default true)? */
 export function personalAgentAccessAllowed(app: App, organizationId: string | null | undefined): boolean {
@@ -13,19 +14,21 @@ export function personalAgentAccessAllowed(app: App, organizationId: string | nu
   return app.identity.orgs.get(organizationId)?.settings.personalAgentAccess !== false
 }
 
-export type PartStatus = 'active' | 'revoked' | 'disabled'
+/** TES-582: `sso`: the organization requires single sign-on, and the person's last sign-in with its provider is too long ago (or never was). */
+export type PartStatus = 'active' | 'revoked' | 'disabled' | 'sso'
 
 /** Why a credential does not reach an organization: not part of the grant, revoked there, or turned off there; null = it does. */
-export function partDenial(app: App, pat: Pick<PersonalToken, 'scope' | 'organizations'>, organizationId: string): 'not_granted' | 'revoked' | 'disabled' | null {
+export function partDenial(app: App, pat: Pick<PersonalToken, 'scope' | 'organizations' | 'userId'>, organizationId: string): 'not_granted' | Exclude<PartStatus, 'active'> | null {
   const part = pat.organizations.find((p) => p.organizationId === organizationId)
   if (!part && pat.scope === 'organizations') return 'not_granted'
   if (part?.revokedAt) return 'revoked'
   if (!personalAgentAccessAllowed(app, organizationId)) return 'disabled'
+  if (!personalAccessFresh(app, pat.userId, organizationId)) return 'sso'
   return null
 }
 
 /** The active part of a credential in an organization (projects null = all of the user's there), or null. */
-export function activePart(app: App, pat: Pick<PersonalToken, 'scope' | 'organizations'>, organizationId: string): { projects: string[] | null; permissions: Permission[] | null } | null {
+export function activePart(app: App, pat: Pick<PersonalToken, 'scope' | 'organizations' | 'userId'>, organizationId: string): { projects: string[] | null; permissions: Permission[] | null } | null {
   if (partDenial(app, pat, organizationId)) return null
   const part = pat.organizations.find((p) => p.organizationId === organizationId)
   return { projects: part?.projects ?? null, permissions: part?.permissions ?? null }
@@ -45,23 +48,24 @@ export interface OrganizationReach {
 }
 
 /** Every organization the credential is meant to reach (by its scope and parts), with the status of its part there. */
-export function credentialReach(app: App, user: User, pat: Pick<PersonalToken, 'scope' | 'organizations'>): OrganizationReach[] {
+export function credentialReach(app: App, user: User, pat: Pick<PersonalToken, 'scope' | 'organizations' | 'userId'>): OrganizationReach[] {
   const out: OrganizationReach[] = []
   for (const { organization: o, role } of organizationsOf(app, { kind: 'user', user })) {
     const part = pat.organizations.find((p) => p.organizationId === o.id)
     const denial = partDenial(app, pat, o.id)
     if (denial === 'not_granted') continue
-    out.push({ id: o.id, name: o.name, slug: o.slug, role: user.isInstanceAdmin ? 'administrator' : role, status: denial === 'revoked' ? 'revoked' : denial === 'disabled' ? 'disabled' : 'active',
+    out.push({ id: o.id, name: o.name, slug: o.slug, role: user.isInstanceAdmin ? 'administrator' : role, status: denial ?? 'active',
       projects: part?.projects ?? null, permissions: part?.permissions ?? null, revokedAt: part?.revokedAt ?? null })
   }
   return out
 }
 
 /** The machine-readable error when a credential's organization part is unavailable (MCP tool calls, ?project=). */
-export function partUnavailable(app: App, organizationId: string, why: 'revoked' | 'disabled', projectId?: string): SepareError {
+export function partUnavailable(app: App, organizationId: string, why: Exclude<PartStatus, 'active'>, projectId?: string): SepareError {
   const org = app.identity.orgs.get(organizationId)
   const name = org?.name ?? organizationId
   const where = projectId ? `project ${projectId} (organization "${name}")` : `organization "${name}"`
+  if (why === 'sso') return staleSignIn(app, organizationId, where, projectId)
   return why === 'disabled'
     ? new SepareError(403, 'personal_agent_access_disabled', `The administrators of "${name}" turned off personal agent access: this connection cannot act in ${where}`, {
       details: { organizationId, ...(projectId ? { projectId } : {}) },
@@ -125,7 +129,7 @@ export function organizationConnections(app: App, organizationId: string, store:
   }
   const allowed = personalAgentAccessAllowed(app, organizationId)
   for (const g of oauth.organizationProjectGrants(organizationId)) {
-    out.push({ id: g.id, kind: 'project_grant', user: g.user, client: g.client, label: `${g.client} (OAuth)`, status: allowed ? 'active' : 'disabled', projects: [g.project],
+    out.push({ id: g.id, kind: 'project_grant', user: g.user, client: g.client, label: `${g.client} (OAuth)`, status: !allowed ? 'disabled' : personalAccessFresh(app, g.user.id, organizationId) ? 'active' : 'sso', projects: [g.project],
       permissions: g.permissions, createdAt: g.createdAt, lastUsedAt: g.lastUsedAt, expiresAt: null, revokedAt: null, revokedBy: null })
   }
   return out.sort((a, b) => (b.lastUsedAt ?? b.createdAt).localeCompare(a.lastUsedAt ?? a.createdAt))

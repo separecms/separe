@@ -51,7 +51,7 @@ export interface ActivityInput {
  */
 export interface SignInAttempt {
   action: 'auth.login_failed' | 'auth.magic_link_requested' | 'auth.password.reset_requested'
-  result: 'unknown_account' | 'account_disabled' | 'account_inactive' | 'rate_limited' | 'link_invalid'
+  result: 'unknown_account' | 'account_disabled' | 'account_inactive' | 'rate_limited' | 'link_invalid' | 'sso_refused'
   method: string
   identifier?: unknown
   locked?: boolean

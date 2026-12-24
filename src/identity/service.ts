@@ -15,6 +15,7 @@ import { RateLimiter, networkKey } from '../lib/rate-limit.ts'
 import type { ApiToken } from '../store/types.ts'
 import { IdentityStore, type Invitation, type ProjectGrant } from '../store/sqlite/identity-store.ts'
 import type { AdminStore } from '../store/sqlite/admin-store.ts'
+import { tx } from '../store/sqlite/db.ts'
 import type { Permission, Project, Role, User } from '../store/types.ts'
 import { PERMISSIONS } from '../store/types.ts'
 import { Mailer, defaultMailer, isEmail } from '../email/mailer.ts'
@@ -90,6 +91,11 @@ function adminText(by: ActivityInput['actor'] | undefined): string {
   return by && 'label' in by && by.label ? String(by.label) : 'An administrator'
 }
 
+/** What a sign-in began with, before a second factor. */
+export type FirstFactor = 'password' | 'magic_link' | 'sso'
+/** TES-582: a finished sign-in at an organization's provider that waits for the second factor. */
+export interface SsoSignIn { connectionId: string; at: string }
+
 export class Identity {
   store: IdentityStore
   /** 0.18 (WS-O1): organizations, members, organization tokens and usage. */
@@ -120,7 +126,7 @@ export class Identity {
     stepUpCode: new RateLimiter([{ limit: 5, windowMs: 15 * 60e3 }]),
     reauth: new RateLimiter([{ limit: 10, windowMs: 15 * 60e3 }]),
   }
-  #challenges = new Map<string, { userId: string; expires: number; attempts: number; remember: boolean; via: 'password' | 'magic_link' }>()
+  #challenges = new Map<string, { userId: string; expires: number; attempts: number; remember: boolean; via: FirstFactor; sso: SsoSignIn | null }>()
 
   constructor(admin: AdminStore, opts: { publicUrl: string; mailer?: Mailer; /** WS-N: default to the dev inbox */ devEmail?: boolean }) {
     this.admin = admin
@@ -434,7 +440,7 @@ export class Identity {
    * password (it signs in with links), and an active account without a password must sign in too; with password
    * sign-in off, no password is set.
    */
-  async acceptInvitation(ticket: string, opts: { sessionUser?: User | null; password?: string; name?: string; signIn?: SignInChoice }): Promise<{ user: User; projectId: string | null; organizationId?: string | null; newSession: boolean } | null> {
+  async acceptInvitation(ticket: string, opts: { sessionUser?: User | null; /** TES-582: the only organization the session opens */ within?: string | null; password?: string; name?: string; signIn?: SignInChoice }): Promise<{ user: User; projectId: string | null; organizationId?: string | null; newSession: boolean } | null> {
     const inv = this.store.invitationByTicket(ticket)
     if (!inv) return null
     if (inv.status !== 'pending') throw new SepareError(400, 'invalid_ticket', inv.status === 'expired' ? 'This invitation has expired; ask for a new one' : `This invitation was ${inv.status}`)
@@ -453,6 +459,10 @@ export class Identity {
     }
     const project = inv.projectId ? this.admin.project(inv.projectId) : null
     if (inv.projectId && !project) throw new SepareError(400, 'invalid_ticket', 'The project no longer exists')
+    // TES-582: a session limited to one organization takes no invitation that leads out of it.
+    if (opts.within && (inv.instanceAdmin || (project?.organizationId ?? inv.organizationId) !== opts.within)) {
+      throw new SepareError(403, 'sso_session_limited', 'This invitation is for another organization than the one your session opens', { details: { organizationId: opts.within }, hint: 'Sign out, sign in with your own password or a link by email, then open the invitation again' })
+    }
     let user: User | undefined
     const granted: { projectId: string; role: string }[] = []
     this.admin.db.exec('BEGIN IMMEDIATE')
@@ -494,6 +504,45 @@ export class Identity {
     if (project) this.activity.record({ action: 'member.added', projectId: project.id, actor: { kind: 'user', id: user.id, label: user.email }, target: { type: 'user', id: user.id }, details: { email: user.email, role: this.roleLabel(inv), via: 'invitation' } })
     for (const g of granted) this.activity.record({ action: 'member.added', projectId: g.projectId, actor: { kind: 'user', id: user.id, label: user.email }, target: { type: 'user', id: user.id }, details: { email: user.email, role: g.role, via: 'organization_invitation' } })
     return { user, projectId: inv.projectId, organizationId: inv.organizationId, newSession: !signedIn }
+  }
+
+  /** TES-582: the open invitations of an address to the organization and to its projects (never one that makes an instance admin). */
+  openInvitations(organizationId: string, email: string): Invitation[] {
+    const to = (inv: Invitation | undefined) => (inv && !inv.instanceAdmin && inv.status === 'pending' ? [inv] : [])
+    return [...to(this.store.pendingOrganizationInvitation(organizationId, email)), ...this.orgs.projectIds(organizationId).flatMap((pid) => to(this.store.pendingInvitation(pid, email)))]
+  }
+
+  /**
+   * TES-582: a person signed in with the organization's provider and joins it: with their open invitations, or with
+   * `role` and `projects` when everybody of its domains may join. Without `userId` the account is made (no password).
+   * The caller decided who may; this keeps the members quota and never lowers a role.
+   */
+  joinWithSso(organizationId: string, who: { userId: string } | { email: string; name: string }, o: { invitations: Invitation[]; role: OrganizationRole; projects: { projectId: string; role: string }[] }): User {
+    const joined: { projectId: string; role: string }[] = []
+    const known = 'userId' in who ? this.admin.userById(who.userId)! : null
+    const user = tx(this.admin.db, () => {
+      const u = known ?? this.admin.createUser({ email: (who as { email: string }).email, name: (who as { name: string }).name.slice(0, 200), passwordHash: null, status: 'active' })
+      if (known?.status === 'invited') this.admin.updateUser(known.id, { status: 'active' })
+      this.#joinQuota(organizationId, u.id, false)
+      const invited = o.invitations.filter((inv) => this.store.acceptInvitation(inv.id, u.id))
+      const role = invited.find((inv) => inv.organizationRole)?.organizationRole ?? (o.invitations.length ? 'member' : o.role)
+      if (!this.orgs.role(organizationId, u.id)) this.orgs.setMember(organizationId, u.id, role)
+      const join = (projectId: string, g: { role: Role; roleId: string | null; orgRoleId: string | null }) => {
+        if (this.orgs.ofProject(projectId) === organizationId && this.admin.project(projectId)) joined.push({ projectId, role: this.#joinWith(projectId, u.id, g) })
+      }
+      for (const inv of invited) {
+        if (inv.projectId) join(inv.projectId, inv)
+        else for (const g of inv.projectGrants) join(g.projectId, g)
+      }
+      if (!o.invitations.length) for (const p of o.projects) { try { join(p.projectId, this.roleRef(p.projectId, p.role)) } catch { /* the role is gone: they join without the project */ } }
+      return this.admin.userById(u.id)!
+    })
+    const actor = { kind: 'user' as const, id: user.id, label: user.email }
+    if (!known) this.activity.record({ action: 'user.created', organizationId, actor, target: { type: 'user', id: user.id }, details: { email: user.email, via: 'sso' } })
+    for (const inv of o.invitations) this.activity.record({ action: 'invite.accepted', projectId: inv.projectId, organizationId, actor, target: { type: 'invitation', id: inv.id }, details: { email: inv.email, role: this.roleLabel(inv), newAccount: !known, via: 'sso' } })
+    this.activity.record({ action: 'organization.member.added', organizationId, actor, target: { type: 'user', id: user.id }, details: { email: user.email, role: this.orgs.role(organizationId, user.id), via: 'sso' } })
+    for (const g of joined) this.activity.record({ action: 'member.added', projectId: g.projectId, actor, target: { type: 'user', id: user.id }, details: { email: user.email, role: g.role, via: 'sso' } })
+    return user
   }
 
   /**
@@ -701,11 +750,11 @@ export class Identity {
    * TES-429: `remember` (the "Remember me" choice made with the password) is carried to the session. TES-537: `via` is
    * the first factor (a password or a sign-in link), for the sign-in method the session records.
    */
-  createChallenge(userId: string, opts: { remember?: boolean; via?: 'password' | 'magic_link' } = {}): string {
+  createChallenge(userId: string, opts: { remember?: boolean; via?: FirstFactor; /** TES-582 */ sso?: SsoSignIn } = {}): string {
     const now = Date.now()
     for (const [k, v] of this.#challenges) if (v.expires < now) this.#challenges.delete(k)
     const challenge = randomSecret(32)
-    this.#challenges.set(sha256(challenge), { userId, expires: now + CHALLENGE_TTL_MS, attempts: 0, remember: !!opts.remember, via: opts.via ?? 'password' })
+    this.#challenges.set(sha256(challenge), { userId, expires: now + CHALLENGE_TTL_MS, attempts: 0, remember: !!opts.remember, via: opts.via ?? 'password', sso: opts.sso ?? null })
     return challenge
   }
   /** TES-377: the user a pending login challenge belongs to (to record a failed second factor), without consuming it. */
@@ -714,12 +763,17 @@ export class Identity {
     return c && c.expires >= Date.now() ? c.userId : null
   }
   /** TES-537: the first factor of a pending challenge (null when unknown or expired). */
-  challengeVia(challenge: string): 'password' | 'magic_link' | null {
+  challengeVia(challenge: string): FirstFactor | null {
     const c = this.#challenges.get(sha256(String(challenge ?? '')))
     return c && c.expires >= Date.now() ? c.via : null
   }
+  /** TES-582: the single sign-on a pending challenge continues (null for the other first factors). */
+  challengeSso(challenge: string): SsoSignIn | null {
+    const c = this.#challenges.get(sha256(String(challenge ?? '')))
+    return c && c.expires >= Date.now() ? c.sso : null
+  }
   /** Returns the user id when the second factor is valid; consumes the challenge on success or after 5 failures. */
-  completeChallenge(challenge: string, factor: { code?: unknown; recoveryCode?: unknown }): { userId: string; method: 'totp' | 'recovery'; remember: boolean; via: 'password' | 'magic_link' } {
+  completeChallenge(challenge: string, factor: { code?: unknown; recoveryCode?: unknown }): { userId: string; method: 'totp' | 'recovery'; remember: boolean; via: FirstFactor; sso: SsoSignIn | null } {
     const key = sha256(String(challenge ?? ''))
     const c = this.#challenges.get(key)
     if (!c || c.expires < Date.now()) { this.#challenges.delete(key); throw new SepareError(401, 'invalid_challenge', 'Sign-in expired; enter your password again') }
@@ -729,7 +783,7 @@ export class Identity {
       throw new SepareError(401, 'invalid_code', 'That code is not valid')
     }
     this.#challenges.delete(key)
-    return { userId: c.userId, method, remember: c.remember, via: c.via }
+    return { userId: c.userId, method, remember: c.remember, via: c.via, sso: c.sso }
   }
 }
 

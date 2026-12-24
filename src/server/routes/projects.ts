@@ -258,7 +258,7 @@ export function registerProjects(http: Http, app: App, h: Helpers) {
     if (a.principal.kind !== 'user' || a.principal.agent) throw new SepareError(403, 'human_required', 'Deleting a project needs a person signed in to the Studio; agents and tokens cannot do this', { hint: 'Ask a project admin to delete it in Settings › General, or archive it instead (POST /v1/projects/<id>/archive)' })
     const project = app.project(a.projectId)
     // Who may bring it back (and see it in the list of deleted projects): the Studio offers Undo to them only.
-    const canRestore = a.principal.user.isInstanceAdmin || app.identity.orgs.role(project.organizationId, a.principal.user.id) === 'administrator'
+    const canRestore = a.principal.user.isInstanceAdmin || app.identity.orgs.role(project.organizationId, a.principal.user.id) === 'administrator' // the session opens the project, so its organization too
     if (bool(c.req.query('dryRun'))) {
       const { days } = projectTrashSettings(app)
       return c.json({ dryRun: true, id: project.id, name: project.name, organizationId: project.organizationId, trashed: days > 0, days, canRestore: canRestore && days > 0, snapshots: snapshotPlaces(app, project.id, canRestore) })

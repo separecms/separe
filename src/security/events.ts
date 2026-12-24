@@ -18,19 +18,19 @@ export const TRAFFIC_KINDS: readonly Kind[] = ['firewall', 'probe', 'denied', 'b
 /** How a sign-in event ended. */
 export const RESULTS = [
   'success', 'password', 'unknown_account', 'account_disabled', 'account_inactive', 'two_factor', 'locked', 'rate_limited',
-  'link_expired', 'link_used', 'link_invalid', 'other_browser', 'address_not_allowed',
+  'link_expired', 'link_used', 'link_invalid', 'other_browser', 'address_not_allowed', 'sso_refused',
 ] as const
 export type Result = typeof RESULTS[number]
 export const RESULT_LABEL: Record<Result, string> = {
   success: 'Succeeded', password: 'Wrong password', unknown_account: 'Unknown account', account_disabled: 'Account disabled', account_inactive: 'Account not active',
   two_factor: 'Two-factor code wrong', locked: 'Locked out', rate_limited: 'Refused: too many attempts', link_expired: 'Link expired', link_used: 'Link already used',
-  link_invalid: 'Link invalid', other_browser: 'Link from another browser', address_not_allowed: 'Refused: address not allowed',
+  link_invalid: 'Link invalid', other_browser: 'Link from another browser', address_not_allowed: 'Refused: address not allowed', sso_refused: 'Refused by single sign-on',
 }
 /** The results that are failures (for counts and the "failures" series). */
 export const FAILED: ReadonlySet<string> = new Set(RESULTS.filter((r) => r !== 'success'))
 
 /** The first factor of a sign-in. */
-export const METHODS = ['password', 'magic_link', 'setup', 'invitation', 'site_address_handoff', 'link', 'password_reset'] as const
+export const METHODS = ['password', 'magic_link', 'sso', 'setup', 'invitation', 'site_address_handoff', 'link', 'password_reset'] as const
 export const FACTORS = ['totp', 'recovery_code'] as const
 
 /** What a hit in Live traffic is, by icon and word (never by colour alone). */
@@ -66,6 +66,7 @@ export function resultOf(reason: unknown): Result {
   if (r === 'account disabled') return 'account_disabled'
   if (r.startsWith('account ') || r === 'account_inactive') return 'account_inactive'
   if (r === 'link_expired' || r === 'link_used' || r === 'other_browser' || r === 'link_invalid') return r
+  if (r.startsWith('sso_')) return 'sso_refused' // TES-582
   if (r === 'unknown_account' || r === 'rate_limited' || r === 'locked') return r
   return 'password'
 }

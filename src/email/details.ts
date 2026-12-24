@@ -72,7 +72,7 @@ export function countryText(code: string | null | undefined): string | null {
   try { return regions?.of(code) ?? code } catch { return code }
 }
 
-const METHODS: Record<string, string> = { password: 'Password', magic_link: 'Sign-in link by email', setup: 'First-run setup', invitation: 'Accepted invitation', site_address_handoff: 'Site address change' }
+const METHODS: Record<string, string> = { password: 'Password', magic_link: 'Sign-in link by email', sso: 'Single sign-on', setup: 'First-run setup', invitation: 'Accepted invitation', site_address_handoff: 'Site address change' }
 /** "Password and a two-factor code" for password+totp. */
 export function methodText(m: string | null | undefined): string | null {
   if (!m) return null

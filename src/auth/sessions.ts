@@ -82,7 +82,7 @@ export function durationWords(minutes: number): string {
  * The 401 for a request whose session cookie no longer signs in (src/server/http.ts): `session_expired` with
  * details.reason `idle` or `max`, or `session_revoked` (signed out, revoked, user disabled, or unknown).
  */
-export function sessionEndedError(e: { reason: SessionEnd | 'revoked'; remember: boolean }, l: SessionLimits): SepareError {
+export function sessionEndedError(e: { reason: SessionEnd | 'revoked' | 'sso'; remember: boolean }, l: SessionLimits): SepareError {
   const again = 'Sign in again (POST /v1/auth/login, or the Studio\'s sign-in page)'
   if (e.reason === 'idle') {
     const minutes = Math.round(idleWindow(e.remember, l) / MINUTE)
@@ -94,6 +94,10 @@ export function sessionEndedError(e: { reason: SessionEnd | 'revoked'; remember:
   if (e.reason === 'max') {
     const days = Math.round(l.maxMs / DAY)
     return new SepareError(401, 'session_expired', `Your session reached its maximum of ${durationWords(days * 1440)}`, { details: { reason: 'max', maxDays: days, remember: e.remember }, hint: again })
+  }
+  // TES-582: the sign-in at the organization's provider no longer counts (too long ago, disconnected, or turned off).
+  if (e.reason === 'sso') {
+    return new SepareError(401, 'session_expired', 'Your organization asks you to sign in again', { details: { reason: 'sso', remember: e.remember }, hint: 'Sign in with your organization\'s single sign-on again (GET /v1/auth/sso/start, or the Studio\'s sign-in page)' })
   }
   return new SepareError(401, 'session_revoked', 'This session was signed out: from another tab or device, by "Sign out everywhere", a password change, or an administrator', {
     details: { reason: 'revoked' }, hint: again,
