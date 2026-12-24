@@ -23,8 +23,8 @@ test('Server admin: tabs in the URL, search, status and category filters, the em
   await expect(page.getByTestId('tab-modules')).toContainText(String(modules.length))
   const list = page.getByTestId('modules-list')
   await expect(list.locator('[data-module]')).toHaveCount(listed.length)
-  // Eleven modules and the three parts of Workspace (TES-891); what used to be a module is not listed.
-  expect([modules.length, listed.length]).toEqual([11, 14])
+  // Twelve modules and the three parts of Workspace (TES-891); what used to be a module is not listed.
+  expect([modules.length, listed.length]).toEqual([12, 15])
   const parts = list.locator('[data-module="workspace"]').getByTestId('row-parts')
   for (const part of ['workspace.comments', 'workspace.discussions', 'workspace.notes']) await expect(parts.locator(`[data-module="${part}"]`)).toBeVisible()
   for (const gone of ['magic_link', 'reach_probe', 'calendar', 'type_locks', 'preview_links', 'client_details', 'knowledge', 'digests', 'chat', 'comments', 'discussions', 'notes']) await expect(list.locator(`[data-module="${gone}"]`)).toHaveCount(0)

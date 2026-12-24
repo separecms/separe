@@ -32,8 +32,9 @@ test('desk list: pages of 50, load more, infinite scroll, server search, sort an
   await expect(count).toHaveAttribute('title', '120 documents')
   await expect(rows).toHaveCount(50)
   await expect(list.getByText('Showing 50 of 120')).toBeVisible()
-  // "Load more" by click (keyboard users), then by scrolling it into view (infinite scroll).
-  await list.getByTestId('load-more').click()
+  // "Load more" by its own click (keyboard users), then by scrolling it into view (infinite scroll). click() would scroll
+  // to it first, and the infinite scroll could load every page and take the button away before the click lands.
+  await list.getByTestId('load-more').dispatchEvent('click')
   await expect(rows).toHaveCount(100)
   // The observer may have loaded the last page already (the button is then gone); the count below checks it either way.
   await list.getByTestId('load-more').scrollIntoViewIfNeeded({ timeout: 5000 }).catch(() => {})
