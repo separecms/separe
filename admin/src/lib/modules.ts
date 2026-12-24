@@ -3,12 +3,12 @@
 import { useQuery } from '@tanstack/react-query'
 import { api } from './api'
 import { useAuth } from './auth'
-import { BarChart3, Blocks, Bot, BrickWallShield, Inbox, Languages, MessageSquare, MessagesSquare, NotebookPen, Rss, Sparkles, UserRound, UsersRound, Waypoints, Workflow, type LucideIcon, BellRing } from 'lucide-react'
+import { BarChart3, Blocks, Bot, BrickWallShield, Hammer, Inbox, Languages, MessageSquare, MessagesSquare, NotebookPen, Rss, Sparkles, UserRound, UsersRound, Waypoints, Workflow, type LucideIcon, BellRing } from 'lucide-react'
 import type { ModuleName, ModuleState } from './types'
 
 /** modules-ui: an icon per module for the Modules lists (titles and texts come from the server); a module the Studio does not know gets the generic one. */
 const MODULE_ICONS: Record<ModuleName, LucideIcon> = {
-  ai: Sparkles, agents: Bot, forms: Inbox, automations: Workflow, notifications: BellRing, firewall: BrickWallShield, translation: Languages, analytics: BarChart3, profiles: UserRound,
+  ai: Sparkles, craft: Hammer, agents: Bot, forms: Inbox, automations: Workflow, notifications: BellRing, firewall: BrickWallShield, translation: Languages, analytics: BarChart3, profiles: UserRound,
   workspace: UsersRound, 'workspace.comments': MessageSquare, 'workspace.discussions': MessagesSquare, 'workspace.notes': NotebookPen, feeds: Rss, graphql: Waypoints,
 }
 export const moduleIcon = (name: string): LucideIcon => (MODULE_ICONS as Record<string, LucideIcon>)[name] ?? Blocks

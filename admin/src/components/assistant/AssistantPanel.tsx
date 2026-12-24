@@ -5,18 +5,21 @@
 // TES-777: the header names the persona the chat answers as, and the empty chat shows its starters; else TES-770 the
 // questions for the screen and the person's role (assistant-suggestions.ts).
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from 'react'
-import { Link, useLocation } from 'react-router'
-import { History, Maximize2, MessageSquarePlus, Minimize2, Minus, MoreHorizontal, Sparkles, WandSparkles, X } from 'lucide-react'
+import { useQueryClient } from '@tanstack/react-query'
+import { Link, useLocation, useNavigate } from 'react-router'
+import { Hammer, History, Maximize2, MessageSquarePlus, Minimize2, Minus, MoreHorizontal, Sparkles, WandSparkles, X } from 'lucide-react'
 import { useAuth } from '@/lib/auth'
-import { assistantDockStore, assistantDocStore, assistantStore, type AssistantScope, type AssistantStatus } from '@/lib/assistant'
+import { assistantDockStore, assistantDocStore, assistantKeys, assistantStore, draftInCraft, scopeId, type AssistantScope, type AssistantStatus } from '@/lib/assistant'
 import { Sheet, SheetContent, SheetDescription, SheetTitle } from '@/components/ui/sheet'
 import { Button } from '@/components/ui/button'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuShortcut, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { cn } from '@/lib/utils'
 import { assistantLocationStore, currentLocation } from '@/lib/assistant-location'
+import { craftPath, useCraftOn } from '@/lib/assistant-craft'
 import { suggestionsFor } from '@/lib/assistant-suggestions'
 import { useOptionalProject } from '@/lib/project'
+import { toastError } from '@/lib/toast'
 import { AssistantPill, assistantSide, useRunEnds } from './AssistantPill'
 import { liveLine } from './AnswerTurn'
 import { ChatMessages } from './ChatMessages'
@@ -26,7 +29,7 @@ import { ConversationList } from './ConversationList'
 import { SaveAsActionDialog } from './SaveAsAction'
 import { useAssistantChat } from './useAssistantChat'
 
-export default function AssistantPanel({ status, scope }: { status: AssistantStatus; scope: AssistantScope }) {
+export default function AssistantPanel({ status, scope, away = false }: { status: AssistantStatus; scope: AssistantScope; /** TES-1000: Craft is open: nothing of the panel shows, a running answer goes on. */ away?: boolean }) {
   // TES-781: a project's assistant, or the one outside projects (the instance scope: no dataset, documents, proposals,
   // ratings or run pages; its tools follow the person's role on the server).
   const instance = scope.kind === 'instance'
@@ -75,6 +78,18 @@ export default function AssistantPanel({ status, scope }: { status: AssistantSta
   }, [bars, state.open, state.minimized])
   const newChat = () => { chat.newChat(); assistantStore.set((s) => ({ ...s, run: null })); setView('chat') }
   const pick = (id: string) => { chat.pick(id); setView('chat') }
+  // TES-1000: "Open in Craft": the conversation moves there (one way) and opens; a new chat takes its text along.
+  const craftOn = useCraftOn(scope)
+  const navigate = useNavigate()
+  const qc = useQueryClient()
+  const openInCraft = async () => {
+    try { if (convId) await chat.api.moveToCraft(convId) } catch (e) { toastError(e); return }
+    if (convId) { void qc.invalidateQueries({ queryKey: assistantKeys.list(scopeId(scope)) }); qc.removeQueries({ queryKey: assistantKeys.one(scopeId(scope), convId) }) }
+    if (chat.input.trim()) { draftInCraft(chat.input, scopeId(scope)); chat.setInput('') }
+    newChat()
+    close()
+    navigate(craftPath(scope, convId))
+  }
   // TES-770: a persona's starters win; else questions for this screen that the person may act on.
   // TES-934: which those are follows the tools the server says the assistant has for them.
   const ideas = persona?.starters.length ? persona.starters : suggestionsFor(here, {
@@ -84,8 +99,8 @@ export default function AssistantPanel({ status, scope }: { status: AssistantSta
 
   return (
     <>
-    {state.open && state.minimized && !state.docked && <AssistantPill name={name} title={title} onRestore={restore} onClose={close} />}
-    <Sheet open={state.open && !state.minimized} onOpenChange={(o) => { if (!o) minimize() }} modal={false}>
+    {state.open && state.minimized && !state.docked && !away && <AssistantPill name={name} title={title} onRestore={restore} onClose={close} />}
+    <Sheet open={state.open && !state.minimized && !away} onOpenChange={(o) => { if (!o) minimize() }} modal={false}>
       <SheetContent side={side} showCloseButton={false} data-testid="assistant-panel" data-maximized={state.maximized || undefined} data-side-placed={side}
         style={{ '--assistant-lift': `${lift}px` } as CSSProperties}
         className={cn('w-full! gap-0 p-0', state.maximized
@@ -124,6 +139,7 @@ export default function AssistantPanel({ status, scope }: { status: AssistantSta
             <DropdownMenuTrigger asChild><Button variant="ghost" size="icon-sm" aria-label="More" data-testid="assistant-more"><MoreHorizontal /></Button></DropdownMenuTrigger>
             <DropdownMenuContent align="end" className="w-56">
               <DropdownMenuItem className="hidden sm:flex" onSelect={toggleMax} data-testid="assistant-maximize">{state.maximized ? <Minimize2 /> : <Maximize2 />}{state.maximized ? 'Back to the chat window' : 'Expand to a side panel'}</DropdownMenuItem>
+              {craftOn && <DropdownMenuItem onSelect={() => void openInCraft()} disabled={streaming} data-testid="assistant-open-in-craft"><Hammer />Open in Craft</DropdownMenuItem>}
               {view === 'chat' && status.available && canSaveAction && convId && turns.length > 0 && (
                 <DropdownMenuItem onSelect={() => setSaveAsAction(true)} disabled={streaming} data-testid="assistant-save-action"><WandSparkles />Save as action</DropdownMenuItem>
               )}

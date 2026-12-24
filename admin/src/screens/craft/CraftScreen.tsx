@@ -3,7 +3,7 @@
 // (components/assistant: one hook, the same messages, cards and message box); what is Craft's own is this layout, the
 // conversation in the address and the way in (starters that fit the project). Two scopes: a project, and the server
 // outside every project (InstanceShell). While it is open the side panel is away (craftStore, AssistantHost).
-import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { useEffect, useMemo, useState, type ReactNode } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { useNavigate, useParams } from 'react-router'
 import { ArrowRight, Hammer, MessageCircleOff, MoreHorizontal, SquarePen, WandSparkles } from 'lucide-react'
@@ -57,8 +57,10 @@ function CraftScreen({ scope }: { scope: AssistantScope }) {
       <div className="flex h-full items-center px-6" aria-busy="true" aria-label="Loading Craft"><div className={`${COLUMN} space-y-5`}><Skeleton className="mx-auto h-9 w-2/3" /><Skeleton className="h-32 w-full rounded-2xl" /></div></div>
     )
   }
-  if (!assistantShown(status.data)) {
-    const { reason } = status.data
+  const { reason } = status.data
+  const shown: boolean = assistantShown(status.data)
+  if (!shown) {
+    if (reason?.code === 'module_disabled') return <Centered><ModuleOff module="craft" /></Centered>
     return <Centered><EmptyState icon={Hammer} title="Craft is not available to you here" data-testid="craft-unavailable">{reason ? [reason.message, reason.hint].filter(Boolean).join('. ') : 'Ask an admin of this project for access to AI.'}</EmptyState></Centered>
   }
   return <CraftChat key={scopeId(scope)} scope={scope} status={status.data} />

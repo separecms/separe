@@ -73,6 +73,14 @@
    "help": "manual/trash.md"
   },
   {
+   "id": "craft",
+   "label": "Craft",
+   "icon": "Hammer",
+   "section": "work",
+   "hint": "Build and change the project in a conversation with the AI: content model, content and settings",
+   "help": "manual/craft.md"
+  },
+  {
    "id": "submissions",
    "label": "Submissions",
    "icon": "Inbox",
@@ -162,6 +170,7 @@
   "automations/:id?/:tab? → @/screens/automations/AutomationsPage#AutomationsPage",
   "calendar → @/screens/calendar/CalendarPage#CalendarPage",
   "content/* → @/screens/desk/Desk#Desk",
+  "craft/:conversationId? → @/screens/craft/CraftScreen#CraftPage",
   "dashboard → @/screens/Dashboard#Dashboard",
   "discussions → @/screens/discussions/DiscussionsPage#DiscussionsPage",
   "discussions/:id → @/screens/discussions/DiscussionPage#DiscussionPage",
@@ -1051,13 +1060,14 @@
     "Insights: seo/seo",
     "Developer: query other/tool"
    ],
-   "defaults": "content media inbox",
+   "defaults": "content media craft inbox",
    "palette": "dashboard content media releases calendar relations presentation translations trash submissions notes inbox discussions query",
    "refused": {
     "activity/:tab?": "role",
     "analytics/:tab?/:item?": "role",
     "automations/:id/runs/:runId": "role",
     "automations/:id?/:tab?": "role",
+    "craft/:conversationId?": "module craft is off",
     "email/:tab?/:item?": "role",
     "schema/:type?": "role"
    },
@@ -1186,13 +1196,14 @@
     "Insights: seo/seo",
     "Developer: query other/tool"
    ],
-   "defaults": "content media inbox",
+   "defaults": "content media craft inbox",
    "palette": "dashboard content media releases calendar relations presentation translations trash submissions notes inbox discussions query",
    "refused": {
     "activity/:tab?": "role",
     "analytics/:tab?/:item?": "role",
     "automations/:id/runs/:runId": "role",
     "automations/:id?/:tab?": "role",
+    "craft/:conversationId?": "module craft is off",
     "email/:tab?/:item?": "role",
     "schema/:type?": "role"
    },
@@ -1321,11 +1332,12 @@
     "Insights: seo/seo",
     "Developer: query other/tool"
    ],
-   "defaults": "content media inbox",
+   "defaults": "content media craft inbox",
    "palette": "dashboard content media releases calendar relations presentation translations trash submissions notes inbox discussions automations query",
    "refused": {
     "activity/:tab?": "role",
     "analytics/:tab?/:item?": "role",
+    "craft/:conversationId?": "module craft is off",
     "email/:tab?/:item?": "role",
     "schema/:type?": "role"
    },
@@ -1452,10 +1464,11 @@
     "Insights: analytics email seo/seo",
     "Developer: schema query other/tool"
    ],
-   "defaults": "content media inbox schema query",
+   "defaults": "content media craft inbox schema query",
    "palette": "dashboard content media releases calendar relations presentation translations trash submissions notes inbox discussions automations analytics email schema query",
    "refused": {
-    "activity/:tab?": "role"
+    "activity/:tab?": "role",
+    "craft/:conversationId?": "module craft is off"
    },
    "settings": [
     "Project: general websites languages[languages redirects] structure",
@@ -1573,9 +1586,11 @@
     "Insights: analytics activity email seo/seo",
     "Developer: schema query other/tool"
    ],
-   "defaults": "content media releases inbox activity",
+   "defaults": "content media releases craft inbox activity",
    "palette": "dashboard content media releases calendar relations presentation translations trash submissions notes inbox discussions automations analytics activity email schema query",
-   "refused": {},
+   "refused": {
+    "craft/:conversationId?": "module craft is off"
+   },
    "settings": [
     "Project: general websites languages[languages redirects] structure",
     "Content and AI: media[media embeds] feeds[website custom] ai[settings instructions personas agents usage calls]",
@@ -1669,13 +1684,14 @@
     "Insights: seo/seo",
     "Developer: query other/tool"
    ],
-   "defaults": "content media inbox",
+   "defaults": "content media craft inbox",
    "palette": "dashboard content media releases calendar relations presentation translations trash inbox query",
    "refused": {
     "activity/:tab?": "role",
     "analytics/:tab?/:item?": "module analytics is off",
     "automations/:id/runs/:runId": "module automations is off",
     "automations/:id?/:tab?": "module automations is off",
+    "craft/:conversationId?": "module craft is off",
     "discussions": "module workspace.discussions is off",
     "discussions/:id": "module workspace.discussions is off",
     "email/:tab?/:item?": "role",
@@ -1811,13 +1827,14 @@
     "Insights: seo/seo",
     "Developer: query other/tool"
    ],
-   "defaults": "content media inbox",
+   "defaults": "content media craft inbox",
    "palette": "dashboard content media releases calendar relations presentation translations trash submissions inbox query",
    "refused": {
     "activity/:tab?": "role",
     "analytics/:tab?/:item?": "module analytics is off",
     "automations/:id/runs/:runId": "module automations is off",
     "automations/:id?/:tab?": "module automations is off",
+    "craft/:conversationId?": "module craft is off",
     "discussions": "module workspace.discussions is off",
     "discussions/:id": "module workspace.discussions is off",
     "email/:tab?/:item?": "role",
@@ -1949,12 +1966,13 @@
     "Insights: activity email seo/seo",
     "Developer: schema query other/tool"
    ],
-   "defaults": "content media releases inbox activity",
+   "defaults": "content media releases craft inbox activity",
    "palette": "dashboard content media releases calendar relations presentation translations trash inbox activity email schema query",
    "refused": {
     "analytics/:tab?/:item?": "module analytics is off",
     "automations/:id/runs/:runId": "module automations is off",
     "automations/:id?/:tab?": "module automations is off",
+    "craft/:conversationId?": "module craft is off",
     "discussions": "module workspace.discussions is off",
     "discussions/:id": "module workspace.discussions is off",
     "notes": "module workspace.notes is off",
@@ -2069,12 +2087,13 @@
     "Insights: activity email seo/seo",
     "Developer: schema query other/tool"
    ],
-   "defaults": "content media releases inbox activity",
+   "defaults": "content media releases craft inbox activity",
    "palette": "dashboard content media releases calendar relations presentation translations trash submissions inbox activity email schema query",
    "refused": {
     "analytics/:tab?/:item?": "module analytics is off",
     "automations/:id/runs/:runId": "module automations is off",
     "automations/:id?/:tab?": "module automations is off",
+    "craft/:conversationId?": "module craft is off",
     "discussions": "module workspace.discussions is off",
     "discussions/:id": "module workspace.discussions is off",
     "notes": "module workspace.notes is off",
@@ -2177,9 +2196,10 @@
     "Insights: analytics activity email seo/seo",
     "Developer: query other/tool"
    ],
-   "defaults": "content media inbox",
+   "defaults": "content media craft inbox",
    "palette": "dashboard content media releases calendar relations presentation translations trash submissions notes inbox automations analytics activity email query",
    "refused": {
+    "craft/:conversationId?": "module craft is off",
     "discussions": "role",
     "discussions/:id": "role",
     "schema/:type?": "role"
@@ -2287,11 +2307,12 @@
     "Insights: seo/seo",
     "Developer: query other/tool"
    ],
-   "defaults": "content media inbox",
+   "defaults": "content media craft inbox",
    "palette": "dashboard content media releases calendar relations presentation translations trash submissions notes inbox discussions automations query",
    "refused": {
     "activity/:tab?": "role",
     "analytics/:tab?/:item?": "role",
+    "craft/:conversationId?": "module craft is off",
     "email/:tab?/:item?": "role",
     "schema/:type?": "role"
    },
