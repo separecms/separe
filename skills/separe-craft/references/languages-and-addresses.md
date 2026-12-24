@@ -41,7 +41,7 @@ Separe does not draw the website. Someone builds it with the content from here: 
 
 ## Search engines
 
-With the SEO plugin on, every type with an address is in the sitemap and gets fields for title, description and share image, once it has a field of the type `seo`. Do not build such fields yourself. `seo_audit` lists what is missing. Guide: [SEO](../../../docs/guides/seo.md).
+With the SEO plugin on, every type with an address is in the sitemap. The title, description and share image for search engines are one field of the type `seo`, which the plugin brings: give it to every type with a page (`{ "name": "seo", "type": "seo", "title": "SEO" }`; in a proposal: kind `group`, `to: ["seo"]`). Do not build such fields yourself. Without the plugin the type does not exist: suggest turning it on. `seo_audit` lists what is missing. Guide: [SEO](../../../docs/guides/seo.md).
 
 ## Menus
 

@@ -43,7 +43,7 @@ Options of a type:
 - A repeated part with its own fields (opening hours, steps, ingredients): a list of objects [list].
 - The address of the page: `slug`, made from the title. Only for types with a page.
 
-No field for what Separe already knows: when a document was created, who changed it, its status, its language, its revisions. No fields for search engines either where the SEO plugin is on: it brings its own.
+No field for what Separe already knows: when a document was created, who changed it, its status, its language, its revisions. No fields of your own for search engines: the SEO plugin brings them as one field ([Search engines](languages-and-addresses.md#search-engines)).
 
 ## Reusable groups
 
