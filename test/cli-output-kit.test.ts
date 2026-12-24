@@ -179,14 +179,14 @@ const parsed = (r: { code: number; out: string; all: string }) => { assert.equal
 test('tokens create --json: the project, personal and instance shapes; tokens revoke --json; the text puts the secret last', async () => {
   const project = parsed(await cli(tokensCli, 'create', '--project', h.pid, '--label', 'Kit', '--role', 'editor', '--json'))
   assert.deepEqual(Object.keys(project), ['token', 'mcp'])
-  assert.deepEqual(Object.keys(project.token), ['id', 'label', 'kind', 'project', 'secret', 'role', 'permissions', 'datasets', 'expiresAt'])
+  assert.deepEqual(Object.keys(project.token), ['id', 'label', 'kind', 'project', 'secret', 'role', 'permissions', 'datasets', 'writeScope', 'expiresAt'])
   assert.deepEqual([project.token.kind, project.token.project, project.token.label, project.token.role, project.token.datasets], ['project', h.pid, 'Kit', 'editor', null])
   assert.match(project.token.secret, /^tsk_/)
   assert.deepEqual(Object.keys(project.mcp), ['url', 'claudeCode'])
   assert.ok(project.mcp.claudeCode.includes(project.token.secret))
 
   const personal = parsed(await cli(tokensCli, 'create', '--personal', '--email', 'owner@sec.test', '--label', 'Mine', '--json'))
-  assert.deepEqual(Object.keys(personal.token), ['id', 'label', 'kind', 'secret', 'scope', 'organizations', 'datasets', 'projectDatasets', 'permissions', 'expiresAt'])
+  assert.deepEqual(Object.keys(personal.token), ['id', 'label', 'kind', 'secret', 'scope', 'organizations', 'datasets', 'projectDatasets', 'permissions', 'writeScope', 'expiresAt'])
   assert.equal(personal.token.kind, 'personal')
 
   const instance = parsed(await cli(tokensCli, 'create', '--instance', '--scope', 'read', '--label', 'Reader', '--json'))
@@ -213,6 +213,20 @@ test('tokens create --json: the project, personal and instance shapes; tokens re
   assert.equal(unknown.code, 1)
   assert.match(unknown.err, /^✖ Unknown command: separe tokens frobnicate\n {2}Next: [\s\S]*\n {2}unknown_command\n?$/)
   assert.doesNotMatch(unknown.all, /--expires-days/, 'not the whole help')
+})
+
+test('tokens create with a write limit: project and personal tokens, refused where it cannot work', async () => {
+  const create = (...argv: string[]) => cli(tokensCli, 'create', ...argv, '--json'), P = ['--project', h.pid], ME = ['--personal', '--email', 'owner@sec.test']
+  const code = async (...argv: string[]) => { const r = await create(...argv); assert.equal(r.code, 1, r.all); return JSON.parse(r.err).error.code }
+  const project = parsed(await create(...P, '--role', 'editor', '--write-locales', 'de,fr', '--write-fields', 'title', '--write-filter', 'team == "north"'))
+  const limit = { filter: 'team == "north"', fields: ['title'], locales: ['de', 'fr'] }
+  assert.deepEqual(project.token.writeScope, limit); assert.deepEqual(h.app.admin.tokens(h.pid).find((t) => t.id === project.token.id)!.writeScope, limit)
+  const personal = parsed(await create(...ME, '--write-locales', 'de'))
+  assert.deepEqual(personal.token.writeScope, { filter: null, fields: null, locales: ['de'] }); assert.ok(!personal.token.permissions.includes('admin'), 'no administration with a limit')
+  const text = await cli(tokensCli, 'create', ...P, '--write-fields', 'title,nope'); assert.match(text.out, /May change: +the fields title, nope/); assert.match(text.err, /No document type has the field/)
+  assert.equal(await code(...P, '--role', 'admin', '--write-fields', 'title'), 'write_scope_not_available'); assert.equal(await code(...ME, '--permissions', 'admin', '--write-fields', 'title'), 'write_scope_not_available')
+  assert.equal(await code(...P, '--write-filter', 'owner.id == identity()'), 'invalid_write_filter'); assert.equal(await code(...P, '--write-filter', 'team =='), 'invalid_write_filter')
+  assert.equal(await code(...P, '--write-fields', ''), 'bad_flag'); assert.equal(await code('--instance', '--scope', 'read', '--write-locales', 'de'), 'bad_flag')
 })
 
 test('users create --json: the user and the sign-in address', async () => {
