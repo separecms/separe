@@ -54,11 +54,18 @@ Clicking a trigger or a step opens it in a dialog. The form is made for that ste
 - **Documents:** *The document that started it*, *The current item* (in a loop), a document you pick, or one from a value.
 - **Types, fields, forms, statuses, releases, channels, locales, time zones:** pickers with this project's choices.
 - **Field values** (**Update fields**, **Create a document**): a row per field, with an editor that fits the field (text, a number, yes/no, a date, a choice).
-- **Rules** (**If / else**, **Continue only if**, **Find documents**, *Only start when…*): **Add a rule**, then pick a value, how to compare (*is*, *contains*, *is empty*, *is after*, *is older than*, *changed*, and more) and what to compare with. **Add a group** nests *all of*, *any of* or *none of*. **Write it in GROQ** switches to an expression; **Use rules instead** switches back.
+- **Rules** (**If / else**, **Continue only if**, **Find documents**, *Only start when…*): **Add a rule**, then pick a value, how to compare (*is*, *contains*, *is empty*, *is after*, *is more than … ago*, *changed*, and more) and what to compare with. A value with known choices, such as an approval's decision or a field with a list, offers them. With several rules, the list above them says whether all, any or none must be true. **Add a group** nests rules with a list of their own. **Write it in GROQ** switches to an expression; **Use rules instead** switches back.
 - **A schedule:** every hour, day, weekday, week or month at a time, or a cron line; the sentence under it says when it runs.
 - **Durations:** a number and a unit.
 
-The side of the dialog says what the step does, which values it can use and, after a test, what it did. **More options** holds what most automations never need:
+**If / else** shows under its rules what happens next: the steps when they are true, and otherwise. Click a step to open it, or add one.
+
+The side of the dialog has:
+
+- what the step does and, after a test, what it did
+- **Values you can use**, by the step they come from. A click puts one into the field you were in last; the line above the list names it. After a test the list shows the values the test had.
+
+**More options** holds what most automations never need:
 
 - **If it fails:** stop the run, carry on, or go to another step; **Try again** a number of times; **Give up after** a number of seconds.
 - **Step id**, which other steps use to read its output (`$steps.<id>`). Renaming it updates the steps that read it.

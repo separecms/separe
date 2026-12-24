@@ -150,7 +150,7 @@ function EmailsInput({ id, values, onChange, disabled }: { id: string; values: s
           ))}
           <input id={id} value={draft} disabled={disabled} onChange={(e) => setDraft(e.target.value)} onBlur={add} aria-label="Email addresses"
             onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ',') { e.preventDefault(); add() } else if (e.key === 'Backspace' && !draft && typed.length) onChange(values.filter((x) => x !== typed[typed.length - 1])) }}
-            placeholder={typed.length ? '' : 'name@example.com, press Enter'} className="h-7 min-w-32 flex-1 bg-transparent px-1 text-sm outline-none placeholder:text-muted-foreground" />
+            placeholder={typed.length ? '' : 'name@example.com, press Enter'} className="h-[1.625rem] min-w-32 flex-1 bg-transparent px-1 text-sm outline-none placeholder:text-muted-foreground" />
         </div>
         <InsertValueButton compact kinds={['text']} label="Add an address from a value" disabled={disabled} onPick={(e) => onChange([...values, `{{ ${e} }}`])} />
       </div>

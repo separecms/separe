@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-23
+updated: 2026-12-24
 ---
 
 # Titles, descriptions and share images
@@ -27,7 +27,7 @@ You can leave them empty. The page then uses its title and its first sentences.
 
 This is the picture people see when somebody shares the link.
 
-1. Click the tab **Share image**. It shows the page on Facebook and LinkedIn, on X and in chat apps. The Studio usually draws the picture from the title and the main image.
+1. Click the tab **Share image**. The large picture is what people see when somebody shares the page. Below it is the page on Facebook and LinkedIn, on X and in chat apps. The Studio usually draws the picture from the title and the main image; the right side shows the original photo and where each text comes from.
 2. To use your own picture, click **Own picture**, then **Choose an image**. The best size is 1200 × 630.
 3. To go back, click **Use the drawn card**.
 

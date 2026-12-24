@@ -11,8 +11,8 @@ export function routes(router, api) {
     if (notModified) return notModified
     return c.json(resolveLocation(ctx, { location: c.req.param('name'), site: c.req.query('site') || undefined, lang: c.req.query('lang') || undefined, perspective }))
   })
-  // The Studio's Menus page: every site's locations, the menu each shows and what needs attention.
-  router.get('/:pid/locations', (c) => c.json(overview(api.context(c), { site: c.req.query('site') || undefined })))
+  // The Studio's Menus page: every site's locations, the menu each shows with its items, and what needs attention.
+  router.get('/:pid/locations', (c) => c.json(overview(api.context(c), { site: c.req.query('site') || undefined, trees: true })))
   // The "In menu" badge: the menus that link to a document.
   router.get('/:pid/usage/:id', (c) => c.json(usage(api.context(c), c.req.param('id'))))
 }

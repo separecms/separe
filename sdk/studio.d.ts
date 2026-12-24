@@ -504,7 +504,8 @@ export const icons: Record<
   | 'ArrowUp' | 'ArrowDown' | 'GripVertical' | 'Pin' | 'PinOff' | 'EyeOff' | 'MoreHorizontal' | 'Building2' | 'Mail' | 'Scale' | 'Type' | 'Server' | 'Lock'
   | 'TrendingUp' | 'TrendingDown' // 0.44
   | 'RotateCcw' | 'BookOpen' // 0.50
-  | 'Menu' | 'ListTree' | 'IndentIncrease' | 'IndentDecrease' | 'PanelTop', // TES-727
+  | 'Menu' | 'ListTree' | 'IndentIncrease' | 'IndentDecrease' | 'PanelTop' // TES-727
+  | 'Maximize2' | 'Download' | 'ImageOff', // a picture and what can be done with it
   ComponentType<{ className?: string }>
 >
 

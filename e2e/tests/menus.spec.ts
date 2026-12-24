@@ -86,3 +86,37 @@ test('menus: items that link to a deleted page or a draft-only page are marked',
     await api.post(`/p/${PID}/v1/data/actions/production`, { data: { actions: [menu, draftPage].map((id) => ({ actionType: 'sanity.action.document.delete', publishedId: id })) } })
   }
 })
+
+test('menus: the overview shows each place with its menu as a tree, and fills an empty place', async ({ page, api }) => {
+  await page.goto(studio('/plugins/menus/menus'))
+  const site = page.getByTestId('menus-site').filter({ has: page.getByRole('heading', { name: 'Separe Demo' }) })
+  const header = site.locator('[data-location="header"]')
+  await expect(header.getByRole('link', { name: 'Main menu', exact: true })).toBeVisible()
+  // Team is an item below About.
+  const about = header.getByRole('list', { name: 'Items of Main menu' }).locator('> li').filter({ hasText: 'About' })
+  await expect(about.getByRole('list').getByRole('link', { name: 'Team' })).toBeVisible()
+  await expect(about).toContainText('/about/team')
+  // The Journal has no menu in its header: make one there. It opens as a draft with the place and the website set.
+  const empty = page.getByTestId('menus-site').filter({ has: page.getByRole('heading', { name: 'Separe Journal' }) }).locator('[data-location="header"]')
+  await expect(empty).toContainText('No menu here yet')
+  // An existing menu can take the place too (its draft gets the location).
+  const act = (action: object) => api.post(`/p/${PID}/v1/data/actions/production`, { data: { actions: [action] } })
+  await empty.getByRole('button', { name: 'Use an existing one' }).click()
+  await page.getByRole('menuitem', { name: 'Journal footer' }).click()
+  await expect(page).toHaveURL(/\/content\/menu\/[^/]+$/)
+  const footer = decodeURIComponent(page.url().split('/').pop()!)
+  expect(await groq(api, `*[_id == "drafts.${footer}"][0].locations`, 'raw')).toEqual(['footer', 'header'])
+  expect((await act({ actionType: 'sanity.action.document.discard', draftId: `drafts.${footer}` })).ok()).toBe(true)
+  await page.goto(studio('/plugins/menus/menus'))
+  await empty.getByRole('button', { name: 'Create a menu' }).click()
+  await expect(page).toHaveURL(/\/content\/menu\/[^/]+$/)
+  const id = decodeURIComponent(page.url().split('/').pop()!)
+  try {
+    expect(await groq(api, `*[_id == "drafts.${id}"][0]{title, locations, _sites}`, 'raw')).toEqual({ title: 'Header, Separe Journal', locations: ['header'], _sites: ['blog'] })
+    await page.goto(studio('/plugins/menus/menus'))
+    await expect(empty).toContainText('Not published')
+    await expect(empty.getByRole('link', { name: 'Edit Header, Separe Journal' })).toBeVisible()
+  } finally {
+    await api.post(`/p/${PID}/v1/data/actions/production`, { data: { actions: [{ actionType: 'sanity.action.document.delete', publishedId: id }] } })
+  }
+})

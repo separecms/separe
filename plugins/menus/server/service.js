@@ -124,8 +124,10 @@ export function resolveLocation(ctx, { location, site, lang, perspective = 'publ
 /**
  * Every site's locations with the menu each shows (published, and the draft when it differs), the menus that compete
  * for one, the items that need attention, menus assigned nowhere, and locations menus name that no site declares.
+ * `trees` (the Studio's Menus page) adds what each location shows: the resolved `items`, `preview: 'draft'` when they are
+ * those of a menu that is not published yet, `changed` when the shown menu has unpublished changes, and `all` menus.
  */
-export function overview(ctx, { site } = {}) {
+export function overview(ctx, { site, trees = false } = {}) {
   if (!ctx.content) throw new MenusError(400, 'menus_no_dataset', 'Menus are read from a dataset', 'Pass dataset')
   const ids = siteIds(ctx)
   if (site && !ids.includes(site)) throw new MenusError(400, 'menus_unknown_site', `Unknown site "${site}"`, ids.length ? `Sites of this project: ${ids.join(', ')}` : 'This project has no sites: leave out site')
@@ -139,7 +141,9 @@ export function overview(ctx, { site } = {}) {
       const live = resolveLocation(ctx, { location: l.name, site: s ?? undefined, lang: defaultLanguage, perspective: 'published' })
       const draft = pickMenu(menus.filter((m) => (m.locations ?? []).includes(l.name)), s)
       const draftId = draft.menu ? String(draft.menu._id).replace(/^drafts\./, '') : null
+      const planned = trees && !live.menu && draft.menu ? resolveLocation(ctx, { location: l.name, site: s ?? undefined, lang: defaultLanguage, perspective: 'drafts' }) : null
       return {
+        ...(trees ? { items: (planned ?? live).items, ...(planned ? { preview: 'draft' } : {}), ...(live.menu && ctx.content.getDocument(`drafts.${live.menu.id}`) ? { changed: true } : {}) } : {}),
         ...l, menu: live.menu, issues: live.issues ?? [], others: live.others ?? [],
         ...(draftId !== (live.menu?.id ?? null) ? { draft: draft.menu ? { id: draftId, title: draft.menu.title ?? null } : null } : {}),
         ...(draft.others.length ? { draftOthers: draft.others.map((m) => ({ id: String(m._id).replace(/^drafts\./, ''), title: m.title ?? null })) } : {}),
@@ -149,7 +153,8 @@ export function overview(ctx, { site } = {}) {
   })
   const unassigned = menus.filter((m) => !(m.locations ?? []).length).map((m) => ({ id: String(m._id).replace(/^drafts\./, ''), title: m.title ?? null }))
   const undeclared = [...new Set(menus.flatMap((m) => m.locations ?? []))].filter((n) => typeof n === 'string' && !declaredAnywhere.has(n))
-  return { sites: out, menus: menus.length, unassigned, undeclared, maxDepth: maxDepthOf(ctx.options) }
+  const all = menus.map((m) => ({ id: String(m._id).replace(/^drafts\./, ''), title: m.title ?? null, sites: Array.isArray(m._sites) ? m._sites : null, locations: m.locations ?? [] }))
+  return { sites: out, menus: menus.length, unassigned, undeclared, maxDepth: maxDepthOf(ctx.options), ...(trees ? { all } : {}) }
 }
 
 /** The menus (with their drafts) that link to a document: `{ id, menus: [{ id, title, locations, sites }] }`. */

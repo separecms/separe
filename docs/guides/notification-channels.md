@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-23
+updated: 2026-12-24
 ---
 
 # Notifications to channels
@@ -215,7 +215,13 @@ A rule says which activity goes to which channels. In **Rules › New rule**:
 - **Send to**: one or more channels of the same level.
 - **Message**, **Pace** and **Preview**: below.
 
-The rules list shows what each rule sends in words (*Published a document*); point at one for its action name.
+The rules list shows, for each rule:
+
+- what it sends, in words (*Published a document*), and its filters, pace and quiet hours
+- where it sends it and when it last did; a channel that fails or is off says so
+- a switch that turns it on or off
+
+**Suggested rules** under the list are common ones that you do not have yet. A click opens a new rule with its actions filled in; nothing is saved until you create it.
 
 **Preview** checks the rule against the latest 50 activity entries of the level. It lists the entries it would have sent and shows the message each channel would get. Nothing is saved or sent. Agents do the same with `dryRun: true`.
 

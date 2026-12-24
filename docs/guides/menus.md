@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-16
+updated: 2026-12-24
 ---
 
 # Menus
@@ -82,6 +82,21 @@ The items are a tree:
 
 An item moves with its sub-items. The tree never lets a menu grow deeper than **Levels**; a menu that is deeper anyway (after Levels was lowered) gets an error on the items that are too deep.
 
+## See every menu at once
+
+**Menus** in the project sidebar shows the places of each website, side by side:
+
+- where the place is on a page, and which menu shows there
+- the menu's items as a tree, with their addresses, as visitors get them in the site's default language
+- a note when the menu is not published, has unpublished changes, or has items that need attention
+
+From there:
+
+- **Edit menu** opens the menu. A click on an item opens its page.
+- An empty place has **Create a menu** and **Use an existing one**. Both prepare a draft: publish the menu to show it.
+- **Edit locations** opens the settings, where the places are declared.
+- **Menus that show nowhere** lists the menus without a location.
+
 ## Several sites
 
 Menus are site scoped: a menu shows on the sites in its **Sites** field (all sites when it is empty). In a [multisite project](multisite.md):
@@ -89,7 +104,7 @@ Menus are site scoped: a menu shows on the sites in its **Sites** field (all sit
 - **A site's own locations.** Under **Settings › Modules & plugins › Menus › Per website**, give a site its own list of locations. A site without its own list uses the project's.
 - **A site's own menu.** When several menus claim one location on a site, the menu for fewer sites wins: a menu for *blog* only wins over a menu for every site. On the same footing, the most recently changed menu wins.
 
-The **Locations** field of a menu says when another menu shows instead, and the **Menus** page lists the competing menus of each location.
+The **Locations** field of a menu says when another menu shows instead, and the **Menus** page names the menus that are also set for a place.
 
 ## When a page is deleted or unpublished
 
@@ -98,7 +113,7 @@ Menu items link to pages with weak references, so a page in a menu can be unpubl
 - **Before:** a page that a menu links to has an **In a menu** badge in its editor header. Its tooltip names the menus.
 - **On the website:** the item is left out. Its sub-items move up to its place, unless the item has a label of its own; then it stays as a heading without a link.
 - **In the menu:** the row shows **Page deleted** or **Not published**, and validation warns on the item's link (`reference_missing`). Publishing the page again brings the item back.
-- **In the overview:** the **Menus** page lists the items that need attention for each location. Agents get them as `issues` from `menus_location`.
+- **In the overview:** the **Menus** page lists the items that need attention in each place. Agents get them as `issues` from `menus_location`.
 
 An item also drops out when its page has no URL on the site or in the language that is asked for.
 
