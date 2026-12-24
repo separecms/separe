@@ -3,6 +3,7 @@
 // to the model), and the instance scope. A scripted fake model; no network.
 import { test, after, before } from 'node:test'
 import assert from 'node:assert/strict'
+import { readFileSync } from 'node:fs'
 import { securityHarness, type CallOpts } from './security-helpers.ts'
 import { agents } from '../src/agent/index.ts'
 import { systemString, type ChatEvent, type ChatRequest, type ChatToolCall, type LlmProvider } from '../src/ai/provider.ts'
@@ -230,4 +231,38 @@ test('documents of one answer refer to each other before they are applied; the n
   const notes = fake.requests.at(-1)!.messages.filter((m) => m.role === 'user' && /What the person did/.test(m.content as string))
   assert.equal(notes.length, 1, 'one note for the answer')
   assert.match(notes[0].content as string, new RegExp(`- person ${author}: applied to the draft\\n- post [\\w-]+: applied to the draft\\n- post [\\w-]+: discarded`))
+})
+
+test('an answer that works past its time ends with a report; the limit is the agent\'s', async () => {
+  const real = Date.now
+  try {
+    fake.script = [() => { Date.now = () => real() + 21 * 60_000; return { calls: [{ name: 'set_craft_plan', args: PLAN }] } }, () => ({ text: 'The model is planned; nothing is written yet.' })]
+    const r = await ask({ message: 'Build all of it', surface: 'craft' }, editor)
+    assert.equal(of(r.events, 'error').length, 0, r.text)
+    assert.match(fake.requests.at(-1)!.messages.at(-1)!.content as string, /20 minutes/)
+    assert.match(r.text, /The model is planned/)
+  } finally { Date.now = real }
+})
+
+test('a person\'s export has the surface and the plan', async () => {
+  const r = await call('GET', '/v1/auth/ai/export', editor)
+  assert.equal(r.status, 200, r.text)
+  const threads = (r.json.threads ?? r.json.data?.threads) as { surface: string; plan?: { title: string } }[]
+  assert.ok(threads.some((t) => t.surface === 'craft' && t.plan?.title === PLAN.title))
+  assert.ok(threads.some((t) => t.surface === 'assistant' && !('plan' in t)))
+})
+
+test('the upgrade: a custom agent that has the slug of Craft gets another one, on both engines', () => {
+  const update = (engine: string) => /^UPDATE ai_agents[^;]+/m.exec(readFileSync(new URL(`../src/store/${engine}/migrations/160_craft.sql`, import.meta.url), 'utf8'))![0]
+  assert.equal(update('sqlite'), update('postgres'))
+  const db = app.admin.db
+  const from = builtinAgent(app, pid, 'craft').id, bot = 'agt_ABCDEFGH1234'
+  const columns = 'project_id, kind, name'
+  db.prepare("UPDATE ai_agents SET slug = 'craft-builtin' WHERE id = ?").run(from)
+  db.prepare(`INSERT INTO ai_agents (id, slug, ${columns}, autonomy, created_at, updated_at) SELECT ?, 'craft', project_id, 'custom', 'Mine', autonomy, created_at, updated_at FROM ai_agents WHERE id = ?`).run(bot, from)
+  db.prepare(update('sqlite')).run()
+  assert.equal((db.prepare('SELECT slug FROM ai_agents WHERE id = ?').get(bot) as { slug: string }).slug, 'craft-abcdefgh')
+  db.prepare("UPDATE ai_agents SET slug = 'craft' WHERE id = ?").run(from)
+  db.prepare(update('sqlite')).run()
+  assert.equal((db.prepare('SELECT slug FROM ai_agents WHERE id = ?').get(from) as { slug: string }).slug, 'craft', 'the built-in agent keeps it')
 })

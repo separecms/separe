@@ -120,4 +120,8 @@ test('TES-1000: ask_assistant talks to Craft as the person; list_ai_runs lists i
   assert.ok(!(await ids({})).includes(r.data.conversationId))
   const again = await tool(builder, 'ask_assistant', { message: 'And authors', conversationId: r.data.conversationId, surface: 'assistant' })
   assert.deepEqual([again.ok, again.data.code], [false, 'conversation_surface'])
+  // Moving a conversation of the panel to Craft is the person's, in the Studio.
+  const panel = (await tool(builder, 'ask_assistant', { message: 'In the panel' })).data.conversationId
+  const moved = await tool(builder, 'call_api', { method: 'PATCH', path: `/p/${pid}/v1/ai/assistant/conversations/${panel}`, body: { surface: 'craft' } })
+  assert.deepEqual([moved.ok, moved.data.code], [false, 'human_required'], JSON.stringify(moved.data))
 })
