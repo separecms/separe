@@ -112,7 +112,7 @@
    "icon": "Workflow",
    "section": "work",
    "hint": "Run steps when content changes",
-   "help": "guides/automations.md"
+   "help": "manual/automations.md"
   },
   {
    "id": "analytics",

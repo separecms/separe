@@ -1,10 +1,12 @@
 ---
-updated: 2026-12-17
+updated: 2026-12-24
 ---
 
 # Automations
 
 Build rules of the form "when something happens, do these things": email the editors when a post goes live, flag a big quote request, thank people who sign up, remind someone about a page that needs work. You build them in the Studio with forms, no code needed. Every automation is also plain JSON, so AI agents and config-as-code can read, write, test and run the same thing.
+
+In the Studio: [Automate a routine task](../manual/automations.md).
 
 For outgoing notifications on every publish without steps, [webhooks](../guides/webhooks.md) may be enough.
 
@@ -25,22 +27,14 @@ Every trigger and step type, with all its fields, is in the generated [Automatio
 
 ## Build one in the Studio
 
-"When a quote request with a big budget arrives, notify the owners and post it to the team's channel."
+**Automations** is under **More** in the sidebar. **New automation** asks for a name and what starts it; the steps follow on the canvas, then a test, then the switch. The steps are in the manual: [Automate a routine task](../manual/automations.md).
 
-1. Open **Automations** (under **More** in the sidebar) and click **New automation**.
-2. Give it a name, for example *Flag big quote requests*.
-3. Under **What starts it**, pick **A form is submitted**. Click **Create**.
-4. Click the trigger on the canvas. Its dialog opens. Pick the form: **Quote requests**.
-5. Click **Add step** and pick **If / else**. Under **When**, click **Add a rule**:
-   - pick the value to check: **Submission › Budget**;
-   - pick how to compare: **is one of**;
-   - pick the values: *€15,000–50,000* and *Over €50,000*.
-6. Click **Done**. On the canvas, click **Add to then** under the If step and pick **Notify people in the Studio**.
-   - **Who:** click **Owner** and **Admin**.
-   - **Title:** type `Big quote request from `, then click the value button (`{ }`) and pick **Submission › Company**. The value shows as a chip; each run fills in the company of that submission.
-7. Add **Post to a channel** after it, and pick a channel from **Settings › Notifications**.
-8. Click **Test**, choose **Submission** and pick a recent submission. Click **Run the test**. Each step says what it would do; nothing is sent.
-9. Click **Save**, then switch the automation **On**.
+The Demo site has a finished example, *Flag big quote requests*: "When a quote request with a big budget arrives, notify the owners and post it to the team's channel."
+
+- **The trigger** is **A form is submitted**, with the form **Quote requests**.
+- **If / else** holds the rule: **Submission › Budget** *is one of* *€15,000–50,000* and *Over €50,000*.
+- **On its "then" branch**, **Notify people in the Studio** tells **Owner** and **Admin**. Its title is the text *Big quote request from* and the value **Submission › Company**. The value shows as a chip; each run fills in the company of that submission.
+- **Post to a channel** after it posts to a channel from **Settings › Notifications**.
 
 What to know:
 
@@ -48,9 +42,9 @@ What to know:
 - Text fields take values: type `{{` or click the value button. The list shows the values this step can use, in words: the document's fields, the submission's answers, the output of earlier steps.
 - Conditions are rules, grouped with *all of*, *any of* or *none of*. **Write it in GROQ** is there when a rule cannot say it.
 - Step ids, retries, timeouts and expressions sit under **More options**. Most automations never need them.
-- The Demo site has three ready examples: *Flag big quote requests*, *Thank newsletter signups* and *Posts missing a description*.
+- The Demo site has more ready examples, such as *Thank newsletter signups* and *Posts without a meta description*.
 
-[Automations in the Studio](automations/studio.md) has every screen.
+[Automations in the Studio](automations/studio.md) describes every screen.
 
 ## Pages
 
@@ -198,12 +192,13 @@ A template is a ready automation that fits your content model: you pick the docu
 - **Email new form submissions**, **Thank people who send a form** and **Remind about unanswered submissions** (the forms module).
 - **Research, write, review** (the AI agents module): three AI agents and the automation that runs them. Installing it needs a project admin.
 
-In the Studio: **From a template** in the Automations header, or **New automation**, then **Start from a template…**.
+In the Studio, **From a template** in the Automations header lists them ([Automate a routine task](../manual/automations.md#start-from-a-template)). So does **Start from a template…** in the **New automation** dialog.
 
-1. Pick a template. One whose module is off says so.
-2. Fill in its fields. Each starts with this project's default: the first form, your email, and the document type that fits the template (a type with the field it needs, then a type the template suggests, then the type with the most documents). When nothing tells the types apart, the type is empty and you pick one; a date or other field is filled only when its name says what it is (an end date for *Unpublish after a date*).
-3. The preview shows the steps, the validation and a test run on the newest document of the type. Nothing is saved or sent.
-4. **Create draft** saves it, and the builder opens. Its first version is noted *From the template "…"*.
+- A template whose module is off says so.
+- **Its fields start with this project's defaults**: the first form, your email, and the document type that fits the template. That is a type with the field it needs, then a type the template suggests, then the type with the most documents.
+- When nothing tells the types apart, the type is empty and you pick one. A date or other field is filled only when its name says what it is (an end date for *Unpublish after a date*).
+- **The preview** shows the steps, the validation and a test run on the newest document of the type. Nothing is saved or sent.
+- **Create draft** saves it. Its first version is noted *From the template "…"*.
 
 Over the API, `GET …/automations/templates` lists them, and `POST …/automations/templates/<id>` with `{ params, dryRun }` previews or creates one ([HTTP API](../reference/http-api/automations-and-webhooks.md#automations)). Over MCP: `list_automation_templates` and `create_automation_from_template`.
 

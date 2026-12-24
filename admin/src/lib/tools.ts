@@ -153,7 +153,7 @@ export const TOOLS: ProjectTool[] = [
     routes: [{ path: 'discussions', screen: screen(() => import('@/screens/discussions/DiscussionsPage'), 'DiscussionsPage') }, { path: 'discussions/:id', screen: screen(() => import('@/screens/discussions/DiscussionPage'), 'DiscussionPage') }],
   }),
   defineTool({
-    id: 'automations', label: 'Automations', icon: Workflow, section: 'work', hint: 'Run steps when content changes', help: 'guides/automations.md',
+    id: 'automations', label: 'Automations', icon: Workflow, section: 'work', hint: 'Run steps when content changes', help: 'manual/automations.md',
     perm: 'automations:read', module: 'automations', searchOnly: true,
     routes: [{ path: 'automations/:id?/:tab?', screen: automations }, { path: 'automations/:id/runs/:runId', screen: automations }],
   }),

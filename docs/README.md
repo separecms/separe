@@ -90,6 +90,8 @@ For the people who write, check and publish. Short pages, one task each, no code
 | Page | What it covers |
 |---|---|
 | [Invite people and change roles](manual/invite-people.md) | Give a colleague access to the project, change what they can do, or take the access away. |
+| [Arrange the dashboard](manual/dashboard.md) | Choose what your team sees first when they open the project. |
+| [Automate a routine task](manual/automations.md) | Let the Studio do small jobs by itself, for example tell the team when a big order arrives. |
 | [Set up notifications](manual/notifications.md) | Tell your team by email or in a team chat when something happens in the project, for example when a post is published. |
 
 ## Getting started
