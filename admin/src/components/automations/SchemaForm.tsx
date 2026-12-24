@@ -148,6 +148,8 @@ export function ValueField({ name, schema, value, onChange, required, ctx }: {
     <div id={descId} className="space-y-0.5 text-xs">
       {issues.map((i, n) => i.code === 'missing_field'
         ? <p key={n} className="text-muted-foreground">Fill this in to finish the step.</p>
+        // A rule being built has gaps for a moment: say what is missing, without the red of a mistake.
+        : i.code === 'invalid_condition' && widget === 'condition' && typeof value !== 'string' ? <p key={n} className="text-muted-foreground">{issueText(i)}</p>
         : <p key={n} className={i.level === 'error' ? 'text-destructive' : 'text-amber-700 dark:text-amber-400'}>{issueText(i)}</p>)}
       {showDescription && <p className="text-muted-foreground">{schema.description}</p>}
     </div>
@@ -387,7 +389,7 @@ function TagsInput({ id, value, onChange, numeric, disabled, label }: { id: stri
       ))}
       <input id={id} value={draft} disabled={disabled} onChange={(e) => setDraft(e.target.value)} onBlur={add} aria-label={label}
         onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ',') { e.preventDefault(); add() } else if (e.key === 'Backspace' && !draft && value.length) onChange(value.slice(0, -1)) }}
-        placeholder={value.length ? '' : 'Type and press Enter'} className="h-7 min-w-24 flex-1 bg-transparent px-1 text-sm outline-none placeholder:text-muted-foreground" />
+        placeholder={value.length ? '' : 'Type and press Enter'} className="h-[1.625rem] min-w-24 flex-1 bg-transparent px-1 text-sm outline-none placeholder:text-muted-foreground" />
     </div>
   )
 }
@@ -434,8 +436,8 @@ export function issueText(i: { message: string; hint?: string; code?: string; pa
   return msg + hint
 }
 
-export function DurationInput({ id, value, onChange, placeholder, label, disabled, ...aria }: {
-  id: string; value: string; onChange: (v: string | undefined) => void; placeholder?: string; label: string; disabled?: boolean; 'aria-describedby'?: string; 'aria-invalid'?: boolean
+export function DurationInput({ id, value, onChange, placeholder, label, disabled, compact, ...aria }: {
+  id: string; value: string; onChange: (v: string | undefined) => void; placeholder?: string; label: string; disabled?: boolean; /** Number and unit only, over the full width (a rule). */ compact?: boolean; 'aria-describedby'?: string; 'aria-invalid'?: boolean
 }) {
   const parsed = parseDuration(value)
   const [unit, setUnit] = useState<DurationUnit>(parsed?.unit ?? parseDuration(placeholder)?.unit ?? 'D')
@@ -444,19 +446,19 @@ export function DurationInput({ id, value, onChange, placeholder, label, disable
   if (raw) return (
     <div className="flex gap-2">
       <Input id={id} {...aria} disabled={disabled} className="font-mono text-xs" value={value} placeholder={placeholder ?? 'P1D'} onChange={(e) => onChange(e.target.value || undefined)} />
-      {(!value || parseDuration(value)) && <Button type="button" size="sm" variant="ghost" onClick={() => setRaw(false)}>Simple</Button>}
+      {(!value || parseDuration(value)) && <Button type="button" variant="ghost" onClick={() => setRaw(false)}>Simple</Button>}
     </div>
   )
   return (
     <div className="flex gap-2">
-      <Input id={id} {...aria} disabled={disabled} type="number" inputMode="numeric" min={1} className="w-24" value={parsed ? String(parsed.n) : ''}
+      <Input id={id} {...aria} disabled={disabled} type="number" inputMode="numeric" min={1} className={compact ? 'w-16 shrink-0 bg-background' : 'w-24'} value={parsed ? String(parsed.n) : ''}
         placeholder={parseDuration(placeholder) ? String(parseDuration(placeholder)!.n) : undefined}
         onChange={(e) => onChange(e.target.value === '' || Number(e.target.value) < 1 ? undefined : formatDuration(Math.round(Number(e.target.value)), unit))} />
       <Select value={unit} onValueChange={(u) => { setUnit(u as DurationUnit); if (parsed) onChange(formatDuration(parsed.n, u as DurationUnit)) }} disabled={disabled}>
-        <SelectTrigger className="w-32" aria-label={`${label}: unit`}><SelectValue /></SelectTrigger>
+        <SelectTrigger className={compact ? 'min-w-0 flex-1 bg-background' : 'w-32'} aria-label={`${label}: unit`}><SelectValue /></SelectTrigger>
         <SelectContent>{UNITS.map((u) => <SelectItem key={u.id} value={u.id}>{u.label}</SelectItem>)}</SelectContent>
       </Select>
-      <Button type="button" size="sm" variant="ghost" className="text-xs text-muted-foreground" onClick={() => setRaw(true)} title="Type an ISO 8601 duration such as P1DT12H">ISO</Button>
+      {!compact && <Button type="button" variant="ghost" className="text-xs text-muted-foreground" onClick={() => setRaw(true)} title="Type an ISO 8601 duration such as P1DT12H">ISO</Button>}
       {!value && placeholder && <span className="self-center text-xs text-muted-foreground max-sm:hidden">Default {durationText(placeholder)}</span>}
     </div>
   )

@@ -45,8 +45,8 @@ export function NotificationsArea({ base, level, page, digestId, pathOf, tabless
   const screen = current === 'channels' ? <ChannelsPage base={base} />
     : current === 'digests' ? <DigestsSettings base={base} level={level} description={digests} openId={digestId} pagePath={pathOf('digests')} channelsTo={pathOf('channels')} project={project} members={members} />
     : current === 'log' ? <DeliveryLogPage base={base} />
-    : <RulesPage base={base} level={level} channelsTo={pathOf('channels')} description={<>
-        {rules} Rules of {related.map((r, i) => <span key={r.label}>{i > 0 && ' and '}{r.to ? <Link className={link} to={r.to}>{r.label}</Link> : r.label}</span>)} apply as well.
+    : <RulesPage base={base} level={level} channelsTo={pathOf('channels')} description={rules} note={<>
+        Rules of {related.map((r, i) => <span key={r.label}>{i > 0 && ' and '}{r.to ? <Link className={link} to={r.to}>{r.label}</Link> : r.label}</span>)} apply as well.
         {' '}Your own notifications are in <Link className={link} to="/account/notifications">Account › Notifications</Link>.
       </>} />
   return (

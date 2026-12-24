@@ -220,6 +220,11 @@ test('routes: the overview and usage need content:read; drafts need content:read
   const main = ov.json.sites.find((s: any) => s.site === 'main')
   assert.deepEqual(main.locations.map((l: any) => [l.name, l.menu?.id ?? null]), [['header', 'main-menu'], ['footer', null]])
   assert.equal(ov.json.maxDepth, 3)
+  // The page shows each location's items as a tree; an agent's overview stays short.
+  const header = main.locations.find((l: any) => l.name === 'header')
+  assert.ok(header.items.some((i: any) => i.label && Array.isArray(i.children)), JSON.stringify(header.items))
+  assert.deepEqual(main.locations.find((l: any) => l.name === 'footer').items, [])
+  assert.ok(ov.json.all.some((m: any) => m.id === 'main-menu' && m.locations.includes('header')))
   const use = await call('GET', `/plugins/menus/${pid}/usage/team`, { token: readToken })
   assert.deepEqual(use.json.menus.map((m: any) => m.id), ['main-menu'])
 })
@@ -236,6 +241,7 @@ test('MCP: menus_location and menus_overview are annotated read tools; a write-o
   const denied = await mcp(writeOnlyToken, 'menus_location', { location: 'header', site: 'main' })
   assert.ok(denied.error || denied.result?.isError, JSON.stringify(denied).slice(0, 300))
   const ov = await mcp(readToken, 'menus_overview', {})
+  assert.doesNotMatch(JSON.stringify(ov), /"items"|\\"items\\"/)
   assert.equal(JSON.parse(ov.result.content[0].text).sites.length, 2)
 })
 

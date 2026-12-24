@@ -69,8 +69,17 @@ test('notifications: add a signed webhook, send a test, preview the demo rule', 
     await expect(editor).toBeHidden()
     const rule = ((await (await api.get(`${base}/notification-rules`)).json()).rules as { name: string; enabled: boolean }[]).find((r) => r.name === 'Published posts to the team')!
     expect(rule.enabled).toBe(true)
-    // TES-853: an enabled rule's Status cell stays empty (no chip for the normal state).
-    await expect(settings.getByRole('row').filter({ hasText: 'Published posts to the team' }).getByTestId('rule-status')).toHaveCount(0)
+    // A rule says what it sends and where; TES-853: an enabled rule whose channel works has no chip.
+    const listed = page.getByTestId('notification-rules').locator('[data-rule]').filter({ hasText: 'Published posts to the team' })
+    await expect(listed.getByTestId('rule-what')).toHaveText('Published a document')
+    await expect(listed.getByTestId('rule-facts')).toContainText('Only Blog post')
+    await expect(listed.getByRole('switch', { name: 'Send “Published posts to the team”' })).toBeChecked()
+    await expect(listed.getByTestId('rule-status')).toHaveCount(0)
+    // A suggestion opens a new rule with its actions picked; closing it saves nothing.
+    await page.getByTestId('rule-suggestions').getByRole('button', { name: /New form answers/ }).click()
+    await expect(editor).toBeVisible()
+    await expect(editor.getByLabel('Name', { exact: true })).toHaveValue('New form answers')
+    await page.keyboard.press('Escape')
 
     // The delivery log has the test and the demo rule's sent delivery.
     await page.getByTestId('settings-tab-log').click()

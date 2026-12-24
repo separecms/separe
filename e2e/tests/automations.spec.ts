@@ -57,6 +57,9 @@ test('automations: values as chips, a rule, validate, test, turn on, trigger by 
   await expect(page.getByTestId('value-picker')).toBeVisible()
   await page.locator('[data-testid="value-picker"] [data-value-expr="$trigger.document.name"]').click()
   await expect(dialog.getByTestId('rule-field')).toContainText('Name')
+  // The parts of a rule are one row of equal height.
+  const heights = await dialog.locator('[data-rule]').evaluate((row) => ['[data-testid="rule-field"]', '[data-testid="rule-op"]', '[data-rule-value] > *'].map((q) => row.querySelector(q)!.getBoundingClientRect().height))
+  expect(new Set(heights).size, heights.join(', ')).toBe(1)
   await dialog.getByTestId('rule-op').click()
   await page.getByRole('option', { name: 'is not empty', exact: true }).click()
   await dialog.getByTestId('step-done').click()
@@ -349,4 +352,28 @@ test('automations: the input of an AI step is text with values; expressions and 
   expect(steps[0].with.input).toBe('About {{ $trigger.document.name }}')
   expect(steps[1].with.input).toEqual({ expr: 'upper($trigger.document.name)' })
   expect(steps[2].with.input).toEqual(data)
+})
+
+test('automations: known choices in a rule, what happens next, and a value put in from the list', async ({ page }) => {
+  await page.goto(studio('/automations/review-before-publishing'))
+  // An approval's answers are choices; both ways the run can go are under the rules.
+  let dialog = await openNode(page, 'approved')
+  await expect(dialog.getByTestId('rule-field')).toContainText('Decision')
+  await expect(dialog.getByTestId('rule-choice')).toHaveText('Approved')
+  await dialog.getByTestId('rule-choice').click()
+  await expect(page.getByRole('option', { name: 'Rejected' })).toBeVisible()
+  await page.keyboard.press('Escape')
+  await expect(dialog.locator('[data-next="then"]')).toContainText('Publish the post')
+  await expect(dialog.locator('[data-next="else"]')).toContainText('the run goes on')
+  await dialog.getByTestId('step-done').click()
+  // The list next to the form writes to the field a person was in last. Nothing is saved.
+  dialog = await openNode(page, 'review')
+  const details = dialog.locator('[data-field="with.description"] [data-value-text]')
+  await details.click()
+  await page.keyboard.type('Slug: ')
+  const values = dialog.getByTestId('values-panel')
+  await expect(values).toContainText('put it in Details')
+  await values.locator('[data-panel-value="$trigger.document.slug"]').click()
+  await expect(details.locator('[data-expr="$trigger.document.slug"]')).toBeVisible()
+  await expect(details).toContainText('Slug: ')
 })

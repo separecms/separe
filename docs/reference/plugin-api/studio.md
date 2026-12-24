@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-23
+updated: 2026-12-24
 ---
 
 # Plugin API: Studio plugins
@@ -658,7 +658,7 @@ documentViews: [{
 
 **Dates** in the person's date format and time zone: `ago` ("5 minutes ago"), `fullDate` and `shortDate` ("Dec 8", with the year when it is not this year; `{ time: true }` adds the time). A calendar day (`"2026-12-08"`) stays that day in every time zone.
 
-**Icons**: `icons.Rocket` and the rest of the set, among them `Wand`, `Code`, `Megaphone`, `Quote`, `Table`, `Video`, `Youtube`, `History`, `MinusCircle`, `ArrowUp`, `ArrowDown`, `GripVertical`, `Pin`, `PinOff`, `EyeOff`, `MoreHorizontal`, `Building2`, `Mail`, `Scale`, `Type`, `Server`, `Lock`, `TrendingUp`, `TrendingDown`, `RotateCcw`, `BookOpen`, `Menu`, `ListTree`, `IndentIncrease`, `IndentDecrease` and `PanelTop`. Anywhere an `icon` is accepted, you can pass the name (`'Rocket'`).
+**Icons**: `icons.Rocket` and the rest of the set, among them `Wand`, `Code`, `Megaphone`, `Quote`, `Table`, `Video`, `Youtube`, `History`, `MinusCircle`, `ArrowUp`, `ArrowDown`, `GripVertical`, `Pin`, `PinOff`, `EyeOff`, `MoreHorizontal`, `Building2`, `Mail`, `Scale`, `Type`, `Server`, `Lock`, `TrendingUp`, `TrendingDown`, `RotateCcw`, `BookOpen`, `Menu`, `ListTree`, `IndentIncrease`, `IndentDecrease`, `PanelTop`, `Maximize2`, `Download` and `ImageOff`. Anywhere an `icon` is accepted, you can pass the name (`'Rocket'`).
 
 **UI** (shadcn/ui):
 

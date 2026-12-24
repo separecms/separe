@@ -283,6 +283,8 @@ test('a document without a title shows the name of the website, never its id', a
   assert.equal(i.alt, 'Coffee Co')
   const p = (await preview('untitled', '&json=1')).json
   assert.equal(p.plan.values.title, 'Coffee Co')
+  assert.equal(p.plan.photo, null)
+  assert.match(JSON.stringify((await preview('plain', '&json=1')).json.plan.photo), /image-/, 'the original photo of the card')
   assert.deepEqual(p.notes.map((n: any) => [n.path, n.code]), [['title', 'no_title']])
 })
 

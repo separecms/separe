@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-22
+updated: 2026-12-24
 ---
 
 # Set up notifications
@@ -30,6 +30,10 @@ A rule says what is sent.
 5. Under **Send to**, tick your channel.
 6. Click **Preview** at the bottom to see what the rule would have sent.
 7. Click **Create rule**.
+
+Under the list are **Suggested rules**, for example for new form answers. Click one and its **When** is already filled in.
+
+The switch next to a rule turns it off for a while.
 
 ## Too many messages?
 

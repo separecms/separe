@@ -26,12 +26,12 @@ This example tells the editors about big quote requests.
 1. Click **New automation** and write a **Name**.
 2. Under **What starts it**, choose **A form is submitted**. Click **Create**.
 3. Click the first box. Choose the **Form**.
-4. Under **Only start when…**, click **Add a rule**. Choose **Budget**, how to compare, and the value. Click **Done**.
+4. Under **Only start when…**, click **Add a rule**. A rule reads from left to right: choose **Budget**, how to compare, and the value. Click **Done**.
 5. Click **Add step** and choose **Notify people in the Studio**.
-6. Choose who gets it. Write the **Title**. To put in the name of the company, click the button with the curly brackets in the field and choose **Company**.
+6. Choose who gets it. Write the **Title**. To put in the name of the company, click **Company** in the list on the right side.
 7. Click **Done**, then **Save**.
 
-Need two different ways? Add the step **If / else**. It checks a rule and has one path for yes and one for no.
+Need two different ways? Add the step **If / else**. It checks a rule and has one path when it is true and one for the rest. The window shows the steps of both.
 
 A number at the top, such as "1 problem", means something is missing. Click it to go there.
 

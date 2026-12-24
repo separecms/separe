@@ -1,14 +1,15 @@
 // Menus Studio module: the tree editor of a menu's items (drag between levels, keyboard moves, an item editor built
 // from the core inputs), the locations picker with the menus that compete for a location, an "In menu" badge on pages
-// that a menu links to, and the Menus page (every site's locations, the menu each shows, items that need attention).
+// that a menu links to, and the Menus page (overview.js).
 // Plain browser ES module: React and the Studio API come from the Studio's import map, so there is no build step.
 import { createElement as h, Fragment, useMemo, useState } from 'react'
 import {
-  Alert, AlertDescription, AlertTitle, Badge, Button, Card, CardContent, CardDescription, CardHeader, CardTitle, Checkbox, DropdownMenu, DropdownMenuContent,
-  DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger, EmptyState, ErrorState, Kbd, Label, Link, PageHeader, Skeleton, SortableTree,
+  Badge, Button, Card, CardContent, CardHeader, CardTitle, Checkbox, DropdownMenu, DropdownMenuContent,
+  DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger, EmptyState, Kbd, Label, Link, SortableTree,
   Tooltip, TooltipContent, TooltipTrigger, api, cn, defineStudioPlugin, icons, useDocument, usePluginApi, usePluginOptions, useProject, useQuery, useSettingsPath,
 } from '@separecms/studio'
 import { countItems, depthOf, findItem, labelText, linkSummary, locationsFor, maxDepthOf, moveItem, pickMenu, updateItem, walkItems } from './lib/menus.js'
+import { MenusTool } from './overview.js'
 
 const NAME = 'menus'
 const newKey = () => Math.random().toString(36).slice(2, 12)
@@ -249,55 +250,6 @@ function useInMenusBadge({ id }) {
     label: menus.length === 1 ? 'In a menu' : `In ${menus.length} menus`, tone: 'default',
     title: `Linked from ${names}. Unpublishing or deleting this page takes it out of ${menus.length === 1 ? 'that menu' : 'those menus'} on the website, and the menu shows a notice.`,
   }
-}
-
-// ---------------------------------------------------------------- the Menus page
-
-function MenusTool() {
-  const plugin = usePluginApi(NAME)
-  const { pid, ds, to, project } = useProject()
-  const settingsPath = useSettingsPath(NAME)
-  const q = useQuery({ queryKey: ['plugin', NAME, pid, ds, 'overview'], queryFn: () => plugin.get('/locations') })
-  const multi = (project?.settings?.sites ?? []).length > 1
-  const open = (id) => to('content', 'menu', id)
-  const siteName = (id) => (project?.settings?.sites ?? []).find((x) => x.id === id)?.name || id
-  const header = h(PageHeader, {
-    title: 'Menus', icon: icons.Menu,
-    description: 'The menu locations your website renders, the menu each one shows, and the items that need attention.',
-    actions: h('div', { className: 'flex gap-2' },
-      h(Button, { variant: 'outline', size: 'sm', asChild: true }, h(Link, { to: to('content', 'menu') }, h(icons.Menu, { className: 'size-4' }), 'All menus')),
-      settingsPath ? h(Button, { variant: 'outline', size: 'sm', asChild: true }, h(Link, { to: settingsPath, 'data-testid': 'tool-settings' }, h(icons.Settings, { className: 'size-4' }), 'Locations')) : null),
-  })
-  let body
-  if (q.isLoading) body = h('div', { className: 'space-y-3' }, h(Skeleton, { className: 'h-40 w-full' }), h(Skeleton, { className: 'h-40 w-full' }))
-  else if (q.error) body = h(ErrorState, { error: q.error, onRetry: () => q.refetch() })
-  else {
-    const d = q.data
-    body = h('div', { className: 'space-y-4' },
-      d.menus === 0 ? h(EmptyState, { icon: icons.Menu, title: 'No menus yet', variant: 'card', action: h(Button, { size: 'sm', asChild: true }, h(Link, { to: to('content', 'menu') }, h(icons.Plus, { className: 'size-4' }), 'Create a menu')) },
-        'Create a menu in Content › Menus, add its items and pick the locations it shows in.') : null,
-      d.sites.map((s) => h(Card, { key: s.site ?? 'all', 'data-testid': 'menus-site' },
-        h(CardHeader, null,
-          h(CardTitle, null, s.site && multi ? siteName(s.site) : 'Locations'),
-          h(CardDescription, null, `Labels and URLs as in ${s.language}.`)),
-        h(CardContent, { className: 'space-y-2' },
-          s.locations.length === 0 ? h(EmptyState, { icon: icons.PanelTop, title: 'No locations', size: 'compact' }, 'This site declares no menu locations.') : null,
-          s.locations.map((l) => h('div', { key: l.name, className: 'rounded-md border p-3', 'data-testid': 'menus-location' },
-            h('div', { className: 'flex flex-wrap items-center gap-2' },
-              h('span', { className: 'font-medium' }, l.title), h('code', { className: 'text-xs text-muted-foreground' }, l.name),
-              h('span', { className: 'ml-auto text-sm' }, l.menu
-                ? h(Link, { to: open(l.menu.id), className: 'font-medium hover:underline' }, l.menu.title || l.menu.id)
-                : h('span', { className: 'text-muted-foreground' }, 'No menu'))),
-            'draft' in l ? h('p', { className: 'mt-1 text-xs text-muted-foreground' }, l.draft ? ['After publishing: ', h(Link, { key: 'l', to: open(l.draft.id), className: 'underline underline-offset-2' }, l.draft.title || l.draft.id)] : 'After publishing: no menu') : null,
-            l.others.length ? h('p', { className: 'mt-1 text-xs text-amber-700 dark:text-amber-400' }, `Also claimed by ${l.others.map((o) => o.title || o.id).join(', ')}: the newest shows. Limit one to fewer sites or remove the location from the others.`) : null,
-            l.issues.length ? h('ul', { className: 'mt-2 space-y-1' }, l.issues.map((i) => h('li', { key: i.key, className: 'flex items-start gap-1.5 text-xs text-amber-700 dark:text-amber-400' }, h(icons.AlertTriangle, { className: 'mt-px size-3.5 shrink-0' }), i.message))) : null))))),
-      d.unassigned.length || d.undeclared.length ? h(Alert, null, h(icons.Info),
-        h(AlertTitle, null, 'Menus that show nowhere'),
-        h(AlertDescription, null,
-          d.unassigned.length ? h('p', null, 'Without a location: ', d.unassigned.map((m, i) => h(Fragment, { key: m.id }, i ? ', ' : '', h(Link, { to: open(m.id), className: 'underline underline-offset-2' }, m.title || m.id)))) : null,
-          d.undeclared.length ? h('p', null, `Locations no site declares: ${d.undeclared.join(', ')}.`) : null)) : null)
-  }
-  return h('div', { className: 'mx-auto w-full max-w-[110rem] space-y-6 px-4 py-6 sm:px-6 sm:py-8' }, header, body)
 }
 
 export default defineStudioPlugin({

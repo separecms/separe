@@ -6,6 +6,7 @@ import { test, expect, createDoc, openDoc, studio, uid, seeded, PID } from '../s
 const noOverflow = async (page: Page) => expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBeLessThanOrEqual(0)
 const loaded = async (img: Locator) => {
   await expect(img).toBeVisible()
+  await img.scrollIntoViewIfNeeded() // pictures below the fold load when they come into view
   await expect.poll(() => img.evaluate((el: HTMLImageElement) => el.complete && el.naturalWidth), { timeout: 20_000 }).toBe(1200)
 }
 const base = `/plugins/seo/${PID}`
@@ -297,14 +298,16 @@ test('the Share image tab: the card, a picture of its own and back, a new addres
   const facebook = view.getByRole('figure', { name: 'Facebook and LinkedIn card preview' })
   await loaded(facebook.getByRole('img'))
   await expect(view.getByTestId('og-picture-state')).toHaveText('This is what networks get now.')
-  await expect(view.getByTestId('og-picture')).toContainText('Template: Demo brand, set in the schema.')
-  await view.getByRole('button', { name: 'Where the texts on the card come from' }).click()
-  await expect(view.getByRole('cell', { name: title, exact: true })).toBeVisible()
-  await expect(view.getByRole('cell', { name: 'The name of the type' })).toBeVisible()
-  // Chat apps show a small square.
-  await view.getByRole('radio', { name: 'Chat apps' }).click()
+  // The whole picture, with what a person does with it.
+  await loaded(view.getByTestId('og-whole-image'))
+  await expect(view.getByTestId('og-picture-size')).toContainText('1200 × 630')
+  await expect(view.getByRole('link', { name: 'Open full size' })).toBeVisible()
+  await expect(view.getByTestId('og-picture')).toContainText('Demo brand')
+  await expect(view.getByTestId('og-texts')).toContainText(title)
+  await expect(view.getByTestId('og-texts')).toContainText('The name of the type')
+  // Every network at once; chat apps show a small square.
+  await expect(view.getByRole('figure', { name: 'X card preview' })).toBeVisible()
   await expect(view.getByRole('figure', { name: 'Chat app card preview' })).toBeVisible()
-  await view.getByRole('radio', { name: 'Facebook, LinkedIn' }).click()
   // A new address for the same picture.
   const card = await facebook.getByRole('img').getAttribute('src')
   await view.getByRole('button', { name: 'Redraw', exact: true }).click()
@@ -336,9 +339,7 @@ test('what networks show: both document tabs show the picture of the metadata, a
   await loaded(facebook.getByRole('img'))
   await expect(page.getByTestId('og-notes')).toContainText('🚀')
   await noOverflow(page)
-  await networks.getByRole('radio', { name: 'X', exact: true }).click()
   await expect(networks.getByRole('figure', { name: 'X card preview' })).toHaveAttribute('data-picture', 'card')
-  await networks.getByRole('radio', { name: 'Facebook, LinkedIn' }).click()
   const shown = await facebook.getByRole('img').getAttribute('src')
   await page.getByRole('tab', { name: 'SEO analysis' }).click()
   const analysis = page.getByRole('figure', { name: 'Facebook and LinkedIn card preview' })

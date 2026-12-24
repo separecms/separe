@@ -2,8 +2,8 @@
 // built from its schema's form hints: the everyday fields first, "More options" for the rest (what happens on failure,
 // retries, skipping it, its id, expressions). On the right: what the step does, the values it can use, and its result
 // in the last test. A validation issue focuses its field here.
-import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
-import { AlertCircle, ChevronDown, CopyPlus, Eye, EyeOff, KeyRound, Loader2, Plus, Trash2, TriangleAlert, X } from 'lucide-react'
+import { Fragment, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { AlertCircle, Check, ChevronDown, ChevronRight, CopyPlus, Eye, EyeOff, KeyRound, Loader2, Plus, Trash2, TriangleAlert, X } from 'lucide-react'
 import { useProject } from '@/lib/project'
 import { fullDate } from '@/lib/time'
 import { automationsApi, summarizeTrigger, type Step, type Trigger, type TriggerType, type TriggerTypeMeta } from '@/lib/automations'
@@ -29,7 +29,7 @@ import { addBranch, branchesOf, duplicateStep, hasBranchList, removeBranch, rena
 import { groupOf, stepIcon, triggerIcon, TRIGGER_CATEGORIES } from './meta'
 import { StepStatusIcon, ConditionWhy } from './RunViews'
 import { HookKeyDialog, type OnceSecrets } from './HookKeyDialog'
-import { ValuesCtx, useValueCatalog } from './values-ui'
+import { ValuesPanel, ValuesProvider, useValueCatalog } from './values-ui'
 import { ConditionWidget } from './Widgets'
 
 /** The dialog of the selected node: the trigger or a step. */
@@ -40,7 +40,7 @@ export function NodeDialog() {
   const open = node === TRIGGER || !!step
   return (
     <Dialog open={open} onOpenChange={(o) => { if (!o) b.select(null) }}>
-      <DialogContent showCloseButton={false} className="flex h-[min(52rem,calc(100svh-3rem))] flex-col gap-0 overflow-hidden p-0 sm:max-w-5xl"
+      <DialogContent showCloseButton={false} className="flex h-[min(48rem,calc(100svh-3rem))] flex-col gap-0 overflow-hidden p-0 sm:max-w-6xl"
         data-testid="step-dialog" data-node={node ?? undefined} aria-describedby={undefined}
         // The dialog itself takes focus (Tab goes on to the name and the fields): a focused, selected name looks like it wants retyping.
         onOpenAutoFocus={(e) => { e.preventDefault(); (e.currentTarget as HTMLElement).focus() }}>
@@ -102,7 +102,7 @@ function Shell({ icon, cls, title, subtitle, issues, children, aside, footer }: 
         <div className="min-w-0 flex-1 space-y-1">{title}<DialogDescription className="truncate">{subtitle}</DialogDescription></div>
         <DialogClose asChild><Button variant="ghost" size="icon-sm" aria-label="Close" data-testid="close-step-dialog"><X /></Button></DialogClose>
       </header>
-      <div className="grid min-h-0 flex-1 grid-cols-[minmax(0,1fr)_18rem]">
+      <div className="grid min-h-0 flex-1 grid-cols-[minmax(0,1fr)_20rem]">
         <div className="min-h-0 space-y-6 overflow-y-auto px-6 py-5">{issues}{children}</div>
         <aside className="min-h-0 space-y-5 overflow-y-auto border-l bg-muted/20 px-5 py-5 text-sm">{aside}</aside>
       </div>
@@ -121,18 +121,6 @@ function MoreOptions({ open, onOpenChange, children }: { open: boolean; onOpenCh
       </CollapsibleTrigger>
       <CollapsibleContent><div className="space-y-5 border-t px-4 py-4">{children}</div></CollapsibleContent>
     </Collapsible>
-  )
-}
-
-/** The values a form can use, as a short list (the full list opens from every text field). */
-function ValuesHelp({ groups }: { groups: { id: string; title: string; entries: { expr: string }[] }[] }) {
-  const shown = groups.filter((g) => g.entries.length && g.id !== 'run')
-  return (
-    <section className="space-y-2">
-      <h3 className="text-xs font-semibold tracking-wide text-muted-foreground uppercase">Values you can use</h3>
-      <p className="text-muted-foreground">In a text field, type <kbd className="rounded border bg-background px-1 font-mono text-[11px]">{'{{'}</kbd> or click its value button to insert:</p>
-      <ul className="space-y-1">{shown.map((g) => <li key={g.id} className="truncate">{g.title.replace(/^(When|From|Each item of): /, '')}<span className="text-muted-foreground"> · {g.entries.length}</span></li>)}</ul>
-    </section>
   )
 }
 
@@ -176,13 +164,12 @@ function TriggerEditor() {
   else if (hasCondition(filter)) scheduleRules.current = true
   const showFilter = t.type !== 'schedule' || scheduleRules.current
   return (
-    <ValuesCtx.Provider value={groups}>
+    <ValuesProvider groups={groups}>
       <Shell icon={<Icon className="size-5" />} cls="bg-primary/10 text-primary"
         title={<DialogTitle className="text-lg">When this happens</DialogTitle>} subtitle={words}
         issues={<NodeIssues node={TRIGGER} />}
         aside={<>
-          <section className="space-y-1.5"><h3 className="text-xs font-semibold tracking-wide text-muted-foreground uppercase">About</h3><p>{meta?.summary ?? meta?.description}</p></section>
-          <ValuesHelp groups={groups} />
+                    <ValuesPanel run={b.testRun} />
           {t.type === 'schedule' && b.extras.nextFireAt && <p className="text-muted-foreground">Next run <TimeAgo date={b.extras.nextFireAt} /> ({fullDate(b.extras.nextFireAt)}).</p>}
         </>}
         footer={<><span className="text-xs text-muted-foreground">Changes apply to the draft; save to keep them.</span><Button className="ml-auto" onClick={() => b.select(null)} data-testid="step-done">Done</Button></>}>
@@ -217,7 +204,7 @@ function TriggerEditor() {
           </>
         )}
       </Shell>
-    </ValuesCtx.Provider>
+    </ValuesProvider>
   )
 }
 
@@ -300,24 +287,24 @@ function StepEditor({ step }: { step: Step }) {
   const value = (step.with ?? {}) as Record<string, unknown>
   const onWith = (v: Record<string, unknown>) => set({ with: Object.keys(v).length ? v as Step['with'] : undefined })
   return (
-    <ValuesCtx.Provider value={groups}>
+    <ValuesProvider groups={groups}>
       <Shell icon={<Icon className="size-5" />} cls={g.cls}
         title={<>
           <DialogTitle className="sr-only">{step.title || meta?.title || step.type}</DialogTitle>
           <Input value={step.title ?? ''} placeholder={meta?.title ?? 'Step name'} onChange={(e) => set({ title: e.target.value || undefined })} disabled={!b.canWrite}
             aria-label="Step name" id={fieldDomId(step.id, 'title')} data-testid="step-title"
-            className="h-8 border-transparent px-1.5 text-lg font-semibold shadow-none hover:border-input focus-visible:border-ring dark:bg-transparent" />
+            className="h-8 border-transparent px-1.5 text-lg font-semibold shadow-none md:text-lg hover:border-input focus-visible:border-ring dark:bg-transparent" />
         </>}
         subtitle={<span className="px-1.5">{!meta ? 'Unknown step type' : step.title && step.title !== meta.title ? meta.title : stepSummary(meta) ?? ''}{step.disabled ? ' · skipped in runs' : ''}</span>}
         issues={<NodeIssues node={step.id} />}
         aside={<>
           <section className="space-y-1.5">
-            <h3 className="text-xs font-semibold tracking-wide text-muted-foreground uppercase">What it does</h3>
-            <p>{stepSummary(meta) ?? meta?.description ?? 'This step type is not registered.'}</p>
+            <h3 className="font-medium">What it does</h3>
+            <p className="text-muted-foreground">{stepSummary(meta) ?? meta?.description ?? 'This step type is not registered.'}</p>
             {meta && meta.sideEffect !== 'none' && <p className="text-xs text-muted-foreground">{meta.sideEffect === 'external' ? 'It reaches people or other services. Tests skip it unless you tick it.' : 'It changes content. Tests simulate it unless you tick it.'}</p>}
           </section>
-          <ValuesHelp groups={groups} />
           {testStep.length > 0 && <LastTest steps={testStep} meta={meta} />}
+          <ValuesPanel run={b.testRun} />
         </>}
         footer={b.canWrite ? <>
           <Button size="sm" variant="ghost" className="text-destructive hover:text-destructive" onClick={() => { b.select(null); b.removeStep(step.id) }} data-testid="delete-step"><Trash2 />Delete</Button>
@@ -328,6 +315,7 @@ function StepEditor({ step }: { step: Step }) {
         {meta && withSchema ? (
           <SchemaFields schema={withSchema} value={value} onChange={onWith} ctx={ctx} part="basic" />
         ) : <p className="text-sm text-destructive">This step type is not registered{step.type.startsWith('plugin:') ? '; turn its plugin on in Settings › Modules & plugins' : ''}. Edit it as JSON (⋯ › Edit as JSON) or delete it.</p>}
+        {step.type === 'if' && <NextSteps step={step} />}
         {step.type === 'switch' && <SwitchCases step={step} />}
         {hasBranchList(step, meta) && <ParallelBranches step={step} />}
         <MoreOptions open={more} onOpenChange={setMore}>
@@ -337,7 +325,7 @@ function StepEditor({ step }: { step: Step }) {
           <ExpressionsSwitch on={expressions} onChange={setExpressions} />
         </MoreOptions>
       </Shell>
-    </ValuesCtx.Provider>
+    </ValuesProvider>
   )
 }
 
@@ -346,7 +334,7 @@ function LastTest({ steps, meta }: { steps: NonNullable<ReturnType<typeof useBui
   const out = last.output as { explain?: unknown } | undefined
   return (
     <section className="space-y-2" data-testid="step-last-test">
-      <h3 className="flex items-center gap-1.5 text-xs font-semibold tracking-wide text-muted-foreground uppercase"><StepStatusIcon status={last.status} className="[&_svg]:size-3.5" />In the last test</h3>
+      <h3 className="flex items-center gap-1.5 font-medium"><StepStatusIcon status={last.status} className="[&_svg]:size-3.5" />In the last test</h3>
       {steps.length > 1 && <p className="text-xs text-muted-foreground">Ran {steps.length} times (once per item); the last one:</p>}
       {last.error && <ActionError error={last.error} />}
       {last.dryRun && last.dryRun !== 'ran' && <p className="text-xs text-muted-foreground">{last.dryRun === 'skipped' ? 'Not sent: tests skip it. The result is an example.' : 'Simulated: nothing changed.'}</p>}
@@ -420,6 +408,33 @@ function FlowSettings({ step }: { step: Step }) {
         <Input id={fid('timeoutSeconds')} type="number" min={1} inputMode="numeric" placeholder="The default" value={step.timeoutSeconds ?? ''} disabled={!b.canWrite} onChange={(e) => set({ timeoutSeconds: e.target.value === '' ? undefined : Number(e.target.value) })} />
       </div>
     </div>
+  )
+}
+
+/** If / else: where the run goes each way, so the rules and what they lead to read as one sentence. */
+function NextSteps({ step }: { step: Step }) {
+  const b = useBuilder()
+  const branches = branchesOf(step, b.metas.get(step.type))
+  const nameOf = (id: string) => { const s = b.def.steps.find((x) => x.id === id); return s ? s.title || b.metas.get(s.type)?.title || id : id }
+  return (
+    <section className="space-y-1.5" data-testid="next-steps" aria-labelledby={`${step.id}-next-title`}>
+      <h3 id={`${step.id}-next-title`} className="text-sm font-medium">What happens next</h3>
+      <ul className="divide-y rounded-xl border bg-card">
+        {branches.map((br) => {
+          const yes = br.key === 'then'
+          return (
+            <li key={br.key} className="flex min-h-12 items-center gap-3 px-3 py-1.5 text-sm" data-next={br.key}>
+              <span className="flex w-28 shrink-0 items-center gap-2 font-medium">{yes ? <Check className="size-4 text-emerald-600 dark:text-emerald-400" aria-hidden /> : <X className="size-4 text-muted-foreground" aria-hidden />}{yes ? 'If true' : 'Otherwise'}</span>
+              <span className="flex min-w-0 flex-1 flex-wrap items-center gap-1">
+                {br.ids.length ? br.ids.map((id, i) => <Fragment key={id}>{i > 0 && <ChevronRight className="size-3.5 text-muted-foreground" aria-hidden />}<Button type="button" size="sm" variant="ghost" className="max-w-56 px-2 font-normal" onClick={() => b.select(id)}><span className="truncate">{nameOf(id)}</span></Button></Fragment>)
+                  : <span className="px-2 text-muted-foreground">No steps: the run goes on</span>}
+              </span>
+              {b.canWrite && <Button type="button" size="sm" variant="ghost" className="text-muted-foreground" aria-label={`Add a step to “${yes ? 'If true' : 'Otherwise'}”`} onClick={() => b.addStep({ branch: { parent: step.id, key: br.key } })}><Plus />Add a step</Button>}
+            </li>
+          )
+        })}
+      </ul>
+    </section>
   )
 }
 

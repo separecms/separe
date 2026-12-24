@@ -4,11 +4,12 @@
 import { Fragment, useMemo, useState, type ReactNode } from 'react'
 import { useNavigate } from 'react-router'
 import { useQuery } from '@tanstack/react-query'
-import { BellRing, Loader2, MoreHorizontal, Pencil, Play, Plus, Power, Trash2, X } from 'lucide-react'
+import { BellRing, ClipboardCheck, DatabaseBackup, Filter, Gauge, Globe, Inbox, Loader2, Lock, Moon, MoreHorizontal, Pencil, Play, Plus, Server, ShieldAlert, Timer, Trash2, Users, Workflow, X, type LucideIcon } from 'lucide-react'
 import { toast } from 'sonner'
 import { api } from '@/lib/api'
 import { toastError } from '@/lib/toast'
 import { cn } from '@/lib/utils'
+import { useOptionalProject } from '@/lib/project'
 import { fullDate, browserZone } from '@/lib/time'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -24,9 +25,8 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { Sheet, SheetContent, SheetDescription, SheetFooter, SheetHeader, SheetTitle } from '@/components/ui/sheet'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import { ActionError, CodeBlock, EmptyState, ErrorState } from '@/components/app/common'
-import { DataTable, type Column } from '@/components/app/data-table'
 import { DateTimeInput } from '@/components/app/DateTimeInput'
-import { StatusChip, type StatusInfo } from '@/components/app/ToneBadge'
+import { StatusChip } from '@/components/app/ToneBadge'
 import { TimeAgo } from '@/components/app/TimeAgo'
 import { confirmDialog } from '@/components/app/confirm'
 import { SearchField } from '@/components/app/SearchField'
@@ -35,59 +35,185 @@ import { channelKind } from './kinds'
 import { CHANNEL_STATUS, kindLabel, useChannels, useRefresh, useRules, type Catalog, type Channel, type Message, type Preview, type Quiet, type Rule } from './api'
 import { FailingChannels } from './ChannelsPage'
 
-/** TES-853: a rule shows only what is not normal (TES-824): Off or Failing, no chip while it is on. */
-const RULE_STATUS: Record<string, StatusInfo> = { on: null, failing: { label: 'Failing', tone: 'warn' }, off: { label: 'Off', tone: 'muted' } }
-const BATCH: { value: string; label: string }[] = [{ value: '0', label: 'Each entry on its own' }, { value: '60', label: 'Collect for 1 minute' }, { value: '300', label: 'Collect for 5 minutes' }, { value: '900', label: 'Collect for 15 minutes' }, { value: '3600', label: 'Collect for 1 hour' }]
+const BATCH = [0, 60, 300, 900, 3600]
 
 /** The rules of a level: which activity goes to which channel. */
-export function RulesPage({ base, level, description, channelsTo }: { base: string; level: NotificationLevel; description: ReactNode; /** The Channels page. */ channelsTo: string }) {
+export function RulesPage({ base, level, description, note, channelsTo }: { base: string; level: NotificationLevel; description: ReactNode; /** Which other rules apply as well, under the list. */ note: ReactNode; /** The Channels page. */ channelsTo: string }) {
   const navigate = useNavigate()
   const refresh = useRefresh(base)
   const pause = usePause(base, 'rules')
   const rules = useRules(base), channelsQ = useChannels(base)
   const channels = channelsQ.data?.channels
+  const list = rules.data?.rules
   const canManage = rules.data?.canManage ?? false
-  const [editing, setEditing] = useState<Rule | 'new' | null>(null)
+  const [editing, setEditing] = useState<{ rule: Rule | null; start?: Suggestion } | null>(null)
   const catalog = useCatalog(base)
-  const toggle = async (r: Rule) => {
-    try { await api(`${base}/notification-rules/${r.id}`, { method: 'PATCH', body: { enabled: !r.enabled } }); toast.success(r.enabled ? 'Rule off' : 'Rule on', { description: r.name }); refresh() } catch (e) { toastError(e) }
-  }
   const remove = async (r: Rule) => {
     if (!(await confirmDialog({ title: `Delete the rule “${r.name}”?`, description: 'Its channels stay. Turn the rule off instead to keep it for later.', confirmLabel: 'Delete rule', destructive: true }))) return
     try { await api(`${base}/notification-rules/${r.id}`, { method: 'DELETE' }); toast.success('Rule deleted', { description: r.name }); refresh() } catch (e) { toastError(e) }
   }
-  const columns: Column<Rule>[] = [
-    { id: 'name', header: 'Name', primary: true, cell: (r) => <span className="font-medium">{r.name}</span> },
-    { id: 'what', header: 'What it sends', cell: (r) => <ActionBadges actions={r.filters.action ?? []} catalog={catalog.data} /> },
-    { id: 'to', header: 'To', cell: (r) => r.channels.length ? <span className="text-sm">{r.channels.map((c) => c.name).join(', ')}</span> : <span className="text-sm text-destructive">No channel</span> },
-    { id: 'status', header: 'Status', cell: (r) => <StatusChip status={!r.enabled ? 'off' : r.channels.some((c) => c.state === 'paused' || c.state === 'failing') ? 'failing' : 'on'} map={RULE_STATUS} data-testid="rule-status" /> },
-    { id: 'last', header: 'Last sent', showFrom: 'md', className: 'whitespace-nowrap text-muted-foreground', cell: (r) => (r.lastMatchedAt ? <TimeAgo date={r.lastMatchedAt} /> : 'Never') },
-    { id: 'menu', header: <span className="sr-only">Actions</span>, width: '3rem', cell: (r) => canManage && (
-      <DropdownMenu>
-        <DropdownMenuTrigger asChild><Button variant="ghost" size="icon-sm" aria-label={`Actions for ${r.name}`} onClick={(e) => e.stopPropagation()}><MoreHorizontal /></Button></DropdownMenuTrigger>
-        <DropdownMenuContent align="end" onClick={(e) => e.stopPropagation()}>
-          <DropdownMenuItem onSelect={() => setEditing(r)}><Pencil />Edit</DropdownMenuItem>
-          <DropdownMenuItem onSelect={() => void toggle(r)}><Power />{r.enabled ? 'Turn off' : 'Turn on'}</DropdownMenuItem>
-          <DropdownMenuSeparator />
-          <DropdownMenuItem variant="destructive" onSelect={() => void remove(r)}><Trash2 />Delete</DropdownMenuItem>
-        </DropdownMenuContent>
-      </DropdownMenu>
-    ) },
-  ]
   const noChannels = channels && channels.length === 0
+  const paused = !!pause.state?.effective
   return (
     <div className="space-y-6" data-testid="notification-rules-page" data-level={level}>
       <PageHeader title="Notification rules" description={description}
-        actions={canManage && (rules.data?.rules.length ?? 0) > 0 ? <><PauseButton control={pause} /><Button onClick={() => setEditing('new')} disabled={noChannels} data-testid="notifications-new-rule"><Plus />New rule</Button></> : null} />
+        actions={canManage && (list?.length ?? 0) > 0 ? <><PauseButton control={pause} /><Button onClick={() => setEditing({ rule: null })} disabled={noChannels} data-testid="notifications-new-rule"><Plus />New rule</Button></> : null} />
       <PauseNotice control={pause} level={level} />
       <FailingChannels channels={channels} channelsTo={channelsTo} />
-      <DataTable label="Notification rules" columns={columns} rows={rules.data?.rules} rowKey={(r) => r.id} loading={rules.isLoading} error={rules.error} onRetry={() => rules.refetch()} maxHeight={null}
-        onRowClick={canManage ? (r) => setEditing(r) : undefined} rowLabel={(r) => `Edit the rule ${r.name}`} rowProps={(r) => ({ 'data-rule': r.id })} itemLabel="rules" hidePager testId="notification-rules"
-        empty={noChannels
+      {rules.error ? <ErrorState error={rules.error} onRetry={() => rules.refetch()} />
+        : !list || !channels && channelsQ.isLoading ? <div className="divide-y rounded-xl border" aria-busy="true" aria-label="Loading the rules">{[0, 1, 2].map((i) => <div key={i} className="space-y-2 p-4"><Skeleton className="h-5 w-56" /><Skeleton className="h-4 w-96 max-w-full" /></div>)}</div>
+        : list.length > 0 ? (
+          <ul className="divide-y rounded-xl border bg-card" aria-label="Notification rules" data-testid="notification-rules">
+            {list.map((r) => <RuleRow key={r.id} base={base} rule={r} catalog={catalog.data} canManage={canManage} paused={paused} onEdit={() => setEditing({ rule: r })} onDelete={() => void remove(r)} onChanged={refresh} />)}
+          </ul>
+        ) : noChannels
           ? <EmptyState icon={BellRing} title="Add a channel first" variant="card" action={canManage ? <Button onClick={() => navigate(channelsTo)}><Plus />Add a channel</Button> : undefined}>A rule sends to a channel: a team chat, email addresses or phones.</EmptyState>
-          : <EmptyState icon={BellRing} title="No rules yet" variant="card" action={canManage ? <Button onClick={() => setEditing('new')}><Plus />New rule</Button> : undefined}>Send published pages, failed automations or security events to your team as they happen.</EmptyState>} />
-      {editing && <RuleSheet base={base} level={level} rule={editing === 'new' ? null : editing} channels={channels ?? []} onClose={() => setEditing(null)} onSaved={refresh} />}
+          : <EmptyState icon={BellRing} title="No rules yet" variant="card" action={canManage ? <Button onClick={() => setEditing({ rule: null })}><Plus />New rule</Button> : undefined}>Send published pages, failed automations or security events to your team as they happen.</EmptyState>}
+      {canManage && list && channels && channels.length > 0 && <Suggestions level={level} rules={list} catalog={catalog.data} onPick={(s) => setEditing({ rule: null, start: s })} />}
+      <p className="text-sm text-muted-foreground">{note}</p>
+      {editing && <RuleSheet base={base} level={level} rule={editing.rule} start={editing.start} channels={channels ?? []} onClose={() => setEditing(null)} onSaved={refresh} />}
     </div>
+  )
+}
+
+/** One rule: what it sends and under which conditions, where it goes, and its switch. The whole row opens it. */
+function RuleRow({ base, rule: r, catalog, canManage, paused, onEdit, onDelete, onChanged }: { base: string; rule: Rule; catalog?: Catalog; canManage: boolean; paused: boolean; onEdit: () => void; onDelete: () => void; onChanged: () => void }) {
+  const [busy, setBusy] = useState(false)
+  const facts = useRuleFacts(r, catalog)
+  const toggle = async (on: boolean) => {
+    setBusy(true)
+    try { await api(`${base}/notification-rules/${r.id}`, { method: 'PATCH', body: { enabled: on } }); toast.success(on ? 'Rule on' : 'Rule off', { description: r.name }); await onChanged() } catch (e) { toastError(e) } finally { setBusy(false) }
+  }
+  return (
+    <li className="relative grid items-start gap-x-6 gap-y-3 p-4 transition-colors has-[[data-rule-open]:hover]:bg-accent/40 md:grid-cols-[minmax(0,1fr)_minmax(0,15rem)_auto]" data-rule={r.id}>
+      <div className="min-w-0 space-y-1.5">
+        <h2 className="text-sm font-semibold [overflow-wrap:anywhere]">
+          {canManage ? <button type="button" data-rule-open className="rounded-sm text-left outline-none after:absolute after:inset-0 after:rounded-xl focus-visible:after:ring-2 focus-visible:after:ring-ring/60" aria-label={`Edit the rule ${r.name}`} onClick={onEdit}>{r.name}</button> : r.name}
+        </h2>
+        <p className="text-sm" data-testid="rule-what">{whatItSends(r.filters.action ?? [], catalog)}</p>
+        {facts.length > 0 && (
+          <ul className="flex flex-wrap gap-x-4 gap-y-1 text-xs text-muted-foreground" aria-label="Conditions" data-testid="rule-facts">
+            {facts.map(({ icon: Icon, text }) => <li key={text} className="flex min-w-0 items-center gap-1.5"><Icon className="size-3.5 shrink-0" aria-hidden /><span className="min-w-0">{text}</span></li>)}
+          </ul>
+        )}
+      </div>
+      <div className="min-w-0 space-y-1.5">
+        {r.channels.length ? r.channels.map((c) => {
+          const kind = channelKind(c.kind)
+          return (
+            <div key={c.id} className="flex min-w-0 items-center gap-2 text-sm">
+              <kind.icon className="size-4 shrink-0 text-muted-foreground" aria-hidden />
+              <span className="min-w-0 truncate" title={`${c.name} (${kind.label})`}>{c.name}<span className="sr-only"> ({kind.label})</span></span>
+              <StatusChip status={c.state} map={CHANNEL_STATUS} data-testid="rule-status" />
+            </div>
+          )
+        }) : <p className="text-sm text-destructive">No channel: it sends nothing</p>}
+        <p className="text-xs text-muted-foreground">{r.lastMatchedAt ? <>Last sent <TimeAgo date={r.lastMatchedAt} /></> : 'Nothing sent yet'}</p>
+      </div>
+      <div className="relative z-10 flex items-center gap-1.5">
+        <span className="w-12 text-right text-xs text-muted-foreground" aria-hidden>{!r.enabled ? 'Off' : paused ? 'Paused' : 'On'}</span>
+        <Switch checked={r.enabled} disabled={!canManage || busy} onCheckedChange={(v) => void toggle(v)} aria-label={`Send “${r.name}”`} />
+        {canManage && (
+          <DropdownMenu>
+            <DropdownMenuTrigger asChild><Button variant="ghost" size="icon-sm" aria-label={`Actions for ${r.name}`}><MoreHorizontal /></Button></DropdownMenuTrigger>
+            <DropdownMenuContent align="end">
+              <DropdownMenuItem onSelect={onEdit}><Pencil />Edit</DropdownMenuItem>
+              <DropdownMenuSeparator />
+              <DropdownMenuItem variant="destructive" onSelect={onDelete}><Trash2 />Delete</DropdownMenuItem>
+            </DropdownMenuContent>
+          </DropdownMenu>
+        )}
+      </div>
+    </li>
+  )
+}
+
+const DONE_BY: Record<string, string> = { user: 'people', agent: 'agents', token: 'tokens', system: 'Separe itself' }
+const KNOWN_FILTERS = ['action', 'docType', 'dataset', 'project', 'actorKind']
+const lowerFirst = (s: string) => (/^[A-Z][a-z]/.test(s) ? s.charAt(0).toLowerCase() + s.slice(1) : s)
+const pace = (seconds: number) => (seconds >= 3600 && seconds % 3600 === 0 ? `${seconds / 3600} ${seconds === 3600 ? 'hour' : 'hours'}` : seconds % 60 === 0 ? `${seconds / 60} ${seconds === 60 ? 'minute' : 'minutes'}` : `${seconds} seconds`)
+
+/** "Published, unpublished or deleted a document": the first three actions in words, then how many more. */
+function whatItSends(actions: string[], catalog?: Catalog) {
+  let texts = actions.map((a) => actionText(a, catalog))
+  // The same thing three times over reads once: "Published, unpublished or deleted a document".
+  const things = texts.map((t) => t.replace(/^\S+ /, ''))
+  const thing = texts.length > 1 && texts.length < 5 && things[0].startsWith('a') && things.every((t) => t === things[0]) ? ` ${things[0]}` : ''
+  if (thing) texts = texts.map((t) => t.slice(0, -thing.length))
+  const shown = texts.length > 4 ? texts.slice(0, 3) : texts
+  const words = shown.map((t, i) => (i ? lowerFirst(t) : t))
+  if (texts.length > shown.length) return `${words.join(', ')} and ${texts.length - shown.length} more`
+  return words.length < 2 ? words.join('') : `${words.slice(0, -1).join(', ')} or ${words.at(-1)}${thing}`
+}
+
+/** The conditions of a rule as short facts: which content, who, how often. Nothing for what is the default. */
+function useRuleFacts(r: Rule, catalog?: Catalog) {
+  const types = useOptionalProject()?.schema?.types
+  const f = r.filters
+  const only = [
+    ...(f.docType?.length ? [f.docType.map((t) => types?.find((x) => x.name === t)?.title ?? t).join(', ')] : []),
+    ...(f.dataset?.length ? [`in ${f.dataset.join(', ')}`] : []),
+    ...(f.project?.length ? [`in ${f.project.map((id) => catalog?.projects?.find((p) => p.id === id)?.name ?? id).join(', ')}`] : []),
+    ...(f.actorKind?.length ? [`by ${f.actorKind.map((k) => DONE_BY[k] ?? k).join(' and ')}`] : []),
+  ]
+  const more = Object.keys(f).filter((k) => !KNOWN_FILTERS.includes(k)).length
+  return [
+    ...(only.length ? [{ icon: Filter, text: `Only ${only.join(' ')}` }] : []),
+    ...(more ? [{ icon: Filter, text: more === 1 ? '1 more condition' : `${more} more conditions` }] : []),
+    ...(r.batchSeconds ? [{ icon: Timer, text: `Collected for ${pace(r.batchSeconds)}` }] : []),
+    ...(r.maxPerHour ? [{ icon: Gauge, text: `At most ${r.maxPerHour} an hour` }] : []),
+    ...(r.quietHours ? [{ icon: Moon, text: `Quiet ${r.quietHours.from} to ${r.quietHours.to}` }] : []),
+    ...(r.includePrivate ? [{ icon: Lock, text: 'Private content too' }] : []),
+  ]
+}
+
+interface Suggestion { name: string; text: string; icon: LucideIcon; actions: string[]; includePrivate?: boolean }
+const FAILED_AUTOMATIONS: Suggestion = { name: 'Failed automations', text: 'An automation stopped and somebody should look.', icon: Workflow, actions: ['automation.run.failed'] }
+/** What a level usually wants to know first. A click opens the rule filled in; nothing is made before it is saved. */
+const SUGGESTIONS: Record<NotificationLevel, Suggestion[]> = {
+  project: [
+    { name: 'Published content', text: 'A page or a post went live.', icon: Globe, actions: ['document.published'] },
+    { name: 'New form answers', text: 'A visitor sent a form. The message never says what they wrote.', icon: Inbox, actions: ['form.submitted'], includePrivate: true },
+    { name: 'Content taken down', text: 'A page was unpublished or deleted.', icon: Trash2, actions: ['document.unpublished', 'document.deleted'] },
+    { name: 'Asked for a review', text: 'A document waits for a review before it is published.', icon: ClipboardCheck, actions: ['review.requested'] },
+    FAILED_AUTOMATIONS,
+  ],
+  organization: [
+    { name: 'Failed backups', text: 'A backup of a project failed or is late.', icon: DatabaseBackup, actions: ['organization.backup.failed'] },
+    { name: 'Suspicious sign-ins', text: 'Many failed sign-ins against one member.', icon: ShieldAlert, actions: ['organization.sign_in_alert'] },
+    { name: 'Changes of members', text: 'Somebody joined, left or got another role.', icon: Users, actions: ['organization.member.added', 'organization.member.removed', 'organization.member.role_changed'] },
+    FAILED_AUTOMATIONS,
+  ],
+  instance: [
+    { name: 'Failed backups', text: 'A backup of a project failed or is late.', icon: DatabaseBackup, actions: ['organization.backup.failed'] },
+    { name: 'Suspicious sign-ins', text: 'Many failed sign-ins in a short time.', icon: ShieldAlert, actions: ['security.sign_in_alert'] },
+    { name: 'Server updates', text: 'An update of the server started or ended.', icon: Server, actions: ['instance.update_started', 'instance.update_finished'] },
+    FAILED_AUTOMATIONS,
+  ],
+}
+
+/** Up to three rules this level does not have yet. */
+function Suggestions({ level, rules, catalog, onPick }: { level: NotificationLevel; rules: Rule[]; catalog?: Catalog; onPick: (s: Suggestion) => void }) {
+  if (!catalog) return null
+  const known = new Set(catalog.groups.flatMap((g) => g.actions.map((a) => a.action)))
+  const covered = (a: string) => rules.some((r) => (r.filters.action ?? []).some((x) => x === a || x === '*' || (x.endsWith('.*') && a.startsWith(x.slice(0, -1)))))
+  const left = SUGGESTIONS[level].filter((s) => s.actions.every((a) => known.has(a)) && !s.actions.some(covered)).slice(0, 3)
+  if (!left.length) return null
+  return (
+    <section className="space-y-3" aria-labelledby="rule-suggestions" data-testid="rule-suggestions">
+      <h2 id="rule-suggestions" className="text-sm font-semibold">Suggested rules</h2>
+      <ul className="grid gap-3 md:grid-cols-3">
+        {left.map((s) => (
+          <li key={s.name}>
+            <button type="button" onClick={() => onPick(s)} className="flex h-full w-full items-start gap-3 rounded-xl border border-dashed p-4 text-left outline-none transition-colors hover:border-solid hover:bg-accent/40 focus-visible:ring-2 focus-visible:ring-ring/60">
+              <s.icon className="mt-0.5 size-4 shrink-0 text-muted-foreground" aria-hidden />
+              <span className="min-w-0 flex-1 space-y-0.5"><span className="block text-sm font-medium">{s.name}</span><span className="block text-xs text-muted-foreground">{s.text}</span></span>
+              <Plus className="mt-0.5 size-4 shrink-0 text-muted-foreground" aria-hidden />
+            </button>
+          </li>
+        ))}
+      </ul>
+    </section>
   )
 }
 
@@ -96,21 +222,11 @@ const useCatalog = (base: string) => useQuery({ queryKey: ['notifications', base
 /** An action's sentence from the catalog ("A document was published"), a pattern's description, or the name itself. */
 const actionText = (a: string, catalog?: Catalog) => (a === '*' ? 'Every action' : catalog?.groups.flatMap((g) => g.actions).find((x) => x.action === a)?.description ?? catalog?.wildcards.find((w) => w.pattern === a)?.description ?? a)
 
-function ActionBadges({ actions, catalog }: { actions: string[]; catalog?: Catalog }) {
-  const shown = actions.slice(0, 3)
-  return (
-    <div className="flex flex-wrap gap-1">
-      {shown.map((a) => { const text = actionText(a, catalog); return <Badge key={a} variant="outline" className={cn('max-w-64 font-normal', text === a && 'font-mono text-[11px]')} title={a} data-action={a}><span className="truncate">{text}</span></Badge> })}
-      {actions.length > shown.length && <Badge variant="outline" className="font-normal">+{actions.length - shown.length}</Badge>}
-    </div>
-  )
-}
-
-function RuleSheet({ base, level, rule, channels, onClose, onSaved }: { base: string; level: NotificationLevel; rule: Rule | null; channels: Channel[]; onClose: () => void; onSaved: () => void }) {
+function RuleSheet({ base, level, rule, start, channels, onClose, onSaved }: { base: string; level: NotificationLevel; rule: Rule | null; /** What a new rule starts with. */ start?: Suggestion; channels: Channel[]; onClose: () => void; onSaved: () => void }) {
   const catalog = useCatalog(base)
-  const [name, setName] = useState(rule?.name ?? '')
+  const [name, setName] = useState(rule?.name ?? start?.name ?? '')
   const [enabled, setEnabled] = useState(rule?.enabled ?? true)
-  const [actions, setActions] = useState<string[]>(rule?.filters.action ?? [])
+  const [actions, setActions] = useState<string[]>(rule?.filters.action ?? start?.actions ?? [])
   const [docType, setDocType] = useState<string[]>(rule?.filters.docType ?? [])
   const [dataset, setDataset] = useState<string[]>(rule?.filters.dataset ?? [])
   const [project, setProject] = useState<string[]>(rule?.filters.project ?? [])
@@ -121,11 +237,11 @@ function RuleSheet({ base, level, rule, channels, onClose, onSaved }: { base: st
   const [batch, setBatch] = useState(String(rule?.batchSeconds ?? 0))
   const [limit, setLimit] = useState(rule?.maxPerHour ? String(rule.maxPerHour) : '')
   const [quiet, setQuiet] = useState<Quiet | null>(rule?.quietHours ?? null)
-  const [priv, setPriv] = useState(rule?.includePrivate ?? false)
+  const [priv, setPriv] = useState(rule?.includePrivate ?? start?.includePrivate ?? false)
   const [busy, setBusy] = useState<'save' | 'preview' | null>(null)
   const [error, setError] = useState<unknown>(null)
   const [preview, setPreview] = useState<Preview | null>(null)
-  const others = (rule?.filters ? Object.fromEntries(Object.entries(rule.filters).filter(([k]) => !['action', 'docType', 'dataset', 'project', 'actorKind'].includes(k))) : {})
+  const others = (rule?.filters ? Object.fromEntries(Object.entries(rule.filters).filter(([k]) => !KNOWN_FILTERS.includes(k))) : {})
   const body = () => ({
     name: name.trim(), enabled, channels: chosen,
     filters: { ...others, action: actions, ...(docType.length ? { docType } : {}), ...(dataset.length ? { dataset } : {}),
@@ -193,7 +309,7 @@ function RuleSheet({ base, level, rule, channels, onClose, onSaved }: { base: st
             <div className="grid gap-3 sm:grid-cols-2">
               <div className="space-y-1.5"><Label htmlFor="rule-batch">Bursts</Label>
                 <Select value={batch} onValueChange={setBatch}><SelectTrigger id="rule-batch" className="w-full"><SelectValue /></SelectTrigger>
-                  <SelectContent>{BATCH.map((b) => <SelectItem key={b.value} value={b.value}>{b.label}</SelectItem>)}</SelectContent></Select></div>
+                  <SelectContent>{[...new Set([...BATCH, Number(batch)])].sort((a, b) => a - b).map((b) => <SelectItem key={b} value={String(b)}>{b ? `Collect for ${pace(b)}` : 'Each entry on its own'}</SelectItem>)}</SelectContent></Select></div>
               <div className="space-y-1.5"><Label htmlFor="rule-limit">Most messages an hour, per channel</Label><Input id="rule-limit" type="number" min={1} max={1000} value={limit} onChange={(e) => setLimit(e.target.value)} placeholder="No limit" /></div>
             </div>
             <div className="space-y-2 pt-1">

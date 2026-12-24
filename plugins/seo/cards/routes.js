@@ -130,7 +130,7 @@ export function noPrivate(plan) {
 /** The parts of a plan agents and the Studio show (values, sources, locks). */
 export function planView(plan) {
   return {
-    template: { name: plan.template.name, source: plan.template.source }, values: plan.values, image: plan.imageFrom,
+    template: { name: plan.template.name, source: plan.template.source }, values: plan.values, image: plan.imageFrom, photo: plan.images.image || null,
     theme: plan.theme, themeSources: plan.themeSources, locked: plan.locked, size: plan.size, format: plan.format,
     mapping: plan.config?.mapping ? Object.fromEntries(Object.entries(plan.config.mapping).map(([k, m]) => [k, m ? { expr: m.expr, source: m.source } : null])) : null,
   }
