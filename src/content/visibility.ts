@@ -327,8 +327,16 @@ function publicValues(base: DatasetView, linked: Set<string>, schema: SchemaInde
  * TES-455: types with per-document visibility stay (they have public documents); their private documents do not.
  */
 export function publicSchema(schema: SchemaIndex): SchemaIndex {
-  const priv = fullyPrivateTypes(schema)
-  if (!priv.size && !hasPrivateFields(schema)) return schema
+  return schemaWithout(schema, fullyPrivateTypes(schema), { privateFields: false })
+}
+
+/**
+ * The schema without the document types in `priv` and everything that names them (reference targets, relations,
+ * rollups and formulas that read them); without the private fields too unless `privateFields`. The GraphQL schema of a
+ * caller is built from it (src/graphql/). `multiLocale`: expand the built-in fields as a project with several languages.
+ */
+export function schemaWithout(schema: SchemaIndex, priv: ReadonlySet<string>, opts: { privateFields: boolean; multiLocale?: boolean }): SchemaIndex {
+  if (!priv.size && (opts.privateFields || !hasPrivateFields(schema))) return schema
   // TES-482: the relations private types show on public ones (`inverse` on their reference fields), per target type.
   const hidden = new Map<string, Set<string>>()
   for (const d of inverseDecls({ types: schema.def.types.filter((t) => priv.has(t.name)) })) {
@@ -341,7 +349,7 @@ export function publicSchema(schema: SchemaIndex): SchemaIndex {
   // TES-482 (N2): what each computed field of a public type can read, from the full (expanded) schema.
   const byName = new Map(schema.expanded.types.map((t) => [t.name, t]))
   const reads = new Map(schema.expanded.types.filter((t) => !priv.has(t.name) && computedFields(t).length).map((t) => [t.name, computedReads(t, byName)]))
-  return new SchemaIndex({ types: schema.def.types.filter((t) => !priv.has(t.name)).map(stripPrivateRefs(priv, hidden, reads)) }, schema.version)
+  return new SchemaIndex({ types: schema.def.types.filter((t) => !priv.has(t.name)).map(stripPrivateRefs(priv, hidden, reads, opts.privateFields)) }, schema.version, { multiLocale: opts.multiLocale })
 }
 
 /**
@@ -350,7 +358,7 @@ export function publicSchema(schema: SchemaIndex): SchemaIndex {
  * and what a relation from a private type leaves on its target: the computed inverse field (its `from`, `groq` and
  * description name the private type) and its name in `editor.properties`.
  */
-function stripPrivateRefs(priv: Set<string>, hidden: Map<string, Set<string>>, computedReads: Map<string, Map<string, Set<string> | null>>) {
+function stripPrivateRefs(priv: ReadonlySet<string>, hidden: Map<string, Set<string>>, computedReads: Map<string, Map<string, Set<string> | null>>, privateFields = false) {
   const walk = (f: any): any => {
     const out = { ...f }
     if (Array.isArray(f.to)) out.to = f.to.filter((t: { type: string }) => !priv.has(t.type))
@@ -374,7 +382,8 @@ function stripPrivateRefs(priv: Set<string>, hidden: Map<string, Set<string>>, c
     // goes, and so does everything that names it. computedReads works on the full schema; unknown reads count as private.
     const hiddenComputed = new Set([...(computedReads.get(t.name) ?? new Map()).entries()].filter(([, reads]) => !reads || [...reads].some((x) => priv.has(x))).map(([n]) => n))
     // TES-858: private fields (their names and definitions) and private groups and fieldsets are not public either.
-    const fields = t.fields.filter((f) => !gone(f) && !hiddenComputed.has(f.name) && !(t.type === 'document' && isPrivateField(t, f))).map(walk)
+    const fields = t.fields.filter((f) => !gone(f) && !hiddenComputed.has(f.name) && !(!privateFields && t.type === 'document' && isPrivateField(t, f))).map(walk)
+    if (privateFields) return { ...t, fields }
     const hiddenGroups = new Set((t.groups ?? []).filter((g) => g.visibility === 'private').map((g) => g.name))
     const hiddenFieldsets = new Set((t.fieldsets ?? []).filter((g) => g.visibility === 'private').map((g) => g.name))
     if (hiddenGroups.size || hiddenFieldsets.size) {

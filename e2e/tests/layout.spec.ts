@@ -40,9 +40,11 @@ const SCREENS = [
     'email', 'plugins', 'plugins/seo-insights', 'plugin-settings/seo-insights', 'plugin-settings/seo/analysis', 'plugin-settings/seo/brand', 'data', 'data/backups', 'data/transfer', 'data/promote', 'firewall'].map((t) => studio(`/settings/${t}`)),
 ]
 
-test('every screen fits the viewport and has one page heading', async ({ page }) => {
+// In parts, each with a time limit of its own: one test over all screens ran out of it on a busy machine.
+const PARTS = 4
+for (let part = 0; part < PARTS; part++) test(`every screen fits the viewport and has one page heading (${part + 1} of ${PARTS})`, async ({ page }) => {
   test.setTimeout(150_000)
-  for (const url of SCREENS) {
+  for (const url of SCREENS.filter((_, i) => i % PARTS === part)) {
     await page.goto(url)
     await expect(page.locator('h1').first(), url).toBeAttached()
     await page.waitForLoadState('networkidle')

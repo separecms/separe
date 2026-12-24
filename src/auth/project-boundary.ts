@@ -69,7 +69,7 @@ const AFTER_HOOK_KEY = new Set([400, 401, 413, 422, 429])
  */
 const OWN_CREDENTIAL = /^\/p\/[^/]+\/[^/]+\/(?:email\/events\/|chat\/[^/]+\/events$|calendar-feed\/|comments\/[^/]+\/attachments\/)|^\/v1\/projects\/[^/]+\/discussions\/attachments\//
 /** Delivery routes that read the published content of a public dataset for anyone, with or without a credential. */
-const PUBLIC_READ = /^\/p\/[^/]+\/[^/]+\/(?:data\/(?:query|doc|live)\/|search\/|sites$|routes\/|feeds\/|i18n\/dictionary$|profiles\/)/
+const PUBLIC_READ = /^\/p\/[^/]+\/[^/]+\/(?:data\/(?:query|graphql|doc|live)\/|search\/|sites$|routes\/|feeds\/|i18n\/dictionary$|profiles\/)/
 const MANAGEMENT = /^\/v1\/projects\/([^/]+)(?:\/|$)/
 const DELIVERY = /^\/p\/([^/]+)\/[^/]+(?:\/|$)/
 /** The dataset of a delivery path whose route names one (data, assets, search, preview and calendar routes). */

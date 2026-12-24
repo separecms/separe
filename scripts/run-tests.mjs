@@ -28,7 +28,7 @@
 // unchanged. On Postgres, files whose result cannot depend on the engine (Repo.engineDependent) are not run again, and
 // the key and the traced reads count only the engine inputs (Repo.engineKey, TES-663): a change to server code without
 // SQL, the Studio or the docs is checked by the SQLite run and does not re-run a file on Postgres.
-// Time limits. A test file gets SEPARE_TEST_FILE_TIMEOUT seconds (default 300; scripts/test-watchdog.mjs ends it and says
+// Time limits. A test file gets SEPARE_TEST_FILE_TIMEOUT seconds (default 300, 600 on Postgres; scripts/test-watchdog.mjs ends it and says
 // what kept it open), the whole run SEPARE_TEST_RUN_TIMEOUT seconds (default 1800). A stopped or timed-out run ends its
 // test processes and removes its folder and its Postgres container.
 //
@@ -78,7 +78,8 @@ env.SEPARE_TEST_SEED_CACHE = join(dir, 'seed-cache')
 // Nearly every file loads the whole server; compiled once per run, the others start in half the time.
 env.NODE_COMPILE_CACHE = join(dir, 'compile-cache')
 delete env.SEPARE_TEST_DATABASE_TEMPLATE
-env.SEPARE_TEST_FILE_TIMEOUT ||= '300'
+// Files take two to three times as long on Postgres.
+env.SEPARE_TEST_FILE_TIMEOUT ||= engine === 'postgres' ? '600' : '300'
 const preload = (...scripts) => { env.NODE_OPTIONS = [env.NODE_OPTIONS ?? '', ...scripts.map((f) => `--import=${pathToFileURL(join(ROOT, 'scripts', f)).href}`)].join(' ').trim() }
 preload('test-watchdog.mjs', 'test-resolve.mjs')
 /**

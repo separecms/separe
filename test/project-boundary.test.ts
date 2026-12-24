@@ -59,7 +59,7 @@ const READ = 'the published content of a public dataset: anyone may read it, so 
 const OPEN: { route: string; in: 'any' | 'public'; why: string }[] = [
   { route: 'POST /p/:pid/:ver/forms/:dataset/:type', in: 'any', why: FORM },
   { route: 'OPTIONS /p/:pid/:ver/forms/:dataset/:type', in: 'any', why: `${FORM}; the preflight says which origins may post` },
-  ...['GET /p/:pid/:ver/data/query/:dataset', 'POST /p/:pid/:ver/data/query/:dataset', 'POST /p/:pid/:ver/data/doc/:dataset', 'GET /p/:pid/:ver/data/doc/:dataset/:ids',
+  ...['GET /p/:pid/:ver/data/query/:dataset', 'POST /p/:pid/:ver/data/query/:dataset', 'GET /p/:pid/:ver/data/graphql/:dataset', 'POST /p/:pid/:ver/data/graphql/:dataset', 'POST /p/:pid/:ver/data/doc/:dataset', 'GET /p/:pid/:ver/data/doc/:dataset/:ids',
     'GET /p/:pid/:ver/data/live/:dataset', 'GET /p/:pid/:ver/search/:dataset', 'POST /p/:pid/:ver/search/:dataset', 'GET /p/:pid/:ver/sites', 'GET /p/:pid/:ver/i18n/dictionary',
     'GET /p/:pid/:ver/routes/:dataset/resolve', 'GET /p/:pid/:ver/routes/:dataset/doc/:id', 'POST /p/:pid/:ver/routes/:dataset/urls', 'GET /p/:pid/:ver/routes/:dataset/list',
     'GET /p/:pid/:ver/routes/:dataset/sitemap.xml', 'GET /p/:pid/:ver/routes/:dataset/sitemap', 'GET /p/:pid/:ver/routes/:dataset/sitemap/pages', 'GET /p/:pid/:ver/routes/:dataset/config',

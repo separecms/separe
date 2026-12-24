@@ -247,9 +247,10 @@ export type CachedQueryResult = { payload: QueryPayload; status: 'HIT' | 'MISS' 
 /**
  * TES-601: `beforeEvaluate` runs on a cache miss just before the evaluation and may throw (the anonymous query budget);
  * `anonymous`: the caller reads through the public view without a dataset read grant; its misses are cached in the
- * anonymous segment (src/cache/query-cache.ts).
+ * anonymous segment (src/cache/query-cache.ts). `keepsResponse`: the caller keeps its response with the payload, about
+ * as long as the result, so the cache counts it.
  */
-export type QueryCacheOpts = { beforeEvaluate?: () => void; anonymous?: boolean }
+export type QueryCacheOpts = { beforeEvaluate?: () => void; anonymous?: boolean; maxLength?: number; keepsResponse?: boolean }
 /** WS-N: one evaluated read query, as reported to ContentService.queryObserver. */
 export interface QueryObservation {
   query: string; params: Obj; perspective: Perspective; status: 'HIT' | 'MISS' | 'BYPASS' | 'ERROR'; ms: number; bytes: number; error?: string

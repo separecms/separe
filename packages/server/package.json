@@ -51,6 +51,7 @@
   ],
   "dependencies": {
     "@hono/node-server": "^2.1.6",
+    "graphql": "^17.1.0",
     "hono": "^4.13.16",
     "oauth4webapi": "^3.8.9",
     "separe": "0.251.0",

@@ -17,7 +17,7 @@ Credentials, errors, paging and the other conventions of every route are on the 
 - [Error codes: general, content and delivery](error-codes/general.md): settings, datasets, tokens, documents, publishing, validation, queries, the schema and delivery.
 - [Error codes: accounts, organizations and sessions](error-codes/accounts.md): accounts, invitations, two-factor authentication, organizations, sessions and seeing the Studio as another user.
 - [Error codes: agents, AI and MCP](error-codes/ai-and-mcp.md): agents, AI actions, the assistant, MCP and OAuth for MCP clients.
-- [Error codes: taxonomies, the calendar, corrections, feeds, templates, preview links, document access and passages](error-codes/content-features.md): taxonomies, the publishing calendar, corrections, feeds, templates, preview links, document access and passages.
+- [Error codes: taxonomies, the calendar, corrections, feeds, GraphQL, templates, preview links, document access and passages](error-codes/content-features.md): taxonomies, the publishing calendar, corrections, feeds, templates, preview links, document access and passages.
 - [Error codes: comments, discussions, notes and the Inbox](error-codes/collaboration.md): comments, discussions, notes, the Inbox and approval rules.
 - [Error codes: media, files and forms](error-codes/media-and-forms.md): forms and private files, transcripts, the media library and attachments.
 - [Error codes: operations](error-codes/operations.md): backups, snapshots and data operations, server backups, the updater, the activity log, notifications to channels, the security log and blocking, database statistics, the site address and email.
@@ -51,6 +51,7 @@ Every error a Separe server returns, by area. The `code` is stable: match on it,
 - [Publishing calendar](error-codes/content-features.md#publishing-calendar-error-codes): 
 - [Corrections](error-codes/content-features.md#correction-error-codes): 
 - [Feeds](error-codes/content-features.md#feed-error-codes): 
+- [GraphQL](error-codes/content-features.md#graphql-error-codes): `graphql_syntax_error`, `graphql_invalid_query`, `graphql_invalid_variables`, `graphql_invalid_argument`, `graphql_read_only`, `graphql_too_complex`, `graphql_introspection_disabled`, `graphql_unavailable`
 - [Templates](error-codes/content-features.md#template-error-codes): 
 - [Preview links](error-codes/content-features.md#preview-link-error-codes): `invalid_preview_link`, `preview_link_not_found`, `preview_link_revoked`, `too_many_preview_links`, `preview_releases_disabled`, `preview_sharing_not_allowed`, `invalid_preview_link_settings`
 - [Document access](error-codes/content-features.md#document-access-error-codes): `invalid_access_level`, `invalid_general_access`, `sharing_forbidden`, `sharing_needs_person`, `document_view_only`, `document_locked`, `restricted_section`, `release_hidden_documents`, `user_not_found`, `not_restricted`, `sharing_last_full`, `restricted_document_public`, `restricted_document_template`, `restricted_documents_in_type`, `sharing_not_available`, `not_a_member`

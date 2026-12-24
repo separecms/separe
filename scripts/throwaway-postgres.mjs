@@ -31,6 +31,9 @@ export function startPostgres({ label = 'test', owner = process.pid } = {}) {
     // SEPARE_TEST_PG_INITDB_ARGS='' tests the image's default (en_US.utf8) instead.
     '-e', `POSTGRES_INITDB_ARGS=${process.env.SEPARE_TEST_PG_INITDB_ARGS ?? '--lc-collate=C'}`,
     '-p', '127.0.0.1::5432', '--shm-size=256m',
+    // Docker's machine does not follow the low priority of the gates, so the database has a ceiling of its own. It needs
+    // about 1 GB; without a ceiling the file cache of every schema the tests leave behind grew to 4 GB.
+    '--cpus', '2', '--memory', '2g',
     // The data folder is a labelled volume, so a run that was killed before it stopped the container leaves nothing
     // that sweepStale() cannot find (an unlabelled anonymous volume outlives such a run unnoticed).
     '--mount', `type=volume,dst=/var/lib/postgresql/data,volume-label=${LABEL}`, IMAGE,

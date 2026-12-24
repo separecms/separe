@@ -73,7 +73,7 @@ const GROUPS: [RegExp, string | ((m: Method) => string)][] = [
   [/^\/assets\b|^\/media\b/, (m) => (m === 'GET' ? 'content.read' : 'media')],
   [/^\/(schedules|releases)\b/, (m) => (m === 'GET' ? 'content.read' : 'content.publish')],
   [/^\/(redirects|i18n\/dictionary)\b/, (m) => (m === 'GET' ? 'content.read' : 'content.publish')],
-  [/^\/data\/(query|doc|info|issues|history|validate|translations|live)\b/, 'content.read'],
+  [/^\/data\/(query|graphql|doc|info|issues|history|validate|translations|live)\b/, 'content.read'],
   [/^\/data\/(mutate|actions)\b/, 'content.write'], // publishing transactions: see parseCall
   [/^\/data\/bulk\b/, 'content.write'], // TES-533: publish, unpublish and trash are publishing, dry runs read: see parseCall
   // TES-450 (R3): the routes behind upsert_documents, clean_up_document_data and reschedule_calendar_entry (publishing: see parseCall).
@@ -138,7 +138,7 @@ function instanceFacts(rest: string, method: Method): { group: string; also?: st
 /** TES-645: the routes of the person the connection acts for: their email notifications (Account › Notifications). */
 const ACCOUNT_PATHS = /^\/v1\/auth\/notifications$/
 /** Read-only calls besides GET (queries and validation take a POST body). */
-const READ_POSTS = /^\/files\/zip$|^\/data\/(query|validate)\b|^\/automations\/validate$|^\/forms\/from-html$|^\/email\/domain-check$|^\/datasets\/[^/]+\/views\/[^/]+\/(rows|export)$|^\/data\/integrity\/[^/]+\/check$|^\/schema\/typescript\/queries\b|^\/schema\/types\/[^/]+\/computed-preview$|^\/firewall\/test\b/
+const READ_POSTS = /^\/files\/zip$|^\/data\/(query|graphql|validate)\b|^\/automations\/validate$|^\/forms\/from-html$|^\/email\/domain-check$|^\/datasets\/[^/]+\/views\/[^/]+\/(rows|export)$|^\/data\/integrity\/[^/]+\/check$|^\/schema\/typescript\/queries\b|^\/schema\/types\/[^/]+\/computed-preview$|^\/firewall\/test\b/
 
 /**
  * 0.18 (WS-O1): `organizationId` is set for organization routes (/v1/organizations/<id>/…), which call_api reaches for

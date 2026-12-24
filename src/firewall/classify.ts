@@ -45,7 +45,7 @@ export function classifyPath(path: string, method: string): RouteInfo {
   if (!pid) return { pid: null, group: 'other' }
   const verEnd = path.indexOf('/', 4 + pid.length)
   const rest = verEnd < 0 ? '' : path.slice(verEnd) // "/data/query/production"
-  if (rest.startsWith('/data/query/')) return { pid, group: 'query' }
+  if (rest.startsWith('/data/query/') || rest.startsWith('/data/graphql/')) return { pid, group: 'query' }
   if (rest.startsWith('/data/mutate/')) return { pid, group: 'mutate' }
   // Form intake: POST /p/:pid/:ver/forms/:dataset/:type (the submissions routes below it are management).
   if (rest.startsWith('/forms/') && method === 'POST' && /^\/forms\/[^/]+\/[^/]+\/?$/.test(rest)) return { pid, group: 'forms' }

@@ -1,10 +1,10 @@
 ---
-updated: 2026-12-20
+updated: 2026-12-24
 ---
 
-# Error codes: taxonomies, the calendar, corrections, feeds, templates, preview links, document access and passages
+# Error codes: taxonomies, the calendar, corrections, feeds, GraphQL, templates, preview links, document access and passages
 
-The error codes of taxonomies, the publishing calendar, corrections, feeds, templates, preview links, document access and passages.
+The error codes of taxonomies, the publishing calendar, corrections, feeds, GraphQL, templates, preview links, document access and passages.
 
 Every code, with the page it is on, is listed on [Error codes](../error-codes.md). Credentials, errors, paging and the other conventions of every route are on the [HTTP API reference](../../http-api.md) page.
 
@@ -14,6 +14,7 @@ Every code, with the page it is on, is listed on [Error codes](../error-codes.md
 - [Publishing calendar error codes](#publishing-calendar-error-codes)
 - [Correction error codes](#correction-error-codes)
 - [Feed error codes](#feed-error-codes)
+- [GraphQL error codes](#graphql-error-codes)
 - [Template error codes](#template-error-codes)
 - [Preview link error codes](#preview-link-error-codes)
 - [Document access error codes](#document-access-error-codes)
@@ -65,6 +66,19 @@ The write behind it can also answer `document_type_locked`, `dataset_frozen` and
 - **`409 feed_locked`**: the schema turns the type's feed off (`options.feed: false`). Remove that from the type to switch it on.
 - **`409 feed_private_type`**: the type is private; feeds are public.
 - **`409 feed_no_urls`**: the type has no permalink, so its items would have no links. Give it one in **Settings › Languages & URLs**.
+
+## GraphQL error codes
+
+[GraphQL](../querying.md#graphql) lists the routes. The code is in `extensions.code` of each error.
+
+- **`400 graphql_syntax_error`**: the operation cannot be parsed. `locations` has the line and the column.
+- **`400 graphql_invalid_query`**: the operation does not fit the schema: an unknown type, field or argument, a missing selection, or an `operationName` that is not in the document.
+- **`400 graphql_invalid_variables`**: a variable is missing, has another type than the operation declares, or `variables` is not an object.
+- **`400 graphql_invalid_argument`**: a value the schema cannot check, such as a `limit` over 100, more than 100 values in `in`, or a wrong image preset name. The message names the field and the argument.
+- **`400 graphql_read_only`**: a mutation or a subscription. Write with [mutations or actions](../documents.md) instead.
+- **`400 graphql_too_complex`**: the operation is over a limit. `details.limit` is `document`, `depth`, `fields`, `aliases`, `cost` or `introspection`, and `details.max` its value. Ask for fewer fields or smaller lists.
+- **`401 graphql_introspection_disabled`**: the schema was asked for without `content:read`, and the project does not publish it. Send a read token, or turn on **Public API description** in **Settings › API › Connections**.
+- **`503 graphql_unavailable`**: the GraphQL library is missing on the server. Reinstall the server package.
 
 ## Template error codes
 
