@@ -72,6 +72,14 @@ Queries are GROQ-lite, a large part of GROQ. [GROQ-lite](../reference/groq-lite.
 
 [Query limits](performance-and-caching.md#query-limits) has the error of each one.
 
+[GraphQL](../guides/graphql.md) reads and never writes, has no subscriptions, and filters with "and" only. Its operations run as queries, so the limits above apply to them after these:
+
+- **Text of a GraphQL operation:** 20,000 characters
+- **Items of one GraphQL list:** 100
+- **Levels of fields in a GraphQL operation:** 12
+- **Fields of a GraphQL operation:** 1,000, and 50 aliases
+- **Cost of a GraphQL operation:** 100,000 (its fields times the items of their lists)
+
 ## Writes
 
 - **Request body:** 32 MB (`SEPARE_MAX_BODY_MB`)

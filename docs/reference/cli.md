@@ -58,6 +58,7 @@ npx separe-server <command>   # the server's own commands
 - [`separe deploy`](cli/content.md#deploy): the schema, settings, automations and dictionary of this repository to the server.
 - [`separe pull settings|automations|routes|firewall`](cli/content.md#pull): the server's parts as files of this repository.
 - [`separe typegen`](cli/content.md#typegen): TypeScript types for the schema and your queries.
+- [`separe graphql schema`](cli/content.md#graphql): the GraphQL schema of a project, as text.
 - [`separe documents`](cli/content.md#documents): query, get, create, patch, publish, unpublish, delete; `validate` on the server.
 - [`separe media upload`](cli/content.md#media): upload files to the media library.
 - [`separe cors list|add|remove`](cli/server.md#cors): the browser origins allowed to call the API.

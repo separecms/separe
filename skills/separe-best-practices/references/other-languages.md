@@ -21,6 +21,7 @@ Jump to:
 |---|---|---|
 | Query | `GET /p/:projectId/v1/data/query/:dataset?query=<GROQ-lite>&$<param>=<JSON>&perspective=published` | `{ "result": …, "cacheTags": […], "ms": 0.4 }` |
 | Long query | `POST` the same path with `{ "query", "params", "perspective" }` | the same |
+| GraphQL (optional module) | `POST /p/:projectId/v1/data/graphql/:dataset` with `{ "query", "variables" }` | `{ "data": … }` ([GraphQL](../../../docs/guides/graphql.md)) |
 | Image | `GET /images/:projectId/:dataset/<sha1>-<w>x<h>.<ext>?w=&h=&fit=&fm=&q=&rect=` | the image |
 | Live changes | `GET /p/:projectId/v1/data/live/:dataset` (Server-Sent Events) | `change` events with cache tags and document ids |
 | URL lookup | `GET /p/:projectId/v1/routes/:dataset/resolve?path=/blog/hello-world` | the document at a path, with redirects and alternates |

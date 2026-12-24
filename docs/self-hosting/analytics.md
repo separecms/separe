@@ -284,7 +284,7 @@ A row opens `…/requests/<id>`, a page of its own. It is shareable. **Newer** a
 - **Timing:** a waterfall of the phases measured on the server: authentication, and for queries, parsing, evaluation and serializing the result (or the cache lookup on a hit). The rest is the route handler and writing the response.
 - **Request:** the URL and its query parameters, with secret values [redacted](#what-is-redacted). Headers and bodies are never stored; the page shows their sizes.
 - **Error** (4xx, 5xx): the code, message, hint and details as the client got them. For 5xx, the error id and, for admins, the stack trace.
-- **Query** (query routes): the GROQ text, formatted and highlighted, its parameters, a link to the query's statistics in **Queries**, and **Open in the Query playground**. The text comes from the query string (GET), or else from a sample of the fingerprint (POST).
+- **Query** (query routes): the GROQ text, formatted and highlighted, its parameters, a link to the query's statistics in **Queries**, and **Open in the Query playground**. A [GraphQL](../guides/graphql.md) request shows the GROQ query it runs. The text comes from the query string (GET), or else from a sample of the fingerprint (POST).
 - **Related:** requests with the same request id (`sameRequestId`), and what the same actor did five minutes either side (`sameActor`).
 
 ## Media traffic

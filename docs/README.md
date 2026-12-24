@@ -172,6 +172,7 @@ For the people who write, check and publish. Short pages, one task each, no code
 | [Localization](guides/localization.md) | Languages and fallbacks, field-level and document-level translation, the translation workflow. |
 | [URLs and routing](guides/urls-and-routing.md) | Language prefixes, translated slugs, document URLs, redirects, hreflang. |
 | [Feeds](guides/feeds.md) | RSS, Atom and JSON Feed of the website, custom feeds of a type as XML, JSON or CSV, serving both on the website, autodiscovery and WebSub. An optional module. |
+| [GraphQL](guides/graphql.md) | A read-only GraphQL API made from the content model: lists, filters, references, page builders and languages, when to use GROQ instead, a Next.js example. An optional module. |
 | [Multisite](guides/multisite.md) | Several websites from one project: site-scoped types and per-site singletons. |
 | [TypeScript types](guides/typescript.md) | `separe typegen` for the schema, and typed queries with `defineQuery()`. |
 | [The command line](guides/cli.md) | The two CLIs (`separe` for websites, `separe-server` for servers) and when to use which, login and targets, the everyday commands for website developers, operators and agents, with screenshots. |
@@ -376,7 +377,7 @@ For the people who write, check and publish. Short pages, one task each, no code
 | [Organizations and dashboards](reference/http-api/organizations.md) | Organizations with their members, projects, tokens, usage and transfers, and the dashboards. |
 | [Datasets and data operations](reference/http-api/datasets.md) | Datasets, saved views, copying, promoting and freezing, and project snapshots, imports, exports and field renames. |
 | [Schema and structure](reference/http-api/schema-and-structure.md) | The schema, field types, embeds and geocoding, the Structure, plugins and taxonomies. |
-| [Querying and live content](reference/http-api/querying.md) | GROQ-lite queries, search, live events, presence, previews and visual editing. |
+| [Querying and live content](reference/http-api/querying.md) | GROQ-lite queries, GraphQL, search, live events, presence, previews and visual editing. |
 | [Documents and publishing](reference/http-api/documents.md) | Reading documents, writes, validation, history, the Trash, releases, the publishing calendar and preview links. |
 | [Comments, discussions and notes](reference/http-api/collaboration.md) | Comment threads, project discussions, notes and mentions. |
 | [Assets](reference/http-api/assets.md) | Uploads, the media library, folders, attachments, versions and the asset CDN. |
@@ -392,7 +393,7 @@ For the people who write, check and publish. Short pages, one task each, no code
 | [Error codes: general, content and delivery](reference/http-api/error-codes/general.md) | Settings, datasets, tokens, documents, publishing, queries and the schema. |
 | [Error codes: accounts, organizations and sessions](reference/http-api/error-codes/accounts.md) | Accounts, two-factor authentication, organizations and sessions. |
 | [Error codes: agents, AI and MCP](reference/http-api/error-codes/ai-and-mcp.md) | Agents, AI actions, MCP and OAuth. |
-| [Error codes: taxonomies, calendar, feeds, templates, preview links](reference/http-api/error-codes/content-features.md) | Taxonomies, the calendar, corrections, feeds, templates and preview links. |
+| [Error codes: taxonomies, calendar, feeds, GraphQL, templates, preview links](reference/http-api/error-codes/content-features.md) | Taxonomies, the calendar, corrections, feeds, templates and preview links. |
 | [Error codes: comments, discussions and notes](reference/http-api/error-codes/collaboration.md) | Comments, discussions and notes. |
 | [Error codes: media, files and forms](reference/http-api/error-codes/media-and-forms.md) | Forms, transcripts, media and attachments. |
 | [Error codes: operations](reference/http-api/error-codes/operations.md) | Backups, data operations, activity, the database, the site address and email. |

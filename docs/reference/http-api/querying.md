@@ -10,6 +10,7 @@ Credentials, errors, paging and the other conventions of every route are on the 
 **On this page**
 
 - [Querying](#querying)
+- [GraphQL](#graphql)
 - [Search](#search)
 - [Passages and file text](#passages-and-file-text)
 - [Live content](#live-content)
@@ -129,6 +130,36 @@ The response, shortened (the map also lists every intermediate path, such as `bo
 - Document ids are those of the perspective, with no `drafts.` prefix. In a release perspective, the base id.
 - Mapped: projected and renamed fields, values from references (`author->name`), localized values picked with `separe::locale()` or `coalesce()`, array items and Portable Text spans. Computed strings (concatenation, `upper()`, counts) are not mapped.
 - The map costs one more evaluation of the query and is `null` if that would exceed the query budget. The response gets its own `ETag`. It follows the same perspective and read rules as the result: anonymous callers only get published maps of public datasets.
+
+## GraphQL
+
+Module `graphql`, off by default: while it is off, these routes answer `404 module_disabled`. The guide is [GraphQL](../../guides/graphql.md).
+
+- **POST `/p/:projectId/v1/data/graphql/:dataset`**: runs one operation. The body is `{ query, variables?, operationName?, perspective?, visibility? }`.
+- **GET `/p/:projectId/v1/data/graphql/:dataset`**: the same with `?query=`, `variables=` (JSON), `operationName=`, `perspective=` and `visibility=`. Only this form can be cached by a CDN.
+- **GET `/p/:projectId/v1/data/graphql/:dataset/schema`**: the schema the caller may read, as text. `?format=json` returns `{ sdl, warnings }`; `warnings` lists the types and fields that are left out, each with `type`, `field?`, `code` (`name_collision` or `unsupported_field`) and `message`.
+
+Who may call them:
+
+- **Operations** follow the rules of the query route: anonymous callers read `published` on public datasets, everything else needs `content:read`. `perspective` takes the same values, and `perspective` and `visibility` can be in the address of a POST too.
+- **The schema** (the route, and `__schema` and `__type` in an operation) needs `content:read`, or the project setting `exposeSchema`. Otherwise `401 graphql_introspection_disabled`.
+- Types and fields that the caller may not read are not in the schema, and errors do not name them.
+
+```bash
+curl "$SEPARE/p/$PROJECT/v1/data/graphql/production" \
+  -H 'content-type: application/json' \
+  -d '{ "query": "query Post($slug: String!) { postBySlug(slug: $slug) { title } }", "variables": { "slug": "connect-an-ai-agent" } }'
+```
+
+```json
+{ "data": { "postBySlug": { "title": "Connect an AI agent" } } }
+```
+
+- **Read-only.** A mutation or a subscription answers `400 graphql_read_only`. One operation per request: an array of operations answers `400 bad_request`.
+- **Errors** are `{ "errors": [{ message, locations?, extensions: { code, hint?, details? } }] }` with the HTTP status of the error, also for a refused token or a rate limit. There is no partial `data`.
+- **Limits**, checked before anything is read: 20,000 characters, 12 levels, 1,000 fields, 50 aliases, 100 items per list and a cost of 100,000 ([Limits](../../guides/graphql.md#limits)). Over a limit: `400 graphql_too_complex`, with `details.limit` and `details.max`. The limits of the query route apply after that.
+- **Caching** is that of the query route: the query cache, `ETag`, `Cache-Control`, the CDN tags on an anonymous GET, `X-Separe-Cache` and `Server-Timing` for callers with `content:read`, and the anonymous query budget. The schema and introspection are `private, no-store`.
+- **Analytics** counts the requests as queries and lists each one as the GROQ it runs.
 
 ## Search
 

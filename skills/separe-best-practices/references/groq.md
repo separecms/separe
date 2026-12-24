@@ -6,6 +6,8 @@ Separe queries content with GROQ-lite: Sanity's GROQ with filters, projections, 
 
 Docs: [Querying cookbook](../../../docs/guides/querying.md) (recipes against the demo content), [GROQ-lite reference](../../../docs/reference/groq-lite.md) (grammar, every function).
 
+GROQ is the first choice, for you and for a website. A project can also have a read-only [GraphQL](../../../docs/guides/graphql.md) address (the module `graphql`, off by default): use it when the website already works with GraphQL, or the person asks for it. Get its schema with `npx separe graphql schema --out schema.graphql`; `404 module_disabled` means an instance admin has not turned it on. "Or" in a filter, conditions on referenced documents, reshaped results, live updates and visual editing need GROQ.
+
 ## Rules
 
 1. **Filter by `_type` first.** `*[_type == "post" && …]` scans one type, gives the query a result type in [typegen](typegen.md) and a precise cache tag. A filter without `_type` scans everything and tags the result `separe:<projectId>:untyped`.

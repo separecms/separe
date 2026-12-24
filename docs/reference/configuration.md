@@ -201,7 +201,7 @@ These are read by the CLI, not by the server process.
   See [The .env file](../self-hosting/install-and-configure.md#the-env-file).
 - **`SEPARE_CLIENT_ONLY`**: by default, the `separe` command of the `separe` package hands every command to `separe-server` where `@separecms/server` is installed. With `1`, it runs its own client commands ([CLI: running the CLI](cli.md#running-the-cli)).
 - **`SEPARE_URL`**: the default `--url` for:
-  - the website commands: `separe schema`, `deploy`, `pull`, `typegen`, `documents`, `media`, `cors`, `api` and `doctor --url`;
+  - the website commands: `separe schema`, `deploy`, `pull`, `typegen`, `graphql`, `documents`, `media`, `cors`, `api` and `doctor --url`;
   - the data commands of the client CLI: `dataset`, `backup`, `migration rename-field`, and `demo website`;
   - the server of `separe login`, `logout`, `whoami` and `agents`.
 
@@ -210,7 +210,7 @@ These are read by the CLI, not by the server process.
 - **`SEPARE_TOKEN`**: the token of the `separe` CLI and of websites. The server does not read it.
   - In the CLI, it is the default `--token` for remote commands: `schema`, `deploy`, `pull`, `media`, `documents`, `cors`, `api` and the data commands. It is also the fallback of `SEPARE_READ_TOKEN`.
   - The CLI tries it after the variable named by `api.tokenEnv` in `separe.config.*`, and before a stored `separe login` ([CLI: target order](cli.md#remote-and-local-targets)).
-- **`SEPARE_READ_TOKEN`**: the default `--token` for remote `separe typegen`, `pull routes`, `pull firewall` and `doctor --url`. Tried before `SEPARE_TOKEN`.
+- **`SEPARE_READ_TOKEN`**: the default `--token` for remote `separe typegen`, `graphql schema`, `pull routes`, `pull firewall` and `doctor --url`. Tried before `SEPARE_TOKEN`.
 - **`SEPARE_DATASET`**: the default `--dataset` (`production`) for `separe documents`, `media`, `deploy` and `doctor --url`.
 - **`SEPARE_CONFIG_DIR`**: where `separe login` keeps `credentials.json`, with mode `0600` in a `0700` folder. The default is `$XDG_CONFIG_HOME/separe`, else `~/.config/separe`, and `%APPDATA%\separe` on Windows ([CLI: login](cli/login-and-agents.md#login)).
 - **`SEPARE_MCP_URL`**: the MCP endpoint (default `http://localhost:4400/mcp`). Read by the Separe plugin for Claude Code, Cursor and Codex, not by the server ([Ecosystem: the plugin](../getting-started/ecosystem.md#the-separe-plugin)).
@@ -326,7 +326,7 @@ Use a long random preview secret, and set the same value as `SEPARE_PREVIEW_SECR
     { "provider": "fastly", "serviceId": "…", "apiToken": "env:FASTLY_TOKEN" }
     ```
 
-- **`exposeSchema`**: when `true`, `/p/:projectId/v1/llms.txt` and `/schema.json` are readable without a token. In the Studio: **Settings › API › Connections › Public API description**.
+- **`exposeSchema`**: when `true`, `/p/:projectId/v1/llms.txt`, `/schema.json` and the [GraphQL schema](http-api/querying.md#graphql) are readable without a token. In the Studio: **Settings › API › Connections › Public API description**.
 - **`media`**: media settings (**Settings › Media**). Invalid values return `400 invalid_media_settings`.
 - **`analytics`**: [analytics](../self-hosting/analytics.md) settings. Invalid values return `400 invalid_analytics_settings`. `PATCH …/analytics/settings` merges single keys.
   - `enabled`: default `true`.
