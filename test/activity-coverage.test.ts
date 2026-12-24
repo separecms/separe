@@ -281,7 +281,7 @@ const EXEMPT: [RegExp, string][] = [
   [/^POST \/v1\/projects\/:pid\/schema\/propose$/, 'an AI proposal of a type; it writes nothing (the AI call is in the AI log)'], // TES-480
   [/^POST \/v1\/projects\/:pid\/schema\/types\/:name\/computed-preview$/, 'the preview of a rollup or formula; it writes nothing (a read as the caller)'], // TES-482 (N2)
   [/^POST \/p\/:pid\/:ver\/data\/presence\/:dataset$/, 'TES-434: presence heartbeats (who has a document open); ephemeral, expires in seconds, never content'],
-  [/^POST \/p\/:pid\/:ver\/data\/(query|validate)\/:dataset$/, 'reads and checks (analytics records them)'],
+  [/^POST \/p\/:pid\/:ver\/data\/(query|graphql|validate)\/:dataset$/, 'reads and checks (analytics records them)'],
   [/^POST \/p\/:pid\/:ver\/search\/:dataset$/, 'TES-432: a search with its options in the body; it writes nothing (analytics records it)'],
   [/^POST \/v1\/search$/, 'TES-664: a search of every project with its options in the body; it writes nothing'],
   [/^POST \/p\/:pid\/:ver\/data\/integrity\/:dataset\/check$/, 'TES-514: a check of documents as given (no change)'],
