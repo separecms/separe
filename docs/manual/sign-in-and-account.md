@@ -16,6 +16,7 @@ Sign in to the Studio, protect your account with a code from your phone, and set
 **You use your work account?** Click **Continue with single sign-on** and type your work email. You sign in on the page of your company, for example Google or Microsoft, and come back to the Studio.
 
 - **The Studio asks you to connect your account?** It happens once. Sign in with your password and click **Connect and continue**.
+- **The Studio says that it sent you an email?** It happens once. Open the link in the same browser within 15 minutes and click **Confirm and continue**.
 - **You see a reason and a reference?** Copy the reference and send it to an administrator of your organization.
 
 **You were invited?** Open the link in the invitation. Set your name and password there. The link works once.

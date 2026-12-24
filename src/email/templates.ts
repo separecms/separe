@@ -253,6 +253,23 @@ export function magicLinkEmail(o: { to: string; url: string; expiresInMs: number
 }
 
 /**
+ * TES-582: the first sign-in with an organization's provider that does not vouch for the address (src/auth/sso/sign-in.ts).
+ * Whoever started it may have typed somebody else's address at the provider, so the text says what opening it does.
+ */
+export function ssoConfirmEmail(o: { to: string; url: string; expiresInMs: number; host: string; organization: string; details?: EmailDetail[] }): EmailMessage {
+  const minutes = Math.round(o.expiresInMs / 60e3)
+  return render(o.to, `Confirm your address for ${o.organization} on Separe`, 'sso-confirm', {
+    details: o.details,
+    preheader: `Finish your sign-in on ${o.host}. The link works once, for ${minutes} minutes.`,
+    heading: 'Confirm your email address',
+    paragraphs: [`You signed in to ${o.organization} on ${o.host} with single sign-on for the first time. Confirm that this address is yours to finish. You are asked only once.`,
+      `The link works once, for ${minutes} minutes, and only in the browser where you signed in.`],
+    button: { label: 'Confirm my address', url: o.url },
+    footer: `If you did not sign in, ignore this email: without the link, nobody gets in with your address. If it comes again, tell an administrator of ${o.organization}.`,
+  })
+}
+
+/**
  * TES-537: a step-up confirmation link (src/auth/step-up.ts): it confirms a sensitive change in the Studio session that
  * asked for it. An account email: sensitive, no unsubscribe link; the link is never kept in the log.
  */

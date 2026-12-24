@@ -4,7 +4,7 @@ Summary:
 ### Added
 - **Single sign-on** (Organization settings › Single sign-on), with OpenID Connect. Four steps lead through the setup: the provider, a domain (a TXT record), a test sign-in that says in plain words what came back, and turning it on.
   - **Who joins:** only invited people, or everybody the provider lets in, with a role and projects you choose. Somebody you removed stays out until you invite them again.
-  - **Whose account:** the provider's own ID counts, never the email address. An existing account that is also in other organizations, has two-factor authentication or administers the server is connected only after its owner signs in the old way and confirms.
+  - **Whose account:** the provider's own ID counts, never the email address. An existing account that is also in other organizations, has two-factor authentication or administers the server is connected only after its owner signs in the old way and confirms. When the provider does not say that an address is verified, a new person first opens a link sent to it.
   - **What it opens:** that organization only, for the session and for every token or app connected in it. An instance admin can let one company's provider open the whole account.
   - **Require it:** the organization then opens only after a sign-in at the provider. Personal agent tokens and connected apps work only while that sign-in is recent (30 days by default, 1 to 90). Emergency administrators keep their own way in.
   - **No accidental lock-out:** turning it on and requiring it need a test by the person who does it. Changed settings wait as a draft until they are tested.

@@ -224,9 +224,10 @@ separe-server users reset-link admin@example.com
 
 An organization can sign people in with its own OpenID Connect provider ([Single sign-on](../guides/single-sign-on.md)). What protects the accounts:
 
-- **The flow:** authorization code with PKCE, a state that works once for 10 minutes and only in the browser that started, and a nonce in the ID token. The provider comes from what Separe stored, never from the answer.
+- **The flow:** authorization code with PKCE, a state that works once for 10 minutes and only in the browser that started, and a nonce in the ID token. The provider comes from what Separe stored, never from the answer. Every organization has its own redirect address, so the provider of one organization cannot collect the answer of another's.
 - **The ID token:** signature, issuer, audience and times are checked. Only asymmetric algorithms count.
 - **Who it is:** the ID the provider gives the person, never the email address. An existing account in other organizations, with two-factor authentication or with rights on the server is connected only after its owner signs in the old way.
+- **An address the provider does not vouch for** connects to nothing by itself. The first sign-in needs the old sign-in of the account, or a link sent to the address ([Single sign-on](../guides/single-sign-on.md#an-address-your-provider-does-not-vouch-for)).
 - **Domains:** only addresses at a domain the organization proved, exactly as proved.
 - **Reach:** the session opens that one organization. Tokens and connected apps made in it reach no further. An instance admin can give a connection the whole server; choose it only for your own company.
 - **The client secret** is encrypted with the server's secret key, never returned, and sent only to the provider it was entered for.
@@ -254,7 +255,7 @@ It confirms with one of these:
 - **The password**, for an account without two-factor authentication.
 - **A two-factor code** (authenticator or recovery code), for an account with it. Turning two-factor authentication off and new recovery codes always take a code.
 - **A confirmation link** by email: single use, 10 minutes, bound to the browser (an `HttpOnly`, `SameSite=Strict` nonce cookie, `separe_stepup`) and to the session that asked. Using it confirms that session, in that browser, for 5 minutes: a copied session cookie alone is not confirmed. It needs an email transport that sends, not the magic link sign-in method, and is unavailable for a day after the server's email transport changed. The link is an account email, redacted everywhere like a sign-in link.
-- **A sign-in of the last 10 minutes**, for an account with neither a usable password nor two-factor authentication. Two-factor setup takes a link instead.
+- **A sign-in of the last 10 minutes**, for an account with neither a usable password nor two-factor authentication. Two-factor setup takes a link instead, and so does every change of an instance admin who signed in with [single sign-on](#single-sign-on).
 - While password sign-in is off, a stored password does not confirm. Wrong codes have their own allowance, so a stolen session cannot lock the person out of signing in.
 - The first-run wizard's site step needs no confirmation only while the server's first instance admin is less than a day old; only setup starts the wizard.
 - **Never** an API token, an agent credential, an MCP call (`403 step_up_people_only`) or a session that sees as another user. Agents change the site address with `confirm: true` instead; every other change listed here is for people. The sign-in methods are Studio only.

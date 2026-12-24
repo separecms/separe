@@ -23,7 +23,7 @@ export interface JoinSettings {
   emergency: string[]
 }
 /** What a test sign-in answered. `fingerprint` names the settings it used. */
-export interface LastTest { fingerprint: string; ok: boolean; at: string; by: string; reason: string | null; detail: string | null; reference: string | null; email: string | null; name: string | null; domain: string | null; verifiedDomain: boolean; sameAccount: boolean }
+export interface LastTest { fingerprint: string; ok: boolean; at: string; by: string; reason: string | null; detail: string | null; reference: string | null; email: string | null; name: string | null; domain: string | null; verifiedDomain: boolean; /** the provider vouches for the address (false: a first sign-in is confirmed by email) */ vouched: boolean | null; sameAccount: boolean }
 export type Reach = 'organization' | 'server'
 
 export interface SsoConnection {
@@ -41,10 +41,14 @@ export interface SsoAttempt {
   id: string; purpose: 'sign_in' | 'test'; connectionId: string; browserHash: string; nonce: string; verifier: string; fingerprint: string
   returnTo: string | null; remember: boolean; userId: string | null; sessionHash: string | null; createdAt: string; expiresAt: string; usedAt: string | null
 }
-export interface SsoLink { id: string; connectionId: string; browserHash: string; issuer: string; subject: string; email: string; userId: string; returnTo: string | null; createdAt: string; expiresAt: string; usedAt: string | null }
+/** `sign_in`: the browser has the ticket and `userId` signs in the old way; `mail`: the ticket was mailed to `email`. */
+export type LinkKind = 'sign_in' | 'mail'
+export interface SsoLink { id: string; kind: LinkKind; connectionId: string; browserHash: string; issuer: string; subject: string; email: string; userId: string | null; name: string | null; remember: boolean; returnTo: string | null; createdAt: string; expiresAt: string; usedAt: string | null }
 
 export const ATTEMPT_TTL_MS = 10 * 60e3
 export const LINK_TTL_MS = 10 * 60e3
+/** A mail may take a while. */
+export const MAIL_TTL_MS = 15 * 60e3
 export const REAUTH_DAYS = { default: 30, min: 1, max: 90 } as const
 
 const parse = <T>(v: unknown): T | null => { try { return typeof v === 'string' && v ? JSON.parse(v) as T : null } catch { return null } }
@@ -168,18 +172,28 @@ export class SsoStore {
     return wait
   }
 
-  // ---------------------------------------------------------------- links that wait for the person's own sign-in
-  addLink(l: { connectionId: string; browser: string; issuer: string; subject: string; email: string; userId: string; returnTo: string | null }): string {
+  // ---------------------------------------------------------------- identities that wait for a proof
+  /** Returns the ticket (kept as a hash). */
+  addLink(l: { kind: LinkKind; connectionId: string; browser: string; issuer: string; subject: string; email: string; userId: string | null; name: string | null; remember: boolean; returnTo: string | null }): string {
     const ticket = randomSecret(32); const now = Date.now()
-    this.#run('INSERT INTO sso_links (id,connection_id,token_hash,browser_hash,issuer,subject,email,user_id,return_to,created_at,expires_at) VALUES (?,?,?,?,?,?,?,?,?,?,?)',
-      newId('ssl'), l.connectionId, sha256(ticket), sha256(l.browser), l.issuer, l.subject, l.email, l.userId, l.returnTo, new Date(now).toISOString(), new Date(now + LINK_TTL_MS).toISOString())
+    this.#run('INSERT INTO sso_links (id,kind,connection_id,token_hash,browser_hash,issuer,subject,email,user_id,name,remember,return_to,created_at,expires_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)',
+      newId('ssl'), l.kind, l.connectionId, sha256(ticket), sha256(l.browser), l.issuer, l.subject, l.email, l.userId, l.name, l.remember ? 1 : 0, l.returnTo, new Date(now).toISOString(), new Date(now + (l.kind === 'mail' ? MAIL_TTL_MS : LINK_TTL_MS)).toISOString())
     return ticket
   }
   linkByTicket(ticket: string): SsoLink | undefined {
     const r = this.#get('SELECT * FROM sso_links WHERE token_hash = ?', sha256(ticket))
-    return r && { id: r.id, connectionId: r.connection_id, browserHash: r.browser_hash, issuer: r.issuer, subject: r.subject, email: r.email, userId: r.user_id, returnTo: r.return_to ?? null, createdAt: r.created_at, expiresAt: r.expires_at, usedAt: r.used_at ?? null }
+    return r && { id: r.id, kind: r.kind, connectionId: r.connection_id, browserHash: r.browser_hash, issuer: r.issuer, subject: r.subject, email: r.email, userId: r.user_id ?? null, name: r.name ?? null, remember: !!r.remember, returnTo: r.return_to ?? null, createdAt: r.created_at, expiresAt: r.expires_at, usedAt: r.used_at ?? null }
   }
   useLink(id: string): boolean { return Number(this.#run('UPDATE sso_links SET used_at = ? WHERE id = ? AND used_at IS NULL', nowIso(), id).changes) === 1 }
+
+  /** Were as many links mailed to this address, or for this identity, as `windows` allow? */
+  mailsSpent(l: { connectionId: string; issuer: string; subject: string; email: string }, windows: readonly { limit: number; windowMs: number }[], now = Date.now()): boolean {
+    const count = (where: string, args: string[], since: string) => Number(this.#get(`SELECT COUNT(*) AS n FROM sso_links WHERE kind = 'mail' AND created_at > ? AND ${where}`, since, ...args)!.n)
+    return windows.some((w) => {
+      const since = new Date(now - w.windowMs).toISOString()
+      return count('email = ?', [l.email], since) >= w.limit || count('connection_id = ? AND issuer = ? AND subject = ?', [l.connectionId, l.issuer, l.subject], since) >= w.limit
+    })
+  }
 
   /** Delete sign-ins and links past the longest rate window (hourly, with the session cleanup). */
   prune(now = Date.now()): number {

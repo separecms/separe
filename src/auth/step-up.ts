@@ -183,7 +183,7 @@ export async function requireStepUp(c: Context<Env>, app: App, h: Helpers, me: U
     state.methods.link && 'or confirm by email (POST /v1/auth/step-up/link, then open the link in this browser)'].filter(Boolean)
   throw new SepareError(403, 'reauth_required', state.methods.code ? 'Confirm this change with a two-factor code' : state.methods.password ? 'Confirm this change with your password' : state.methods.link ? 'Confirm this change with a link sent to your email address' : again ? 'Confirm this change: sign in again first' : 'This change needs a confirmation that is not possible right now', {
     details: { ...state.methods, recentSignIn: again, password: state.methods.password, twoFactor: state.methods.code, always: !!o.always },
-    hint: o.hint ?? `${ways.length ? `${ways.join(', ')}. ` : ''}${again ? 'Or sign in again: a sign-in of the last 10 minutes also confirms. ' : ''}${o.noLink ? 'A confirmation link does not confirm this change. ' : ''}${o.always ? 'This change always asks, also while "Don\'t ask again" is on for this session. ' : ''}Agents and the CLI on the server do not confirm` })
+    hint: o.hint ?? `${ways.length ? `${ways.join(', ')}. ` : again ? '' : 'Set a password or two-factor authentication first (Account › Security), then confirm with it. '}${again ? 'Or sign in again: a sign-in of the last 10 minutes also confirms. ' : ''}${o.noLink ? 'A confirmation link does not confirm this change. ' : ''}${o.always ? 'This change always asks, also while "Don\'t ask again" is on for this session. ' : ''}Agents and the CLI on the server do not confirm` })
 }
 
 /**

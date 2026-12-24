@@ -38,7 +38,7 @@ export interface SsoDomain { id: string; domain: string; verified: boolean; veri
 export type SsoStep = 'provider' | 'domain' | 'test' | 'enable'
 export interface SsoTest {
   ok: boolean; at: string; by: { id: string; email: string | null }; current: boolean; counts: boolean; reason: string | null; explanation: string | null; providerError: string | null
-  reference: string | null; email: string | null; name: string | null; domain: string | null; verifiedDomain: boolean | null; sameAccount: boolean | null
+  reference: string | null; email: string | null; name: string | null; domain: string | null; verifiedDomain: boolean | null; /** false: a first sign-in is confirmed by email */ vouched: boolean | null; sameAccount: boolean | null
 }
 export interface SsoEmergency { userId: string; email: string | null; name: string | null; ready: boolean; problem: string | null; explanation: string | null }
 export interface SsoView {

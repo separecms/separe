@@ -5,7 +5,7 @@
 // must not be able to sign in with it. Only the dev inbox's server-log print (capture) shows it, for local development.
 
 const TOKEN_IN_TEXT = /(\/v1\/email\/unsubscribe\/)[A-Za-z0-9_-]+\.[A-Za-z0-9_-]{43}/g
-const SIGN_IN_LINK = /(\/admin\/(?:sign-in\/link|step-up)#ticket=)[A-Za-z0-9_%-]+/g // TES-537: sign-in and step-up links
+const SIGN_IN_LINK = /(\/admin\/(?:(?:sign-in\/link|step-up)#ticket|sign-in\/sso#confirm)=)[A-Za-z0-9_%-]+/g // TES-537: sign-in and step-up links; TES-582: the address of a first single sign-on
 const TOKEN_IN_PATH = /^(\/v1\/email\/unsubscribe\/)[^/?#]+/
 
 /** Unsubscribe links in text, HTML or a transcript line. */

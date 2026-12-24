@@ -155,7 +155,7 @@ const LIMITED: readonly [RegExp, RegExp][] = [
   [/^DELETE$/, /^\/v1\/auth\/step-up\/remember$/],
   [/^(PATCH|DELETE)$/, /^\/v1\/auth\/onboarding$/],
   [/^PATCH$/, /^\/v1\/auth\/(me|notifications)$/],
-  [/^.*$/, /^\/v1\/auth\/(login|login\/2fa|handoff|magic-link|magic-link\/verify|setup|setup\/check|accept-invite|accept-invite\/check|reset-password|reset-password\/check|forgot-password|confirm-email|sso\/(lookup|start|callback\/[^/]+|link\/check))$/],
+  [/^.*$/, /^\/v1\/auth\/(login|login\/2fa|handoff|magic-link|magic-link\/verify|setup|setup\/check|accept-invite|accept-invite\/check|reset-password|reset-password\/check|forgot-password|confirm-email|sso\/(lookup|start|callback\/[^/]+|confirm|link\/check))$/],
   // Setting up a second factor (the route refuses accounts that reach further than this organization: assertOwnAccount).
   [/^POST$/, /^\/v1\/auth\/2fa\/(setup|enable)$/],
   // What a session may make for agents: limited to the organization by the routes themselves.

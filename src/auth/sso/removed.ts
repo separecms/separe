@@ -31,10 +31,11 @@ export function forgetRemoved(db: DatabaseSync, organizationId: string, userId: 
   for (const k of keysOf(db, userId)) stmt(db, 'DELETE FROM sso_removed WHERE organization_id = ? AND key_hash = ?').run(organizationId, k)
 }
 /** Was the person behind this identity taken out of the organization? */
-export function wasRemoved(db: DatabaseSync, organizationId: string, who: { email: string; issuer: string; subject: string }): boolean {
-  return !!stmt(db, 'SELECT 1 AS x FROM sso_removed WHERE organization_id = ? AND key_hash IN (?, ?)').get(organizationId, emailKey(who.email), subjectKey(who.issuer, who.subject))
+export function wasRemoved(db: DatabaseSync, organizationId: string, who: { emails: string[]; issuer: string; subject: string }): boolean {
+  const row = stmt(db, 'SELECT 1 AS x FROM sso_removed WHERE organization_id = ? AND key_hash = ?')
+  return [...who.emails.map(emailKey), subjectKey(who.issuer, who.subject)].some((k) => !!row.get(organizationId, k))
 }
 /** Drop the rows of one identity (it joined again under another account). */
-export function forgetIdentity(db: DatabaseSync, organizationId: string, who: { email: string; issuer: string; subject: string }): void {
-  stmt(db, 'DELETE FROM sso_removed WHERE organization_id = ? AND key_hash IN (?, ?)').run(organizationId, emailKey(who.email), subjectKey(who.issuer, who.subject))
+export function forgetIdentity(db: DatabaseSync, organizationId: string, who: { emails: string[]; issuer: string; subject: string }): void {
+  for (const k of [...who.emails.map(emailKey), subjectKey(who.issuer, who.subject)]) stmt(db, 'DELETE FROM sso_removed WHERE organization_id = ? AND key_hash = ?').run(organizationId, k)
 }

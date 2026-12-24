@@ -35,7 +35,9 @@ const R = {
   google_no_workspace: ['not_allowed', 'This Google account does not belong to a Google Workspace'],
   google_other_workspace: ['not_allowed', 'This Google account belongs to another Google Workspace'],
   email_missing: ['not_allowed', 'The provider sent no email address. Allow the email scope for the app at the provider'],
-  email_not_verified: ['not_allowed', 'The provider says that the email address is not verified'],
+  email_not_verified: ['not_allowed', 'Google does not say that the email address is verified'],
+  address_unproven: ['not_allowed', 'The provider does not say that the address belongs to the person, and this server cannot send them a link to confirm it. Let the provider send the claim email_verified, or set up email sending (Server admin › Email)'],
+  mail_limit: ['rate_limited', 'Too many links to confirm an address were sent for this person or to this address. Wait an hour, or let the provider send the claim email_verified'],
   domain_not_verified: ['not_allowed', 'The email address is not at one of the verified domains'],
   // The account.
   removed: ['not_allowed', 'The person was removed from the organization. Invite them to let them in again'],

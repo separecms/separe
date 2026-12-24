@@ -93,7 +93,7 @@ Guide: [Single sign-on](../../../guides/single-sign-on.md). A sign-in that the p
 | 422 | `sso_domain_not_verified` | The TXT record of the domain is missing or has another value. Wait for the DNS, then check again. |
 | 409 | `sso_domain_taken` | The domain is verified for another organization of the server. |
 | 409 | `sso_last_emergency` | The change would leave nobody who can sign in without single sign-on while it is required. Choose another emergency administrator first, or stop requiring it. |
-| 400 | `sso_link_invalid` | The confirmation that connects an account was used, is older than 10 minutes, or belongs to another browser. Start again. |
+| 400 | `sso_link_invalid` | The confirmation was used, is too old (10 minutes for connecting an account, 15 for a link by email), or belongs to another browser. Also when the account came into use meanwhile. Start again. |
 | 403 | `sso_link_other_account` | Connecting an account while signed in as somebody else, or with single sign-on itself. Sign in to that account the old way. |
 | 403 | `sso_not_allowed` | Confirming the connection while the person may not join the organization. An administrator invites them. |
 | 409 | `sso_only_way_in` | Disconnecting the provider while the account has no other way to sign in. Set a password first. |

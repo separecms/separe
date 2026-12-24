@@ -58,7 +58,7 @@ test('an administrator sets it up from nothing, and a new person joins with it',
   await page.getByTestId('sso-preset-entra').click()
   await expect(page.getByLabel('Directory (tenant) ID')).toBeVisible()
   await page.getByTestId('sso-preset-other').click()
-  await expect(page.getByTestId('sso-redirect-uri')).toHaveText(`${seeded.url}/v1/auth/sso/callback`)
+  await expect(page.getByTestId('sso-redirect-uri')).toHaveText(`${seeded.url}/v1/auth/sso/callback/${oid}`)
   // A mistake in the address shows at once.
   await page.getByLabel('Issuer address').fill(`${idp.issuer}/wrong`)
   await page.getByLabel('Client ID').fill(idp.clientId)
@@ -189,4 +189,30 @@ test('required: a password opens it after the account is connected; a refusal ha
   await expect(stranger.getByTestId('sso-error')).toHaveAttribute('data-code', 'not_allowed')
   await expect(stranger.getByTestId('sso-reference')).not.toBeEmpty()
   await Promise.all([page, member.page, stranger].map((p) => p.context().close()))
+})
+
+// The provider that does not vouch for an address. The server's side, the mail included, is test/sso-addresses.test.ts;
+// here the pages: what the person reads while the link is on its way, a link that does not work, and one that does.
+test('an address the provider does not vouch for: check your email, then confirm', async ({ api, browser }) => {
+  const p = await account(api, `${uid('mail')}@example.test`.toLowerCase(), 'Mo Mail')
+  const page = await visitor(browser)
+  await page.goto(`/admin/sign-in/sso#${new URLSearchParams({ mail: p.email })}`)
+  await expect(page.getByRole('heading', { name: 'Check your email' })).toBeVisible()
+  await expect(page.getByText(p.email)).toBeVisible()
+  await expect(page).toHaveURL(/\/admin\/sign-in\/sso$/)
+  // The link opened in the same tab changes only the fragment. Nothing is used up before the button.
+  await page.evaluate(() => { window.location.hash = 'confirm=not-a-ticket' })
+  await page.getByTestId('sso-confirm-button').click()
+  await expect(page.getByRole('heading', { name: 'This link does not work' })).toBeVisible()
+  await page.getByRole('button', { name: 'Start again' }).click()
+  await expect(page.getByTestId('sso-form')).toBeVisible()
+
+  await page.route('**/v1/auth/sso/confirm', async (route) => {
+    const signedIn = await ok<object>(await page.request.post('/v1/auth/login', { data: { email: p.email, password: PASSWORD } }))
+    await route.fulfill({ json: { ...signedIn, returnTo: '/admin/account/security' } })
+  })
+  await page.goto('/admin/sign-in/sso#confirm=ticket')
+  await page.getByTestId('sso-confirm-button').press('Enter')
+  await expect(page).toHaveURL(/\/admin\/account\/security/)
+  await page.context().close()
 })

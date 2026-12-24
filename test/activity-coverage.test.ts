@@ -122,7 +122,7 @@ const RECORDED: [RegExp, string][] = [
   [/^POST \/v1\/organizations\/:oid\/sso\/domains$/, "'organization.sso_domain_added'"], [/^DELETE \/v1\/organizations\/:oid\/sso\/domains\/:id$/, "'organization.sso_domain_removed'"],
   [/^POST \/v1\/(organizations\/:oid\/sso\/domains\/:id\/verify|instance\/sso\/:id\/domains\/:did\/confirm)$/, "'organization.sso_domain_verified'"],
   [/^PATCH \/v1\/instance\/sso\/:id$/, "'organization.sso_reach_updated'"], [/^DELETE \/v1\/(organizations\/:oid\/sso\/people\/:uid|auth\/sso\/account\/:id)$/, "'organization.sso_unlinked'"],
-  [/^POST \/v1\/auth\/sso\/link$/, "'organization.sso_linked'"],
+  [/^POST \/v1\/auth\/sso\/(link|confirm)$/, "'organization.sso_linked'"],
   // TES-537: a sign-in link (src/auth/magic-link.ts records auth.magic_link_sent; using one records auth.login with method magic_link).
   [/^POST \/v1\/auth\/magic-link$/, "'auth.magic_link_sent'"], [/^POST \/v1\/auth\/magic-link\/verify$/, "'magic_link'"],
   [/^PATCH \/v1\/instance\/sign-in-methods$/, "'instance.sign_in_methods_updated'"],

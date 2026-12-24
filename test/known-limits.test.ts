@@ -11,6 +11,7 @@ import { ANONYMOUS_QUERY_BUDGET } from '../src/server/routes/data.ts'
 import { MAX_PAGE_SIZE } from '../src/lib/paging.ts'
 import { MAX_REACH } from '../src/search/service.ts'
 import { REAUTH_DAYS } from '../src/auth/sso/store.ts'
+import { MAIL_LIMITS } from '../src/auth/sso/sign-in.ts'
 import { MAX_WRITE_FILTER } from '../src/auth/write-scope.ts'
 import { MAX_BULK, MAX_BULK_AI } from '../src/content/bulk.ts'
 import { MAX_BULK_VERSIONS } from '../src/releases/service.ts'
@@ -75,6 +76,7 @@ const LIMITS: Record<string, string> = {
   'Request logs of all projects together': `${LOGGING_LIMIT_DEFAULTS.analytics.maxLogGb} GB, set in Server admin › Activity › Limits`,
   'Requests logged one by one': `${ANALYTICS_TUNING.maxLogRate} a second per project`,
   'Time of one report': `${READER_LIMITS.runMs / 1000} s`,
+  'Links to confirm an address, for each address and each person of the provider': `${MAIL_LIMITS[0].limit} an hour, ${MAIL_LIMITS[1].limit} a day`,
   'Sign in at the provider again after': `${REAUTH_DAYS.default} days, set per organization from ${REAUTH_DAYS.min} to ${REAUTH_DAYS.max}`,
   'Reports in line': `${READER_LIMITS.queue}, nobody longer than ${READER_LIMITS.waitMs / 1000} s`,
   'Request log kept in memory while Postgres is away': `${OUTBOX_LIMITS.logSize / 1024 ** 2} MB`,

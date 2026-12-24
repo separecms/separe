@@ -289,6 +289,7 @@ GET /v1/auth/sign-ins  tier=studio:sign-ins anonymous=401:unauthorized
 GET /v1/auth/sso/account  tier=open anonymous=401:unauthorized
 DELETE /v1/auth/sso/account/:id  tier=studio:account anonymous=401:unauthorized
 GET /v1/auth/sso/callback/:oid  tier=open anonymous=ok
+POST /v1/auth/sso/confirm  tier=studio:account anonymous=400:sso_link_invalid
 POST /v1/auth/sso/link  tier=studio:account anonymous=401:unauthorized
 POST /v1/auth/sso/link/check  tier=studio:account anonymous=400:sso_link_invalid
 POST /v1/auth/sso/lookup  tier=studio:account anonymous=400:invalid_email

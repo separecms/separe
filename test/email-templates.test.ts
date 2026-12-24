@@ -26,6 +26,7 @@ const TEMPLATES: Record<string, EmailMessage> = {
   reset: t.resetEmail({ to: 'a@example.com', url: 'https://cms.example.com/admin/reset?t=abc', expiresInMs: 36e5 }),
   'magic-link': t.magicLinkEmail({ to: 'a@example.com', url: 'https://cms.example.com/admin/sign-in/link#ticket=abc', expiresInMs: 15 * 60e3, host: 'cms.example.com', device: 'Firefox on macOS' }), // TES-537
   'step-up': t.stepUpEmail({ to: 'a@example.com', url: 'https://cms.example.com/admin/step-up#ticket=abc', expiresInMs: 10 * 60e3, host: 'cms.example.com', action: 'restore a server backup' }), // TES-537
+  'sso-confirm': t.ssoConfirmEmail({ to: 'a@example.com', url: 'https://cms.example.com/admin/sign-in/sso#confirm=abc', expiresInMs: 15 * 60e3, host: 'cms.example.com', organization: 'Acme & "Partners"' }), // TES-582
   'reset-by-admin': t.resetEmail({ to: 'a@example.com', url: 'https://cms.example.com/admin/reset?t=abc', expiresInMs: 3 * 864e5, byAdmin: true }),
   'email-change': t.emailChangeEmail({ to: 'new@example.com', url: 'https://cms.example.com/admin/confirm-email?t=abc', oldEmail: 'old@example.com', expiresInMs: 864e5 }),
   'email-change-notice': t.emailChangeNoticeEmail({ to: 'old@example.com', newEmail: 'new@example.com' }),

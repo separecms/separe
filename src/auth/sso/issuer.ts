@@ -13,6 +13,9 @@ const hostOf = (issuer: string): string => { try { return new URL(issuer).hostna
 /** Microsoft's sign-in in any cloud, its old address (sts.windows.net) and Entra External ID included. */
 export const isEntraIssuer = (issuer: string): boolean => { const h = hostOf(issuer); return ENTRA_HOSTS.includes(h) || h === 'sts.windows.net' || h.endsWith('.ciamlogin.com') }
 
+/** The Directory (tenant) ID in the issuer of a Microsoft tenant. */
+export const entraTenant = (issuer: string): string | null => (isEntraIssuer(issuer) ? /^https:\/\/[^/]+\/([^/]+)\/v2\.0$/.exec(issuer)?.[1].toLowerCase() ?? null : null)
+
 /** Why an issuer cannot be used, or null. Asked when it is saved and again before every use. */
 export function issuerProblem(issuer: string, insecure: boolean): { message: string; hint: string } | null {
   let u: URL

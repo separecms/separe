@@ -2,7 +2,7 @@
 import type { App } from '../../server/context.ts'
 import type { User } from '../../store/types.ts'
 import { noticeAdministrators } from '../credential-power.ts'
-import { securityNoticeEmail } from '../../email/templates.ts'
+import { securityNoticeEmail, ssoConfirmEmail } from '../../email/templates.ts'
 import { emergencyReady } from './reach.ts'
 
 const nameOf = (app: App, oid: string) => app.identity.orgs.get(oid)?.name ?? oid
@@ -28,6 +28,14 @@ export function tellLinked(app: App, user: User, organizationId: string): void {
     ifNotYou: `If this was not you, disconnect it in Account › Security and tell an administrator of ${org}.`,
     details: app.identity.details({ to: user.email, by: user.email, request: true }),
   })).catch((e) => console.error('[separe] single sign-on notice', (e as Error).message))
+}
+
+/** The link that proves the address of a first sign-in. Only the mail has the ticket; it works in the browser that signed in. */
+export function sendConfirmation(app: App, organizationId: string, email: string, ticket: string, expiresInMs: number): void {
+  const base = app.config.publicUrl.replace(/\/$/, '')
+  void app.identity.mailer.send(ssoConfirmEmail({ to: email, url: `${base}/admin/sign-in/sso#confirm=${ticket}`, expiresInMs, organization: nameOf(app, organizationId), host: new URL(base).host,
+    details: app.identity.details({ to: email, request: true }) }), { source: 'account', sensitive: true })
+    .catch((e) => console.error('[separe] single sign-on confirmation: send', (e as Error).message))
 }
 
 /**

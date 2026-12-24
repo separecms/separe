@@ -73,16 +73,22 @@ CREATE TABLE sso_sign_ins (
 CREATE INDEX sso_sign_ins_ip ON sso_sign_ins(ip_hash, created_at);
 CREATE INDEX sso_sign_ins_created ON sso_sign_ins(created_at);
 
--- An identity that waits for its person to prove an account that exists already (sign in the old way, then confirm).
+-- An identity that waits for its person to prove who they are.
+--   sign_in  an account that is in use: sign in the old way, then confirm. The browser has the ticket.
+--   mail     a new account, or one nobody used yet, whose address the provider does not vouch for: the ticket is only in
+--            the mail to that address. user_id is NULL; name and remember are kept for the account and its session.
 CREATE TABLE sso_links (
   id TEXT PRIMARY KEY,
+  kind TEXT NOT NULL CHECK (kind IN ('sign_in','mail')),
   connection_id TEXT NOT NULL REFERENCES sso_connections(id) ON DELETE CASCADE,
   token_hash TEXT NOT NULL UNIQUE,
   browser_hash TEXT NOT NULL,
   issuer TEXT NOT NULL,
   subject TEXT NOT NULL,
   email TEXT NOT NULL,
-  user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  user_id TEXT REFERENCES users(id) ON DELETE CASCADE,
+  name TEXT,
+  remember INTEGER NOT NULL DEFAULT 0,
   return_to TEXT,
   created_at TEXT NOT NULL,
   expires_at TEXT NOT NULL,

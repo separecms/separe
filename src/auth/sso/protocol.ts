@@ -12,7 +12,7 @@ import { allowPrivateNetwork, guardedFetch } from '../../lib/outbound.ts'
 import { decryptSecret } from '../../lib/secrets.ts'
 import { SepareError } from '../../lib/errors.ts'
 import { SsoRefusal } from './reasons.ts'
-import { GOOGLE_ISSUER, isEntraIssuer, issuerProblem } from './issuer.ts'
+import { GOOGLE_ISSUER, entraTenant, isEntraIssuer, issuerProblem } from './issuer.ts'
 
 type Lib = typeof import('oauth4webapi')
 let loaded: Promise<Lib> | null = null
@@ -31,9 +31,10 @@ const METADATA_MAX = 200
 /** What the provider says about the person, checked as a token, not yet as a member (sign-in.ts does that). */
 export interface Claims {
   issuer: string; subject: string
+  /** the address to show (the first one) */
   email: string | null
-  /** false only when the provider says so; null when it says nothing */
-  emailVerified: boolean | null
+  /** the person's addresses, the one to prefer first; `vouched`: the provider says that it belongs to them */
+  addresses: { email: string; vouched: boolean }[]
   /** the Google Workspace of the account */
   hostedDomain: string | null
   name: string | null
@@ -159,20 +160,37 @@ export async function redeem(app: App, s: ProviderSettings, params: URLSearchPar
   await step('signature', () => lib.validateApplicationLevelSignature(as, res, o))
   const id = lib.getValidatedIdTokenClaims(tokens)
   if (!id) throw new SsoRefusal('id_token')
-  let more: Record<string, unknown> = id
-  if (typeof id.email !== 'string' && !(isEntraIssuer(s.issuer) && typeof id.preferred_username === 'string') && as.userinfo_endpoint) {
+  const entra = isEntraIssuer(s.issuer)
+  let more: Record<string, unknown> = id, source: Record<string, unknown> = id
+  if (typeof id.email !== 'string' && !(entra && typeof id.preferred_username === 'string') && as.userinfo_endpoint) {
     const info = await step('provider_error', async () => lib.processUserInfoResponse(as, client, id.sub, await lib.userInfoRequest(as, client, tokens.access_token, o)))
     more = { ...info, ...id }
+    source = info // `email_verified` is about the address next to it, so both come from one place
   }
   const text = (v: unknown, max: number) => (typeof v === 'string' && v.trim() && v.length <= max ? v.trim() : null)
-  const verified = more.email_verified
+  const email = text(source.email, 254)
+  const addresses = email ? [{ email, vouched: yes(source.email_verified) || (entra && yes(source.xms_edov)) }] : []
+  const userName = entra ? text(id.preferred_username, 254) : null
+  if (userName) addresses.unshift({ email: userName, vouched: isEntraMember(id, s.issuer, userName) })
   return {
-    issuer: id.iss, subject: id.sub,
-    email: text(more.email, 254) ?? (isEntraIssuer(s.issuer) ? text(more.preferred_username, 254) : null),
-    emailVerified: verified === undefined || verified === null ? null : verified === true || verified === 'true',
+    issuer: id.iss, subject: id.sub, email: addresses[0]?.email ?? null, addresses,
     hostedDomain: text(more.hd, 253),
     name: text(more.name, 200) ?? text([more.given_name, more.family_name].filter((x) => typeof x === 'string').join(' '), 200),
   }
+}
+
+const yes = (v: unknown): boolean => v === true || v === 1 || v === 'true' || v === '1'
+/**
+ * Microsoft sends no `email_verified`, and `email` is a field of the profile that proves nothing (only `xms_edov`, the
+ * optional claim "the domain owner has been verified", says more). `preferred_username` is the user name: for a member
+ * of the tenant its domain has to be one that the tenant verified, and only administrators change it. A guest brings the
+ * name of another place, so theirs does not count: `acct` is 1, `idp` names somebody else, or the name has #EXT#.
+ * https://learn.microsoft.com/en-us/entra/identity-platform/id-token-claims-reference
+ */
+function isEntraMember(id: Record<string, unknown>, issuer: string, userName: string): boolean {
+  const tenant = entraTenant(issuer)
+  const home = [issuer, `https://sts.windows.net/${tenant}/`].map((x) => x.toLowerCase())
+  return !!tenant && (id.acct === undefined || id.acct === 0 || id.acct === '0') && (id.idp === undefined || (typeof id.idp === 'string' && home.includes(id.idp.toLowerCase()))) && !/#ext#/i.test(userName)
 }
 
 const codeOf = (e: unknown): string | undefined => { const c = (e as { code?: unknown })?.code; return typeof c === 'string' ? c.replace(/^OAUTH_/, '').toLowerCase() : undefined }

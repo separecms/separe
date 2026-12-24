@@ -123,6 +123,7 @@ A limit with a variable next to it can be changed ([Configuration](../reference/
 
 [Single sign-on](../guides/single-sign-on.md) speaks OpenID Connect.
 
+- **Links to confirm an address, for each address and each person of the provider:** 5 an hour, 10 a day
 - **No SAML and no SCIM.** A provider cannot create, change or remove accounts from its side.
 - **One provider per organization,** and its groups do not become roles.
 - **Sign in at the provider again after:** 30 days, set per organization from 1 to 90

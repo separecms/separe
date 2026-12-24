@@ -3,6 +3,7 @@
 //   POST   /v1/auth/sso/lookup { email }        does the domain have single sign-on? (never whether an account exists)
 //   GET    /v1/auth/sso/start                   ?connection=<id> or ?organization=<slug>: to the provider
 //   GET    /v1/auth/sso/callback/:oid           back from it: a session, a second factor, or a link to confirm
+//   POST   /v1/auth/sso/confirm { ticket }      the link in the mail that proves the address of a first sign-in
 //   POST   /v1/auth/sso/link/check { ticket }   what waits for a confirmation
 //   POST   /v1/auth/sso/link { ticket }         the person, signed in the old way, connects the identity to the account
 //   GET    /v1/auth/sso/account                 the connections of the person's own account; DELETE …/:id
@@ -30,7 +31,7 @@ import { assertFullSession, startPath } from '../../auth/sso/reach.ts'
 import { reachOf, userReaches } from '../../auth/permissions.ts'
 import { settingsUrl } from '../../auth/sso/notices.ts'
 import { SsoRefusal, personCode, reasonText, type SsoReason } from '../../auth/sso/reasons.ts'
-import { START_LIMITS, asksSecondFactor, confirm, finish, newReference, pendingLink, safeReturn, start } from '../../auth/sso/sign-in.ts'
+import { START_LIMITS, asksSecondFactor, confirm, confirmMail, finish, newReference, pendingLink, safeReturn, start } from '../../auth/sso/sign-in.ts'
 import * as settings from '../../auth/sso/settings.ts'
 
 /** Binds a sign-in to the browser that started it. Lax: the way back from the provider is a navigation from another site. */
@@ -123,6 +124,7 @@ export function registerSso(http: Http, app: App, h: Helpers) {
     if (r.kind === 'refused') return refuse(c, r)
     if (r.kind === 'test') return go(c, `${settingsUrl(app, r.connection.organizationId)}?tested=1`)
     if (r.kind === 'link') return go(c, page({ link: r.ticket }))
+    if (r.kind === 'mail') return go(c, page({ mail: r.email }))
     if (r.kind === 'second_factor') return go(c, page({ challenge: app.identity.createChallenge(r.user.id, { remember: r.remember, via: 'sso', sso: { connectionId: r.connection.id, at: r.at } }), ...(r.returnTo ? { returnTo: r.returnTo } : {}) }))
     startSession(app, h, c, r.user, 'sso', r.remember, { ssoConnectionId: r.connection.id, ssoAt: r.at })
     return go(c, `${base}${r.returnTo ?? '/admin/'}`)
@@ -133,24 +135,24 @@ export function registerSso(http: Http, app: App, h: Helpers) {
   http.post('/v1/auth/sso/link/check', async (c) => {
     peopleOnly(c)
     noStore(c)
-    const { link, connection } = pendingLink(app, (await objectBody(h, c)).ticket, browserOf(c))
+    const { link, connection } = pendingLink(app, 'sign_in', (await objectBody(h, c)).ticket, browserOf(c))
     const p = c.get('principal')
     const user = p.kind === 'user' && !p.seeAs ? p.user : null
     const session = c.get('session')
     // Said to the browser that just signed in at the provider with this address: that an account uses it is no news there.
-    return c.json({ organization: organizationOf(connection), email: link.email, account: app.admin.userById(link.userId)?.email ?? link.email, expiresAt: link.expiresAt,
+    return c.json({ organization: organizationOf(connection), email: link.email, account: app.admin.userById(link.userId!)?.email ?? link.email, expiresAt: link.expiresAt,
       state: !user || !session || session.sso ? 'sign_in' : user.id !== link.userId ? 'other_account' : session.createdAt >= link.createdAt ? 'confirm' : 'confirm_step_up' })
   })
   http.post('/v1/auth/sso/link', async (c) => {
     noStore(c)
     const { user, session } = person(c)
     const b = await objectBody(h, c)
-    const waiting = pendingLink(app, b.ticket, browserOf(c))
+    const waiting = pendingLink(app, 'sign_in', b.ticket, browserOf(c))
     // Proof that the account is the person's own: their old way in, never the provider itself.
     if (session.sso) assertFullSession(app, user)
-    if (session.sso || user.id !== waiting.link.userId) throw new SepareError(403, 'sso_link_other_account', `Sign in as ${app.admin.userById(waiting.link.userId)?.email ?? waiting.link.email} first`, { hint: 'With the password, a sign-in link or whatever you used until now, not with single sign-on' })
+    if (session.sso || user.id !== waiting.link.userId) throw new SepareError(403, 'sso_link_other_account', `Sign in as ${app.admin.userById(waiting.link.userId!)?.email ?? waiting.link.email} first`, { hint: 'With the password, a sign-in link or whatever you used until now, not with single sign-on' })
     if (session.createdAt < waiting.link.createdAt) await requireStepUp(c, app, h, user, b, { always: true })
-    const connection = confirm(app, waiting, user)
+    const connection = confirm(app, waiting.link, user)
     const done = { returnTo: waiting.link.returnTo, organization: organizationOf(connection) }
     const sso = { connectionId: connection.id, at: new Date().toISOString() }
     const old = getCookie(c, cookieName(c, 'separe_session'))
@@ -160,6 +162,18 @@ export function registerSso(http: Http, app: App, h: Helpers) {
     const s = startSession(app, h, c, app.admin.userById(user.id)!, 'sso', session.remember, { ssoConnectionId: sso.connectionId, ssoAt: sso.at, secondFactor: !!session.secondFactorAt })
     if (old) app.admin.deleteSession(old)
     return c.json({ ...done, csrfToken: s.csrf })
+  })
+
+  // The browser that signed in at the provider, and the ticket from the mail: together they are the whole proof.
+  http.post('/v1/auth/sso/confirm', async (c) => {
+    peopleOnly(c)
+    noStore(c)
+    const { link } = pendingLink(app, 'mail', (await objectBody(h, c)).ticket, browserOf(c))
+    const { connection, user } = confirmMail(app, link)
+    const old = getCookie(c, cookieName(c, 'separe_session'))
+    const s = startSession(app, h, c, user, 'sso', link.remember, { ssoConnectionId: connection.id, ssoAt: link.createdAt })
+    if (old) app.admin.deleteSession(old)
+    return c.json({ returnTo: link.returnTo, organization: organizationOf(connection), csrfToken: s.csrf })
   })
 
   http.get('/v1/auth/sso/account', (c) => {

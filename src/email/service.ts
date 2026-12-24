@@ -43,7 +43,7 @@ export const SIGN_IN_LINK_TAG = 'magic-link'
  * text: the row holds a copy with the link redacted from the start, the real message goes to the transport from
  * memory, and a failed send is not retried (a fresh link is asked for instead).
  */
-export const SECRET_LINK_TAGS: ReadonlySet<string> = new Set([SIGN_IN_LINK_TAG, 'step-up'])
+export const SECRET_LINK_TAGS: ReadonlySet<string> = new Set([SIGN_IN_LINK_TAG, 'step-up', 'sso-confirm'])
 const secretLink = (tag: string | null | undefined) => !!tag && SECRET_LINK_TAGS.has(tag)
 
 interface SendInput {

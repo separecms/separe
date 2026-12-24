@@ -1,0 +1,14 @@
+subject: Confirm your address for Acme & "Partners" on Separe
+tag: sso-confirm
+to: a@example.com
+
+Confirm your email address
+
+You signed in to Acme & "Partners" on cms.example.com with single sign-on for the first time. Confirm that this address is yours to finish. You are asked only once.
+
+The link works once, for 15 minutes, and only in the browser where you signed in.
+
+Confirm my address: https://cms.example.com/admin/sign-in/sso#confirm=abc
+
+--
+If you did not sign in, ignore this email: without the link, nobody gets in with your address. If it comes again, tell an administrator of Acme & "Partners".

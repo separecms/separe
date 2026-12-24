@@ -183,12 +183,10 @@ test('settings that changed while the person was at the provider', async () => {
   app.sso.update(conn.id, { enabled: true })
 })
 
-test('the address: missing, not verified, another domain, a subdomain, a look-alike', async () => {
+test('the address: missing, another domain, a subdomain, a look-alike', async () => {
   const n = users()
   for (const [person, code, reason] of [
     [{ sub: 'e1' }, 'not_allowed', 'email_missing'],
-    [{ sub: 'e2', email: 'eve@acme.test', claims: { email_verified: false } }, 'not_allowed', 'email_not_verified'],
-    [{ sub: 'e3', email: 'eve@acme.test', claims: { email_verified: 'false' } }, 'not_allowed', 'email_not_verified'],
     [{ sub: 'e4', email: 'eve@evil.test' }, 'not_allowed', 'domain_not_verified'],
     [{ sub: 'e5', email: 'eve@sub.acme.test' }, 'not_allowed', 'domain_not_verified'],
     [{ sub: 'e6', email: 'eve@acme.test.evil.test' }, 'not_allowed', 'domain_not_verified'],
@@ -199,9 +197,11 @@ test('the address: missing, not verified, another domain, a subdomain, a look-al
   // A domain that was only claimed, not verified, lets nobody in.
   app.sso.addDomain(conn.id, 'claimed.test')
   refused(await h.sso(conn.id, { sub: 'e10', email: 'eve@claimed.test' }), 'not_allowed', 'domain_not_verified', n)
-  // The address may come from the user information, for the same subject only.
-  idp.lies = { userinfo: { email: 'fred@acme.test' } }
+  // The address may come from the user information, for the same subject only, with what that says about it.
+  idp.lies = { userinfo: { email: 'fred@acme.test', email_verified: true } }
   assert.equal((await h.sso(conn.id, { sub: 'f1' })).signedIn, true)
+  idp.lies = { userinfo: { email: 'gus@acme.test' }, claims: (c) => ({ ...c, email_verified: true }) }
+  assert.equal((await h.sso(conn.id, { sub: 'g1' })).at.mail, 'gus@acme.test', 'a claim of the ID token is not about the address next to another one')
   idp.lies = { userinfo: { email: 'fred@acme.test', sub: 'somebody-else' } }
   refused(await h.sso(conn.id, { sub: 'f2' }), 'failed', 'provider_error', n + 1)
 })

@@ -267,6 +267,18 @@ The [magic link](../guides/sign-in-methods.md) sign-in method.
 - **Sensitive:** yes, like a sign-in link: no unsubscribe, the body never kept, the link redacted everywhere, no retries.
 - **Rate limit:** 3 per session in 10 minutes, 10 per person a day.
 
+#### Confirm the address of a first single sign-on
+
+For a provider that [does not vouch for the address](../guides/single-sign-on.md#an-address-your-provider-does-not-vouch-for).
+
+- **Trigger:** the first sign-in of a new person, or of somebody whose invitation nobody opened.
+- **Recipients:** the address the provider sent, only at a verified domain of the organization, and only when the person may join.
+- **Template:** `ssoConfirmEmail`, tag `sso-confirm`. Subject: `Confirm your address for <organization> on Separe`.
+- **Link:** `/admin/sign-in/sso#confirm=…`, works once, 15 minutes, only in the browser that signed in at the provider.
+- **Sensitive:** yes, like a sign-in link: no unsubscribe, the body never kept, the link redacted everywhere, no retries.
+- **Rate limit:** 5 an hour and 10 a day, to one address and for one person of the provider.
+- **Without a transport that sends:** no email; the sign-in is refused, and the administrators see why.
+
 #### Password reset link from an admin
 
 - **Trigger:** an instance admin creates a reset link for a user and chooses to email it.

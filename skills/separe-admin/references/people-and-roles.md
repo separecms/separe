@@ -104,6 +104,7 @@ An organization can sign its people in with its own OpenID Connect provider (Goo
 - Setting it up, testing, requiring and disconnecting people is a person's: `403 studio_only`. Send the administrator to Organization settings › Single sign-on and name the missing step.
 - `403 sso_required` on your own call: the organization requires single sign-on, and your person's last sign-in there is too old. Ask them to sign in with it once. A retry does not help.
 - Somebody was refused: ask for the reference on their screen. An administrator finds it in Organization settings › Sign-ins with the full reason.
+- `test.vouched: false`: the provider does not say that addresses are verified, so new people confirm theirs with a link by email. The warning `address_unproven` means that the server cannot send it: set up email sending, or let the provider send the claim for verified addresses (the guide names it).
 - Nobody gets in: on the server, `separe-server organizations sso off <organization>`.
 
 ## Allowed addresses (people only)

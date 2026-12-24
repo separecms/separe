@@ -35,7 +35,8 @@ Agents and tokens get `403 studio_only` on every write under `/v1/auth/` except 
 | POST | `/v1/auth/magic-link` | A | Ask for a sign-in link by email ([Sign-in links](#sign-in-links)). |
 | POST | `/v1/auth/magic-link/verify` | link + browser | Use a sign-in link: a session, or the two-factor step. |
 | POST | `/v1/auth/sso/lookup` | A | Does the domain of an address have [single sign-on](#single-sign-on)? |
-| GET | `/v1/auth/sso/start`, `/v1/auth/sso/callback` | A | The way to the provider and back, for browsers. |
+| GET | `/v1/auth/sso/start`, `/v1/auth/sso/callback/:oid` | A | The way to the provider and back, for browsers. |
+| POST | `/v1/auth/sso/confirm` | link + browser | Use the link that proves the address of a first sign-in. |
 | POST | `/v1/auth/sso/link/check`, `/v1/auth/sso/link` | S | Connect an existing account to the provider. |
 | GET | `/v1/auth/sso/account` | S | The providers that sign you in. |
 | DELETE | `/v1/auth/sso/account/:id` | S | Disconnect one. |
@@ -265,7 +266,7 @@ The magic link sign-in method. Guide: [Sign-in methods](../../guides/sign-in-met
   - `currentPassword`, for an account with a password and without two-factor authentication. While password sign-in is off, a stored password does not confirm.
   - `code` (an authenticator code) or `recoveryCode`, for an account with two-factor authentication. A code that is not six digits works in `code` too.
   - A confirmation link: the session is confirmed for 5 minutes, in the browser that holds the link's nonce cookie (`separe_stepup`, path `/`).
-  - A sign-in of the last 10 minutes, for an account with neither a usable password nor two-factor authentication.
+  - A sign-in of the last 10 minutes, for an account with neither a usable password nor two-factor authentication. Not for an instance admin who signed in with [single sign-on](#single-sign-on): they confirm with a link.
   - A remembered confirmation ("Don't ask again"): the session is confirmed until `stepUpMinutes` after a password or code confirmation, except for the changes that always ask.
 - **Always ask** (a remembered confirmation does not count):
   - your own password, two-factor setup and your own address;
@@ -335,7 +336,8 @@ Guide: [Single sign-on](../../guides/single-sign-on.md). The settings of an orga
   - `connection` (an ID) or `organization` (a slug): which provider;
   - `returnTo`: a page of the Studio, starting with `/admin`;
   - `remember=1`: stay signed in on this device; `choose=1`: let the person choose another account at the provider.
-- **GET `/v1/auth/sso/callback`**: the redirect address for the provider. It starts the session, or returns to the sign-in page with a reason and a reference.
+- **GET `/v1/auth/sso/callback/:oid`**: the redirect address of one organization (`:oid` is its ID) for its provider. An answer that belongs to the sign-in of another organization is refused before anything is sent on. It starts the session, or returns to the sign-in page with what is left to do, or with a reason and a reference.
+- **POST `/v1/auth/sso/confirm`**: `{ ticket }` → `{ returnTo, organization, csrfToken }` and the session. The ticket is in the email to an address that the provider does not vouch for. It works once, for 15 minutes, in the browser that signed in at the provider.
 - **POST `/v1/auth/sso/link/check`**: `{ ticket }` → `{ organization, email, account, expiresAt, state }`. `state` is `sign_in`, `other_account`, `confirm` or `confirm_step_up`.
 - **POST `/v1/auth/sso/link`**: `{ ticket }` → `{ returnTo, organization, csrfToken }`, or the two-factor step of a [login](#login). It needs a session of the account itself that did not come from the provider. A session older than the attempt confirms with a [step-up](#step-up-confirmation).
 - **GET `/v1/auth/sso/account`** → `{ connections: [{ id, organization, provider, email, connectedAt, lastSignInAt, enabled, required, start }], otherWayIn }`.

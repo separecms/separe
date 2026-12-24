@@ -46,10 +46,10 @@ export async function signInHarness() {
     }
     return { req, jar, ip, get csrf() { return csrf }, set csrf(v: string) { csrf = v } }
   }
-  /** The newest link of `tag` (magic-link, step-up) the fake transport sent to `to`. */
+  /** The newest link of `tag` (magic-link, step-up, sso-confirm) the fake transport sent to `to`. */
   const linkOf = (to: string, tag = 'magic-link') => {
     const m = [...smtp.sent].reverse().find((x) => [x.to].flat().includes(to) && x.tag === tag)
-    return m ? /#ticket=([A-Za-z0-9_-]{43})/.exec(m.text)?.[1] ?? null : null
+    return m ? /#(?:ticket|confirm)=([A-Za-z0-9_-]{43})/.exec(m.text)?.[1] ?? null : null
   }
   const mails = (to: string, tag = 'magic-link') => smtp.sent.filter((x) => [x.to].flat().includes(to) && x.tag === tag).length
   /** Earlier requests stop counting towards the rate limits (their links keep their own expiry). */

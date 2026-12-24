@@ -2,16 +2,18 @@
 //
 //   start()    a row for this browser: state, nonce and the PKCE verifier; ten minutes, single use
 //   finish()   the way back: the row, the browser, the provider's token (protocol.ts), the address (checkAddress), the
-//              account (personOf); then a session, a second factor, or a link that waits for the person's own sign-in
-//   confirm()  the person proved the account is theirs: the identity is connected
+//              account (personOf); then a session, a second factor, or an identity that waits for a proof (SsoLink)
+//   confirm()  the person signed in the old way: the identity is connected to their account
+//   confirmMail()  the person opened the link sent to the address: they join, or their unused account is connected
 //
 // Nothing here trusts the provider for more than its organization: an identity is found by issuer and subject, never by
-// its address, and an address only finds an account that belongs to this organization alone.
+// its address, and an address only finds an account that belongs to this organization alone. An address the provider
+// does not vouch for connects to nothing by itself.
 import type { App } from '../../server/context.ts'
 import type { User } from '../../store/types.ts'
 import type { SessionRow } from '../../store/sqlite/admin-store.ts'
 import type { Claims } from './protocol.ts'
-import type { LastTest, ProviderSettings, SsoAttempt, SsoConnection, SsoLink } from './store.ts'
+import type { LastTest, LinkKind, ProviderSettings, SsoAttempt, SsoConnection, SsoLink } from './store.ts'
 import { randomSecret, sha256, nowIso } from '../../lib/ids.ts'
 import { safeEqual } from '../crypto.ts'
 import { SepareError } from '../../lib/errors.ts'
@@ -20,12 +22,13 @@ import { networkKey } from '../../lib/rate-limit.ts'
 import { decryptSecret, encryptSecret } from '../../lib/secrets.ts'
 import { requirementFor } from '../two-factor-policy.ts'
 import { withReach } from '../permissions.ts'
-import { fingerprintOf } from './store.ts'
+import { fingerprintOf, MAIL_TTL_MS } from './store.ts'
+import { emailStatus } from '../sign-in-methods.ts'
 import { authorizationUrl, forgetProvider, redeem } from './protocol.ts'
 import { domainOf } from './domains.ts'
 import { GOOGLE_ISSUER } from './issuer.ts'
 import { belongsOnlyTo } from './reach.ts'
-import { tellLinked } from './notices.ts'
+import { sendConfirmation, tellLinked } from './notices.ts'
 import { SsoRefusal, reasonText, type SsoReason } from './reasons.ts'
 import { forgetIdentity, wasRemoved } from './removed.ts'
 
@@ -34,6 +37,9 @@ import { forgetIdentity, wasRemoved } from './removed.ts'
  * guessed here, and a whole office signs in from one address in the morning.
  */
 export const START_LIMITS = [{ limit: 60, windowMs: 15 * 60e3 }, { limit: 1000, windowMs: 24 * 3600e3 }]
+
+/** Links to confirm an address, for one address and for one person of the provider. */
+export const MAIL_LIMITS = [{ limit: 5, windowMs: 3600e3 }, { limit: 10, windowMs: 24 * 3600e3 }]
 
 /** "SSO-7Q2M9XKD": what the person passes on, and what the administrator finds in the activity log. */
 export const newReference = (): string => `SSO-${randomSecret(12).replace(/[^A-Za-z0-9]/g, '').toUpperCase().padEnd(8, '0').slice(0, 8)}`
@@ -75,6 +81,7 @@ export type Finished =
   | { kind: 'session'; connection: SsoConnection; user: User; at: string; remember: boolean; returnTo: string | null }
   | { kind: 'second_factor'; connection: SsoConnection; user: User; at: string; remember: boolean; returnTo: string | null }
   | { kind: 'link'; connection: SsoConnection; ticket: string }
+  | { kind: 'mail'; connection: SsoConnection; email: string }
   | { kind: 'test'; connection: SsoConnection; test: LastTest; user: User | null }
   | { kind: 'refused'; connection: SsoConnection | null; reason: SsoReason; detail: string | null; reference: string; email: string | null; user: User | null; returnTo: string | null }
 
@@ -106,8 +113,16 @@ export async function finish(app: App, o: FinishInput): Promise<Finished> {
     const now = app.sso.byId(connection.id)
     if (!now || !now.enabled || !now.live || fingerprintOf(now.live) !== attempt.fingerprint) throw new SsoRefusal('settings_changed')
     const who = checkAddress(app, now, claims)
-    const found = personOf(app, now, claims, who.email)
-    if (found.kind === 'link') return { kind: 'link', connection: now, ticket: app.sso.addLink({ connectionId: now.id, browser: o.browser, issuer: claims.issuer, subject: claims.subject, email: who.email, userId: found.user.id, returnTo: attempt.returnTo }) }
+    const found = personOf(app, now, claims, who)
+    if (found.kind !== 'person') {
+      const waiting = { connectionId: now.id, browser: o.browser, issuer: claims.issuer, subject: claims.subject, email: who.email, name: claims.name, remember: attempt.remember, returnTo: attempt.returnTo }
+      if (found.kind === 'link') return { kind: 'link', connection: now, ticket: app.sso.addLink({ ...waiting, kind: 'sign_in', userId: found.user.id }) }
+      if (emailStatus(app).problem) throw new SsoRefusal('address_unproven')
+      if (app.sso.mailsSpent(waiting, MAIL_LIMITS)) throw new SsoRefusal('mail_limit')
+      // The ticket goes to the address and nowhere else: opening it is the proof.
+      sendConfirmation(app, now.organizationId, who.email, app.sso.addLink({ ...waiting, kind: 'mail', userId: null }), MAIL_TTL_MS)
+      return { kind: 'mail', connection: now, email: who.email }
+    }
     return { kind: asksSecondFactor(app, now, found.user) ? 'second_factor' : 'session', connection: now, user: found.user, at: nowIso(), remember: attempt.remember, returnTo: attempt.returnTo }
   } catch (e) {
     if (!(e instanceof SsoRefusal)) throw e
@@ -117,31 +132,36 @@ export async function finish(app: App, o: FinishInput): Promise<Finished> {
   }
 }
 
-/** The address of a sign-in: it exists, the provider stands behind it, and it is at a verified domain. Asked every time. */
-export function checkAddress(app: App, c: SsoConnection, claims: Claims): { email: string; domain: string } {
+interface Address { email: string; domain: string; vouched: boolean }
+/** The address of a sign-in: at a verified domain, the one the provider vouches for before any other. Asked every time. */
+export function checkAddress(app: App, c: SsoConnection, claims: Claims): Address {
   const verified = new Set(app.sso.domains(c.id).filter((d) => d.verifiedAt).map((d) => d.domain))
-  const email = claims.email?.trim().toLowerCase() ?? ''
-  const domain = domainOf(email)
+  const all = claims.addresses.flatMap((a): Address[] => { const email = a.email.trim().toLowerCase(), domain = domainOf(email); return email && domain ? [{ email, domain, vouched: a.vouched }] : [] })
   if (claims.issuer === GOOGLE_ISSUER) {
     // Google signs in everybody; `hd` is what says "an account of this company's Workspace".
     if (!claims.hostedDomain) throw new SsoRefusal('google_no_workspace')
     if (!verified.has(claims.hostedDomain.toLowerCase())) throw new SsoRefusal('google_other_workspace')
-    if (claims.emailVerified !== true) throw new SsoRefusal('email_not_verified')
+    if (all.some((a) => !a.vouched)) throw new SsoRefusal('email_not_verified')
   }
-  if (!email || !domain) throw new SsoRefusal('email_missing')
-  if (claims.emailVerified === false) throw new SsoRefusal('email_not_verified')
-  if (!verified.has(domain)) throw new SsoRefusal('domain_not_verified')
-  return { email, domain }
+  if (!all.length) throw new SsoRefusal('email_missing')
+  const here = all.filter((a) => verified.has(a.domain))
+  const first = here.find((a) => a.vouched) ?? here[0]
+  if (!first) throw new SsoRefusal('domain_not_verified')
+  // A person may be known here by their other address; then that one counts, with what the provider says about it.
+  const known = (a: Address) => !!app.admin.userByEmail(a.email) || !!app.identity.openInvitations(c.organizationId, a.email).length
+  return known(first) ? first : here.find(known) ?? first
 }
 
 /** Whose account the identity is. Runs without waiting for anything, so two sign-ins cannot cross. */
-function personOf(app: App, c: SsoConnection, claims: Claims, email: string): { kind: 'person' | 'link'; user: User } {
+function personOf(app: App, c: SsoConnection, claims: Claims, { email, vouched }: Address): { kind: 'person' | 'link'; user: User } | { kind: 'mail' } {
   const oid = c.organizationId
   const known = app.sso.identity(c.id, claims.issuer, claims.subject)
   if (known) {
     const user = app.admin.userById(known.userId)
     if (!user || user.status !== 'active') throw new SsoRefusal('account_disabled')
-    if (!knownToOrganization(app, oid, user.id)) { mayJoin(app, c, claims, email); join(app, c, claims, email, user) }
+    // Back in the organization: an invitation to an address nobody vouches for is not theirs.
+    const own = vouched ? email : user.email
+    if (!knownToOrganization(app, oid, user.id)) { mayJoin(app, c, claims, own); join(app, c, claims, own, user) }
     app.sso.addressOf(known.id, email)
     return { kind: 'person', user: app.admin.userById(user.id)! }
   }
@@ -150,6 +170,7 @@ function personOf(app: App, c: SsoConnection, claims: Claims, email: string): { 
   // Asked first, so a refusal is the same whether or not there is an account.
   if (!member) mayJoin(app, c, claims, email)
   if (!account) {
+    if (!vouched) return { kind: 'mail' }
     const user = join(app, c, claims, email, null)
     connect(app, c, claims, email, user)
     return { kind: 'person', user }
@@ -157,26 +178,32 @@ function personOf(app: App, c: SsoConnection, claims: Claims, email: string): { 
   if (account.status === 'disabled') throw new SsoRefusal('account_disabled')
   if (app.sso.identityIn(c.id, account.id)) throw new SsoRefusal('address_taken')
   const { passwordHash: _ph, ...user } = account
-  // An account nobody has used yet (an invitation was never opened), with nothing outside this organization, or a member
-  // whose account is this organization's alone and has no second factor: the provider's word is enough.
-  const alone = belongsOnlyTo(app, user.id, oid) || (user.status === 'invited' && !user.isInstanceAdmin && !app.admin.organizationsWith(user.id).length)
-  if (!alone || app.identity.twoFactorEnabled(user.id)) return { kind: 'link', user }
+  // Is the provider's word enough? Only when it vouches for the address, and the account is this organization's alone (or
+  // one nobody has used yet and in no organization). Otherwise the person proves it: with the old sign-in, or, when
+  // nobody ever used the account, with a link sent to the address.
+  const unused = isUnused(user)
+  const alone = belongsOnlyTo(app, user.id, oid) || (unused && !app.admin.organizationsWith(user.id).length)
+  if (!vouched || !alone || app.identity.twoFactorEnabled(user.id)) return unused ? { kind: 'mail' } : { kind: 'link', user }
   if (!member || user.status === 'invited') join(app, c, claims, email, user)
   connect(app, c, claims, email, user)
   tellLinked(app, user, oid)
   return { kind: 'person', user: app.admin.userById(user.id)! }
 }
 
+/** An account nobody has signed in to yet (an invitation was never opened). An instance admin's is never one. */
+const isUnused = (u: User): boolean => u.status === 'invited' && !u.isInstanceAdmin
+const addressesOf = (claims: Claims, email: string): string[] => [email, ...claims.addresses.map((a) => a.email)]
+
 /** May somebody who is not in the organization join it by signing in? */
 function mayJoin(app: App, c: SsoConnection, claims: Claims, email: string): void {
   if (app.identity.openInvitations(c.organizationId, email).length) return
-  if (wasRemoved(app.admin.db, c.organizationId, { email, issuer: claims.issuer, subject: claims.subject })) throw new SsoRefusal('removed')
+  if (wasRemoved(app.admin.db, c.organizationId, { emails: addressesOf(claims, email), issuer: claims.issuer, subject: claims.subject })) throw new SsoRefusal('removed')
   if (c.join.joining !== 'open') throw new SsoRefusal('not_invited')
 }
 function join(app: App, c: SsoConnection, claims: Claims, email: string, user: User | null): User {
   try {
     const u = app.identity.joinWithSso(c.organizationId, user ? { userId: user.id } : { email, name: claims.name ?? '' }, { invitations: app.identity.openInvitations(c.organizationId, email), role: c.join.role, projects: c.join.projects })
-    forgetIdentity(app.admin.db, c.organizationId, { email, issuer: claims.issuer, subject: claims.subject })
+    forgetIdentity(app.admin.db, c.organizationId, { emails: addressesOf(claims, email), issuer: claims.issuer, subject: claims.subject })
     return u
   } catch (e) {
     if (e instanceof SepareError && e.code === 'quota_exceeded') throw new SsoRefusal('no_seat')
@@ -205,13 +232,15 @@ export function asksSecondFactor(app: App, c: SsoConnection, user: User): boolea
 function test(app: App, connectionId: string, s: ProviderSettings, claims: Claims | null, by: User, failure: SsoRefusal | null, reference: string | null): Finished {
   const connection = app.sso.byId(connectionId)!
   let refusal = failure
-  let domain = claims?.email ? domainOf(claims.email.toLowerCase()) : null
-  if (claims && !refusal) { try { domain = checkAddress(app, connection, claims).domain } catch (e) { if (!(e instanceof SsoRefusal)) throw e; refusal = e } }
+  let address: Address | null = null
+  if (claims && !refusal) { try { address = checkAddress(app, connection, claims) } catch (e) { if (!(e instanceof SsoRefusal)) throw e; refusal = e } }
+  const email = address?.email ?? claims?.email ?? null
+  const domain = address?.domain ?? (email ? domainOf(email.toLowerCase()) : null)
   const linked = claims ? app.sso.identity(connectionId, claims.issuer, claims.subject) : undefined
   const result: LastTest = {
     fingerprint: fingerprintOf(s), ok: !refusal, at: nowIso(), by: by.id, reason: refusal?.reason ?? null, detail: refusal?.detail ?? null, reference: refusal ? reference ?? newReference() : null,
-    email: claims?.email ?? null, name: claims?.name ?? null, domain, verifiedDomain: !!domain && app.sso.domains(connectionId).some((d) => d.verifiedAt && d.domain === domain),
-    sameAccount: !!claims && (linked ? linked.userId === by.id : claims.email?.toLowerCase() === by.email.toLowerCase()),
+    email, name: claims?.name ?? null, vouched: address?.vouched ?? null, domain, verifiedDomain: !!domain && app.sso.domains(connectionId).some((d) => d.verifiedAt && d.domain === domain),
+    sameAccount: !!claims && (linked ? linked.userId === by.id : email?.toLowerCase() === by.email.toLowerCase()),
   }
   app.sso.update(connectionId, { lastTest: result })
   app.activity.record({ action: 'organization.sso_tested', organizationId: connection.organizationId, projectId: null, actor: { kind: 'user', id: by.id, label: by.email }, target: { type: 'organization', id: connection.organizationId },
@@ -219,31 +248,50 @@ function test(app: App, connectionId: string, s: ProviderSettings, claims: Claim
   return { kind: 'test', connection: app.sso.byId(connectionId)!, test: result, user: by }
 }
 
-// ------------------------------------------------------------------------------------------------ the link
-const linkGone = () => new SepareError(400, 'sso_link_invalid', 'This confirmation is over: it was used, took longer than 10 minutes, or belongs to another browser', { hint: 'Start again with "Continue with single sign-on"' })
-/** A link that still waits, in the browser that signed in at the provider. */
-export function pendingLink(app: App, ticket: unknown, browser: string | null): { link: SsoLink; connection: SsoConnection } {
+// ------------------------------------------------------------------------------------------------ an identity that waits for a proof
+const linkGone = () => new SepareError(400, 'sso_link_invalid', 'This confirmation is over: it was used, took too long, or belongs to another browser', { hint: 'Start again with "Continue with single sign-on"' })
+/** A link that still waits, in the browser that signed in at the provider. One kind never does for the other: the browser holds a `sign_in` ticket without any proof. */
+export function pendingLink(app: App, kind: LinkKind, ticket: unknown, browser: string | null): { link: SsoLink; connection: SsoConnection } {
   const link = typeof ticket === 'string' && ticket.length <= 200 ? app.sso.linkByTicket(ticket) : undefined
-  if (!link || !browser || !safeEqual(sha256(browser), link.browserHash) || link.usedAt || link.expiresAt < nowIso()) throw linkGone()
+  if (!link || link.kind !== kind || !browser || !safeEqual(sha256(browser), link.browserHash) || link.usedAt || link.expiresAt < nowIso()) throw linkGone()
   const connection = app.sso.byId(link.connectionId)
   if (!connection?.enabled || !connection.live) throw linkGone()
   return { link, connection }
 }
-/** The person of the account confirmed it: connect the identity. Everything that decided about the link is asked again. */
-export function confirm(app: App, l: { link: SsoLink; connection: SsoConnection }, user: User): SsoConnection {
-  const { link } = l
+const ownIssuer = (c: SsoConnection, link: SsoLink) => c.live?.issuer.replace(/\/$/, '') === link.issuer.replace(/\/$/, '')
+/** Uses the link up and asks again what decided about it: the connection, the domain, and that the identity is still free. */
+function take(app: App, link: SsoLink): { c: SsoConnection; claims: Claims } {
   if (!app.sso.useLink(link.id)) throw linkGone()
   const c = app.sso.byId(link.connectionId)
-  const domain = domainOf(link.email)
-  if (!c?.enabled || !app.sso.domains(c.id).some((d) => d.verifiedAt && d.domain === domain) || app.sso.identity(c.id, link.issuer, link.subject) || app.sso.identityIn(c.id, user.id)) throw linkGone()
-  const claims: Claims = { issuer: link.issuer, subject: link.subject, email: link.email, emailVerified: null, hostedDomain: null, name: null }
-  try {
-    if (!knownToOrganization(app, c.organizationId, user.id)) { mayJoin(app, c, claims, link.email); join(app, c, claims, link.email, user) }
-  } catch (e) {
+  if (!c?.enabled || !ownIssuer(c, link) || !app.sso.domains(c.id).some((d) => d.verifiedAt && d.domain === domainOf(link.email)) || app.sso.identity(c.id, link.issuer, link.subject)) throw linkGone()
+  return { c, claims: { issuer: link.issuer, subject: link.subject, email: link.email, addresses: [], hostedDomain: null, name: link.name } }
+}
+/** Refusals of a confirmation are answers to a request, not a page with a reference. */
+const answering = <T>(fn: () => T): T => {
+  try { return fn() } catch (e) {
     if (e instanceof SsoRefusal) throw new SepareError(403, 'sso_not_allowed', 'You cannot join this organization with single sign-on', { hint: 'Ask one of its administrators for an invitation' })
     throw e
   }
+}
+/** The person of the account signed in the old way and confirmed it: connect the identity. */
+export function confirm(app: App, link: SsoLink, user: User): SsoConnection {
+  const { c, claims } = take(app, link)
+  if (app.sso.identityIn(c.id, user.id)) throw linkGone()
+  if (!knownToOrganization(app, c.organizationId, user.id)) answering(() => { mayJoin(app, c, claims, link.email); join(app, c, claims, link.email, user) })
   connect(app, c, link, link.email, user)
   tellLinked(app, user, c.organizationId)
   return c
+}
+/** The person opened the link in the mail: the address is theirs. An account that somebody uses by now is proved by its old sign-in only. */
+export function confirmMail(app: App, link: SsoLink): { connection: SsoConnection; user: User } {
+  const { c, claims } = take(app, link)
+  const account = app.admin.userByEmail(link.email)
+  if (account && (!isUnused(account) || app.sso.identityIn(c.id, account.id))) throw linkGone()
+  const user = answering(() => {
+    if (!account || !knownToOrganization(app, c.organizationId, account.id)) mayJoin(app, c, claims, link.email)
+    return join(app, c, claims, link.email, account ?? null)
+  })
+  app.admin.markEmailVerified(user.id)
+  connect(app, c, link, link.email, user)
+  return { connection: c, user: app.admin.userById(user.id)! }
 }

@@ -212,6 +212,8 @@ Administrators in a Studio session. Agents read the state with `get_settings` (`
 | DELETE | `/v1/organizations/:oid/sso/people/:uid` | Disconnect somebody. |
 
 - **The state** has `configured`, `enabled`, `required`, `live`, `draft`, `redirectUri`, `startUrl`, `joining`, `role`, `projects`, `providerMfa`, `reauthDays`, `reach`, `emergency`, `domains`, `test`, `people`, `steps`, `next`, `requireMissing` and `warnings`. The client secret is only ever `{ "set": true }`. The other routes that change something answer with it too.
+- **`redirectUri`** is the organization's own address for its provider, and there before anything is saved.
+- **`test.vouched`**: `false` when the provider does not say that the address belongs to the person, so a first sign-in [is confirmed](../../guides/single-sign-on.md#an-address-your-provider-does-not-vouch-for). The warning `address_unproven` says that the server cannot send the link for it.
 - **PUT `…/provider`**: `{ provider, issuer?, tenant?, clientId, clientSecret? }`. `provider` is `google`, `entra`, `okta` or `other`. Without `clientSecret` the stored one stays, for the same issuer only. The server asks the provider before it saves.
 - **PATCH**: `{ joining?, role?, projects?, emergency?, providerMfa?, reauthDays?, required? }`. `joining` is `invited` or `open`, `role` is `member` or `developer`, `projects` is a list of `{ projectId, role }`, `emergency` a list of user IDs, `reauthDays` 1 to 90.
 - **Step-up:** changes of the provider, of who gets in and of whether it is on ask for a [confirmation](accounts.md#step-up-confirmation). Turning it on, requiring it, the emergency administrators and deleting always ask.

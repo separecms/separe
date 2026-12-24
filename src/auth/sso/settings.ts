@@ -15,7 +15,7 @@ import { SepareError } from '../../lib/errors.ts'
 import { isObj } from '../../lib/json.ts'
 import { allowPrivateNetwork } from '../../lib/outbound.ts'
 import { encryptSecret, isEncrypted, isEnvRef, missingKey, secretKeyMaterial } from '../../lib/secrets.ts'
-import { magicLinkUsable, passwordSignInEnabled } from '../sign-in-methods.ts'
+import { emailStatus, magicLinkUsable, passwordSignInEnabled } from '../sign-in-methods.ts'
 import { GOOGLE_ISSUER, issuerFrom } from './issuer.ts'
 import { checkRecord, domainFrom, domainOf, recordOf } from './domains.ts'
 import { discover, forgetProvider, redirectUri } from './protocol.ts'
@@ -308,7 +308,7 @@ export function testView(app: App, t: LastTest | null, c: SsoConnection) {
   const s = c.draft ?? c.live
   return { ok: t.ok, at: t.at, by: { id: t.by, email: app.admin.userById(t.by)?.email ?? null }, current: !!s && t.fingerprint === fingerprintOf(s), counts: testedBy(c, s, t.by),
     reason: t.reason, explanation: isSsoReason(t.reason) ? reasonText(t.reason) : null, providerError: t.detail, reference: t.reference,
-    email: t.email, name: t.name, domain: t.domain, verifiedDomain: t.verifiedDomain, sameAccount: t.sameAccount }
+    email: t.email, name: t.name, domain: t.domain, verifiedDomain: t.verifiedDomain, vouched: t.vouched, sameAccount: t.sameAccount }
 }
 export const domainView = (d: SsoDomain) => ({ id: d.id, domain: d.domain, verified: !!d.verifiedAt, verifiedAt: d.verifiedAt, verifiedBy: d.verifiedBy, record: recordOf(d) })
 
@@ -333,6 +333,7 @@ export function ssoView(app: App, org: Pick<Organization, 'id' | 'slug' | 'name'
     ...(c?.required && !emergency.some((e) => e.ready) ? [{ code: 'no_emergency', message: 'Nobody can sign in without single sign-on', hint: 'If your provider fails, the organization stays closed. Choose an administrator with two-factor authentication' }] : []),
     ...(c?.enabled && !domains.some((d) => d.verifiedAt) ? [{ code: 'no_domain', message: 'No domain is verified, so nobody can sign in with your provider', hint: 'Verify a domain' }] : []),
     ...(c?.enabled && !c.draft && c.lastTest && !c.lastTest.ok && c.lastTest.fingerprint === fingerprintOf(c.live!) ? [{ code: 'test_failed', message: 'The last test failed', hint: 'People may not be able to sign in. Look at what the test says' }] : []),
+    ...(s && c?.lastTest?.ok && c.lastTest.vouched === false && c.lastTest.fingerprint === fingerprintOf(s) && emailStatus(app).problem ? [{ code: 'address_unproven', message: 'New people cannot sign in: your provider does not say that an address is verified, and this server cannot send them a link to confirm it', hint: 'Let the provider send the claim email_verified in the ID token, or ask whoever runs the server to set up email sending (Server admin › Email)' }] : []),
   ]
   return {
     organization: { id: org.id, name: org.name }, configured: !!s, enabled: !!c?.enabled, required: !!c?.required,

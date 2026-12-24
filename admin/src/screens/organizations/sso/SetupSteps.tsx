@@ -153,7 +153,10 @@ function ProviderForm({ v, oid, canManage, put, stepUp, onSaved }: SsoCard & { o
           ))}
         </RadioGroup>
         <ol className="list-decimal space-y-1.5 pl-5 text-sm text-muted-foreground marker:text-muted-foreground" data-testid="sso-instructions">{WHERE[preset].map((s, i) => <li key={i} className="pl-1">{s}</li>)}</ol>
-        <CopyValue label="Redirect address" value={v.redirectUri} testId="sso-redirect-uri" />
+        <div className="space-y-1.5">
+          <CopyValue label="Redirect address" value={v.redirectUri} testId="sso-redirect-uri" />
+          <p className="text-xs text-muted-foreground">It belongs to this organization only. Enter exactly this address, without a wildcard.</p>
+        </div>
         {preset !== 'google' && (
           <div className="space-y-1.5">
             <Label htmlFor="sso-issuer">{preset === 'entra' ? 'Directory (tenant) ID' : preset === 'okta' ? 'Okta address' : 'Issuer address'}</Label>
@@ -256,6 +259,8 @@ export function TestResult({ t }: { t: SsoTest }) {
       <p>Your provider sent <span className="font-medium text-foreground">{t.name ? `${t.name}, ` : ''}{t.email ?? 'a person without an address'}</span>.</p>
       <p>{t.sameAccount ? 'That is your own account here.' : 'That is not the address of your account here. Requiring single sign-on needs a test with your own.'}</p>
       {t.verifiedDomain === false && t.domain && <p>{t.domain} is not verified yet, so this person could not sign in.</p>}
+      {t.vouched === true && <p>It also says that the address is verified, so people get in at once.</p>}
+      {t.vouched === false && <p data-testid="sso-test-unvouched">Your provider does not say that the address is verified. So Separe asks people to confirm theirs once, at their first sign-in. To avoid that, let the provider send the claim <code className="font-mono text-xs">email_verified</code>.</p>}
       {!t.counts && <p>This test is older than a day or was done by {t.by.email ?? 'somebody else'}. Test again before you turn it on.</p>}
     </Notice>
   )
