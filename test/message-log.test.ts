@@ -9,7 +9,7 @@ import { securityHarness } from './security-helpers.ts'
 import { emailService } from '../src/email/service.ts'
 import { notifications } from '../src/notifications/service.ts'
 import { MessageLogStore, redactError, statusOf, STATUS_WORDS } from '../src/email/message-log.ts'
-import { MESSAGE_STATUSES, type MessageRow } from '../src/email/store.ts'
+import { EmailStore, MESSAGE_STATUSES, type MessageRow } from '../src/email/store.ts'
 import { DELIVERY_STATUSES, type DeliveryStatus } from '../src/notifications/types.ts'
 import type { ChannelKind, Message } from '../src/channels/types.ts'
 import { newId } from '../src/lib/ids.ts'
@@ -345,4 +345,16 @@ test('SQLite: a period reads both tables by time, an email channel\'s emails by 
   new MessageLogStore(probe as never).count({ from: at(DAY) })
   const plan = (db.prepare(`EXPLAIN QUERY PLAN ${seen[0]}`).all(at(DAY), at(DAY)) as { detail: string }[]).map((r) => r.detail).join('\n')
   for (const index of ['email_messages_created', 'notification_deliveries_created', 'email_messages_delivery']) assert.match(plan, new RegExp(`SEARCH \\w+ USING (COVERING )?INDEX ${index}`), plan)
+})
+
+test('SQLite: the hourly limit counts a project\'s sent emails through their own index', { skip: (db as { dialect?: string }).dialect === 'postgres' }, () => {
+  const { store } = emailService(app)
+  const seen: string[] = []
+  const probe = new Proxy(db, { get: (t, k) => (k === 'prepare' ? (sql: string) => { seen.push(sql); return t.prepare(sql) } : Reflect.get(t, k)) })
+  const since = at(DAY)
+  const n = new EmailStore(probe as never).sentSince(pid, since)
+  assert.equal(n, Number((db.prepare('SELECT COUNT(*) AS n FROM email_messages WHERE project_id = ? AND sent_at >= ?').get(pid, since) as { n: number }).n))
+  assert.equal(n, store.sentSince(pid, since))
+  const plan = (db.prepare(`EXPLAIN QUERY PLAN ${seen[0]}`).all(pid, since) as { detail: string }[]).map((r) => r.detail).join('\n')
+  assert.match(plan, /SEARCH email_messages USING COVERING INDEX email_messages_sent \(project_id=\? AND sent_at>\?\)/, plan)
 })
