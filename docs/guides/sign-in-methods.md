@@ -26,7 +26,9 @@ Open **Server admin › Sign-in methods** (under Security). It lists each method
 - **Email and password.** On by default. People sign in with their address and password. Forgot password sends a reset link.
 - **Magic link.** Off by default. People enter their address and get a sign-in link by email.
 
-At least one stays on. The setting is for the whole server: organizations and projects use the same methods.
+An organization can also connect its own provider, such as Google Workspace or Microsoft Entra ID: [Single sign-on](single-sign-on.md). The page lists those connections under **Single sign-on**.
+
+At least one of the two stays on. The setting is for the whole server: organizations and projects use the same methods.
 
 The first instance admin of a new server always signs up with a password. The magic link can be turned on afterwards, and password sign-in off after that.
 

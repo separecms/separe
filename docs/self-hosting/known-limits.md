@@ -17,6 +17,7 @@ What one Separe server can hold, what its design does not do, and the limits it 
 - [Files and images](#files-and-images)
 - [Live connections](#live-connections)
 - [Analytics](#analytics)
+- [Single sign-on](#single-sign-on)
 
 ## Capacity
 
@@ -114,3 +115,13 @@ Queries are GROQ-lite, a large part of GROQ. [GROQ-lite](../reference/groq-lite.
 Charts and counts have no such limit: they cover every request ([The size of the request log](analytics.md#the-size-of-the-request-log)).
 
 A limit with a variable next to it can be changed ([Configuration](../reference/configuration.md)). The others are fixed in the server.
+
+## Single sign-on
+
+[Single sign-on](../guides/single-sign-on.md) speaks OpenID Connect.
+
+- **No SAML and no SCIM.** A provider cannot create, change or remove accounts from its side.
+- **One provider per organization,** and its groups do not become roles.
+- **Sign in at the provider again after:** 30 days, set per organization from 1 to 90
+- **Somebody blocked at the provider** keeps an open session until then at the longest. Remove them in Separe to end it at once.
+- **Google Workspace, Microsoft Entra ID and Okta** are built from their documentation and tested against a stand-in provider, not with a live tenant.

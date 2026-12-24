@@ -48,6 +48,7 @@ const AREAS = {
   members: { label: 'Members, invitations and roles', project: 'settings/members/members', organization: 'settings/members', instance: 'users' },
   'approval-rules': { label: 'Approvals', project: 'settings/members/approvals', organization: 'settings/approvals', instance: 'approvals' },
   'sign-in': { label: 'Sign-in methods, sessions and two-factor authentication', project: 'settings/members/two-factor', organization: 'settings/two-factor', instance: 'sign-in', account: 'security' },
+  'single-sign-on': { label: 'Single sign-on', organization: 'settings/single-sign-on', instance: 'sign-in', account: 'security' }, // TES-582
   organization: { label: 'Organization settings', organization: 'settings/general' },
   transfer: { label: 'Project transfer', project: 'settings/data/transfer' },
   'ai-agents': { label: 'AI agents, their goals and eval cases', project: 'settings/ai/agents', organization: 'settings/ai', instance: 'ai/agents' },
@@ -196,7 +197,7 @@ export const ROUTE_RULES: RouteRule[] = [
   ['*', `${I}/allowed-addresses/**`, studio('allowed-addresses')], // TES-993
   ['*', `${I}/firewall/**`, studio('firewall')], ['*', `${I}/security/**`, studio('security-traffic')],
   [W, `${I}/approval-rules`, studio('approval-rules')], [W, '/v1/inbox/tasks/:id/decide', A], // an agent only withdraws its own request (the route refuses it the rest)
-  [W, `${I}/sso/**`, studio('sign-in')], // TES-582
+  [W, `${I}/sso/**`, studio('single-sign-on')], // TES-582
   [W, `${I}/updates/start`, studio('updates')],
   [W, `${I}/deleted-projects`, studio('project-trash')], // TES-925: how long a deleted project can be restored
   [W, `${I}/modules`, approval('modules')], [W, `${I}/plugins`, approval('modules')],
@@ -232,7 +233,7 @@ export const ROUTE_RULES: RouteRule[] = [
   ['POST', `${O}/project-snapshots/:source/:id/new-project`, ({ body }) => (dry(body) ? AGENT : studio('snapshots'))], // TES-925
   [W, `${O}/members/**`, studio('members')], [W, `${O}/invitations/**`, studio('members')], [W, `${O}/roles/**`, studio('members')],
   [W, `${O}/tokens/**`, studio('tokens')], [W, `${O}/agent-connections/**`, studio('tokens')],
-  [W, `${O}/sso/**`, studio('sign-in')], // TES-582
+  [W, `${O}/sso/**`, studio('single-sign-on')], // TES-582
   [W, `${O}/two-factor/**`, studio('sign-in')], ['*', `${O}/sign-ins`, studio('sign-ins')],
   [W, `${O}/brand/**`, studio('brand')],
   ['DELETE', `${O}/email`, studio('email-transport')], [W, `${O}/email`, ({ body }) => emailBoundary(body)], [W, `${O}/email/**`, A],
@@ -373,12 +374,12 @@ const SETTINGS_SECTIONS: Record<string, Record<string, ToolRule>> = {
     notificationPauses: AGENT, // TES-893: a pause an upgrade left is refused by its route (partPauseBoundary); call_api holds it for a person
   },
   organization: {
-    brand: studio('brand'), email: (a) => emailBoundary(a.value), ai: studio('ai-providers'), 'ai.personas': studio('ai-personas'), twoFactor: studio('sign-in'), sso: studio('sign-in'),
+    brand: studio('brand'), email: (a) => emailBoundary(a.value), ai: studio('ai-providers'), 'ai.personas': studio('ai-personas'), twoFactor: studio('sign-in'), sso: studio('single-sign-on'),
     approvals: studio('approval-rules'), modules: approval('modules'), plugins: approval('modules'), clientDetails: (a) => clientDetailsBoundary(a.value),
     activity: AGENT, dashboard: AGENT, notificationPauses: AGENT,
   },
   instance: {
-    ai: studio('ai-providers'), 'ai.personas': studio('ai-personas'), email: (a) => emailBoundary(a.value), sessions: studio('sign-in'), signin: studio('sign-in'), sso: studio('sign-in'),
+    ai: studio('ai-providers'), 'ai.personas': studio('ai-personas'), email: (a) => emailBoundary(a.value), sessions: studio('sign-in'), signin: studio('sign-in'), sso: studio('single-sign-on'),
     twoFactor: studio('sign-in'), approvals: studio('approval-rules'), security: studio('security-traffic'), embeds: studio('social-embeds'), modules: approval('modules'), plugins: approval('modules'),
     clientDetails: (a) => clientDetailsBoundary(a.value), logging: AGENT, backups: AGENT, geocode: AGENT, searchEngines: AGENT, notificationPauses: AGENT,
   },

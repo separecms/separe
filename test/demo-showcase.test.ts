@@ -1963,6 +1963,13 @@ test('TES-993: allowed addresses: an office and a VPN are listed, and the limit 
   assert.deepEqual(s.entries.map((e) => [e.address, e.note]), [['203.0.113.0/24', 'Office, Berlin'], ['2001:db8:20::/48', 'Company VPN']])
 })
 
+test('TES-582: single sign-on of the demo organization is set up up to the test, and off', () => {
+  const c = app.sso.ofOrganization(app.admin.project(pid)!.organizationId!)
+  if (!c) return assert.ok(!secretKeyMaterial(), 'left out only without a key to seal the client secret')
+  assert.deepEqual([c.enabled, c.required, c.live, c.draft?.provider], [false, false, null, 'okta'], 'nobody is kept out of the demo')
+  assert.deepEqual(app.sso.domains(c.id).map((d) => [d.domain, !!d.verifiedAt]), [['example.com', true], ['example.org', false]])
+})
+
 test('TES-767: the security log: sign-ins with a new device and two-factor, unknown accounts, a lockout, probes, firewall decisions and a ban', async () => {
   const { summarize, listEvents } = await import('../src/security/report.ts')
   const { DEMO_BANNED_IP, DEMO_UNKNOWN_ACCOUNTS } = await import('../src/cli/seed/security.ts')

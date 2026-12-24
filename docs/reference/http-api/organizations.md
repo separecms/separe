@@ -191,6 +191,33 @@ A person in a Studio session only: agents and tokens get `403 studio_only`, proj
 - `address` is shortened, hashed or `null`, by the organization's IP policy. Never the full address.
 - `result` has the values of the [security log](operations.md#security-log).
 
+### Single sign-on
+
+Administrators in a Studio session. Agents read the state with `get_settings` (`scope: "organization"`, `section: "sso"`); the writes are Studio only. Guide: [Single sign-on](../../guides/single-sign-on.md).
+
+| Method | Path | Description |
+|---|---|---|
+| GET | `/v1/organizations/:oid/sso` | The state (below). |
+| PUT | `/v1/organizations/:oid/sso/provider` | Save the provider as a draft. |
+| DELETE | `/v1/organizations/:oid/sso/provider/draft` | Drop the draft. |
+| POST | `/v1/organizations/:oid/sso/test` | `{ url }`: where a test sign-in starts. |
+| POST | `/v1/organizations/:oid/sso/enable` | Turn it on, or use the tested draft. |
+| POST | `/v1/organizations/:oid/sso/disable` | Turn it off. |
+| PATCH | `/v1/organizations/:oid/sso` | Who joins, how long a sign-in counts, whether it is required. |
+| DELETE | `/v1/organizations/:oid/sso` | Delete the connection. |
+| POST | `/v1/organizations/:oid/sso/domains` | `{ domain }` → `201 { domain }` with its TXT `record`. |
+| POST | `/v1/organizations/:oid/sso/domains/:id/verify` | Check the TXT record. |
+| DELETE | `/v1/organizations/:oid/sso/domains/:id` | Remove a domain. |
+| GET | `/v1/organizations/:oid/sso/people` | `{ people }`: who is connected. |
+| DELETE | `/v1/organizations/:oid/sso/people/:uid` | Disconnect somebody. |
+
+- **The state** has `configured`, `enabled`, `required`, `live`, `draft`, `redirectUri`, `startUrl`, `joining`, `role`, `projects`, `providerMfa`, `reauthDays`, `reach`, `emergency`, `domains`, `test`, `people`, `steps`, `next`, `requireMissing` and `warnings`. The client secret is only ever `{ "set": true }`. The other routes that change something answer with it too.
+- **PUT `…/provider`**: `{ provider, issuer?, tenant?, clientId, clientSecret? }`. `provider` is `google`, `entra`, `okta` or `other`. Without `clientSecret` the stored one stays, for the same issuer only. The server asks the provider before it saves.
+- **PATCH**: `{ joining?, role?, projects?, emergency?, providerMfa?, reauthDays?, required? }`. `joining` is `invited` or `open`, `role` is `member` or `developer`, `projects` is a list of `{ projectId, role }`, `emergency` a list of user IDs, `reauthDays` 1 to 90.
+- **Step-up:** changes of the provider, of who gets in and of whether it is on ask for a [confirmation](accounts.md#step-up-confirmation). Turning it on, requiring it, the emergency administrators and deleting always ask.
+- **A suspended organization** can only disconnect people.
+- **Errors:** [Single sign-on error codes](error-codes/accounts.md#single-sign-on-error-codes).
+
 ### Roles
 
 - **POST, PATCH, DELETE `/v1/organizations/:oid/roles[/:id]`**: organization roles are offered in every project of the organization ([Organization custom roles](../../guides/access-control/members.md#organization-custom-roles)).

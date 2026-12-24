@@ -246,12 +246,13 @@ export function ErrorState({ error, onRetry, className, title, description, size
   useAutoRetry(!!onRetry && retriesItself(kind), onRetry)
   return (
     <StatePanel role="alert" size={size} framed={framed} className={className} data-testid="error-state" data-state={kind}
-      icon={STATE_ICONS[api || kind !== 'crash' ? kind : 'error']} tone={stateTone(kind)} title={shownTitle} description={description ?? shownDescription}
+      icon={STATE_ICONS[api || kind !== 'crash' ? kind : 'error']} tone={stateTone(kind)} title={sso ? ssoWords(sso.organization).title : shownTitle} description={sso ? ssoWords(sso.organization).description : description ?? shownDescription}
       actions={sso ? <SsoContinue {...sso} size={size === 'compact' ? 'xs' : 'sm'} /> : (onRetry || action) && <>{action}{onRetry && <RetryButton onRetry={onRetry} size={size === 'compact' ? 'xs' : 'sm'} />}</>}
       details={error} />
   )
 }
 
+const ssoWords = (organization: string) => ({ title: `${organization} opens with single sign-on`, description: 'Sign in with your work account to open it. You come back to this page.' })
 /** TES-582: to the organization's provider and back to this page. */
 export function SsoContinue({ start, size = 'sm' }: { start: string; organization?: string; size?: 'xs' | 'sm' | 'default' }) {
   const loc = useLocation()
@@ -375,7 +376,7 @@ export function ProjectLoadError({ pid, error, paused, onRetry }: { pid: string;
   const seconds = useCountdown(due)
   const projects = <Button asChild variant={kind === 'not_found' || kind === 'no_access' ? 'default' : 'outline'} size="sm"><Link to="/projects">All projects</Link></Button>
   return (
-    <FullPageState data-state={kind} icon={STATE_ICONS[kind]} tone={stateTone(kind)} title={sso ? `${sso.organization} opens with single sign-on` : words.title} description={sso ? 'Sign in with the account of your organization to open this project.' : words.description}
+    <FullPageState data-state={kind} icon={STATE_ICONS[kind]} tone={stateTone(kind)} title={sso ? ssoWords(sso.organization).title : words.title} description={sso ? ssoWords(sso.organization).description : words.description}
       actions={sso ? <>{projects}<SsoContinue {...sso} /></> : kind === 'not_found' || kind === 'no_access' ? projects : <>{projects}<RetryButton onRetry={onRetry} variant="default" /></>}
       note={kind === 'offline' ? 'Waiting for the connection…' : seconds !== null ? `Trying again in ${seconds} s` : undefined}
       details={kind === 'offline' ? undefined : error} />

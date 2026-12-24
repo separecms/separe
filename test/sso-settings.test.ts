@@ -98,7 +98,7 @@ test('it cannot be turned on before a test; a failed test says what is wrong and
   const on = await a.req('POST', `${S}/enable`, pw)
   assert.deepEqual([on.json.error.code, on.json.error.details.missing], ['sso_not_ready', ['test']])
   const r = await testSignIn(a, { sub: 'amy', email: 'amy@elsewhere.test' })
-  assert.equal(r.location, `http://cms.test/admin/organizations/acme/settings/single-sign-on?tested=1`)
+  assert.equal(r.location, `http://cms.test/admin/organizations/${oid}/settings/single-sign-on?tested=1`)
   const t = (await a.req('GET', S)).json.test
   assert.deepEqual([t.ok, t.reason, t.email, t.current], [false, 'domain_not_verified', 'amy@elsewhere.test', true])
   assert.match(t.explanation, /verified domains/)

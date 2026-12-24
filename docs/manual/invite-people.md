@@ -67,6 +67,8 @@ The tab **Invitations** shows who has not joined yet and until when the link wor
 
 **Can I ask everybody to use two-factor?** Yes, on the tab **Two-factor**. The line above the list of members says who must use it and how many people do not have it yet.
 
+**Can people sign in with their work account?** Yes. An administrator sets it up in **Organization settings**, then **Single sign-on**. See [Single sign-on](../guides/single-sign-on.md).
+
 **A colleague cannot sign in. Where do I see why?** An administrator of the organization opens **Organization settings**, then **Sign-ins**. Choose the person under **Person**. The column **Result** says what went wrong, for example **Wrong password** or **Locked out**. If nothing is there, the person probably types another email address.
 
 For developers and admins: [Access control](../guides/access-control.md), [Custom roles, members and invitations](../guides/access-control/members.md), [Permissions reference](../reference/permissions.md).

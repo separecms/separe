@@ -111,7 +111,7 @@ export function RequireCard({ v, oid, org, canManage, put, stepUp }: SsoCard) {
     <SectionCard title="Require single sign-on" description={v.required ? `${org.name} opens only after a sign-in at your provider.` : `Then ${org.name} opens only after a sign-in at your provider. Passwords and links by email still open everything else.`} data-testid="sso-require"
       actions={canManage && (v.required
         ? <Button size="sm" variant="outline" disabled={!!busy} onClick={() => void change('required', { required: false }, { title: 'Stop requiring single sign-on?', description: 'Members can open the organization with their password or a link by email again.', confirmLabel: 'Stop requiring' }, 'Single sign-on is not required any more')}>Stop requiring</Button>
-        : <Button size="sm" disabled={!ready || !!busy} data-testid="sso-require-button" onClick={() => void change('required', { required: true }, { title: `Require single sign-on in ${org.name}?`, confirmLabel: 'Require', description: `Members have to sign in at your provider at once. Agents and apps that people connected work again after their person signed in that way.${v.people.connected ? '' : ' Nobody has used it so far.'}` }, 'Single sign-on is required now')}>{busy === 'required' && <Loader2 className="animate-spin" />}Require it</Button>)}>
+        : <Button size="sm" disabled={!ready || !!busy} data-testid="sso-require-button" onClick={() => void change('required', { required: true }, { title: `Require single sign-on in ${org.name}?`, confirmLabel: 'Require', description: `Members have to sign in at your provider at once, and so do you if this session came from a password without a second factor. Agents and apps that people connected work again after their person signed in that way.${v.people.connected ? '' : ' Nobody has used it so far.'}` }, 'Single sign-on is required now')}>{busy === 'required' && <Loader2 className="animate-spin" />}Require it</Button>)}>
       <div className="max-w-2xl space-y-5">
         {!v.required && (
           <ul className="space-y-2" data-testid="sso-require-checks">
@@ -195,7 +195,7 @@ export function OffCard({ v, oid, put, stepUp }: SsoCard) {
     } catch (e) { toastError(e) } finally { setBusy(false) }
   }
   return (
-    <SectionCard title={v.enabled ? 'Turn off or delete' : 'Delete'} description="People sign in with their password or a link by email then." data-testid="sso-off"
+    <SectionCard title={v.enabled ? 'Turn off or delete' : 'Start over'} description={v.enabled ? 'People sign in with their password or a link by email then.' : 'Deletes the provider, the domains and the connections of people.'} data-testid="sso-off"
       actions={<>{v.enabled && <Button size="sm" variant="outline" disabled={busy} onClick={() => void run(false)} data-testid="sso-disable">Turn off</Button>}<Button size="sm" variant="outline" className="text-destructive hover:text-destructive" disabled={busy} onClick={() => void run(true)}><Trash2 />Delete</Button></>} />
   )
 }

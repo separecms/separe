@@ -13,6 +13,11 @@ Sign in to the Studio, protect your account with a code from your phone, and set
 3. On your own computer, tick **Remember me**. You then stay signed in for 30 days after your last visit. Without it, you are signed out when you close the browser or after 12 hours without activity.
 4. Click **Sign in**.
 
+**You use your work account?** Click **Continue with single sign-on** and type your work email. You sign in on the page of your company, for example Google or Microsoft, and come back to the Studio.
+
+- **The Studio asks you to connect your account?** It happens once. Sign in with your password and click **Connect and continue**.
+- **You see a reason and a reference?** Copy the reference and send it to an administrator of your organization.
+
 **You were invited?** Open the link in the invitation. Set your name and password there. The link works once.
 
 **You forgot the password?** Click **Forgot password?**, type your email and click **Send reset link**. If no email comes, ask an admin of your project for help.
@@ -55,6 +60,10 @@ If you should have access from where you are, copy **Your address** from the pag
 Were you in the middle of something? Keep the tab open. Your changes are still there, and they are saved when you are back.
 
 ## Common questions
+
+**Why is one organization closed although I am signed in?** It asks for your work account. Click **Continue with single sign-on**.
+
+**Why do I see only one organization?** You signed in with its work account, which opens only that one. For the others, sign out and sign in with your password.
 
 **Can I change my email address?** Not yourself. Ask an admin of the server.
 

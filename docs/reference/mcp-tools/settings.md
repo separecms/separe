@@ -202,6 +202,7 @@ The value of each organization section:
 - **`ai.personas`**: the organization's personas, the same value as the project section; an organization only switches personas off. Studio only.
 - **`clientDetails`**: the client details settings for the organization's projects, the same value as the project section, within the server's cap.
 - **`plugins`**: `{ "<plugin>": false }` turns a plugin off for the organization's projects, with the same rules. Reading returns `stored`. Same as [`PATCH /v1/organizations/:oid/plugins`](../http-api/organizations.md#organizations). A change waits for a person's approval.
+- **`sso`**: the [single sign-on](../../guides/single-sign-on.md) of the organization: the provider, the domains, the last test and what is missing, never the client secret. Reading is for administrators' agents. Studio only.
 
 The value of each instance section:
 
@@ -210,6 +211,7 @@ The value of each instance section:
 - **`email`**: the server's email transport ([Storage, email and AI](instance.md#storage-email-and-ai)). The transport, its credentials, the sender and the branding are Studio only.
 - **`sessions`**: `{ idleMinutes?, rememberDays?, maxDays?, stepUpMinutes? }`, how long Studio sign-ins last. Studio only.
 - **`signin`**: `{ methods: { password?, magic_link? } }`: which [sign-in methods](../../guides/sign-in-methods.md) are on. Studio only.
+- **`sso`**: the [single sign-on](../../guides/single-sign-on.md) of every organization, and what a sign-in with it opens. Studio only.
 - **`logging`**: `{ activity?, limits? }`. `limits` are the [logging limits](../../guides/activity.md#limits), with `analytics.maxLogGb` for the size of the request logs. A lower size deletes the oldest requests.
 - **`backups`**: the server backup settings only ([Server backups](instance.md#server-backups)); the status (runs, targets, space, warnings) is `get_server_backups`.
 - **`modules`**: `{ "<module>": true | false }` changes those modules, and `null` puts one back to its default. `mode: "replace"` stores exactly the given map ([Modules and plugins](instance.md#modules-and-plugins)).

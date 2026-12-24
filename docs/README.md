@@ -300,6 +300,7 @@ For the people who write, check and publish. Short pages, one task each, no code
 | [Access control: members](guides/access-control/members.md) | Custom roles, members, invitations. |
 | [Accounts and sign-in](guides/access-control/accounts.md) | Sessions and timeouts, password reset, two-factor authentication, your account, the server's users. |
 | [Sign-in methods](guides/sign-in-methods.md) | Email and password, sign-in links by email (magic link), sign-in with links only, the lock-out checks and the recovery command. |
+| [Single sign-on](guides/single-sign-on.md) | An organization's own provider: Google Workspace, Microsoft Entra ID, Okta or another one, domains, who may join, requiring it, and the way back in |
 | [Activity log](guides/activity.md) | Who did what, where and how: what is recorded, coalesced edits, MCP and bulk events, filters, live, exports, retention and the monthly archive, privacy, `activity:read`. |
 | [Projects](guides/projects.md) | Create a project in the Studio, the CLI, over the API or with an agent; the default organization, the projects home and the Getting started checklist. |
 | [Organizations](guides/organizations.md) | Projects and members grouped by organization: organization roles and custom roles, members and bulk invitations, the superadmin, quotas, suspension, project transfer, organization tokens. |

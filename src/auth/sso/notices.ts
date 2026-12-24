@@ -6,7 +6,7 @@ import { securityNoticeEmail } from '../../email/templates.ts'
 import { emergencyReady } from './reach.ts'
 
 const nameOf = (app: App, oid: string) => app.identity.orgs.get(oid)?.name ?? oid
-export const settingsUrl = (app: App, organizationId: string) => `${app.config.publicUrl}/admin/organizations/${encodeURIComponent(app.identity.orgs.get(organizationId)?.slug ?? organizationId)}/settings/single-sign-on`
+export const settingsUrl = (app: App, organizationId: string) => `${app.config.publicUrl}/admin/organizations/${encodeURIComponent(organizationId)}/settings/single-sign-on`
 
 const sending = new Set<Promise<unknown>>()
 /** The notices on their way: the command line waits for them before its process ends. */

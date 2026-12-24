@@ -73,6 +73,7 @@ npx separe-server <command>   # the server's own commands
 **Server**: run the server.
 
 - [`separe instance`](cli/server.md#instance), `separe instance on|off|address|base-domain|move`: the address, modules and sign-in methods on or off, and moving the storage.
+- [`separe organizations sso`](cli/server.md#organizations), `separe organizations sso off <organization>`: the single sign-on of each organization, and turning it off when nobody gets in.
 - [`separe project create|list`](cli/server.md#project): create and list projects.
 - [`separe tokens create|list|revoke`](cli/server.md#tokens): project, personal and instance tokens.
 - [`separe users create|reset-link`](cli/server.md#users): create a user; a one-time password link.

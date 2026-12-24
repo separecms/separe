@@ -96,6 +96,16 @@ How people sign in to the Studio: **Email and password** (`password`) and **Magi
 - Sensitive changes in the Studio (a restore, downloading an archive with the secret key, two-factor authentication, an email change, a password) need a person's "Confirm it's you" ([step-up](../../../docs/self-hosting/security.md#step-up-confirmation)): you get `403 step_up_people_only`. Tell the user to do it in the Studio. You change the site address with `confirm: true`, without it.
 - A person locked out without a password: an admin on the server runs `separe-server instance on password`, then `separe-server users reset-link <address>`.
 
+## Single sign-on (reads; changes are Studio only)
+
+An organization can sign its people in with its own OpenID Connect provider (Google Workspace, Microsoft Entra ID, Okta, others). Guide: [Single sign-on](../../../docs/guides/single-sign-on.md).
+
+- `get_settings` with `scope: "organization"`, `organizationId` and `section: "sso"`: the provider, the domains, the last test, `next` (the step that is missing), `requireMissing` and `warnings`. Never a secret. With `scope: "instance"`: every connection and its reach.
+- Setting it up, testing, requiring and disconnecting people is a person's: `403 studio_only`. Send the administrator to Organization settings › Single sign-on and name the missing step.
+- `403 sso_required` on your own call: the organization requires single sign-on, and your person's last sign-in there is too old. Ask them to sign in with it once. A retry does not help.
+- Somebody was refused: ask for the reference on their screen. An administrator finds it in Organization settings › Sign-ins with the full reason.
+- Nobody gets in: on the server, `separe-server organizations sso off <organization>`.
+
 ## Allowed addresses (people only)
 
 **Server admin › Allowed addresses** can limit the Studio to chosen IP addresses, for everybody on the server ([guide](../../../docs/self-hosting/security.md#allowed-addresses)). You can neither read nor change it (`403 studio_only`).

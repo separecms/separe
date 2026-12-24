@@ -531,8 +531,8 @@ DELETE /v1/instance/site-address/previous  tier=agent anonymous=401:unauthorized
 PUT /v1/instance/site-address/reach-probe  tier=agent anonymous=401:unauthorized
 PUT /v1/instance/site-address/serve-probe  tier=approval:serve-probe anonymous=401:unauthorized
 GET /v1/instance/sso  tier=open anonymous=401:unauthorized
-PATCH /v1/instance/sso/:id  tier=studio:sign-in anonymous=401:unauthorized
-POST /v1/instance/sso/:id/domains/:did/confirm  tier=studio:sign-in anonymous=401:unauthorized
+PATCH /v1/instance/sso/:id  tier=studio:single-sign-on anonymous=401:unauthorized
+POST /v1/instance/sso/:id/domains/:did/confirm  tier=studio:single-sign-on anonymous=401:unauthorized
 GET /v1/instance/storage  tier=open anonymous=401:unauthorized
 GET /v1/instance/storage/usage  tier=open anonymous=401:unauthorized
 GET /v1/instance/tokens  tier=open anonymous=401:unauthorized
@@ -678,19 +678,19 @@ DELETE /v1/organizations/:oid/roles/:id  tier=studio:members anonymous=401:unaut
 GET /v1/organizations/:oid/roles/:id  tier=open anonymous=401:unauthorized
 PATCH /v1/organizations/:oid/roles/:id  tier=studio:members anonymous=401:unauthorized
 GET /v1/organizations/:oid/sign-ins  tier=studio:sign-ins anonymous=401:unauthorized
-DELETE /v1/organizations/:oid/sso  tier=studio:sign-in anonymous=401:unauthorized
+DELETE /v1/organizations/:oid/sso  tier=studio:single-sign-on anonymous=401:unauthorized
 GET /v1/organizations/:oid/sso  tier=open anonymous=401:unauthorized
-PATCH /v1/organizations/:oid/sso  tier=studio:sign-in anonymous=401:unauthorized
-POST /v1/organizations/:oid/sso/disable  tier=studio:sign-in anonymous=401:unauthorized
-POST /v1/organizations/:oid/sso/domains  tier=studio:sign-in anonymous=401:unauthorized
-DELETE /v1/organizations/:oid/sso/domains/:id  tier=studio:sign-in anonymous=401:unauthorized
-POST /v1/organizations/:oid/sso/domains/:id/verify  tier=studio:sign-in anonymous=401:unauthorized
-POST /v1/organizations/:oid/sso/enable  tier=studio:sign-in anonymous=401:unauthorized
+PATCH /v1/organizations/:oid/sso  tier=studio:single-sign-on anonymous=401:unauthorized
+POST /v1/organizations/:oid/sso/disable  tier=studio:single-sign-on anonymous=401:unauthorized
+POST /v1/organizations/:oid/sso/domains  tier=studio:single-sign-on anonymous=401:unauthorized
+DELETE /v1/organizations/:oid/sso/domains/:id  tier=studio:single-sign-on anonymous=401:unauthorized
+POST /v1/organizations/:oid/sso/domains/:id/verify  tier=studio:single-sign-on anonymous=401:unauthorized
+POST /v1/organizations/:oid/sso/enable  tier=studio:single-sign-on anonymous=401:unauthorized
 GET /v1/organizations/:oid/sso/people  tier=open anonymous=401:unauthorized
-DELETE /v1/organizations/:oid/sso/people/:uid  tier=studio:sign-in whileArchived anonymous=401:unauthorized
-PUT /v1/organizations/:oid/sso/provider  tier=studio:sign-in anonymous=401:unauthorized
-DELETE /v1/organizations/:oid/sso/provider/draft  tier=studio:sign-in anonymous=401:unauthorized
-POST /v1/organizations/:oid/sso/test  tier=studio:sign-in anonymous=401:unauthorized
+DELETE /v1/organizations/:oid/sso/people/:uid  tier=studio:single-sign-on whileArchived anonymous=401:unauthorized
+PUT /v1/organizations/:oid/sso/provider  tier=studio:single-sign-on anonymous=401:unauthorized
+DELETE /v1/organizations/:oid/sso/provider/draft  tier=studio:single-sign-on anonymous=401:unauthorized
+POST /v1/organizations/:oid/sso/test  tier=studio:single-sign-on anonymous=401:unauthorized
 GET /v1/organizations/:oid/tokens  tier=open anonymous=401:unauthorized
 POST /v1/organizations/:oid/tokens  tier=studio:tokens anonymous=401:unauthorized
 DELETE /v1/organizations/:oid/tokens/:id  tier=studio:tokens whileArchived anonymous=401:unauthorized

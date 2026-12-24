@@ -49,7 +49,7 @@ export function SetupSteps(p: SsoCard & { tested: boolean }) {
         {v.steps.map((s, i) => {
           const isOpen = current === s.id
           return (
-            <li key={s.id} id={`sso-${s.id}`} data-step={s.id} data-done={s.done} data-open={isOpen} aria-current={v.next === s.id ? 'step' : undefined}>
+            <li key={s.id} id={`sso-step-${s.id}`} data-step={s.id} data-done={s.done} data-open={isOpen} aria-current={v.next === s.id ? 'step' : undefined}>
               <div className="flex items-start gap-3 px-4 py-4 sm:px-5">
                 <span className={cn('flex size-7 shrink-0 items-center justify-center rounded-full border text-xs font-semibold tabular-nums', s.done ? 'border-emerald-500/40 bg-emerald-500/10 text-emerald-700 dark:text-emerald-400' : v.next === s.id ? 'border-primary text-primary' : 'text-muted-foreground')} aria-hidden>
                   {s.done ? <Check className="size-4" /> : i + 1}
@@ -133,8 +133,11 @@ function ProviderForm({ v, oid, canManage, put, stepUp, onSaved }: SsoCard & { o
     setBusy(true); setError(null)
     try {
       const r = await stepUp({ action: 'sso', title: 'Save the provider settings?', confirmLabel: 'Save', description: 'They are used after a test.' },
-        (proof) => ssoApi.provider(oid, { provider: preset, ...(preset === 'google' ? {} : { issuer: issuer.trim() }), clientId: clientId.trim(), ...(secret ? { clientSecret: secret } : {}), ...proof }))
-      if (r) { setSecret(''); put(r); toast.success('Saved. Your provider answers.'); onSaved() }
+        // A mistake in the settings belongs to the form, not to the confirmation: it ends that dialog.
+        (proof) => ssoApi.provider(oid, { provider: preset, ...(preset === 'google' ? {} : { issuer: issuer.trim() }), clientId: clientId.trim(), ...(secret ? { clientSecret: secret } : {}), ...proof })
+          .catch((err) => { if (err instanceof ApiError && err.code === 'invalid_sso_settings') return { refused: err }; throw err }))
+      if (r && 'refused' in r) setError(r.refused)
+      else if (r) { setSecret(''); put(r); toast.success('Saved. Your provider answers.'); onSaved() }
     } catch (err) { setError(err) } finally { setBusy(false) }
   }
   const field = error instanceof ApiError ? (error.details as { field?: string } | undefined)?.field : undefined

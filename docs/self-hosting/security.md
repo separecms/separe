@@ -220,6 +220,21 @@ separe-server instance on password
 separe-server users reset-link admin@example.com
 ```
 
+### Single sign-on
+
+An organization can sign people in with its own OpenID Connect provider ([Single sign-on](../guides/single-sign-on.md)). What protects the accounts:
+
+- **The flow:** authorization code with PKCE, a state that works once for 10 minutes and only in the browser that started, and a nonce in the ID token. The provider comes from what Separe stored, never from the answer.
+- **The ID token:** signature, issuer, audience and times are checked. Only asymmetric algorithms count.
+- **Who it is:** the ID the provider gives the person, never the email address. An existing account in other organizations, with two-factor authentication or with rights on the server is connected only after its owner signs in the old way.
+- **Domains:** only addresses at a domain the organization proved, exactly as proved.
+- **Reach:** the session opens that one organization. Tokens and connected apps made in it reach no further. An instance admin can give a connection the whole server; choose it only for your own company.
+- **The client secret** is encrypted with the server's secret key, never returned, and sent only to the provider it was entered for.
+- **Requests to the provider** go only to public addresses, unless Separe itself runs on a private one, and follow no redirects.
+- **Way back in:** emergency administrators, an instance admin, or a shell on the server ([Locked out](../guides/single-sign-on.md#locked-out)).
+
+Every sign-in, refusal, connection and change is in the activity log with its reason. The person who is refused sees a short sentence and a reference only.
+
 ### Step-up confirmation
 
 "Confirm it's you": every sensitive change made in the Studio asks for one confirmation, in one dialog. That is:

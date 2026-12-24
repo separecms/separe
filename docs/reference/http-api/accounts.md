@@ -34,6 +34,14 @@ Agents and tokens get `403 studio_only` on every write under `/v1/auth/` except 
 | POST | `/v1/auth/forgot-password`, `/v1/auth/reset-password` | A / ticket | Request a reset link by email; set a new password from it ([Account recovery](ai.md#account-recovery)). |
 | POST | `/v1/auth/magic-link` | A | Ask for a sign-in link by email ([Sign-in links](#sign-in-links)). |
 | POST | `/v1/auth/magic-link/verify` | link + browser | Use a sign-in link: a session, or the two-factor step. |
+| POST | `/v1/auth/sso/lookup` | A | Does the domain of an address have [single sign-on](#single-sign-on)? |
+| GET | `/v1/auth/sso/start`, `/v1/auth/sso/callback` | A | The way to the provider and back, for browsers. |
+| POST | `/v1/auth/sso/link/check`, `/v1/auth/sso/link` | S | Connect an existing account to the provider. |
+| GET | `/v1/auth/sso/account` | S | The providers that sign you in. |
+| DELETE | `/v1/auth/sso/account/:id` | S | Disconnect one. |
+| GET | `/v1/instance/sso` | instance admin | The [single sign-on](#single-sign-on) of every organization. |
+| PATCH | `/v1/instance/sso/:id` | instance admin | Its reach, or turn it off. |
+| POST | `/v1/instance/sso/:id/domains/:did/confirm` | instance admin | Confirm a domain without DNS. |
 | GET, PATCH | `/v1/instance/sign-in-methods` | instance admin | The [sign-in methods](#sign-in-methods) of the server. |
 | GET, PATCH | `/v1/instance/allowed-addresses` | instance admin | The [allowed addresses](#allowed-addresses) of the server. |
 | POST | `/v1/instance/allowed-addresses/test` | instance admin | Would one address get in? |
@@ -317,6 +325,29 @@ Server admin › Sign-in methods. Instance admins. Agents read them (MCP `get_se
   - While password sign-in is off, `PATCH /v1/instance/email` to the dev inbox or the server log, any save without `verify: true`, and `DELETE /v1/instance/email`, answer `409 sign_in_lockout` too.
   - The `test_email` check counts only a test of the saved instance transport (`POST /v1/instance/email/test`, or a saved `PATCH /v1/instance/email` with `testTo`) that went out after the last change to Server admin › Email: never a dry run and never an organization's test.
   - Recorded as `instance.sign_in_methods_updated`. The way back on the server: `separe-server instance on password` ([CLI](../cli/server.md#instance)).
+
+### Single sign-on
+
+Guide: [Single sign-on](../../guides/single-sign-on.md). The settings of an organization are on [Organizations](organizations.md#single-sign-on).
+
+- **POST `/v1/auth/sso/lookup`**: `{ email }` → `{ sso: { start } }`, or `{ sso: null }`. It answers from the domain only, never whether an account exists. At most 120 requests in 15 minutes per network.
+- **GET `/v1/auth/sso/start`** sends the browser to the provider. Query:
+  - `connection` (an ID) or `organization` (a slug): which provider;
+  - `returnTo`: a page of the Studio, starting with `/admin`;
+  - `remember=1`: stay signed in on this device; `choose=1`: let the person choose another account at the provider.
+- **GET `/v1/auth/sso/callback`**: the redirect address for the provider. It starts the session, or returns to the sign-in page with a reason and a reference.
+- **POST `/v1/auth/sso/link/check`**: `{ ticket }` → `{ organization, email, account, expiresAt, state }`. `state` is `sign_in`, `other_account`, `confirm` or `confirm_step_up`.
+- **POST `/v1/auth/sso/link`**: `{ ticket }` → `{ returnTo, organization, csrfToken }`, or the two-factor step of a [login](#login). It needs a session of the account itself that did not come from the provider. A session older than the attempt confirms with a [step-up](#step-up-confirmation).
+- **GET `/v1/auth/sso/account`** → `{ connections: [{ id, organization, provider, email, connectedAt, lastSignInAt, enabled, required, start }], otherWayIn }`.
+- **DELETE `/v1/auth/sso/account/:id`** always asks for a step-up. `409 sso_only_way_in` while the account has no other way in.
+
+`GET /v1/auth/me` has `sso` while the session opens less than the whole account: `{ only, closed: [{ id, name, start }], adminLeftOut }`. `only` is the one organization it opens, `closed` lists those that ask for their own sign-in, and `adminLeftOut` is `true` when Server admin needs your own second factor.
+
+For instance admins, in a Studio session (agents read with `get_settings`, `scope: "instance"`, `section: "sso"`):
+
+- **GET `/v1/instance/sso`** → `{ connections: [{ id, organization, provider, issuer, enabled, required, reach, people, domains, start }] }`.
+- **PATCH `/v1/instance/sso/:id`**: `{ reach?, required?: false, enabled?: false }` → the list. `reach` is `organization` or `server`. Turning it on or requiring it is up to the organization.
+- **POST `/v1/instance/sso/:id/domains/:did/confirm`** → the list. Always asks for a step-up.
 
 ### Allowed addresses
 

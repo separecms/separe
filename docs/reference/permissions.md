@@ -484,7 +484,7 @@ An approval-tier call over MCP answers `status: "approval_required"` with the re
 
 - API tokens of every kind: create, change and revoke. Agent connections of people and organizations.
 - Members, invitations, roles and custom roles, for projects, organizations and the server. Who sees the members' emails (`settings.members`).
-- Approval rules, sign-in methods, sessions settings and two-factor policies.
+- Approval rules, sign-in methods, single sign-on, sessions settings and two-factor policies.
 - Project transfers between organizations, and the settings of an organization (name, slug, agent access).
 
 **AI agent governance**
@@ -730,6 +730,17 @@ Changing release versions also needs the document type in the type scope.
 - **Change them (`PATCH`)**: instance admin, in the Studio (agents: `403 studio_only`), under the lock-out guard
 - **Turn password sign-in off**: the above, plus the checks: magic link on, a delivering transport, a delivered test email, and a verified address of the person acting
 - **Turn password sign-in back on without the Studio**: a shell on the server: `separe-server instance on password`
+
+### Single sign-on
+
+[Single sign-on](../guides/single-sign-on.md).
+
+- **Sign in with a provider**: anyone in a browser whose address is at a verified domain, and whom the organization lets in
+- **Read the state (`GET /v1/organizations/:oid/sso`, `get_settings` section `sso`)**: organization administrators, or their agent
+- **Change it, test it, disconnect people**: organization administrators, in the Studio (agents: `403 studio_only`)
+- **Set the reach, confirm a domain without DNS, turn it off for an organization**: instance admin, in the Studio
+- **Turn it off without the Studio**: a shell on the server: `separe-server organizations sso off <organization>`
+- **A session from a provider**: that organization only, unless an instance admin gave it the whole account. What the session creates reaches no further
 
 ### Allowed addresses
 

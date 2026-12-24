@@ -11,6 +11,7 @@ Every code, with the page it is on, is listed on [Error codes](../error-codes.md
 **On this page**
 
 - [Accounts, invitations and two-factor authentication](#accounts-invitations-and-two-factor-authentication)
+- [Single sign-on error codes](#single-sign-on-error-codes)
 - [Organization error codes](#organization-error-codes)
 - [See as another user error codes](#see-as-another-user-error-codes)
 - [Session error codes](#session-error-codes)
@@ -75,6 +76,27 @@ Every code, with the page it is on, is listed on [Error codes](../error-codes.md
 - **`sole_owner`**: Make someone else owner first, or pass `?force=true` (instance admins keep access). Removing such a person from an organization (`DELETE /v1/organizations/:oid/members/:userId`) has no `force`.
 - **`email_taken`**: Use another address, or ask an admin to merge or delete the other account.
 - **`invalid_code`**: check the device clock. Each recovery code works once. Repeated failures are rate limited (`429 rate_limited`).
+
+## Single sign-on error codes
+
+Guide: [Single sign-on](../../../guides/single-sign-on.md). A sign-in that the provider or Separe refuses is no API error: the browser returns to the sign-in page with a reason and a reference.
+
+| Status | Code | When it happens · what to do |
+|---|---|---|
+| 403 | `sso_required` | The organization opens only after a sign-in at its own provider, or the last one of the person is too long ago for their agent token or connected app. In the browser, go to `details.start`. An agent asks its person to sign in there. |
+| 403 | `sso_session_limited` | A session that came from an organization's provider asks for something outside that organization. Sign out and sign in with your own password or a link by email. |
+| 403 | `sso_second_factor_required` | Server admin in a session without your own second factor. Sign out, then sign in with your password and your code. |
+| 409 | `sso_not_ready` | Turning it on, requiring it or testing it while something is missing. `details.missing` lists `provider`, `domain`, `test`, `enabled` or `emergency`. |
+| 404 | `sso_not_set_up` | The organization has no single sign-on. Start with the provider. |
+| 422 | `invalid_sso_settings` | A value the server refuses. `details.field` names it, `details.reason` says why a provider's settings cannot be used. |
+| 502 | `sso_provider_unavailable` | The provider did not answer when a test started. Check the issuer address, and that the server can reach it. |
+| 422 | `sso_domain_not_verified` | The TXT record of the domain is missing or has another value. Wait for the DNS, then check again. |
+| 409 | `sso_domain_taken` | The domain is verified for another organization of the server. |
+| 409 | `sso_last_emergency` | The change would leave nobody who can sign in without single sign-on while it is required. Choose another emergency administrator first, or stop requiring it. |
+| 400 | `sso_link_invalid` | The confirmation that connects an account was used, is older than 10 minutes, or belongs to another browser. Start again. |
+| 403 | `sso_link_other_account` | Connecting an account while signed in as somebody else, or with single sign-on itself. Sign in to that account the old way. |
+| 403 | `sso_not_allowed` | Confirming the connection while the person may not join the organization. An administrator invites them. |
+| 409 | `sso_only_way_in` | Disconnecting the provider while the account has no other way to sign in. Set a password first. |
 
 ## Organization error codes
 

@@ -16,6 +16,7 @@ How to run the CLI, the options every command takes, the targets and the overvie
 - [demo](#demo)
 - [upgrade](#upgrade)
 - [instance](#instance)
+- [organizations](#organizations)
 - [project](#project)
 - [users](#users)
 - [tokens](#tokens)
@@ -641,6 +642,21 @@ Advanced flags:
 - **`--schema <name>`**: the Postgres schema to copy into. Default `SEPARE_DATABASE_SCHEMA`.
 
 Exit code `1` when anything fails or differs.
+
+## organizations
+
+The [single sign-on](../../guides/single-sign-on.md) of the organizations. Run it on the server.
+
+```bash
+npx separe-server organizations sso
+npx separe-server organizations sso off acme
+```
+
+- **`organizations sso`**: every organization that has it: on or off, required or not, its provider and domains.
+- **`organizations sso off <organization>`**: turns it off, by slug or ID. Nothing requires it then, and the sessions it made end. The setup is kept, and the administrators get an email. It is the way back in when the provider fails and no emergency administrator can sign in.
+- **`--json`**: the result as JSON.
+
+A running server follows within seconds. The change is in the activity log as `organization.sso_disabled`.
 
 ## project
 

@@ -29,6 +29,7 @@ import { contentSnapshot } from '../analytics/explore.ts' // 0.32: usage history
 import { generateDemoActivity } from '../activity/demo.ts' // 0.34 (TES-365)
 import { seedOrganizationSignIns, seedSecurityLog } from './seed/security.ts' // TES-767
 import { seedAllowedAddresses } from './seed/allowed-addresses.ts' // TES-993
+import { seedSingleSignOn } from './seed/single-sign-on.ts' // TES-582
 import { seedTwoFactorPolicy } from './seed/two-factor.ts' // TES-835
 import { seedClientDetails } from '../client-details/record.ts' // TES-700
 import { instanceClientDetails, setInstanceClientDetails } from '../client-details/settings.ts' // TES-888
@@ -1404,6 +1405,7 @@ async function seedDemo(app: App, opts: { quiet?: boolean; previewSecret?: strin
   if (demoOrg) orgs.setMember(demoOrg.id, owner.id, 'administrator')
   await seedDemoBrand(app, app.project(project.id), ctx.access, { organization: !!demoOrg }) // TES-830: logos and marks of the Demo site and its organization
   if (demoOrg && showcase) seedDemoOrganizationRoles(app, demoOrg.id) // TES-492: a second administrator, two developers
+  if (demoOrg && showcase && !ownOrg) seedSingleSignOn(app, demoOrg.id) // TES-582: set up, and off
   if (demoOrg && showcase) seedOrganizationSignIns(app, demoOrg.id, { ownerId: owner.id, team: DEMO_TEAM.flatMap((p) => app.admin.userByEmail(p.email)?.id ?? []), attacked: ownOrg ? null : app.admin.userByEmail('sam@example.com')?.id ?? null })
   if (demoOrg && showcase) await seedClientEditor(app, demoOrg.id, project.id) // feat/org-roles: the organization role "Client editor"
   if (showcase) await seedLimitedPeople(app, project.id) // TES-583: the roles "Journal editor" and "Search editor"

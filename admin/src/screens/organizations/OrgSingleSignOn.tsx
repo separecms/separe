@@ -27,7 +27,7 @@ export function OrgSingleSignOn() {
   const q = useQuery({ queryKey: ssoKey(oid), queryFn: () => ssoApi.get(oid) })
   const stepUp = useStepUpRetry()
   const tested = params.get('tested') === '1' // back from a test sign-in: its result is shown, whatever step is next
-  useEffect(() => { if (q.data && tested) document.getElementById('sso-test')?.scrollIntoView({ block: 'center' }) }, [!!q.data, tested])
+  useEffect(() => { if (q.data && tested) document.getElementById('sso-step-test')?.scrollIntoView({ block: 'center' }) }, [!!q.data, tested])
   const v = q.data
   const put = (next: SsoView) => {
     qc.setQueryData(ssoKey(oid), next)
