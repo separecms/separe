@@ -54,7 +54,7 @@ export const CLIENT_PLUGIN_FILES = ['plugins/seo/next.js', 'plugins/seo/next.d.t
 /** What the separe package may hold: sdk/ (the SDK and the client CLI), the client skills, CLIENT_PLUGIN_FILES, its own top-level files. */
 export const inSeparePackage = (f) => f.startsWith('sdk/') || f.startsWith('skills/') || CLIENT_PLUGIN_FILES.includes(f) || ['package.json', 'README.md', 'LICENSE'].includes(f)
 /** Packages the separe package must never import (the server's dependencies and drivers). */
-export const SERVER_PACKAGES = ['hono', '@hono/node-server', 'sharp', 'pg', 'node:sqlite']
+export const SERVER_PACKAGES = ['graphql', 'hono', '@hono/node-server', 'sharp', 'pg', 'node:sqlite']
 
 // ------------------------------------------------------------------------------------------------ module graph
 

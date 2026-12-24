@@ -261,7 +261,7 @@ const ACCOUNT_READ = /^\/v1\/auth\/(me|status)$/
 const ACCOUNT = /^\/(v1\/auth\/|v1\/oauth\/|oauth\/authorize)/
 const CREDENTIALS = /^\/v1\/(projects\/[^/]+|organizations\/[^/]+|instance)\/tokens(\/|$)/
 /** POSTs that only read (long GROQ queries, validation): the same routes the CSRF check exempts. */
-const READ_ONLY_POST = /^\/p\/[^/]+\/[^/]+\/data\/(query|validate)\//
+const READ_ONLY_POST = /^\/p\/[^/]+\/[^/]+\/data\/(query|graphql|validate)\//
 
 /**
  * The limits of a request in the mode, checked once in the auth middleware for every route:

@@ -48,6 +48,7 @@ export const CLI_COMMANDS: CliCommand[] = [
   { name: 'deploy', group: 'Website and code', summary: 'schema, settings, automations and dictionary to the server', client: { group: 'Code' } }, // TES-818
   { name: 'pull', subcommands: ['settings', 'automations', 'routes', 'firewall'], group: 'Website and code', summary: 'the server\'s settings, automations, routes or firewall as files', client: { group: 'Code' } }, // TES-818
   { name: 'typegen', group: 'Website and code', summary: 'TypeScript types for the schema and your queries', client: { group: 'Code' } },
+  { name: 'graphql', subcommands: ['schema'], group: 'Website and code', summary: 'the GraphQL schema of a project, as text', client: { group: 'Code' } }, // TES-756
   { name: 'documents', subcommands: ['validate', 'query', 'get', 'create', 'patch', 'publish', 'unpublish', 'delete'], group: 'Website and code', summary: 'query, get, create, patch, publish, unpublish, delete, validate',
     client: { subcommands: ['query', 'get', 'create', 'patch', 'publish', 'unpublish', 'delete'], group: 'Content', summary: 'query, get, create, patch, publish, unpublish, delete' } },
   { name: 'media', subcommands: ['upload'], group: 'Website and code', summary: 'upload files to the media library', client: { group: 'Content' } }, // TES-705

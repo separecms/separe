@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-23
+updated: 2026-12-24
 ---
 
 # Modules
@@ -25,7 +25,7 @@ Modules ship with the server and follow its version. Nothing is installed: you s
 
 ## The modules
 
-There are 11 modules. **AI**, **Forms and submissions** and **Workspace** (with its part Discussions) are on until an admin turns them off. Every other module is off until an instance admin turns it on.
+There are 12 modules. **AI**, **Forms and submissions** and **Workspace** (with its part Discussions) are on until an admin turns them off. Every other module is off until an instance admin turns it on.
 
 ### AI (`ai`), on by default
 
@@ -236,6 +236,17 @@ Everything a project publishes as a feed: RSS 2.0, Atom 1.0 and JSON Feed 1.1 of
 
 When off: content, URLs, the sitemap and `options.feed` in the schema stay as they are. The feed routes answer `404 module_disabled`, **Settings › Feeds** and the settings section are hidden, and no WebSub ping is sent. The feed settings are kept.
 
+### GraphQL API (`graphql`)
+
+A read-only GraphQL address for each dataset, for websites and tools that speak GraphQL. See [GraphQL](../guides/graphql.md). It adds:
+
+- the routes `/p/:projectId/v1/data/graphql/:dataset` and `…/schema`;
+- the **GraphQL** mode of the Studio's [query screen](../guides/graphql.md#the-query-screen).
+
+The GraphQL schema is made from the content model for each caller, with only what that caller may read. The routes use the tokens, limits and cache of the query API.
+
+When off: GROQ queries, the SDK and the content model work as before. The routes answer `404 module_disabled`, the query screen has no GraphQL mode, and the server does not load the GraphQL library. There is nothing to keep.
+
 ### Not modules
 
 These areas look optional but are core. They have no module switch; where they have a choice, it is a setting on their own page:
@@ -263,7 +274,7 @@ Every module has a `category`. The Studio groups the Modules tab by it, and `get
 - **AI** (`ai`): AI, AI agents.
 - **Content and workflow** (`content`): Automations, Translation workflow.
 - **Collaboration** (`collaboration`): Notifications, Workspace.
-- **Website and forms** (`website`): Forms and submissions, User profiles, Feeds.
+- **Website and forms** (`website`): Forms and submissions, User profiles, Feeds, GraphQL API.
 - **Insights** (`insights`): Analytics.
 - **Security and operations** (`security`): Firewall.
 

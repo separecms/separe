@@ -154,7 +154,7 @@ The sections:
     - A robot gets a token instead: **New agent token** opens the Tokens tab's dialog with **Agent or robot** chosen.
     - The tab lists connected OAuth apps, and per-token limits and agent policies. **Edit** on a token also links it to a custom agent or removes the link.
     - An agent policy sets which tools wait for a person's approval: **Never ask**, a preset, **Ask before every change**, or chosen tool groups.
-    - **Public API description** (`exposeSchema`): anyone can read the API's `schema.json` and `llms.txt` without a token. Content still needs a public dataset. Admins change it.
+    - **Public API description** (`exposeSchema`): anyone can read the API's `schema.json` and `llms.txt`, and the [GraphQL](../graphql.md) schema, without a token. Content still needs a public dataset. Admins change it.
     - A project with its own [HTTP caching](../../self-hosting/performance-and-caching.md#configuration) times shows them here. They are set over the API.
     - The tab also holds the MCP URL, the agent guide and schema links, a link to the project's [instructions](../ai-instructions.md#the-instructions-screens) (what MCP agents read when they start) and AI assist, and links to the [Activity](../studio.md#activity) page.
   - **CORS origins**: origins allowed to call the API from browsers, with **Allow credentials**.

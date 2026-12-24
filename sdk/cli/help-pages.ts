@@ -251,6 +251,19 @@ export const HELP_PAGES: Record<string, HelpPage> = {
     ],
   },
 
+  graphql: {
+    title: 'The GraphQL schema of a project',
+    about: ['For editors and code generators. The schema has what the token may read, and needs the GraphQL API module on.'],
+    usage: [['separe graphql schema [--dataset <name>] [--out schema.graphql]', 'print the schema, or write it to a file; what is left out is a note on standard error']],
+    options: [
+      ['--out <file>', 'write the schema there (default: standard output)'],
+      ['--dataset <name>', 'the dataset (default: the config\'s, then SEPARE_DATASET, then production)'],
+      json('{ "file", "dataset", "warnings" }, and "sdl" (the schema) without --out'),
+    ],
+    examples: ['separe graphql schema --out schema.graphql'],
+    target: remote('a read token (content:read), or none when the project publishes its schema', { readToken: true }),
+  },
+
   documents: {
     title: 'Documents: query, fetch, write and validate content',
     about: ['One command is one transaction. --dry-run runs everything (validation, references) and saves nothing.'],

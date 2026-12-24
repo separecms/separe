@@ -55,6 +55,8 @@ export interface QueryPayload {
   etag: string
   /** Evaluation time of the computation that produced this payload. */
   ms: number
+  /** Characters the caller keeps with the payload (the response of a GraphQL operation), counted as part of the entry. */
+  kept?: number
 }
 
 type Segment = 'anonymous' | 'trusted'
@@ -144,17 +146,17 @@ export class QueryCache {
   /** Count a lookup that was not cacheable (cache off for the project, error, …). */
   bypass(project: string) { this.#count(project, 'bypasses') }
 
-  /** Store a payload. `anonymous` (TES-601): stored for an anonymous caller, in the anonymous segment. */
+  /** Store a payload: the same object that a later hit returns, so a caller can keep something with it. `anonymous` (TES-601): stored for an anonymous caller, in the anonymous segment. */
   set(key: string, project: string, dataset: string, gen: number, payload: QueryPayload, ttlMs: number, anonymous = false): boolean {
     const o = this.options
     const segment: Segment = anonymous ? 'anonymous' : 'trusted'
     const limit = this.limits(segment)
-    const bytes = 2 * (key.length + payload.resultJson.length + payload.tagsJson.length) + 200
+    const bytes = 2 * (key.length + payload.resultJson.length + payload.tagsJson.length + (payload.kept ?? 0)) + 200
     if (bytes > limit.entryBytes || bytes > limit.bytes || o.maxEntries === 0 || ttlMs <= 0) { this.#count(project, 'tooLarge'); return false }
     this.#sync(project, dataset, gen)
     this.#drop(key)
     const part = this.#parts[segment]
-    this.#map.set(key, { ...payload, project, dataset, expires: this.now() + ttlMs, bytes, segment })
+    this.#map.set(key, Object.assign(payload, { project, dataset, expires: this.now() + ttlMs, bytes, segment }))
     part.keys.add(key)
     part.bytes += bytes
     this.#datasets.get(dataset)!.keys.add(key)

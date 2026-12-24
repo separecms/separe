@@ -7,7 +7,8 @@ export const PERSPECTIVES: { id: Perspective; label: string; desc: string }[] = 
   { id: 'raw', label: 'Raw', desc: 'Every document as stored, drafts.* ids included' },
 ]
 
-export interface PlaygroundState { query: string; params: string; perspective: Perspective; /** VV: the visual builder's state (JSON), while the builder is open */ builder?: string }
+export interface PlaygroundState { query: string; params: string; perspective: Perspective; /** VV: the visual builder's state (JSON), while the builder is open */ builder?: string
+  /** TES-756: a GraphQL operation and its variables (JSON), in place of the GROQ query. */ graphql?: string; variables?: string }
 
 /** Parameter names ($slug, $limit) used by a query, in order of appearance. */
 export function paramNames(query: string): string[] {
@@ -26,6 +27,12 @@ export function paramsFor(query: string, known?: unknown): string {
 
 export function playgroundSearch(s: Partial<PlaygroundState>): string {
   const qs = new URLSearchParams()
+  if (s.graphql !== undefined) {
+    if (s.graphql) qs.set('graphql', s.graphql)
+    if (s.variables?.trim() && s.variables.trim() !== '{}') qs.set('variables', s.variables)
+    if (s.perspective && s.perspective !== 'published') qs.set('perspective', s.perspective)
+    return qs.size ? `?${qs}` : ''
+  }
   if (s.query) qs.set('query', s.query)
   if (s.params && s.params.trim() && s.params.trim() !== '{}') qs.set('params', s.params)
   if (s.perspective && s.perspective !== 'published') qs.set('perspective', s.perspective)

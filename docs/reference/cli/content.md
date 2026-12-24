@@ -14,6 +14,7 @@ How to run the CLI, the options every command takes, the targets and the overvie
 - [pull](#pull)
 - [schema](#schema)
 - [typegen](#typegen)
+- [graphql](#graphql)
 - [documents](#documents)
 - [media](#media)
 - [digest](#digest)
@@ -289,6 +290,29 @@ With `--out`, the command prints one line: `✓ Wrote lib/separe.types.ts (3 que
 - **`file`**: the file written, or `null` without `--out`. Then `typescript` holds the generated types.
 - **`source`**: where the schema came from: `config` (the local `separe.config.*`), `server`, `schema-file` (`--schema`) or `data-directory` (this machine's data, where the server is installed).
 - **`issues`**: the queries that could not be read, `{ "file", "line", "message" }` each. With `--json` they are not printed on standard error.
+
+## graphql
+
+`separe graphql schema` prints the [GraphQL](../../guides/graphql.md) schema of a project, for an editor or a code generator. The project needs the **GraphQL API** module on.
+
+```bash
+# In a website: from the server in separe.config.ts or SEPARE_URL and SEPARE_PROJECT_ID
+npx separe graphql schema --out schema.graphql
+
+# On the server: from the local database
+npx separe-server graphql schema --project 7cr5wa0e --out schema.graphql
+```
+
+The schema has the types and fields that the token may read. It needs `content:read`, or no token when the project publishes its schema (`exposeSchema`). Without `--url` on the server, you read as the instance admin.
+
+Flags:
+
+- **`--out <file>`**: write to a file. Without it, the schema goes to standard output.
+- **`--dataset <name>`**: defaults to `dataset` in `separe.config.*`, then `SEPARE_DATASET`, then `production`.
+- **`--url`**, **`--project`**, **`--token`**: as for [typegen](#typegen). The token defaults to `SEPARE_TOKEN`, then `SEPARE_READ_TOKEN`, then the stored login.
+- **`--json`**: `{ "file", "dataset", "warnings" }`, and `sdl` with the schema when there is no `--out`.
+
+A type or a field that cannot be in the schema is named on standard error (`Left out: …`), and in `warnings` with `--json`. The command still succeeds.
 
 ## documents
 

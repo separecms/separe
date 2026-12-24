@@ -34,7 +34,7 @@ Fields marked `?` are optional.
 - [Organizations and dashboards](http-api/organizations.md): organizations with their members, projects, tokens, usage and transfers, and the dashboards.
 - [Datasets and data operations](http-api/datasets.md): datasets, saved views, copying, promoting and freezing, and project snapshots, imports, exports and field renames.
 - [Schema and structure](http-api/schema-and-structure.md): the schema, field types, embeds and geocoding, the Structure, plugins and taxonomies.
-- [Querying and live content](http-api/querying.md): GROQ-lite queries, search, live events, presence, previews and visual editing.
+- [Querying and live content](http-api/querying.md): GROQ-lite queries, GraphQL, search, live events, presence, previews and visual editing.
 - [Documents and publishing](http-api/documents.md): reading documents, writes, validation, history, the Trash, releases and the publishing calendar.
 - [Comments, discussions, notes and the Inbox](http-api/collaboration.md): comment threads, project discussions, notes, mentions, a person's Inbox and the approval rules.
 - [Assets](http-api/assets.md): uploads, the media library, folders, attachments, versions and the asset CDN.
@@ -81,6 +81,7 @@ Each area below names its path prefixes (every route of the area starts with one
 - **A person's Inbox** (core, [Inbox](http-api/collaboration.md#inbox)): `/v1/projects/:projectId/inbox`. A person with `content:read`. The agent calls that wait outside projects: `/v1/inbox/tasks` ([Approvals outside projects](http-api/organizations.md#approvals-outside-projects)).
 - **Approval rules** (core, [Approval rules](http-api/collaboration.md#approval-rules)): `/v1/projects/:projectId/approval-rules`, `/v1/organizations/:oid/approval-rules`, `/v1/instance/approval-rules`. Members read a project's; changing them needs the administrators of the level.
 - **Feeds: RSS, Atom and JSON Feed of a site, and their settings** (module `feeds`, [Feeds](http-api/sites-and-localization.md#feeds)): `/p/:projectId/:version/feeds`, `/v1/projects/:projectId/feeds`. None for public datasets (feeds); members read and admins change the settings.
+- **GraphQL** (module `graphql`, [GraphQL](http-api/querying.md#graphql)): `/p/:projectId/:version/data/graphql`. As for queries: none for published content of a public dataset, else `content:read`.
 - **Site address, project hosts, first-run wizard and setup checklist, TLS ask, reachability check** ([Site address](http-api/operations.md#site-address)): `/v1/instance/site-address`, `/v1/instance/setup`, `/internal/tls/ask`, `/.well-known/separe-check`. An instance admin; the last two none.
 
 ## Conventions

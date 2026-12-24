@@ -49,7 +49,7 @@ async function answer(method: string, path: string, opts: Parameters<typeof call
   const res = await http.request(`http://cms.test${path}`, { method, headers, ...(write ? { body: '{}' } : {}) })
   const isJson = (res.headers.get('content-type') ?? '').includes('json')
   const json = isJson ? await res.json().catch(() => null) as any : (await res.body?.cancel().catch(() => {}), null)
-  const e = json?.error
+  const e = json?.error ?? json?.errors?.[0]?.extensions // the GraphQL route answers in GraphQL's error format
   return { status: res.status, code: typeof e === 'string' ? e : e?.code as string | undefined, module: e?.details?.module as string | undefined }
 }
 const word = (r: { status: number; code?: string }) => (r.status < 400 ? 'ok' : `${r.status}${r.code ? `:${r.code}` : ''}`)

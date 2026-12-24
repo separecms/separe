@@ -180,7 +180,7 @@ export const TOOLS: ProjectTool[] = [
     routes: [{ path: 'schema/:type?', screen: screen(() => import('@/screens/schema/SchemaPage'), 'SchemaPage') }],
   }),
   defineTool({
-    id: 'query', label: 'Query', icon: SquareTerminal, section: 'developer', hint: 'Run GROQ queries against a dataset (like Sanity\'s Vision)', keywords: 'vision groq', help: 'guides/querying.md',
+    id: 'query', label: 'Query', icon: SquareTerminal, section: 'developer', hint: 'Run queries against a dataset (like Sanity\'s Vision)', keywords: 'vision groq graphql', help: 'guides/querying.md',
     perm: 'content:read', sidebar: ['developer'],
     routes: [{ path: 'query', screen: screen(() => import('@/screens/query/QueryPlayground'), 'QueryPlayground') }],
   }),

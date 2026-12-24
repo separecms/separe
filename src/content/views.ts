@@ -813,7 +813,7 @@ export class ContentViews {
    * scope again (separe::url filters by it), schema version, locale and routing settings, query text and params.
    * TES-601, `opts`: `beforeEvaluate` runs on a cache miss, just before the evaluation, and may throw to refuse it (the
    * anonymous query budget); a hit never calls it. `anonymous`: the miss is stored in the cache's anonymous segment
-   * (src/cache/query-cache.ts).
+   * (src/cache/query-cache.ts). `maxLength`: a longer text for a query the server wrote (a GraphQL operation as GROQ).
    */
   queryCached(ctx: Ctx, query: string, params: Obj, perspective: Perspective, opts: QueryCacheOpts = {}): CachedQueryResult {
     const observe = this.queryObserver
@@ -879,12 +879,12 @@ export class ContentViews {
     return key
   }
 
-  #queryCached(ctx: Ctx, query: string, params: Obj, perspective: Perspective, { beforeEvaluate, anonymous }: QueryCacheOpts = {}): CachedQueryResult {
+  #queryCached(ctx: Ctx, query: string, params: Obj, perspective: Perspective, { beforeEvaluate, anonymous, maxLength, keepsResponse }: QueryCacheOpts = {}): CachedQueryResult {
     const t0 = performance.now()
     const view = this.viewFor(ctx, perspective)
     const gen = this.store.generation(ctx.ds)
     let prepared
-    try { prepared = prepareQuery(query) } catch (e) { throw queryError(e, query) }
+    try { prepared = prepareQuery(query, maxLength) } catch (e) { throw queryError(e, query) }
     const tParsed = performance.now() // TES-357
     checkParams(params)
     const qc = this.queryCache
@@ -912,7 +912,7 @@ export class ContentViews {
     const resultJson = JSON.stringify(result) ?? 'null'
     const tagsJson = JSON.stringify(cacheTags)
     // The schema version is part of the ETag (security audit 0.3: a visibility change alters anonymous results).
-    const payload: QueryPayload = { resultJson, tagsJson, cacheTags, etag: etagOf(`${this.schemas.get(ctx.project.id).version}\0${query}`, resultJson, tagsJson), ms }
+    const payload: QueryPayload = { resultJson, tagsJson, cacheTags, etag: etagOf(`${this.schemas.get(ctx.project.id).version}\0${query}`, resultJson, tagsJson), ms, ...(keepsResponse ? { kept: resultJson.length } : {}) }
     if (enabled) {
       const ttlCap = ctx.project.settings.cache?.ttl
       const ttl = Math.min(ttlCap !== undefined ? ttlCap * 1000 : qc.options.ttlMs, qc.options.ttlMs, prepared.timeDependent ? qc.options.timeTtlMs : Infinity)

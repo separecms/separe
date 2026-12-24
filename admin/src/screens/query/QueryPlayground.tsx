@@ -3,7 +3,8 @@
 // Query, params, perspective and dataset live in the URL (shareable); results as a tree, a table or raw JSON, with
 // server time, round trip, cache status and size. The analytics query detail opens fingerprints here.
 // VV: a Builder | GROQ switch. The builder (QueryBuilder.tsx, builder.ts) writes the GROQ and its parameters; the GROQ
-// text is what runs. Editing it by hand leaves the builder until "Start over from the builder" (no reverse parsing).
+// text is what runs. TES-756: with the GraphQL API module on, a third mode runs GraphQL (GraphqlPane.tsx).
+// Editing it by hand leaves the builder until "Start over from the builder" (no reverse parsing).
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { Link, useNavigate } from 'react-router'
 import { useSearchParams } from '@/lib/search-params'
@@ -32,19 +33,30 @@ import { Command, CommandEmpty, CommandGroup, CommandInput, CommandItem, Command
 import { GROQ_FUNCTIONS, functionName } from '@/lib/groq-functions'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { QueryBuilder } from './QueryBuilder'
+import { GraphqlPane } from './GraphqlPane'
 import { decodeState, defaultState, encodeState, generate, type BuilderContext, type BuilderState } from './builder'
 import { useAssistantLocation } from '@/lib/assistant-location' // TES-776
 
 interface Run { result: unknown; serverMs: number | null; roundTripMs: number; cache: string | null; bytes: number; at: number; query: string; dataset: string; perspective: Perspective }
 type View = 'tree' | 'table' | 'json'
-type Mode = 'builder' | 'groq'
+type Mode = 'builder' | 'groq' | 'graphql'
 const MODE_KEY = 'separe.query.mode'
-const storedMode = (): Mode | null => { try { const v = localStorage.getItem(MODE_KEY); return v === 'builder' || v === 'groq' ? v : null } catch { return null } }
+const storedMode = (): Mode | null => { try { const v = localStorage.getItem(MODE_KEY); return v === 'builder' || v === 'groq' || v === 'graphql' ? v : null } catch { return null } }
 
 /** Schema screen: the result as highlighted JSON (the Studio's code colours); very large results stay plain text. */
 function jsonText(v: unknown) {
   const text = JSON.stringify(v, null, 2) ?? 'undefined'
   return text.length <= HIGHLIGHT_LIMIT ? highlight(text, 'json') : text
+}
+
+const OBJECT_HINT = 'Write a JSON object, e.g. { "slug": "hello" }'
+/** A JSON object typed by hand; empty is no values. */
+function jsonObject(text: string): { ok: true; value: Record<string, unknown> } | { ok: false; error: string } {
+  if (!text.trim()) return { ok: true, value: {} }
+  try {
+    const v = JSON.parse(text)
+    return v && typeof v === 'object' && !Array.isArray(v) ? { ok: true, value: v } : { ok: false, error: OBJECT_HINT }
+  } catch (e) { return { ok: false, error: (e as Error).message } }
 }
 
 export function QueryPlayground() {
@@ -59,7 +71,12 @@ export function QueryPlayground() {
     const firstType = ['post', 'page', 'article'].find((t) => docTypes.includes(t)) ?? docTypes[0] ?? ''
     return defaultState(firstType, bctx)
   })
-  const [mode, setModeState] = useState<Mode>(() => (params.get('builder') ? 'builder' : params.get('query') ? 'groq' : storedMode() ?? 'builder'))
+  const graphqlOn = p.moduleOn('graphql')
+  const [chosen, setModeState] = useState<Mode>(() => (params.has('graphql') ? 'graphql' : params.get('builder') ? 'builder' : params.get('query') ? 'groq' : storedMode() ?? 'builder'))
+  const mode: Mode = chosen === 'graphql' && !graphqlOn ? 'groq' : chosen
+  const inGraphql = mode === 'graphql'
+  const [gql, setGql] = useState(() => params.get('graphql') ?? '')
+  const [variables, setVariables] = useState(() => params.get('variables') ?? '')
   const generated = useMemo(() => generate(builder, bctx), [builder, bctx])
   const [query, setQuery] = useState(() => params.get('query') ?? generated.query)
   const [paramText, setParamText] = useState(() => params.get('params') ?? (params.get('query') ? '' : generated.paramsText))
@@ -77,49 +94,49 @@ export function QueryPlayground() {
   const [run, setRun] = useState<Run | null>(null)
   const [error, setError] = useState<unknown>(null)
   // TES-776: the query as it is in the editor (not only as the URL had it), its params, the perspective and its error.
-  useAssistantLocation({ screen: 'query', label: 'Query', params: { query, params: paramText.trim(), perspective, mode,
+  useAssistantLocation({ screen: 'query', label: 'Query', params: { ...(inGraphql ? { graphql: gql, variables: variables.trim() } : { query, params: paramText.trim() }), perspective, mode,
     error: error instanceof ApiError ? `${error.code}: ${error.message}` : undefined, lastRun: run ? `${run.serverMs ?? run.roundTripMs} ms, ${run.bytes} bytes` : undefined } })
   const [busy, setBusy] = useState(false)
   const [view, setView] = useState<View>('tree')
   const autoRan = useRef(false)
 
+  const search = playgroundSearch(inGraphql ? { graphql: gql, variables, perspective } : { query, params: paramText, perspective, builder: builderParam })
   // Keep the URL in step with the editor (debounced), so the address bar is always a shareable link.
   useEffect(() => {
     const t = setTimeout(() => setParams((cur) => {
-      const next = new URLSearchParams(playgroundSearch({ query, params: paramText, perspective, builder: builderParam }).slice(1))
+      const next = new URLSearchParams(search.slice(1))
       return next.toString() === cur.toString() ? cur : next
     }, { replace: true }), 300)
     return () => clearTimeout(t)
-  }, [query, paramText, perspective, builderParam]) // eslint-disable-line react-hooks/exhaustive-deps
+  }, [search]) // eslint-disable-line react-hooks/exhaustive-deps
 
-  const parsedParams = useMemo((): { ok: true; value: Record<string, unknown> } | { ok: false; error: string } => {
-    if (!paramText.trim()) return { ok: true, value: {} }
-    try {
-      const v = JSON.parse(paramText)
-      if (!v || typeof v !== 'object' || Array.isArray(v)) return { ok: false, error: 'Parameters must be a JSON object, e.g. { "slug": "hello" }' }
-      return { ok: true, value: v }
-    } catch (e) { return { ok: false, error: (e as Error).message } }
-  }, [paramText])
+  const parsedParams = useMemo(() => jsonObject(paramText), [paramText])
+  const parsedVariables = useMemo(() => jsonObject(variables), [variables])
   const used = useMemo(() => paramNames(query), [query])
   const missing = parsedParams.ok ? used.filter((n) => !(n in parsedParams.value)) : []
 
+  const input = inGraphql ? parsedVariables : parsedParams
+  const canRun = (inGraphql ? gql : query).trim() !== '' && input.ok
   const execute = async () => {
-    if (!query.trim() || !parsedParams.ok || busy) return
+    if (!canRun || busy) return
     setBusy(true); setError(null)
     const t0 = performance.now()
     try {
-      const res = await fetch(`${p.papi.base}/data/query/${encodeURIComponent(p.ds)}`, {
+      const api = inGraphql ? 'graphql' : 'query'
+      const res = await fetch(`${p.papi.base}/data/${api}/${encodeURIComponent(p.ds)}`, {
         method: 'POST', credentials: 'same-origin',
-        headers: { 'content-type': 'application/json', ...studioHeaders('/data/query', 'studio.query.playground'), ...(getCsrf() ? { 'x-csrf-token': getCsrf() } : {}) },
-        body: JSON.stringify({ query, params: parsedParams.value, perspective }),
+        headers: { 'content-type': 'application/json', ...studioHeaders(`/data/${api}`, 'studio.query.playground'), ...(getCsrf() ? { 'x-csrf-token': getCsrf() } : {}) },
+        body: JSON.stringify(inGraphql ? { query: gql, variables: input.value, perspective } : { query, params: input.value, perspective }),
       })
       const text = await res.text()
       const roundTripMs = performance.now() - t0
       let data: any = null
       try { data = JSON.parse(text) } catch { data = { error: { message: text || res.statusText } } }
-      if (!res.ok) throw new ApiError(res.status, data?.error ?? { message: res.statusText })
-      setRun({ result: data.result, serverMs: typeof data.ms === 'number' ? data.ms : null, roundTripMs, cache: res.headers.get('x-separe-cache'), bytes: new Blob([text]).size, at: Date.now(), query, dataset: p.ds, perspective })
-      if (view === 'table' && !tableable(data.result)) setView('tree')
+      if (!res.ok) throw new ApiError(res.status, data?.error ?? graphqlError(data) ?? { message: res.statusText })
+      const result = inGraphql ? data.data : data.result
+      const dur = Number(/\bdur=([\d.]+)/.exec(res.headers.get('server-timing') ?? '')?.[1])
+      setRun({ result, serverMs: typeof data.ms === 'number' ? data.ms : Number.isFinite(dur) ? dur : null, roundTripMs, cache: res.headers.get('x-separe-cache'), bytes: new Blob([text]).size, at: Date.now(), query, dataset: p.ds, perspective })
+      if (view === 'table' && !rowsOf(result)) setView('tree')
     } catch (e) {
       setRun(null)
       setError(e instanceof ApiError ? e : new ApiError(0, { code: 'network', message: 'Cannot reach the Separe server', hint: (e as Error).message }))
@@ -127,19 +144,19 @@ export function QueryPlayground() {
   }
 
   // A shared link (or "Run against" from analytics) runs once on open; reads only.
-  useEffect(() => { if (!autoRan.current && params.get('query')) { autoRan.current = true; void execute() } }, []) // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { if (!autoRan.current && (params.get('graphql') ? inGraphql : params.get('query'))) { autoRan.current = true; void execute() } }, []) // eslint-disable-line react-hooks/exhaustive-deps
 
   const setPerspective = (v: string) => setParams((cur) => { const n = new URLSearchParams(cur); if (v === 'published') n.delete('perspective'); else n.set('perspective', v); return n }, { replace: true })
-  const setDataset = (ds: string) => navigate({ pathname: `/p/${p.pid}/${encodeURIComponent(ds)}/query`, search: playgroundSearch({ query, params: paramText, perspective, builder: builderParam }) })
-  const link = `${location.origin}/admin/p/${p.pid}/${encodeURIComponent(p.ds)}/query${playgroundSearch({ query, params: paramText, perspective, builder: builderParam })}`
+  const setDataset = (ds: string) => navigate({ pathname: `/p/${p.pid}/${encodeURIComponent(ds)}/query`, search: search })
+  const link = `${location.origin}/admin/p/${p.pid}/${encodeURIComponent(p.ds)}/query${search}`
   const inBuilder = mode === 'builder'
   const fillParams = () => setParamText(paramsFor(query, parsedParams.ok ? parsedParams.value : undefined))
 
   return (
     <Page className="space-y-5" data-testid="query-playground">
-        <PageHeader title="Query" description="Run GROQ against this project with your own permissions, exactly as the query API answers websites and agents."
+        <PageHeader title="Query" description={`Run ${inGraphql ? 'GraphQL' : 'GROQ'} against this project with your own permissions, exactly as the ${inGraphql ? 'GraphQL' : 'query'} API answers websites and agents.`}
           actions={<>
-            <Button variant="ghost" size="sm" asChild><Link to={`${p.to('help')}/${docSlug('guides/querying.md')}`}><BookOpen />Cookbook</Link></Button>
+            <Button variant="ghost" size="sm" asChild><Link to={`${p.to('help')}/${docSlug(inGraphql ? 'guides/graphql.md' : 'guides/querying.md')}`}><BookOpen />{inGraphql ? 'Guide' : 'Cookbook'}</Link></Button>
             <Button variant="outline" size="sm" onClick={() => copy(link, 'Link copied')}><Link2 />Copy link</Button>
           </>} />
         <div className="grid min-w-0 gap-5 lg:grid-cols-[minmax(0,5fr)_minmax(0,7fr)]">
@@ -163,7 +180,7 @@ export function QueryPlayground() {
                 </Select>
               </div>
               <div className="flex-1" />
-              <Button onClick={execute} disabled={busy || !query.trim() || !parsedParams.ok} className="gap-2" aria-keyshortcuts="Control+Enter Meta+Enter">
+              <Button onClick={execute} disabled={busy || !canRun} className="gap-2" aria-keyshortcuts="Control+Enter Meta+Enter">
                 {busy ? <Loader2 className="animate-spin" /> : <Play />}Run<Kbd className="hidden bg-primary-foreground/15 text-primary-foreground sm:inline-flex">{/Mac|iPhone|iPad/.test(navigator.userAgent) ? '⌘' : 'Ctrl'} ↵</Kbd>
               </Button>
             </div>
@@ -172,6 +189,7 @@ export function QueryPlayground() {
               <TabsList variant="segmented" aria-label="How to write the query">
                 <TabsTrigger value="builder" className="px-3">Builder</TabsTrigger>
                 <TabsTrigger value="groq" className="px-3">GROQ</TabsTrigger>
+                {graphqlOn && <TabsTrigger value="graphql" className="px-3">GraphQL</TabsTrigger>}
               </TabsList>
               <TabsContent value="builder" className="min-w-0">
                 {handEdited ? (
@@ -189,26 +207,30 @@ export function QueryPlayground() {
                 ) : <QueryBuilder state={builder} onChange={updateBuilder} ctx={bctx} />}
               </TabsContent>
             </Tabs>
-            <div className="space-y-1.5">
-              <div className="flex min-h-6 items-center justify-between gap-2">
-                <Label htmlFor="pg-query">GROQ query</Label>
-                {!inBuilder && <FunctionPicker onPick={(snippet) => setQuery(insertAtCursor('pg-query', query, snippet))} />}
-              </div>
-              <CodeEditor id="pg-query" label="GROQ query" value={query} onChange={setQuery} onRun={execute} minHeight={inBuilder ? Math.max(120, query.split('\n').length * 20 + 26) : 200} placeholder='*[_type == "post"][0...10]{title}'
-                readOnly={inBuilder} describedBy={inBuilder ? 'pg-query-help' : undefined} />
-              {inBuilder && <p id="pg-query-help" className="text-xs text-muted-foreground">Written by the builder. Switch to GROQ to edit it by hand.</p>}
-            </div>
-            <div className="space-y-1.5">
-              <div className="flex items-center justify-between gap-2">
-                <Label htmlFor="pg-params">Parameters <span className="font-normal text-muted-foreground">(JSON)</span></Label>
-                {!inBuilder && (missing.length > 0 || (!paramText.trim() && used.length > 0)) && <Button variant="ghost" size="xs" onClick={fillParams}><Wand2 />Add {missing.map((m) => `$${m}`).join(', ')}</Button>}
-              </div>
-              <CodeEditor id="pg-params" lang="json" label="Query parameters as JSON" value={paramText} onChange={setParamText} onRun={execute} minHeight={72} invalid={!parsedParams.ok} readOnly={inBuilder}
-                placeholder='{ "slug": "hello-world" }' describedBy="pg-params-help" />
-              <p id="pg-params-help" className={cn('text-xs', parsedParams.ok ? 'text-muted-foreground' : 'text-destructive')} role={parsedParams.ok ? undefined : 'alert'}>
-                {!parsedParams.ok ? parsedParams.error : missing.length ? `The query uses ${missing.map((m) => `$${m}`).join(', ')} without a value: it fails until you add ${missing.length === 1 ? 'it' : 'them'}.` : 'Values for $names in the query. Passing values as parameters keeps the query cacheable.'}
-              </p>
-            </div>
+            {inGraphql ? <GraphqlPane query={gql} onQuery={setGql} variables={variables} onVariables={setVariables} variablesError={parsedVariables.ok ? null : parsedVariables.error} onRun={execute} /> : (
+              <>
+                <div className="space-y-1.5">
+                  <div className="flex min-h-6 items-center justify-between gap-2">
+                    <Label htmlFor="pg-query">GROQ query</Label>
+                    {!inBuilder && <FunctionPicker onPick={(snippet) => setQuery(insertAtCursor('pg-query', query, snippet))} />}
+                  </div>
+                  <CodeEditor id="pg-query" label="GROQ query" value={query} onChange={setQuery} onRun={execute} minHeight={inBuilder ? Math.max(120, query.split('\n').length * 20 + 26) : 200} placeholder='*[_type == "post"][0...10]{title}'
+                    readOnly={inBuilder} describedBy={inBuilder ? 'pg-query-help' : undefined} />
+                  {inBuilder && <p id="pg-query-help" className="text-xs text-muted-foreground">Written by the builder. Switch to GROQ to edit it by hand.</p>}
+                </div>
+                <div className="space-y-1.5">
+                  <div className="flex items-center justify-between gap-2">
+                    <Label htmlFor="pg-params">Parameters <span className="font-normal text-muted-foreground">(JSON)</span></Label>
+                    {!inBuilder && (missing.length > 0 || (!paramText.trim() && used.length > 0)) && <Button variant="ghost" size="xs" onClick={fillParams}><Wand2 />Add {missing.map((m) => `$${m}`).join(', ')}</Button>}
+                  </div>
+                  <CodeEditor id="pg-params" lang="json" label="Query parameters as JSON" value={paramText} onChange={setParamText} onRun={execute} minHeight={72} invalid={!parsedParams.ok} readOnly={inBuilder}
+                    placeholder='{ "slug": "hello-world" }' describedBy="pg-params-help" />
+                  <p id="pg-params-help" className={cn('text-xs', parsedParams.ok ? 'text-muted-foreground' : 'text-destructive')} role={parsedParams.ok ? undefined : 'alert'}>
+                    {!parsedParams.ok ? parsedParams.error : missing.length ? `The query uses ${missing.map((m) => `$${m}`).join(', ')} without a value: it fails until you add ${missing.length === 1 ? 'it' : 'them'}.` : 'Values for $names in the query. Passing values as parameters keeps the query cacheable.'}
+                  </p>
+                </div>
+              </>
+            )}
           </section>
 
           <section className="min-w-0 space-y-3" aria-label="Result" aria-busy={busy}>
@@ -220,7 +242,7 @@ export function QueryPlayground() {
                 <>
                   <ToggleGroup type="single" variant="outline" size="sm" spacing={0} value={view} onValueChange={(v) => v && setView(v as View)} aria-label="Result view">
                     <ToggleGroupItem value="tree" className="gap-1 px-2 text-xs" aria-label="Tree"><Rows3 className="size-3.5" /><span className="hidden sm:inline">Tree</span></ToggleGroupItem>
-                    <ToggleGroupItem value="table" className="gap-1 px-2 text-xs" aria-label="Table" disabled={!tableable(run.result)}><TableProperties className="size-3.5" /><span className="hidden sm:inline">Table</span></ToggleGroupItem>
+                    <ToggleGroupItem value="table" className="gap-1 px-2 text-xs" aria-label="Table" disabled={!rowsOf(run.result)}><TableProperties className="size-3.5" /><span className="hidden sm:inline">Table</span></ToggleGroupItem>
                     <ToggleGroupItem value="json" className="gap-1 px-2 text-xs" aria-label="JSON"><Braces className="size-3.5" /><span className="hidden sm:inline">JSON</span></ToggleGroupItem>
                   </ToggleGroup>
                   <CopyButton text={JSON.stringify(run.result, null, 2)} label="Copy" size="sm" />
@@ -232,11 +254,11 @@ export function QueryPlayground() {
                 : error ? <div className="p-4"><QueryError error={error} /></div>
                 : !run ? (
                   <EmptyState icon={SquareTerminal} title="Run a query to see its result">
-                    <Kbd>{/Mac|iPhone|iPad/.test(navigator.userAgent) ? '⌘' : 'Ctrl'} ↵</Kbd> in the editor runs it. The playground uses the same query API, cache and permissions as your website.
+                    <Kbd>{/Mac|iPhone|iPad/.test(navigator.userAgent) ? '⌘' : 'Ctrl'} ↵</Kbd> in the editor runs it. The playground uses the same API, cache and permissions as your website.
                   </EmptyState>
                 ) : (
                   <div className={cn('max-h-[70vh] min-w-0 overflow-auto p-3 transition-opacity', busy && 'opacity-60')}>
-                    {view === 'table' && tableable(run.result) ? <ResultTable rows={run.result as Record<string, unknown>[]} />
+                    {view === 'table' && rowsOf(run.result) ? <ResultTable rows={rowsOf(run.result)!} />
                       : view === 'json' ? <pre className="font-mono text-[12.5px] leading-5 break-words whitespace-pre-wrap [overflow-wrap:anywhere]" data-testid="query-json">{jsonText(run.result)}</pre>
                       : <JsonTree value={run.result} />}
                   </div>
@@ -279,7 +301,7 @@ function FunctionPicker({ onPick }: { onPick: (snippet: string) => void }) {
             {groups.map((g) => (
               <CommandGroup key={g} heading={g}>
                 {GROQ_FUNCTIONS.filter((f) => f.group === g).map((f) => (
-                  <CommandItem key={f.snippet} value={`${functionName(f)} ${f.description}`} onSelect={() => { onPick(f.snippet); setOpen(false) }} className="flex-col items-start gap-0.5">
+                  <CommandItem key={f.snippet} value={`${functionName(f)} ${f.description}`} onSelect={() => { onPick(f.snippet); setOpen(false) }} className="flex-col items-start gap-0.5 [&>svg:last-child]:hidden">
                     <span className="flex w-full min-w-0 items-center gap-2">
                       <code className="min-w-0 truncate font-mono text-xs">{f.snippet}</code>
                       {f.note && <Badge variant="outline" className="ml-auto h-4 shrink-0 px-1 text-[10px] font-normal">{f.note}</Badge>}
@@ -315,14 +337,36 @@ function ResultStats({ run }: { run: Run }) {
 function QueryError({ error }: { error: unknown }) {
   const e = error as ApiError
   const where = e?.details && typeof e.details === 'object' && !Array.isArray(e.details) && 'position' in e.details ? (e.details as { position: number }).position : null
+  const errors = (e?.details as { errors?: { message: string; locations?: { line: number; column: number }[] }[] } | undefined)?.errors
   return (
     <div className="space-y-3">
       <ErrorState error={error} />
+      {Array.isArray(errors) && (
+        <ul className="space-y-1 text-xs text-muted-foreground" aria-label="Where it went wrong">
+          {errors.map((x, i) => <li key={i}>{x.locations?.[0] && <span className="font-medium text-foreground tabular-nums">Line {x.locations[0].line}, column {x.locations[0].column}{errors.length > 1 ? ': ' : ''}</span>}{errors.length > 1 && x.message}</li>)}
+        </ul>
+      )}
       {e?.status === 401 || e?.status === 403 ? <p className="text-sm text-muted-foreground">The playground runs with your permissions. Private datasets and the drafts and raw perspectives need <code className="font-mono text-xs">content:read</code> on the dataset.</p> : null}
       {where != null && <p className="text-xs text-muted-foreground">At character {where}.</p>}
       {e?.code && <CodeBlock label="Error" lang="json" code={JSON.stringify({ code: e.code, message: e.message, ...(e.hint ? { hint: e.hint } : {}), ...(e.details ? { details: e.details } : {}) }, null, 2)} />}
     </div>
   )
+}
+
+/** The errors of a GraphQL answer as one error: the first message, and every message with its place in the details. */
+function graphqlError(data: { errors?: { message: string; locations?: { line: number; column: number }[]; extensions?: { code?: string; hint?: string; details?: unknown } }[] } | null) {
+  const first = data?.errors?.[0]
+  if (!first) return undefined
+  const { code, hint, details } = first.extensions ?? {}
+  const placed = data!.errors!.some((e) => e.locations?.length)
+  return { message: first.message, code, hint, details: placed ? { errors: data!.errors!.map(({ message, locations }) => ({ message, locations })) } : details }
+}
+
+/** What the table view shows: an array of objects, also as the only field of a GraphQL answer. */
+function rowsOf(v: unknown): Record<string, unknown>[] | null {
+  if (tableable(v)) return v
+  const only = v && typeof v === 'object' && !Array.isArray(v) ? Object.values(v) : []
+  return only.length === 1 && tableable(only[0]) ? only[0] : null
 }
 
 /** Arrays of plain objects can be shown as a table. */

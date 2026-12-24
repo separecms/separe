@@ -4,6 +4,7 @@ import { bodyLimit } from './body-limit.ts' // WS-Y
 import { Hono, type Context } from 'hono'
 import { deleteCookie, getCookie, setCookie } from 'hono/cookie'
 import type { App } from './context.ts'
+import { errorBody } from '../graphql/errors.ts'
 import { SepareError, badRequest, unauthorized, forbidden, isSqliteBusy, databaseBusy, logBusy } from '../lib/errors.ts'
 import { providerErrorFor } from '../ai/provider-errors.ts' // TES-934
 import { holdsNul } from '../lib/names.ts' // TES-509
@@ -169,8 +170,8 @@ function apiGrantPrincipal(app: App, secret: string, path: string): Principal {
 }
 const safeDecode = (s: string) => { try { return decodeURIComponent(s) } catch { return s } }
 
-/** Read-only POSTs (long GROQ queries and validation): a token with an agent policy may still send them. */
-const READ_POST_PATH = /^\/p\/[^/]+\/[^/]+\/data\/(query|validate)\//
+/** Read-only POSTs (long GROQ and GraphQL queries and validation): a token with an agent policy may still send them. */
+const READ_POST_PATH = /^\/p\/[^/]+\/[^/]+\/data\/(query|graphql|validate)\//
 /**
  * TES-528 (TES-465): a token that carries an agent policy (approvals) writes over MCP only, where the policy applies.
  * On the HTTP API it may read (GET, HEAD, OPTIONS and the read-only query and validation POSTs); every other request
@@ -341,7 +342,7 @@ export function createHttpApp(app: App) {
       // TES-357: the request log keeps what the client was told (and, for 5xx, the server stack).
       noteError(c, { code: err.code, message: err.message, hint: err.hint, details: err.details, stack: err.status >= 500 ? err.stack : undefined })
       for (const [k, v] of Object.entries(err.headers ?? {})) c.header(k, v)
-      return c.json(err.toJSON(), err.status as any)
+      return c.json(errorBody(c.req.path, err), err.status as any)
     }
     // TES-460: a write that found the SQLite file locked: 503 with Retry-After, never a 500.
     if (isSqliteBusy(err)) {
@@ -350,14 +351,14 @@ export function createHttpApp(app: App) {
       const e = p?.database === 'main' ? maintenanceInProgress(p, { anonymous: (c.get('principal')?.kind ?? 'anonymous') === 'anonymous' }) : databaseBusy()
       noteError(c, { code: e.code, message: e.message, hint: e.hint })
       for (const [k, v] of Object.entries(e.headers ?? {})) c.header(k, v)
-      return c.json(e.toJSON(), e.status as any)
+      return c.json(errorBody(c.req.path, e), e.status as any)
     }
     // WS-S (TES-218): internal messages (paths, SQL, stack details) stay in the log; the client gets a reference.
     const errorId = randomSecret(6)
     console.error(`[separe] internal error ${errorId} on ${c.req.method} ${c.req.path}`, err)
     // TES-357: the request log (admins only) keeps the real message and stack with the errorId the client can quote.
     noteError(c, { code: 'internal_error', message: err instanceof Error ? err.message : String(err), hint: 'The server log has the details for this errorId', details: { errorId }, stack: err instanceof Error ? err.stack : undefined, errorId })
-    return c.json({ error: { code: 'internal_error', message: 'Internal server error', details: { errorId }, hint: 'The server log has the details for this errorId' } }, 500)
+    return c.json(errorBody(c.req.path, new SepareError(500, 'internal_error', 'Internal server error', { details: { errorId }, hint: 'The server log has the details for this errorId' })), 500)
   })
   /**
    * TES-747: a guessed API path (GET /v1/projects/<id>/query/production) names the routes with the same words, as
@@ -614,7 +615,7 @@ export function createHttpApp(app: App) {
         c.set('sessionEnded', app.admin.sessionEnd(cookie))
       }
       // Cookie-authenticated writes must carry the CSRF token from /v1/auth/me.
-      if (principal.kind === 'user' && !['GET', 'HEAD', 'OPTIONS'].includes(c.req.method) && !c.req.path.startsWith('/v1/auth/login') && !c.req.path.startsWith('/v1/auth/setup') && !c.req.path.startsWith('/oauth/') && !/^\/p\/[^/]+\/[^/]+\/data\/(query|validate)\//.test(c.req.path) && !FORM_INTAKE_PATH.test(c.req.path) /* WS-I: forms ignore cookies */ && !c.req.path.startsWith(UNSUBSCRIBE_PATH) /* TES-530: the signed link is the authority */) {
+      if (principal.kind === 'user' && !['GET', 'HEAD', 'OPTIONS'].includes(c.req.method) && !c.req.path.startsWith('/v1/auth/login') && !c.req.path.startsWith('/v1/auth/setup') && !c.req.path.startsWith('/oauth/') && !/^\/p\/[^/]+\/[^/]+\/data\/(query|graphql|validate)\//.test(c.req.path) && !FORM_INTAKE_PATH.test(c.req.path) /* WS-I: forms ignore cookies */ && !c.req.path.startsWith(UNSUBSCRIBE_PATH) /* TES-530: the signed link is the authority */) {
         // (read-only POSTs for long queries/validation are exempt)
         if (!safeEqual(c.req.header('x-csrf-token'), principal.csrf)) throw new SepareError(403, 'csrf', 'Missing or invalid X-CSRF-Token header')
       }

@@ -181,7 +181,7 @@ The tools, by section (the sections of **More**):
   - **SEO**: one page with tabs from four plugins, while they are on: **Audit** ([SEO](seo.md#the-seo-page)), **Search insights** ([SEO insights](seo-insights.md)), **AI visibility** ([GEO](geo.md)) and **Share images** ([Share images](share-images.md)). Each tab has its own address. A plugin tool can be a tab of another tool this way ([Plugin API: tabs of another tool](../reference/plugin-api/studio.md#tabs-of-another-tool)).
 - **Developer**:
   - **Schema**, with `schema:write`.
-  - **Query**, with `content:read`: the [query playground](querying.md#the-query-playground), like Sanity's Vision, with a [visual query builder](querying.md#build-a-query-without-writing-groq).
+  - **Query**, with `content:read`: the [query playground](querying.md#the-query-playground), like Sanity's Vision, with a [visual query builder](querying.md#build-a-query-without-writing-groq), and [GraphQL](graphql.md#the-query-screen) while that module is on.
 
 Pages added by other [plugins](../extending/plugins.md) sit in the section the plugin names, or in Developer ([Plugin API: tools](../reference/plugin-api/studio.md#tools)).
 

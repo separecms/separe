@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-19
+updated: 2026-12-24
 ---
 
 # Querying cookbook
@@ -44,6 +44,8 @@ With the [SDK](../reference/sdk.md), where `client` comes from `createClient`:
 const posts = await client.fetch('*[_type == "post" && _lang == $lang]{ title }', { lang: 'en' })
 ```
 
+With [GraphQL](graphql.md), an optional module, the same content answers GraphQL queries. GROQ can ask for more.
+
 Always pass user input as **parameters** (`$slug`, `$lang`), never by string concatenation.
 
 - In GET requests, parameter values are JSON, so strings need quotes: `$lang="en"`.
@@ -67,6 +69,7 @@ The Studio has a playground for trying queries. Open **Query** in the sidebar's 
 What else the playground has:
 
 - **Builder | GROQ** above the editor switches between the [visual builder](#build-a-query-without-writing-groq) and writing GROQ by hand. The page remembers your choice.
+- **GraphQL**, next to them while the module is on, runs [GraphQL](graphql.md#the-query-screen).
 - **Perspectives**: `published` (what websites see), `drafts` (drafts in place of their published versions), `raw` (every document as stored, `drafts.*` ids included) and every open [release](releases.md) (the site as it will look once the release publishes).
 - **Functions** inserts a function call at the cursor.
 - **The result** shows as a collapsible tree, a table (for lists of objects) or raw JSON. Above it are the number of results, the time the server spent, the round trip, the [query cache](../self-hosting/performance-and-caching.md) status (`HIT`, `MISS`, `BYPASS`) and the response size. Run the same query twice to see it answered from the cache.

@@ -6,12 +6,12 @@ Modules are parts of Separe's core: always installed, only switched on or off. P
 
 ## Modules
 
-These 11 areas are modules (this is the one list; other references link here). `ai`, `forms`, `workspace` and `workspace.discussions` are on until an admin turns them off; the others are off until an instance admin turns them on:
+These 12 areas are modules (this is the one list; other references link here). `ai`, `forms`, `workspace` and `workspace.discussions` are on until an admin turns them off; the others are off until an instance admin turns them on:
 
 - `agents` (off by default, needs `ai`): custom AI agents with their own instructions, tools, role, autonomy and budget, background runs (held calls in the Inbox, cancel, revert), the kill switches and the `ai.agent` automation step ([custom-agents](custom-agents.md)). The assistant, AI actions and instructions stay in `ai`.
 - `ai`: Server admin › AI and project AI settings, the assistant, instructions, ✨ AI assist and saved AI actions, AI automation steps, translating with AI, the AI log and the AI tools; plugins with `"llm": "required"` are off with it. Agents over MCP and the knowledge tools keep working.
 - `forms`: the public form intake, Submissions, form settings, notifications, the form tools and form triggers. Form types and their submissions stay (readable in Content); the website's forms get `404 module_disabled`.
-- `automations`, `firewall`, `translation` (jobs, review, glossary), `analytics`, `profiles` (user profiles, custom profile fields, public profiles and author archives), `notifications` (rules, channels, digests and the chat app, which also needs `ai`), `feeds` (RSS, Atom and JSON Feed of the website, and custom XML, JSON and CSV feeds; its settings are below).
+- `automations`, `firewall`, `translation` (jobs, review, glossary), `analytics`, `profiles` (user profiles, custom profile fields, public profiles and author archives), `notifications` (rules, channels, digests and the chat app, which also needs `ai`), `feeds` (RSS, Atom and JSON Feed of the website, and custom XML, JSON and CSV feeds; its settings are below), `graphql` (a read-only GraphQL address per dataset for websites that use GraphQL; it has no settings, and you keep reading with `query`).
 - `workspace` (what the team writes for itself), with three parts that each have a switch of their own at every level. A part is on only while its switch and `workspace` are on; `workspace: false` turns all three off and keeps their switches. No part needs another:
   - `workspace.comments` (off by default): private comment threads on documents, mentions, notifications; the toolset `collaboration`;
   - `workspace.discussions` (on by default): a forum per project: categories, pin, lock, the answer, follow, notifications and emails; the toolset `collaboration`;

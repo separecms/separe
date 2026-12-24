@@ -79,7 +79,7 @@ export const DIM_CAP = 200
 export function groupOf(route: string): string {
   if (route === '/mcp') return 'mcp'
   if (route.startsWith('/p/')) {
-    if (route.includes('/data/query/')) return 'query'
+    if (route.includes('/data/query/') || route.includes('/data/graphql/')) return 'query'
     if (route.includes('/data/mutate/') || route.includes('/data/actions/') || route.includes('/agent/action/')) return 'mutations'
     if (route.includes('/data/') || route.includes('/taxonomies/') || route.includes('/agent/')) return 'documents'
     if (route.includes('/assets/')) return 'assets'

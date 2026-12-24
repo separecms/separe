@@ -26,7 +26,7 @@ export const asInvoked = (text: string, name: CliName = invokedName()): string =
     .replace(/Unknown command: separe /g, `Unknown command: ${name} `)
 
 /** Commands whose standard output is data (documents, API responses, generated files): it is never rewritten. */
-const DATA_COMMANDS = new Set(['serve', 'documents', 'api', 'dataset', 'typegen', 'schema', 'project', 'pull', 'firewall'])
+const DATA_COMMANDS = new Set(['serve', 'documents', 'api', 'dataset', 'typegen', 'graphql', 'schema', 'project', 'pull', 'firewall'])
 
 /**
  * Makes this process print its own name: errors and hints (stderr) always, standard output for help and for the

@@ -35,8 +35,9 @@ test('playground: run, views, timing, shareable URL and errors', async ({ page }
   await page.getByRole('radio', { name: 'JSON' }).click()
   await expect(page.locator('pre').filter({ hasText: '"_id"' }).last()).toBeVisible()
   await noOverflow(page)
-  // The URL holds the run: reloading it runs the query again.
-  await expect(page).toHaveURL(/query=.*order/)
+  // The URL holds the run: reloading it runs the query again. It follows the editor after a moment, and the builder's
+  // own query has an order() too, so wait for the one written above.
+  await expect(page).toHaveURL(/query=.*order%28title/)
   await page.reload()
   await expect(stats).toContainText(/\d+ results?/)
 
