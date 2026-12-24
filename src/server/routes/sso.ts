@@ -18,7 +18,7 @@ import { noStore, objectBody, type Env, type Helpers, type Http } from './shared
 import type { SsoConnection } from '../../auth/sso/store.ts'
 import { SepareError } from '../../lib/errors.ts'
 import { RateLimiter, networkKey } from '../../lib/rate-limit.ts'
-import { clientIp, requestHost } from '../../identity/request.ts'
+import { clientIp, hostOfRequest, peerAddress } from '../../identity/request.ts'
 import { orgCaller } from '../../organizations/access.ts'
 import { organizationPrincipal } from './organizations.ts'
 import { cookieName } from '../../auth/cookie-name.ts'
@@ -99,7 +99,7 @@ export function registerSso(http: Http, app: App, h: Helpers) {
     peopleOnly(c)
     const q = new URL(c.req.url).searchParams
     // The provider comes back to the public address, and the cookie has to be there: go there first (once).
-    if (q.get('at') !== '1' && requestHost(c)?.toLowerCase() !== new URL(base).host.toLowerCase()) { q.set('at', '1'); return go(c, `${base}/v1/auth/sso/start?${q}`) }
+    if (q.get('at') !== '1' && hostOfRequest(c.req.raw, peerAddress(c), true)?.toLowerCase() !== new URL(base).host.toLowerCase()) { q.set('at', '1'); return go(c, `${base}/v1/auth/sso/start?${q}`) }
     const slug = q.get('organization')
     const org = slug ? app.identity.orgs.bySlug(slug) ?? app.identity.orgs.get(slug) : undefined
     const connection = (org ? app.sso.ofOrganization(org.id) : app.sso.byId(q.get('connection') ?? '')) ?? null
@@ -196,7 +196,7 @@ export function registerSso(http: Http, app: App, h: Helpers) {
     return c.json({ ...settings.ssoView(app, org, p.kind === 'user' ? p.user.id : null), ...more })
   }
 
-  o.get('', (c) => view(c, reader(c).organization))
+  o.get('/', (c) => view(c, reader(c).organization))
   o.get('/people', (c) => {
     const { organization } = reader(c)
     const conn = app.sso.ofOrganization(organization.id)
@@ -234,7 +234,7 @@ export function registerSso(http: Http, app: App, h: Helpers) {
     await requireStepUp(c, app, h, user, await objectBody(h, c))
     return view(c, org, settings.turnOff(app, settings.existing(app, org.id), user))
   })
-  o.patch('', async (c) => {
+  o.patch('/', async (c) => {
     const { user, org } = writer(c)
     const b = await objectBody(h, c)
     const before = settings.connectionFor(app, org.id)
@@ -245,7 +245,7 @@ export function registerSso(http: Http, app: App, h: Helpers) {
     settings.savePatch(app, now, settings.readPatch(app, now, b), user)
     return view(c, org)
   })
-  o.delete('', { whileReadOnly: true }, async (c) => {
+  o.delete('/', { whileReadOnly: true }, async (c) => {
     const { user, org } = writer(c, 'removes')
     settings.existing(app, org.id)
     await requireStepUp(c, app, h, user, await objectBody(h, c), { always: true })
@@ -285,7 +285,7 @@ export function registerSso(http: Http, app: App, h: Helpers) {
     if (!conn) throw new SepareError(404, 'not_found', 'Connection not found', { hint: 'GET /v1/instance/sso lists them' })
     return conn
   }
-  i.get('', (c) => { admin(c); return c.json({ connections: settings.instanceView(app) }) })
+  i.get('/', (c) => { admin(c); return c.json({ connections: settings.instanceView(app) }) })
   i.patch('/:id', async (c) => {
     const me = admin(c)
     const conn = byId(c)

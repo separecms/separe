@@ -1,0 +1,247 @@
+// TES-582: what a session of single sign-on opens. The provider of organization A opens neither organization B nor
+// Server admin, by no route, stream, preview, agent or credential the session makes; and an organization that requires
+// single sign-on opens with nothing else.
+import './all-modules.ts'
+import { test, after } from 'node:test'
+import assert from 'node:assert/strict'
+import { createHash, randomBytes } from 'node:crypto'
+import { ssoHarness, PASSWORD } from './sso-helpers.ts'
+import { readSse } from './sse-helpers.ts'
+
+const h = await ssoHarness()
+const { app, idp } = h
+after(() => h.cleanup())
+const A = h.organization('Acme'), B = h.organization('Globex')
+const pa = h.project(A.id, 'Acme site'), pb = h.project(B.id, 'Globex site')
+const conn = h.connect(A.id)
+// The worst case: an instance admin who also manages B. The provider of A must not get at any of it.
+const boss = h.account('boss@acme.test', { instanceAdmin: true, in: { [A.id]: 'administrator', [B.id]: 'administrator' } })
+app.admin.setMember(pb, boss.id, 'owner')
+app.sso.link({ connectionId: conn.id, issuer: idp.issuer, subject: 'boss', userId: boss.id, email: boss.email })
+// A person of both organizations without instance rights.
+const ben = h.account('ben@acme.test', { in: { [A.id]: 'administrator', [B.id]: 'administrator' } })
+app.admin.setMember(pa, ben.id, 'owner'); app.admin.setMember(pb, ben.id, 'owner')
+app.sso.link({ connectionId: conn.id, issuer: idp.issuer, subject: 'ben', userId: ben.id, email: ben.email })
+const signIn = async (sub: string) => { const r = await h.sso(conn.id, { sub, email: `${sub}@acme.test` }); assert.equal(r.signedIn, true, JSON.stringify(r.at)); return r.browser }
+type Browser = ReturnType<typeof h.browser>
+for (const p of [pa, pb]) {
+  const schema = await h.call('POST', `/v1/projects/${p}/schema/deploy`, { body: { schema: { types: [{ name: 'post', type: 'document', fields: [{ name: 'title', type: 'string' }] }] } } })
+  assert.ok(schema.status < 300, schema.text)
+}
+const secretDoc = `secret-${B.slug}-title`
+{
+  const r = await h.call('POST', `/p/${pb}/v1/data/mutate/production`, { body: { mutations: [{ create: { _type: 'post', _id: 'post-b', title: secretDoc } }] } })
+  assert.ok(r.status < 300, r.text)
+  const own = await h.call('POST', `/p/${pa}/v1/data/mutate/production`, { body: { mutations: [{ create: { _type: 'post', _id: 'post-a', title: 'ours' } }] } })
+  assert.ok(own.status < 300, own.text)
+}
+
+test('every route: nothing of another organization and nothing of the server', async () => {
+  const b = await signIn('boss')
+  const params: Record<string, string> = { pid: pb, projectId: pb, project: pb, oid: B.id, ver: 'v1', dataset: 'production', type: 'post', docId: 'post-b', id: 'post-b' }
+  const path = (p: string) => p.replace(/:([a-zA-Z]+)(\{[^}]*\})?\??/g, (_, k: string) => params[k] ?? 'x').replace(/\*$/, 'x')
+  const routes = [...new Map(h.http.routes.filter((r) => r.method !== 'ALL' && !r.path.startsWith('/admin') && r.path !== '/*' && r.path !== '*').map((r) => [`${r.method} ${r.path}`, r])).values()]
+  assert.ok(routes.length > 700, `${routes.length} routes`)
+  const leaks: string[] = []
+  let refused = 0
+  // Its own request: a live stream that opens would never end, so its status is all that is read.
+  const ask = async (method: string, url: string, who: Browser | null) => {
+    const read = ['GET', 'HEAD'].includes(method)
+    const res = await h.http.request(`http://cms.test${url}`, { method, headers: { 'x-forwarded-for': who ? '10.99.0.1' : '10.99.0.2', ...(read ? {} : { 'content-type': 'application/json' }),
+      ...(who ? { cookie: [...who.jar].map(([k, v]) => `${k}=${v}`).join('; '), 'x-csrf-token': who.csrf } : {}) }, body: read ? undefined : '{}' })
+    const stream = (res.headers.get('content-type') ?? '').includes('event-stream')
+    if (stream) await res.body?.cancel()
+    return { status: res.status, text: stream ? '' : await res.text() }
+  }
+  for (const r of routes) {
+    if (/logout|sso\/start|see-as$/.test(r.path)) continue
+    const url = path(r.path)
+    const mine = await ask(r.method, url, b)
+    if (mine.text.includes(secretDoc) || mine.text.includes(pb) && mine.status < 300) leaks.push(`${r.method} ${r.path} shows the other organization (${mine.status})`)
+    if (mine.status >= 400) { refused++; continue }
+    // What answers must be what an anonymous visitor gets, or one of the few routes about the person or their lists.
+    const anon = await ask(r.method, url, null)
+    if (anon.status < 400) continue
+    if (/^\/v1\/(auth\/|projects$|organizations$|search$|inbox\/tasks|calendar\/feeds|docs|skills|plugins|brand|field-types|geocode|profiles|agent\/tool-groups|ai\/assistant\/status)/.test(r.path) || r.path === '/mcp') continue
+    leaks.push(`${r.method} ${r.path} → ${mine.status}`)
+  }
+  assert.deepEqual(leaks, [])
+  assert.ok(refused > 600, `${refused} refused`)
+  assert.equal((await b.req('GET', '/v1/auth/me')).status, 200, 'and the session is still there')
+})
+
+test('the refusals name the way on; lists hold the own organization only', async () => {
+  const b = await signIn('boss')
+  for (const p of [`/v1/projects/${pb}`, `/v1/organizations/${B.id}`, '/v1/instance/health', '/v1/instance/users', `/p/${pb}/v1/data/query/production?query=*`]) {
+    const r = await b.req('GET', p)
+    assert.deepEqual([r.status, r.json.error?.code], [403, 'sso_session_limited'], `${p} ${r.text.slice(0, 200)}`)
+    assert.match(r.json.error.hint, /password/)
+  }
+  // The administrator role of the organization stays: the provider of A speaks for A.
+  assert.equal((await b.req('GET', `/v1/organizations/${A.id}/members`)).status, 200)
+  assert.deepEqual((await b.req('GET', '/v1/projects')).json.projects.map((p: { id: string }) => p.id), [pa])
+  assert.deepEqual((await b.req('GET', '/v1/organizations')).json.organizations.map((o: { id: string }) => o.id), [A.id])
+  const me = (await b.req('GET', '/v1/auth/me')).json
+  assert.deepEqual([me.user.isInstanceAdmin, me.sso.only.id, me.sso.adminLeftOut], [false, A.id, true])
+  assert.ok(!JSON.stringify(me).includes(pb) && !JSON.stringify(me).includes(B.id))
+  const found = await b.req('GET', `/v1/search?q=secret`)
+  assert.ok(!found.text.includes(secretDoc))
+  // A person outside B learns nothing about it.
+  const eva = (await h.sso(conn.id, { sub: 'eva', email: 'eva@acme.test' })).browser
+  assert.equal((await eva.req('GET', `/v1/projects/${pb}`)).status, 404)
+})
+
+test('live updates: closed to the other organization, and an open stream ends with the sign-in', async () => {
+  const b = await signIn('ben')
+  const stream = (x: Browser, pid: string) => h.http.request(`http://cms.test/p/${pid}/v1/data/live/production`, { headers: { cookie: [...x.jar].map(([k, v]) => `${k}=${v}`).join('; '), accept: 'text/event-stream' } })
+  const other = await stream(b, pb)
+  assert.notEqual(other.headers.get('content-type')?.includes('event-stream') && other.status === 200 && (await readSse(other, (e) => e.some((x) => x.event === 'mutation'), 150)).some((e) => JSON.stringify(e).includes('post-b')), true)
+  const { recheckSession, sessionPrincipal } = await import('../src/auth/sso/reach.ts')
+  const cookie = b.jar.get('separe_session')!
+  const loaded = () => app.admin.session(cookie, { touch: false })!
+  const p = sessionPrincipal(app, loaded(), null) as never
+  assert.ok(recheckSession(app, p, loaded()))
+  const row = loaded()
+  app.sso.update(conn.id, { reauthDays: 1 })
+  assert.equal(recheckSession(app, p, { ...row, session: { ...row.session, sso: { connectionId: conn.id, at: new Date(Date.now() - 2 * 86400e3).toISOString() } } }), null, 'too long ago')
+  app.sso.update(conn.id, { enabled: false })
+  assert.equal(recheckSession(app, p, row), null, 'turned off')
+  app.sso.update(conn.id, { enabled: true, reauthDays: 30 })
+})
+
+test('previews, files and exports of the other organization', async () => {
+  const b = await signIn('ben')
+  for (const [m, p] of [['POST', `/v1/projects/${pb}/preview-links`], ['GET', `/v1/projects/${pb}/preview-links`], ['GET', `/v1/projects/${pb}/datasets/production/export`], ['GET', `/p/${pb}/v1/data/export/production`],
+    ['GET', `/p/${pb}/v1/data/doc/production/post-b`], ['POST', `/v1/projects/${pb}/assets`], ['GET', `/v1/dashboards/project/${pb}`], ['GET', `/v1/dashboards/organization/${B.id}`]] as const) {
+    const r = await b.req(m, p, m === 'POST' ? { document: 'post-b' } : undefined)
+    assert.ok([401, 403, 404].includes(r.status), `${m} ${p} ${r.status} ${r.text.slice(0, 100)}`)
+    assert.ok(!r.text.includes(secretDoc))
+  }
+})
+
+const mcp = async (token: string, name: string, args: Record<string, unknown> = {}) => {
+  const r = await h.call('POST', '/mcp?toolsets=all', { token, body: { jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name, arguments: args } } })
+  return { status: r.status, text: r.text }
+}
+const REDIRECT = 'http://127.0.0.1:43110/callback'
+async function connectApp(b: Browser, approve: Record<string, unknown>) {
+  const clientId = (await h.call('POST', '/oauth/register', { anonymous: true, body: { client_name: 'App', redirect_uris: [REDIRECT], token_endpoint_auth_method: 'none' } })).json.client_id as string
+  const verifier = randomBytes(32).toString('base64url')
+  const q = new URLSearchParams({ response_type: 'code', client_id: clientId, redirect_uri: REDIRECT, code_challenge: createHash('sha256').update(verifier).digest('base64url'), code_challenge_method: 'S256', scope: 'content:read content:write', resource: 'http://cms.test/mcp' })
+  const a = await h.call('GET', `/oauth/authorize?${q}`, { anonymous: true })
+  const request = new URL(a.headers.get('location')!, 'http://cms.test').searchParams.get('request')!
+  const ok = await b.req('POST', `/v1/oauth/requests/${encodeURIComponent(request)}/approve`, approve)
+  if (ok.status !== 200) return { ok, token: '' }
+  const t = await h.http.request('http://cms.test/oauth/token', { method: 'POST', headers: { 'content-type': 'application/x-www-form-urlencoded' }, body: new URLSearchParams({ grant_type: 'authorization_code', code: new URL(ok.json.redirectTo).searchParams.get('code')!, code_verifier: verifier, redirect_uri: REDIRECT, client_id: clientId }).toString() })
+  return { ok, token: ((await t.json()) as { access_token: string }).access_token }
+}
+
+test('agents: a token or an app connected in the session reaches the organization only, by MCP too', async () => {
+  const b = await signIn('ben')
+  const made = await b.req('POST', '/v1/auth/agent-tokens', { label: 'mine', permissions: ['content:read'], currentPassword: PASSWORD })
+  assert.equal(made.status, 201, made.text)
+  const over = await b.req('POST', '/v1/auth/agent-tokens', { label: 'too far', permissions: ['content:read'], organizations: [{ organizationId: B.id }], currentPassword: PASSWORD })
+  assert.ok(over.status >= 400, over.text)
+  const appOf = await connectApp(b, { organizations: '*', permissions: ['content:read'], currentPassword: PASSWORD })
+  assert.equal(appOf.ok.status, 200, appOf.ok.text)
+  for (const token of [made.json.secret as string, appOf.token]) {
+    const list = await mcp(token, 'list_projects')
+    assert.ok(list.text.includes(pa) && !list.text.includes(pb), list.text.slice(0, 400))
+    const q = await mcp(token, 'query', { project: pb, query: '*' })
+    assert.ok(!q.text.includes(secretDoc), q.text.slice(0, 300))
+    assert.ok((await mcp(token, 'query', { project: pa, query: '*' })).text.includes('ours'), 'the same call works in the own organization')
+    assert.ok(!(await mcp(token, 'get_project_context', { project: pb })).text.includes('Globex site'))
+  }
+  // An earlier credential that reaches further is neither shown in full nor changed.
+  const full = await h.signIn(ben.email)
+  const wide = await full.req('POST', '/v1/auth/agent-tokens', { label: 'wide', permissions: ['content:read'], currentPassword: PASSWORD })
+  assert.equal(wide.status, 201, wide.text)
+  const wid = wide.json.token?.id ?? wide.json.id
+  assert.ok((await mcp(wide.json.secret, 'list_projects')).text.includes(pb), 'a full session gives everything away')
+  assert.ok((await mcp(wide.json.secret, 'query', { project: pb, query: '*' })).text.includes(secretDoc))
+  assert.ok((await b.req('PATCH', `/v1/auth/agent-tokens/${wid}`, { label: 'x' })).status >= 400)
+})
+
+test('an instance admin limited by the provider makes no credential at all, and never a Server admin session', async () => {
+  const b = await signIn('boss')
+  for (const [m, p, body] of [['POST', '/v1/auth/agent-tokens', { label: 'x', permissions: ['content:read'] }], ['POST', '/v1/instance/tokens', { label: 'x' }], ['POST', '/v1/see-as', { userId: ben.id }], ['POST', '/v1/auth/2fa/setup', {}], ['PATCH', '/v1/auth/me', { password: 'another-password-1' }],
+    ['POST', '/v1/auth/email', { email: 'x@y.test' }], ['DELETE', '/v1/auth/sessions', {}], ['POST', '/v1/organizations', { name: 'New' }]] as const) {
+    const r = await b.req(m, p, { ...body, currentPassword: PASSWORD })
+    assert.ok([403, 404].includes(r.status), `${m} ${p} → ${r.status} ${r.text.slice(0, 160)}`)
+  }
+  assert.ok((await connectApp(b, { organizations: '*', permissions: ['content:read'], currentPassword: PASSWORD })).ok.status >= 400)
+  // Tokens and invitations of the own organization stay possible; an instance admin is made by nobody here.
+  assert.ok((await b.req('POST', `/v1/projects/${pa}/tokens`, { label: 'site', permissions: ['content:read'] })).status < 300)
+  assert.ok((await b.req('POST', `/v1/organizations/${B.id}/members`, { email: 'x@y.test', role: 'administrator' })).status >= 400)
+  assert.ok((await b.req('POST', '/v1/instance/invitations', { email: 'x@y.test', instanceAdmin: true, currentPassword: PASSWORD })).status >= 400)
+})
+
+test('the whole server: everything of the person, Server admin only after their own second factor', async () => {
+  app.sso.update(conn.id, { reach: 'server' })
+  const b = await signIn('boss')
+  assert.equal((await b.req('GET', `/v1/organizations/${B.id}`)).status, 200)
+  const r = await b.req('GET', '/v1/instance/users')
+  assert.deepEqual([r.status, r.json.error.code], [403, 'sso_second_factor_required'])
+  await h.secondFactor(await h.signIn(boss.email), boss.id)
+  assert.notEqual((await b.req('GET', '/v1/instance/users')).status, 200, 'turning it on elsewhere does not lift this session')
+  const s = await h.sso(conn.id, { sub: 'boss', email: boss.email })
+  assert.ok(s.at.challenge)
+  const done = await s.browser.req('POST', '/v1/auth/login/2fa', { challenge: s.at.challenge, code: h.codeOf(boss.id) })
+  assert.equal(done.status, 200)
+  assert.equal((await s.browser.req('GET', '/v1/instance/users')).status, 200)
+  app.sso.update(conn.id, { reach: 'organization' })
+  assert.equal((await s.browser.req('GET', '/v1/instance/users')).status, 403, 'a narrower reach holds at once')
+})
+
+test('required: no other session, no other organization\'s provider and no old credential opens the organization', async () => {
+  const full = await h.signIn(ben.email)
+  const pat = (await full.req('POST', '/v1/auth/agent-tokens', { label: 'pat', permissions: ['content:read'], currentPassword: PASSWORD })).json.secret as string
+  const robot = await h.token(['content:read'], {}, pa)
+  app.sso.update(conn.id, { required: true })
+  // ben signed in with the provider in an earlier test: his agents still count. Take that away.
+  app.admin.db.prepare('UPDATE sso_identities SET last_sign_in_at = NULL WHERE user_id = ?').run(ben.id)
+  app.sso.unlink(conn.id, 'nobody')
+  const { readCache } = await import('../src/store/read-cache.ts')
+  void readCache(app.admin.db)
+  for (const p of [`/v1/projects/${pa}`, `/v1/organizations/${A.id}`, `/p/${pa}/v1/data/doc/production/post-a`]) {
+    const r = await full.req('GET', p)
+    assert.deepEqual([r.status, r.json.error?.code], [403, 'sso_required'], `${p} ${r.text.slice(0, 200)}`)
+    assert.equal(r.json.error.details.start, `/v1/auth/sso/start?connection=${conn.id}`)
+  }
+  const write = await full.req('POST', `/p/${pa}/v1/data/mutate/production`, { mutations: [{ create: { _type: 'post', title: 'x' } }] })
+  assert.equal(write.json.error?.code, 'sso_required', write.text)
+  assert.equal((await full.req('GET', `/v1/projects/${pb}`)).status, 200, 'the rest of the account is not touched')
+  assert.deepEqual((await full.req('GET', '/v1/projects')).json.projects.map((p: { id: string }) => p.id), [pb])
+  // The superadmin is no way around it either.
+  assert.equal((await h.call('GET', `/v1/projects/${pa}`)).json.error?.code, 'sso_required')
+  // Agents of the person stop there until the person signs in; robots go on.
+  assert.match((await mcp(pat, 'query', { project: pa, query: '*' })).text, /sso_required/)
+  assert.ok((await mcp(pat, 'query', { project: pb, query: '*' })).text.includes(secretDoc))
+  assert.equal((await h.call('GET', `/p/${pa}/v1/data/doc/production/post-a`, { token: robot })).status, 200)
+  const b = await signIn('ben')
+  assert.equal((await b.req('GET', `/v1/projects/${pa}`)).status, 200)
+  assert.ok((await mcp(pat, 'query', { project: pa, query: '*' })).text.includes('ours'), 'at once, after the sign-in')
+  app.admin.db.prepare("UPDATE sso_identities SET last_sign_in_at = '2020-01-01T00:00:00.000Z' WHERE user_id = ?").run(ben.id)
+  assert.match((await mcp(pat, 'query', { project: pa, query: '*' })).text, /sso_required/, 'and it ends again when the last sign-in is too old')
+  // Another connection does not open it, not even one for the whole server.
+  const c2 = h.connect(B.id, idp, { domains: ['globex.test'], reach: 'server' })
+  app.sso.link({ connectionId: c2.id, issuer: idp.issuer, subject: 'ben-b', userId: ben.id, email: 'ben@globex.test' })
+  const other = await h.sso(c2.id, { sub: 'ben-b', email: 'ben@globex.test' })
+  assert.equal(other.signedIn, true)
+  assert.equal((await other.browser.req('GET', `/v1/projects/${pa}`)).json.error?.code, 'sso_required')
+  assert.equal((await other.browser.req('GET', `/v1/projects/${pb}`)).status, 200)
+  app.sso.update(conn.id, { required: false })
+})
+
+test('the two-factor policy of the organization: met by the provider only when its administrator says so', async () => {
+  const eva = { sub: 'eva', email: 'eva@acme.test' }
+  const { sessionReach } = await import('../src/auth/sso/reach.ts')
+  void sessionReach
+  const set = await h.call('PATCH', `/v1/organizations/${A.id}/two-factor`, { body: { required: true, graceDays: 7 } })
+  assert.ok(set.status < 300, set.text)
+  const b = (await h.sso(conn.id, eva)).browser
+  assert.equal((await b.req('GET', '/v1/auth/two-factor')).json.required, true)
+  app.sso.update(conn.id, { providerMfa: true })
+  assert.equal((await b.req('GET', '/v1/auth/two-factor')).json.required, false)
+  assert.equal((await b.req('GET', `/v1/organizations/${A.id}`)).status, 200)
+})

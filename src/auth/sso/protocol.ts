@@ -148,6 +148,7 @@ export async function redeem(app: App, s: ProviderSettings, params: URLSearchPar
   const methods = as.token_endpoint_auth_methods_supported
   const auth = methods?.includes('client_secret_post') ? lib.ClientSecretPost(secret) : lib.ClientSecretBasic(secret)
   const res = await step('provider_error', () => lib.authorizationCodeGrantRequest(as, client, auth, answer, redirectUri(app), a.verifier, o))
+  if (res.status >= 500) throw new SsoRefusal('provider_error', `http_${res.status}`)
   const tokens = await step('id_token', () => lib.processAuthorizationCodeResponse(as, client, res, { expectedNonce: a.nonce, requireIdToken: true }))
   await step('signature', () => lib.validateApplicationLevelSignature(as, res, o))
   const id = lib.getValidatedIdTokenClaims(tokens)
