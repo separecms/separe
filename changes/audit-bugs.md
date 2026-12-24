@@ -12,3 +12,4 @@ Summary:
 
 ### Security
 - **Deleting a saved filter** by id (`DELETE /v1/views/activity/:id`, `analytics`) asks for read access to its log, like reading and saving it. "See as" in one organization or project does not delete the person's filters elsewhere.
+- **Backup targets with rclone:** a user name and password in the address of a remote are hidden in error messages.
