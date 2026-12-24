@@ -5,23 +5,14 @@ import { Link } from 'react-router'
 import { ArrowRight, ChartColumn } from 'lucide-react'
 import { useProject } from '@/lib/project'
 import { fmtBytes, fmtCount, fmtExact, SOURCE_LABEL } from '@/lib/analytics'
-import { dateOnly, formatDate } from '@/lib/time'
+import { dateOnly } from '@/lib/time'
 import { Button } from '@/components/ui/button'
 import { EmptyState } from '@/components/app/common'
 import { Notice } from '@/components/app/Notice'
 import { TimeChart } from '@/screens/analytics/charts'
 import { C, RankedBars } from '@/screens/analytics/shared'
+import { countsNote, utcDay } from './traffic-text'
 import type { FileTraffic } from './api'
-
-/** What the numbers are: the requests a cache answered never came here. */
-export const countsNote = (mediaHost: string | null): string => {
-  let host = mediaHost
-  try { host = mediaHost && new URL(mediaHost).host } catch { /* shown as configured */ }
-  return host ? `Files are served through ${host}. What a CDN there or a browser answers from its cache never reaches Separe, so these numbers are only a part of the traffic.`
-    : 'Counts the requests that reached Separe. A browser or a CDN answers repeats from its cache, so a file is shown more often than this.'
-}
-/** A UTC day of the traffic, whatever the time zone of the reader. */
-export const utcDay = (t: number, long: boolean) => formatDate(t, { timeZone: 'UTC', month: 'short', day: 'numeric', ...(long ? { weekday: 'short', year: 'numeric' } : {}) })
 
 export function AssetTraffic({ traffic: t, createdAt }: { traffic: FileTraffic; createdAt: string }) {
   const p = useProject()
