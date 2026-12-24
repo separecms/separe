@@ -81,7 +81,7 @@ These keep working, because they are part of the AI module: the Studio assistant
 
 ### Craft (`craft`)
 
-A full screen for building with AI: content types, content and settings, in a conversation. Off by default.
+A full screen for building with AI: content types, content and settings, in a conversation. Off by default. Guide: [Craft](../guides/craft.md).
 
 It needs the AI module. While AI is off, Craft is off too, whatever its own switch says. Its routes answer `404 module_disabled` with `details.requires: "ai"`, and the module lists show `missing: "ai"`.
 
