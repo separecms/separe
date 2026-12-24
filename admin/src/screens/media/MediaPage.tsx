@@ -8,10 +8,10 @@
 // SidePane and PaneHeader): "Media", New folder and Collapse on top, the tree below, the library to the right. The pane
 // stays in the Storage overview (no folder is highlighted there; a folder picked there opens the library). On the
 // Attachments tab it lists where the files came from instead (SourceList), so the tabs and the list never move.
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type DragEvent, type KeyboardEvent, type MouseEvent } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type DragEvent, type KeyboardEvent, type MouseEvent, type ReactNode } from 'react'
 import { useNavigate } from 'react-router'
 import { useSearchParams } from '@/lib/search-params'
-import { ChevronDown, Download, FileArchive, FolderInput, FolderOpen, FolderPlus, FolderTree as FolderTreeIcon, Image as ImageIcon, Link2, Loader2, Lock, LockOpen, Paperclip, Tag, Trash2, Upload, UploadCloud } from 'lucide-react'
+import { ChevronDown, Download, FileArchive, FolderInput, FolderOpen, FolderPlus, FolderTree as FolderTreeIcon, Image as ImageIcon, Link2, Loader2, Lock, LockOpen, Paperclip, Share2, Tag, Trash2, Upload, UploadCloud } from 'lucide-react'
 import { toast } from 'sonner'
 import { useProject } from '@/lib/project'
 import { useMediaQuery, useStoredState } from '@/lib/hooks'
@@ -43,6 +43,7 @@ import { StorageView } from '@/components/media/StorageView'
 import { libraryState, rememberOrder, rememberScroll } from '@/components/media/library-nav' // TES-837
 import { DeleteAssetsDialog } from '@/components/media/dialogs'
 import { BulkAi } from '@/components/media/BulkAi'
+import { FileMenu, useShareFiles, type ShareFiles } from '@/components/media/ShareFiles' // TES-979
 import { BulkCredits } from '@/components/media/BulkCredits' // TES-542
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import { openItemsExport, openItemsImport } from '@/components/items/store' // TT
@@ -136,6 +137,12 @@ export function MediaPage() {
   useEffect(() => setFolderSheet(false), [folder]) // the sheet closes once a folder is open (also a new one)
   const wide = useMediaQuery('(min-width: 1024px)')
   const [moveIds, setMoveIds] = useState<string[] | null>(null)
+  // TES-979: sharing files by link, and the file whose ⋯ menu is open (the pointer, the context-menu key or Shift+F10).
+  const sharing = useShareFiles()
+  const [menuFor, setMenuFor] = useState<string | null>(null)
+  const menuOf = (a: LibraryAsset, className?: string) => (
+    <FileMenu asset={a} sharing={sharing} onMove={canWrite ? () => setMoveIds([a._id]) : undefined} open={menuFor === a._id} onOpenChange={(o) => setMenuFor(o ? a._id : null)} className={className} />
+  )
 
   // ---------------------------------------------------------------- selection
   const [selected, setSelected] = useState<Set<string>>(new Set())
@@ -195,6 +202,7 @@ export function MediaPage() {
     else if (e.key === ' ') { e.preventDefault(); toggle(i, e) }
     else if (e.key === 'Enter' && !selecting) { e.preventDefault(); openAsset(assets[i]._id) }
     else if (e.key === 'a' && (e.metaKey || e.ctrlKey)) { e.preventDefault(); setSelected(new Set(assets.map((a) => a._id))) }
+    else if (e.key === 'ContextMenu' || (e.key === 'F10' && e.shiftKey)) { e.preventDefault(); setMenuFor(assets[i]._id) }
     else if (e.key === 'Escape' && selecting) { e.preventDefault(); setSelected(new Set()) }
     else if ((e.key === 'Delete' || e.key === 'Backspace') && canWrite) { e.preventDefault(); if (!selecting) setSelected(new Set([assets[i]._id])); setDeleteOpen(true) }
     else if (e.key === 'm' && !e.metaKey && !e.ctrlKey && !e.altKey && canWrite) { e.preventDefault(); setMoveIds(selecting ? [...selected] : [assets[i]._id]) } // TES-546: Move to…
@@ -326,7 +334,7 @@ export function MediaPage() {
       {/* TES-779: the list header; it stays at the top while the grid scrolls, so the bulk bar that takes its place does too. */}
       {!emptyLibrary && <MediaListHeader className="sticky top-0 z-20 -mx-1 bg-background px-1 py-1.5" value={filters} facets={first?.facets} total={total} onChange={setFilters} view={view} onView={setView} display={view === 'list' ? display : undefined}
         selection={{ count: selectedAssets.length, total: assets.length, onSelectAll: () => setSelected(new Set(assets.map((a) => a._id))), onClear: () => setSelected(new Set()),
-          actions: <BulkActions selected={selectedAssets} canWrite={canWrite} onDelete={() => setDeleteOpen(true)} onMove={() => setMoveIds(selectedAssets.map((a) => a._id))} /> }} />}
+          actions: <BulkActions selected={selectedAssets} canWrite={canWrite} sharing={sharing} onDelete={() => setDeleteOpen(true)} onMove={() => setMoveIds(selectedAssets.map((a) => a._id))} /> }} />}
       {first?.traffic && <TrafficCoverNote cover={first.traffic} unrequested={filters.usage === 'unrequested'} />}
       <SubfolderTiles value={folder} onSelect={setFolder} canWrite={canWrite} />
 
@@ -346,9 +354,9 @@ export function MediaPage() {
               ? assets.map((a, i) => (
                   <AssetTile key={a._id} asset={a} dataIndex={i} onDragStart={dragFrom(i)} tabIndex={i === Math.min(focusIdx, assets.length - 1) ? 0 : -1} onKeyDown={(e) => onItemKey(i, e)}
                     onClick={(e) => onItemClick(i, e)} checked={selected.has(a._id)} onCheck={(e) => { e.stopPropagation(); toggle(i, e) }} selecting={selecting} selected={a._id === lastId}
-                    usage={a.usageCount} />
+                    usage={a.usageCount} overlay={menuOf(a, cn('absolute right-2 bottom-2 opacity-0 group-focus-within/tile:opacity-100 group-hover/tile:opacity-100 [@media(hover:none)]:opacity-100', menuFor === a._id && 'opacity-100'))} />
                 ))
-              : <MediaTable assets={assets} display={display} selected={selected} focusIdx={focusIdx} onSelect={setSelected} onClick={onItemClick} onKey={onItemKey} onDragStart={dragFrom} />}
+              : <MediaTable assets={assets} display={display} selected={selected} focusIdx={focusIdx} onSelect={setSelected} onClick={onItemClick} onKey={onItemKey} onDragStart={dragFrom} menu={menuOf} />}
           </div>
         )}
       <div ref={sentinel} aria-hidden />
@@ -371,6 +379,7 @@ export function MediaPage() {
         </Sheet>
       )}
       {folderDialogs}
+      {sharing.dialog}
       <MoveToDialog open={!!moveIds} onOpenChange={(o) => { if (!o) setMoveIds(null) }} ids={moveIds ?? []} onMoved={() => setSelected(new Set())} />
 
       {drag && (
@@ -422,11 +431,12 @@ function TrafficCoverNote({ cover, unrequested }: { cover: TrafficCover; unreque
   )
 }
 
-function MediaTable({ assets, display, selected, focusIdx, onSelect, onClick, onKey, onDragStart }: {
+function MediaTable({ assets, display, selected, focusIdx, onSelect, onClick, onKey, onDragStart, menu }: {
   assets: LibraryAsset[]; display: ListDisplay; selected: Set<string>; focusIdx: number
   onSelect: (next: Set<string>) => void; onClick: (i: number, e: MouseEvent) => void; onKey: (i: number, e: KeyboardEvent<HTMLElement>) => void
   /** TES-546: drag rows onto a folder. */
   onDragStart: (i: number) => ((e: DragEvent) => void) | undefined
+  menu: (a: LibraryAsset) => ReactNode
 }) {
   // TES-468: the shared DataTable with its checkbox selection (Shift-click for a range). The name button is the roving
   // tab stop of the page's own keyboard model (the same as the grid's: arrows, Shift+arrows, Space, Enter, ⌘A, Delete).
@@ -455,6 +465,7 @@ function MediaTable({ assets, display, selected, focusIdx, onSelect, onClick, on
         ...(assets.some((a) => a.requests !== undefined) ? [{ id: 'requests', header: 'Requests', title: 'Requests in the last 90 days, without the Studio', width: '6rem', align: 'right' as const, className: 'tabular-nums', cell: (a: LibraryAsset) => <span className={cn(!a.requests && 'text-muted-foreground')}>{(a.requests ?? 0).toLocaleString('en')}</span> }] : []), // TES-983
         { id: 'used', header: <><span className="sr-only @lg:not-sr-only">Used by</span><span className="@lg:hidden" aria-hidden>Used</span></>, width: '5rem', align: 'right', className: 'tabular-nums',
           cell: (a) => <span className={cn(!a.usageCount && 'text-muted-foreground')}>{a.usageCount || '—'}</span> },
+        { id: 'actions', header: <span className="sr-only">Actions</span>, width: '3rem', align: 'right', cell: (a) => menu(a) }, // TES-979
       ] satisfies Column<LibraryAsset>[])} />
   )
 }
@@ -473,7 +484,7 @@ function BulkVisibility({ selected }: { selected: LibraryAsset[] }) {
 }
 
 /** The bulk actions of the selected files: the list header's bulk bar holds them (TES-779). */
-function BulkActions({ selected, canWrite, onDelete, onMove }: { selected: LibraryAsset[]; canWrite: boolean; onDelete: () => void; onMove: () => void }) {
+function BulkActions({ selected, canWrite, sharing, onDelete, onMove }: { selected: LibraryAsset[]; canWrite: boolean; sharing: ShareFiles; onDelete: () => void; onMove: () => void }) {
   const p = useProject()
   const invalidate = useInvalidateMedia()
   const [tags, setTags] = useState('')
@@ -513,6 +524,7 @@ function BulkActions({ selected, canWrite, onDelete, onMove }: { selected: Libra
         {canWrite && <BulkVisibility selected={selected} />}
         {canWrite && <BulkCredits ids={ids} />}{/* TES-542 */}
         {canWrite && <BulkAi assets={selected} />}
+        {sharing.can && <Button size="sm" variant="ghost" disabled={selected.length > sharing.max} title={selected.length > sharing.max ? `A link shares at most ${sharing.max} files` : undefined} onClick={() => sharing.share(selected)} aria-label="Share" data-testid="bulk-share"><Share2 /><span className="hidden sm:inline">Share</span></Button>}{/* TES-979 */}
         <PluginMediaActions placement="selection" assets={selected} />{/* 0.30 */}
         <Button size="sm" variant="ghost" onClick={download} disabled={!!busy}>{busy === 'zip' ? <Loader2 className="animate-spin" /> : <Download />}<span className="hidden sm:inline">Download</span></Button>
         <Button size="sm" variant="ghost" onClick={() => openItemsExport(ids, { label: `${ids.length} file${ids.length === 1 ? '' : 's'}`, documents: false })} aria-label="Export" data-testid="bulk-export-archive"><FileArchive /><span className="hidden sm:inline">Export</span></Button>

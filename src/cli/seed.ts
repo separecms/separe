@@ -1348,8 +1348,8 @@ async function seedDemo(app: App, opts: { quiet?: boolean; previewSecret?: strin
   if (showcase && moduleEnabled(app, 'workspace.notes', project.id)) await seedNotes(app, { ctx, owner, people: showcase.people })
   // TES-585: the team's project discussions: three categories and six threads (src/cli/seed/discussions.ts).
   if (showcase && moduleEnabled(app, 'workspace.discussions', project.id)) await seedDiscussions(app, { project: app.project(project.id), owner, people: showcase.people, pdf: demoPdf })
-  // TES-561: preview links of a draft post and of the open release, with an expired and a revoked one (src/cli/seed/preview-links.ts).
-  if (showcase) seedPreviewLinks(app, { ctx, owner, people: showcase.people, release: showcase.releases.open })
+  // TES-561: preview links of a draft post, the open release and three files, with an expired and a revoked one (src/cli/seed/preview-links.ts).
+  if (showcase) seedPreviewLinks(app, { ctx, owner, people: showcase.people, release: showcase.releases.open, files: [contract.document._id, programme.document._id, picture.hall.document._id] })
   // TES-556: a guide page restricted to the demo admin and Mira, with a page below it that inherits (src/cli/seed/restricted.ts).
   if (showcase) seedRestricted(app, { ctx, owner })
   // TES-852: the guide page "Publishing" locked: everyone reads it, Mira and the project admins edit it (src/cli/seed/restricted.ts).

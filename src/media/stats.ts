@@ -5,6 +5,7 @@
 //   growth             files and bytes added per upload month (UTC), plus the running total; current files only
 //   largest            the biggest files, with usage and whether upload optimization could still shrink them
 //   unused, missingAlt the library's "Not used anywhere" and "Missing alt text" filters, as counts
+//   unusedPublic       the unused files anyone can open by their address, with the biggest of them; null in a private dataset
 //   project            every dataset of the project the caller may read; blobs are shared, so each file counts once
 //   quota              the organization's storage quota (only when one is set, for principals who can upload)
 //   transformCache     the instance-wide transform cache (instance admins only)
@@ -31,6 +32,8 @@ export interface LargestFile {
 interface MediaStatsQuery { months: number; largest: number }
 
 const STATS_LIMITS = { months: [1, 60], largest: [1, 100] } as const
+/** How many of the unused public files the overview names; the library lists them all (?usage=unused&visibility=public). */
+const UNUSED_SHOWN = 10
 const DEFAULTS: MediaStatsQuery = { months: 12, largest: 20 }
 
 /** `months` and `largest` from a query string or MCP arguments (400 bad_request outside the allowed ranges). */
@@ -73,6 +76,7 @@ export function mediaStats(app: App, ctx: Ctx, q: MediaStatsQuery = DEFAULTS, no
   const totals: Bucket = { count: 0, bytes: 0 }
   const byKind = emptyKinds()
   const unused: Bucket = { count: 0, bytes: 0 }
+  const unusedPublic: Doc[] = []
   const alt = { count: 0, images: 0 }
   const months = lastMonths(q.months, now)
   const growth = new Map(months.map((m) => [m, { count: 0, bytes: 0 }]))
@@ -85,7 +89,7 @@ export function mediaStats(app: App, ctx: Ctx, q: MediaStatsQuery = DEFAULTS, no
     add(byKind[kindOf(String(d.mimeType ?? ''))], bytes)
     const used = lib.usageCount(ctx, d._id)
     usage.set(d._id, used)
-    if (used === 0) add(unused, bytes)
+    if (used === 0) { add(unused, bytes); if (!isPrivateLibraryFile(d)) unusedPublic.push(d) }
     if (d._type === 'separe.imageAsset') { alt.images++; if (missingAlt(d as Obj, env)) alt.count++ }
     const t = Date.parse(String(d._createdAt))
     if (!Number.isNaN(t)) {
@@ -102,7 +106,7 @@ export function mediaStats(app: App, ctx: Ctx, q: MediaStatsQuery = DEFAULTS, no
     return { month, count: g.count, bytes: g.bytes, totalCount: runCount, totalBytes: runBytes }
   })
 
-  const largest: LargestFile[] = [...assets].sort((a, b) => sizeOf(b) - sizeOf(a) || a._id.localeCompare(b._id)).slice(0, q.largest).map((d) => {
+  const biggest = (docs: Doc[], n: number): LargestFile[] => [...docs].sort((a, b) => sizeOf(b) - sizeOf(a) || a._id.localeCompare(b._id)).slice(0, n).map((d) => {
     const meta = (d.metadata ?? {}) as Obj
     const dims = meta.dimensions as { width?: number; height?: number } | undefined
     return {
@@ -123,8 +127,9 @@ export function mediaStats(app: App, ctx: Ctx, q: MediaStatsQuery = DEFAULTS, no
     generatedAt: now.toISOString(),
     totals, byKind,
     growth: { months: q.months, series },
-    largest,
+    largest: biggest(assets, q.largest),
     unused,
+    unusedPublic: ctx.ds.visibility === 'private' ? null : { count: unusedPublic.length, bytes: unusedPublic.reduce((n, d) => n + sizeOf(d), 0), files: biggest(unusedPublic, UNUSED_SHOWN) },
     missingAlt: alt,
     project: projectStats(app, ctx),
     quota: quotaOf(app, ctx),

@@ -3,7 +3,7 @@
 // title on hover (always on touch screens).
 import { useRef, useState } from 'react'
 import { ImagePlus, Library, Loader2, Move, SmilePlus, Trash2, Upload } from 'lucide-react'
-import { sized, useRefUrl } from '@/lib/forms'
+import { isPrivateDocument, sized, useRefUrl } from '@/lib/forms'
 import type { FieldDef } from '@/lib/types'
 import { Button } from '@/components/ui/button'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
@@ -21,6 +21,7 @@ export interface CoverValue { _type?: string; asset?: { _ref: string }; hotspot?
 
 /** Upload, library and drop for the cover; shared by the cover itself and the "Add cover" button. */
 export function useCoverActions(field: FieldDef, value: CoverValue | undefined, onChange: (v: CoverValue | undefined) => void) {
+  const f = useForm()
   const fileInput = useRef<HTMLInputElement>(null)
   const [picker, setPicker] = useState(false)
   const set = (doc: { _id: string }) => onChange({ _type: value?._type ?? 'image', asset: { _type: 'reference', _ref: doc._id } as any })
@@ -28,7 +29,7 @@ export function useCoverActions(field: FieldDef, value: CoverValue | undefined, 
   const inputs = (
     <>
       <input ref={fileInput} type="file" accept={field.options?.accept ?? 'image/*'} hidden data-testid="cover-file" onChange={(e) => { upload(e.target.files?.[0]); e.target.value = '' }} />
-      <AssetPickerDialog open={picker} onOpenChange={setPicker} kind="image" accept={field.options?.accept ?? 'image/*'} onSelect={(a) => { set(a); setPicker(false) }} />
+      <AssetPickerDialog private={isPrivateDocument(f.typeDef, f.doc)} open={picker} onOpenChange={setPicker} kind="image" accept={field.options?.accept ?? 'image/*'} onSelect={(a) => { set(a); setPicker(false) }} />
     </>
   )
   return { busy, upload, openFile: () => fileInput.current?.click(), openLibrary: () => setPicker(true), inputs }

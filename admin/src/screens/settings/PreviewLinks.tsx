@@ -26,7 +26,7 @@ const SORTS: { id: string; label: string; sort: PreviewLinkSort; order: 'asc' | 
   { id: 'opened', label: 'Last opened', sort: 'lastOpenedAt', order: 'desc' },
   { id: 'opens', label: 'Most opened', sort: 'openCount', order: 'desc' },
   { id: 'label', label: 'Label, A to Z', sort: 'label', order: 'asc' },
-  { id: 'target', label: 'Document, A to Z', sort: 'target', order: 'asc' },
+  { id: 'target', label: 'What it shows, A to Z', sort: 'target', order: 'asc' },
   { id: 'status', label: 'Status', sort: 'status', order: 'asc' },
 ]
 const PAGE_SIZE = 25
@@ -34,7 +34,7 @@ const PAGE_SIZE = 25
 export function PreviewLinksSettings({ tab }: { tab: 'links' | 'settings' }) {
   return (
     <div className="space-y-6">
-      <SettingsHeader title="Preview links" plain description="Links that show a draft or a release to someone without an account, on a read-only page of this server. Make one with Share in a document's or a release's menu." />
+      <SettingsHeader title="Preview links" plain description="Links that show a draft, a release or files to someone without an account, on a page of this server. Make one with Share on a document, a release or a file." />
       {tab === 'settings' ? <SettingsForm /> : <AllLinks />}
     </div>
   )
@@ -65,12 +65,12 @@ function AllLinks() {
   const filtered = !!q || status !== 'open'
   const chosen = links.filter((l) => selected.has(l.id))
   const revocable = links.filter((l) => l.status !== 'revoked')
-  const href = (l: PreviewLink) => (l.revokedReason === 'target_deleted' ? null : l.target.kind === 'release' ? p.to('releases', l.target.id) : l.target.type ? docPath(p.to, l.target.type, l.target.id) : null)
+  const href = (l: PreviewLink) => (l.revokedReason === 'target_deleted' ? null : l.target.kind === 'release' ? p.to('releases', l.target.id) : l.target.kind === 'files' ? (l.files?.shared === 1 ? p.to('media', l.target.id) : null) : l.target.type ? docPath(p.to, l.target.type, l.target.id) : null)
 
   return (
     <div className="space-y-4" data-testid="preview-links-all">
       <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
-        <SearchField type="search" value={text} onChange={(e) => setText(e.target.value)} placeholder="Search by label, document or person" aria-label="Search preview links" data-testid="preview-links-search" className="min-w-0 flex-1" />
+        <SearchField type="search" value={text} onChange={(e) => setText(e.target.value)} placeholder="Search by label, title or person" aria-label="Search preview links" data-testid="preview-links-search" className="min-w-0 flex-1" />
         <div className="flex gap-2">
           <Select value={status} onValueChange={(v) => setStatus(v as typeof status)}>
             <SelectTrigger className="min-w-0 flex-1 sm:w-44 sm:flex-none" aria-label="Status" data-testid="preview-links-status"><SelectValue /></SelectTrigger>
@@ -92,7 +92,7 @@ function AllLinks() {
           : !links.length ? (
             filtered
               ? <EmptyState variant="card" icon={Search} title="No preview link matches" role="status" action={<Button variant="outline" size="sm" onClick={() => { setText(''); setStatus('open') }}>Clear the filters</Button>}>Try another word or status.</EmptyState>
-              : <EmptyState variant="card" icon={Link2} title="No valid preview links" data-testid="preview-links-empty">Open a document or a release and choose Share from its menu. Links that ended are under “All links”.</EmptyState>
+              : <EmptyState variant="card" icon={Link2} title="No valid preview links" data-testid="preview-links-empty">Open a document, a release or a file and choose Share. Links that ended are under “All links”.</EmptyState>
           ) : (
             <>
               <div className="flex min-h-8 flex-wrap items-center justify-between gap-2">
@@ -171,7 +171,7 @@ function SettingsForm() {
   return (
     <form onSubmit={save} className="space-y-6" data-testid="preview-links-settings">
       <div className="divide-y border-b">
-        <SettingRow label="Who can share" htmlFor="pl-share" description="Who makes preview links of this project's drafts and releases. Everyone with access to the links still sees and revokes them.">
+        <SettingRow label="Who can share" htmlFor="pl-share" description="Who makes preview links of this project's drafts, releases and files. Everyone with access to the links still sees and revokes them.">
           <div className="max-w-sm space-y-1.5">
             <Select value={share} onValueChange={(x) => setShare(x as PreviewShare)} disabled={disabled}>
               <SelectTrigger id="pl-share" className="w-full sm:w-64" data-testid="pl-share"><SelectValue /></SelectTrigger>
@@ -188,7 +188,7 @@ function SettingsForm() {
         <SettingRow label="Longest expiry" htmlFor="pl-max" description="The longest a link may be valid, counted from when it is made or changed. Links that exist keep their expiry.">
           {days('pl-max', max, setMax, 'maxExpiryDays')}
         </SettingRow>
-        <SettingRow label="Share releases" htmlFor="pl-releases" description="Off: only single documents are shared, and links of releases stop opening until it is on again.">
+        <SettingRow label="Share releases" htmlFor="pl-releases" description="Off: only documents and files are shared, and links of releases stop opening until it is on again.">
           <Switch id="pl-releases" checked={releases} onCheckedChange={setReleases} disabled={disabled} data-testid="pl-releases" />
         </SettingRow>
         {/* TES-823: one home for retention: Data retention (PATCH …/retention { previewLinks }). */}
@@ -202,7 +202,7 @@ function SettingsForm() {
           : <p className="text-xs text-muted-foreground">Project admins change these settings.</p>}
       </div>
       <p className="text-xs text-muted-foreground">
-        At most {v.limits.perTarget} links of one document or release can be valid at a time. {v.canCopy ? 'This server keeps links encrypted, so their makers can copy them again.' : 'This server shows a link once, when it is made (set SEPARE_SECRET_KEY to keep links encrypted and copy them again).'}
+        At most {v.limits.perTarget} links of one document, release or selection of files can be valid at a time. {v.canCopy ? 'This server keeps links encrypted, so their makers can copy them again.' : 'This server shows a link once, when it is made (set SEPARE_SECRET_KEY to keep links encrypted and copy them again).'}
       </p>
     </form>
   )

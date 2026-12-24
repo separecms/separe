@@ -49,7 +49,7 @@ Private files of the library are not the only private files. Files of a private 
 - **Members:** everybody who may read the dataset's content sees private files in the Studio, with the same signed URLs as in a [private dataset](other-files-and-privacy.md#private-datasets).
 - **API tokens:** only with an explicit grant. Without it the file does not exist for the token, also when it has `content:read`. The same holds for private folders: the token cannot name one, move something into it or change it.
 - **Personal agent tokens:** with **Read private data**.
-- **Preview links:** never. A link is open to everyone who has it.
+- **Preview links:** only a link that shares the file itself ([Share files](../preview-links.md#share-files)). Whoever has the link opens the file until the link ends. The preview of a document never shows a private file of the library.
 
 To give a token the grant, tick **Private media files** under **Advanced › Document types**, or name `separe.privateMedia` in its read list:
 
@@ -185,6 +185,8 @@ Agents work with the same rules, over MCP:
 To make sure that a person decides, leave `content:publish` or the grant out of the token, or give it a policy.
 
 AI features send a private file to a model only when the project allows it: **AI may send files of private datasets** covers both ([Private datasets and AI](other-files-and-privacy.md#private-datasets-and-ai)).
+
+**Sharing a private file by link waits too.** `create_preview_link` with a private file is the same question, and so is an update that extends such a link or turns its downloads on.
 
 ## Copies, exports and snapshots
 

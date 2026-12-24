@@ -21,6 +21,8 @@ import { MAX_DOCUMENT_DEPTH } from '../src/content/write.ts'
 import { MAX_TREE_NODES } from '../src/tree/service.ts'
 import { MAX_FOLDERS, MAX_FOLDER_DEPTH } from '../src/media/folders.ts'
 import { MAX_ZIP_BYTES, MAX_ZIP_ENTRIES } from '../src/media/zip.ts'
+import { PREVIEW_LINK_LIMITS } from '../src/preview-links/service.ts'
+import { ZIP_LIMITS } from '../src/preview-links/files.ts'
 import { LOGGING_LIMIT_DEFAULTS } from '../src/activity/limits.ts'
 import { ANALYTICS_TUNING } from '../src/analytics/settings.ts'
 import { READER_LIMITS } from '../src/analytics/sqlite/reader.ts'
@@ -78,6 +80,8 @@ const LIMITS: Record<string, string> = {
   'Share card templates made in the Studio': `${MAX_TEMPLATES} in a project`,
   'Media folders of a dataset': `${n(MAX_FOLDERS)}, up to ${MAX_FOLDER_DEPTH} levels deep`,
   'ZIP download': `${n(MAX_ZIP_ENTRIES)} files and ${MAX_ZIP_BYTES / 1024 ** 3} GB`,
+  'Files shared by one preview link': `${PREVIEW_LINK_LIMITS.files}, up to ${ZIP_LIMITS.bytes / 1024 ** 3} GB as one ZIP`,
+  'ZIP archives of preview links sent at once': `${ZIP_LIMITS.running}, up to ${ZIP_LIMITS.perLink} of one link`,
   'Open at once on the server': byEnv('SEPARE_LIVE_MAX_CONNECTIONS', ''),
   'Open at once per client': byEnv('SEPARE_LIVE_MAX_PER_CLIENT', ''),
   'Request logs of all projects together': `${LOGGING_LIMIT_DEFAULTS.analytics.maxLogGb} GB, set in Server admin › Activity › Limits`,

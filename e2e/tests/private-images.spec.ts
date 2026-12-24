@@ -37,6 +37,14 @@ test('a member sees the private cover and gallery images of a handbook page', as
   expect((await anon.get(`/images/${src.split('/files/private/')[1].replace(/\?.*$/, '').replace('/', '/production/')}`)).status()).toBe(404)
   await anon.dispose()
 
+  // TES-979: the library offers public files here too, and says so. (Nothing is chosen.)
+  await page.getByTestId('page-cover').hover()
+  await page.getByRole('button', { name: 'Change cover' }).click()
+  await page.getByRole('menuitem', { name: 'Choose from library' }).click()
+  await expect(page.getByTestId('picker-public-files')).toContainText('Files without a lock are public')
+  await page.keyboard.press('Escape')
+  await expect(page.getByTestId('picker-public-files')).toHaveCount(0)
+
   // The gallery block of the body: its thumbnails, then the gallery editor's tiles.
   const gallery = page.getByTestId('pt-gallery-preview').first()
   await gallery.scrollIntoViewIfNeeded()

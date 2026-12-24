@@ -9,7 +9,7 @@
 // ←/→ move between files where there is a list; on the page Esc goes back to the library.
 import { useEffect, useState, type ReactNode } from 'react'
 import { Link as RouterLink } from 'react-router'
-import { Check, ChevronDown, ChevronLeft, ChevronRight, Copy, Download, ExternalLink, FileArchive, FileUp, History, Link2, Maximize2, MoreHorizontal, Search, SquarePen, Trash2 } from 'lucide-react'
+import { Check, ChevronDown, ChevronLeft, ChevronRight, Copy, Download, ExternalLink, FileArchive, FileUp, History, Link2, Maximize2, MoreHorizontal, Search, Share2, SquarePen, Trash2 } from 'lucide-react'
 import { useProject } from '@/lib/project'
 import { cn } from '@/lib/utils'
 import { Button } from '@/components/ui/button'
@@ -29,6 +29,7 @@ import { useAssetSections, type AssetSectionContext, type ResolvedSection } from
 import { DeleteAssetsDialog, ReplaceAssetDialog } from './dialogs'
 import { ImageEditorDialog, isEditableImage } from './ImageEditor' // TES-547
 import { PrivateLock } from './visibility' // TES-982
+import { useShareFiles } from './ShareFiles' // TES-979
 import { KIND_ICONS, KIND_LABELS, assetFacts, assetKind, assetName, isAnimatedAsset } from './shared'
 import { openItemsExport } from '@/components/items/store' // TT
 import { TimeAgo } from '@/components/app/TimeAgo'
@@ -213,6 +214,7 @@ function DetailHeader({ detail, page, nav, back, canWrite, onUse, fullPageHref, 
   const a = detail.asset
   const kind = assetKind(a)
   const KindIcon = KIND_ICONS[kind]
+  const sharing = useShareFiles() // TES-979
   // TES-547: only the file in use is edited (an edit is a replace); still raster images only.
   const canEdit = canWrite && !detail.replacedBy && isEditableImage(a)
   // Animated images are not edited (the editor would keep one frame): the button stays, disabled, with the reason.
@@ -249,6 +251,8 @@ function DetailHeader({ detail, page, nav, back, canWrite, onUse, fullPageHref, 
       )}
       {animatedRefusal && <span id="asset-edit-refusal" className="sr-only">{animatedRefusal}</span>}
       <Button size="sm" variant="outline" asChild className="hidden sm:inline-flex"><a href={detail.urls.download} download={a.originalFilename ?? true}><Download />Download</a></Button>
+      {page && sharing.can && <Button size="sm" variant="outline" onClick={() => sharing.share([a])} data-testid="asset-share"><Share2 />Share</Button>}
+      {sharing.dialog}
       <DropdownMenu>
         <DropdownMenuTrigger asChild><Button size="icon-sm" variant="ghost" aria-label="File actions"><MoreHorizontal /></Button></DropdownMenuTrigger>
         <DropdownMenuContent align="end" className="w-52">

@@ -53,7 +53,7 @@ export function humanize(name: string): string {
 }
 const labelOf = (d: { name?: string; title?: string }) => (typeof d.title === 'string' && d.title.trim() ? d.title.trim() : humanize(d.name ?? ''))
 
-function fileSize(n: number | null): string {
+export function fileSize(n: number | null): string {
   if (!n || !Number.isFinite(n) || n <= 0) return ''
   return n < 1024 ? `${n} B` : n < 1024 ** 2 ? `${Math.round(n / 1024)} KB` : n < 1024 ** 3 ? `${(n / 1024 ** 2).toFixed(1)} MB` : `${(n / 1024 ** 3).toFixed(1)} GB`
 }

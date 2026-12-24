@@ -1,13 +1,16 @@
-// TES-561: preview links: the Studio's client of /v1/projects/<project>/preview-links. A link shows a document's draft
-// or a release to someone without an account, on a read-only page of the server. TES-888: who may make one is the
+// TES-561: preview links: the Studio's client of /v1/projects/<project>/preview-links. A link shows a document's draft,
+// a release or files of the media library to someone without an account, on a read-only page of the server. TES-888: who may make one is the
 // project's Who can share (share: nobody, editors with preview:share, or project admins only).
 import { useQuery } from '@tanstack/react-query'
 import { api } from './api'
 import { useOptionalProject } from './project'
 
 export type PreviewLinkStatus = 'active' | 'expiring' | 'expired' | 'revoked' | 'suspended'
-export type PreviewTargetKind = 'document' | 'release'
-export interface PreviewTarget { kind: PreviewTargetKind; id: string; title?: string; type?: string | null }
+export type PreviewTargetKind = 'document' | 'release' | 'files'
+export interface PreviewTarget { kind: PreviewTargetKind; id: string; title?: string; type?: string | null
+  /** Files (kind "files"): their ids, how many are private, and how many a browser cannot show. */
+  files?: { ids: string[]; private: number; noPreview: number }
+}
 
 export interface PreviewLink {
   id: string
@@ -23,6 +26,9 @@ export interface PreviewLink {
   revokedReason: string | null
   lastOpenedAt: string | null
   openCount: number
+  files: { shared: number; count: number; private: number; ids?: string[] } | null
+  allowDownload: boolean | null
+  downloadCount: number | null
   url: string | null
   urlState: 'available' | 'not_stored' | 'not_yours'
 }
@@ -40,7 +46,7 @@ export interface PreviewLinkSettingsView {
   effective: { share: PreviewShare; defaultExpiryDays: number; maxExpiryDays: number; releases: boolean; retentionDays: number }
   defaults: { share: PreviewShare; defaultExpiryDays: number; maxExpiryDays: number; releases: boolean; retentionDays: number }
   ranges: Record<'defaultExpiryDays' | 'maxExpiryDays' | 'retentionDays', [number, number]>
-  limits: { perTarget: number; perProject: number; label: number }
+  limits: { perTarget: number; perProject: number; label: number; files: number }
   canCopy: boolean
   canManage: boolean
   /** TES-888: whether this person may make a link now (Who can share). */
@@ -82,9 +88,9 @@ export function previewLinksApi(pid: string) {
   const base = `/v1/projects/${encodeURIComponent(pid)}/preview-links`
   return {
     key: (...rest: unknown[]) => ['preview-links', pid, ...rest],
-    list: (query: { dataset?: string; document?: string; release?: string; status?: string; q?: string; sort?: PreviewLinkSort; order?: 'asc' | 'desc'; page?: number; pageSize?: number }) => api<PreviewLinkPage>(base, { query }),
-    create: (body: { dataset: string; document?: string; release?: string; label?: string; expiresInDays?: number; expiresAt?: string }) => api<{ link: PreviewLink; url: string; shownOnce: boolean }>(base, { method: 'POST', body }),
-    update: (id: string, body: { label?: string; expiresInDays?: number; expiresAt?: string }) => api<{ link: PreviewLink }>(`${base}/${encodeURIComponent(id)}`, { method: 'PATCH', body }),
+    list: (query: { dataset?: string; document?: string; release?: string; file?: string; status?: string; q?: string; sort?: PreviewLinkSort; order?: 'asc' | 'desc'; page?: number; pageSize?: number }) => api<PreviewLinkPage>(base, { query }),
+    create: (body: { dataset: string; document?: string; release?: string; files?: string[]; allowDownload?: boolean; label?: string; expiresInDays?: number; expiresAt?: string }) => api<{ link: PreviewLink; url: string; shownOnce: boolean }>(base, { method: 'POST', body }),
+    update: (id: string, body: { label?: string; expiresInDays?: number; expiresAt?: string; allowDownload?: boolean }) => api<{ link: PreviewLink }>(`${base}/${encodeURIComponent(id)}`, { method: 'PATCH', body }),
     revoke: (ids: string[]) => api<{ revoked: number; links: PreviewLink[] }>(`${base}/revoke`, { method: 'POST', body: { ids } }),
     settings: () => api<PreviewLinkSettingsView>(`${base}/settings`),
     saveSettings: (body: Record<string, unknown>) => api<PreviewLinkSettingsView>(`${base}/settings`, { method: 'PATCH', body }),

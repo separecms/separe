@@ -578,6 +578,7 @@ Form uploads (private types) are stored outside the public store. They are only 
   - Enlarging stays within those limits. As on Sanity, `clip` (the default without `fit`), `crop`, `fill` and `scale` enlarge a small image; `fit=max` never does.
   - A project can serve public images through [named presets](../guides/images-and-media/images.md#presets-only) only (`settings.media.transforms.mode: "presets"`). Visitors then cannot ask for new sizes, so they cannot churn the transform cache. Other parameters are `403 image_presets_only`.
 - **Photo metadata** is removed from uploaded images before they are stored, because originals are public. That covers GPS location, serial numbers, owner names, XMP and IPTC. Orientation and colour profiles stay. `settings.media.metadata` can keep the creator and copyright (`keepCredit`) or the whole file (`keep`). See [Images and media: privacy](../guides/images-and-media/other-files-and-privacy.md#photo-metadata).
+- **Files shared by a preview link** go out with the same types and policies, through the link's own address only. The server checks the link on every request: revoked, expired or switched off, and every file is closed at once ([Share files](../guides/preview-links.md#share-files)).
 - **PDFs** cannot carry a CSP without breaking browsers' viewers. So they open inline only in the Studio, or with `settings.media.inlinePdf`. Links from other sites download them, and other sites cannot frame them.
 - **Blob paths** are derived from hashes, never from client file names. Download names (`?dl=`) are sanitized.
 

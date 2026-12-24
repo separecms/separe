@@ -178,6 +178,7 @@ The overview shows how much space the media takes and where it goes:
 - **Largest files:** the 20 biggest files with kind, dimensions, size and how many documents use them. A row opens the file's page.
   - An **Optimize** badge marks an image stored larger than the upload limit. The [Optimize](delivery.md#in-the-studio) action makes it smaller.
   - The badge is shown to people who can edit assets, while **Resize large uploads** is on.
+- **Public and not used anywhere:** the number and size of the files that no document uses and anyone with the address can open, and the 10 biggest of them. **Show all** opens the library with `?usage=unused&visibility=public`. Another website or an email can still use such a file, so check before you delete it or make it private. A private dataset has no such list.
 - **Project storage**, when the project has more than one dataset: files and size per dataset you can read, and the total stored for the project. Datasets share files, so a file in two datasets is stored, and counted, once.
 - **Organization storage:** used and limit as a bar, when the organization has a storage quota (see [Organizations](../organizations.md)). It is shown to people who can upload, since uploads past the quota are refused.
 - **Image transform cache:** its size and limit (`SEPARE_IMAGE_CACHE_MB`). Only instance admins see it, because one cache serves every project on the server.

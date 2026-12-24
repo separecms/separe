@@ -9,6 +9,7 @@ import { useProject } from '@/lib/project'
 import { describeError } from '@/lib/api'
 import { cn } from '@/lib/utils'
 import { studioAssetUrl, withQuery } from '@/lib/schema'
+import { assetDownloadUrl } from '@/lib/asset-urls'
 import { Button } from '@/components/ui/button'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { mediaApi, useInvalidateMedia, type LibraryAsset } from './api'
@@ -229,7 +230,7 @@ function IconCard({ asset, note }: { asset: LibraryAsset; note?: string }) {
     <div className="flex flex-1 flex-col items-center justify-center gap-4 rounded-lg border bg-muted/30 p-8">
       <IconCardBody asset={asset} />
       {note && <p className="max-w-sm text-center text-xs text-muted-foreground">{note}</p>}
-      <Button size="sm" variant="outline" asChild><a href={asset.url.startsWith('/media/') || /[?&]dl=/.test(asset.url) ? asset.url : withQuery(asset.url, `dl=${encodeURIComponent(asset.originalFilename ?? '1')}`)} download><Download />Download</a></Button>
+      <Button size="sm" variant="outline" asChild><a href={assetDownloadUrl(asset)} download><Download />Download</a></Button>
     </div>
   )
 }

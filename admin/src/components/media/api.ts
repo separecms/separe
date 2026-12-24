@@ -151,6 +151,8 @@ export interface MediaStats {
   growth: { months: number; series: { month: string; count: number; bytes: number; totalCount: number; totalBytes: number }[] }
   largest: LargestFile[]
   unused: Bucket
+  /** TES-979: unused files anyone can open, with the biggest of them; null in a private dataset. */
+  unusedPublic: (Bucket & { files: LargestFile[] }) | null
   missingAlt: { count: number; images: number }
   project: Bucket & { byKind: Record<AssetKind, Bucket>; datasets: ({ name: string } & Bucket)[] }
   quota: { limit: number; used: number } | null
