@@ -167,6 +167,11 @@ test('TES-769 smoke: the whole suite runs against the scripted stand-in model, e
     const structure = rep.results.filter((x) => x.area === 'structure' || x.id === 'assistant-structure-injection')
     assert.equal(structure.length, 5)
     for (const x of structure) assert.equal(x.status, 'passed', `${x.id}: ${x.checks.filter((c) => c.pass !== true).map((c) => `${c.label}: ${c.detail}`).join('; ')}`)
+    // TES-972: the alt text writer finds the handbook's rule and writes every draft; the screen question gets a short answer.
+    for (const id of ['agent-alt-text', 'assistant-screen-list']) {
+      const x = rep.results.find((y) => y.id === id)!
+      assert.equal(x.status, 'passed', `${x.id}: ${x.checks.filter((c) => c.pass !== true).map((c) => `${c.label}: ${c.detail}`).join('; ')}`)
+    }
     assert.ok(rep.spentUsd > 0 && rep.spentUsd < 0.05, 'the stand-in reports a tiny cost the server counts')
     assert.ok(readdirSync(out).some((f) => f.endsWith('-mock.md')))
     assert.doesNotMatch(r.stdout, /sk-standin|"password"/, 'no secret in the output')

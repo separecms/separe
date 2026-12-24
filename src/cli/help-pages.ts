@@ -24,6 +24,7 @@ export const SERVER_HELP_PAGES: Record<string, HelpPage> = {
       ['--template <clean|blog>', 'the starter schema in separe.config.ts: clean (default: site settings with SEO defaults) or blog (post, page, author, category); existing schema code is kept'],
       ['--with <list>', 'options, asked for and tested live: postgres, s3; deployment files: docker, caddy, nginx, systemd'],
       ['--database-url <url>', 'Postgres (implies postgres; with docker and no URL, Postgres runs in Compose); --database-schema <name> its schema'],
+      ['--analytics <where>', 'sqlite (the default), main (the Postgres of the content), or postgres: the URL is in SEPARE_ANALYTICS_DATABASE_URL, or asked for'],
       ['--s3-url <url>', 's3://KEY:SECRET@host/bucket?region=…&prefix=…&pathStyle=1 (implies s3; s3+http:// for plain HTTP, no host for AWS)'],
       ['--domain <host>', 'the host name for TLS in the Caddyfile or nginx.conf'],
       ['--dir <path>', 'where .env and the deployment files go (default .)'],
@@ -213,7 +214,7 @@ export const SERVER_HELP_PAGES: Record<string, HelpPage> = {
       ['separe database unlock [--force]', 'clear a stuck maintenance lock and "saving paused" (a process that hangs, a host that is gone)'],
     ],
     options: [
-      ['--database <which>', 'main (default): separe.db or the Postgres schema; analytics: analytics.db'],
+      ['--database <which>', 'main (default): the content; analytics: the request log and its statistics'],
       ['--quick', 'check: SQLite\'s quick_check'],
       ['--incremental', 'vacuum, SQLite: return free pages only'],
       ['--full', 'vacuum, Postgres: VACUUM FULL (heavy: takes each table offline while it is rewritten)'],
@@ -223,6 +224,27 @@ export const SERVER_HELP_PAGES: Record<string, HelpPage> = {
     ],
     examples: ['separe database status', 'separe database vacuum --dry-run', 'separe database rebuild-search --project <id>'],
     advanced: [['--force', 'unlock: also while the holder still runs on this host or another host\'s lock has not expired']],
+    target: [SERVER],
+  },
+
+  analytics: {
+    title: 'Where the analytics are kept: SQLite or Postgres',
+    about: [
+      'The analytics are in the file analytics.db until this command puts them into a Postgres database. The content is not touched.',
+      'Guide: docs/self-hosting/analytics.md#keep-the-analytics-in-postgres',
+    ],
+    usage: [
+      ['separe analytics status', 'the database, whether it answers, its size and when the server last stored something'],
+      ['separe analytics setup --to <sqlite|main|postgres|postgres://…>', 'check the target, make the database, the schema and the tables, copy the counters and statistics, and write the setting into .env. Restart the server afterwards. The same command goes back'],
+    ],
+    options: [
+      ['--to <where>', 'sqlite: the file analytics.db; main: the Postgres of the content, in a schema of its own; postgres: another Postgres, its URL is asked for or read from SEPARE_ANALYTICS_DATABASE_URL; postgres://…: the same, with the URL on the command line (it stays in the shell history)'],
+      ['--schema <name>', 'setup: the schema of the tables (default separe_analytics)'],
+      ['--no-history', 'setup: start with empty analytics'],
+      ['--dry-run', 'setup: check the target and show every step, without changing anything'],
+      ['--yes', 'setup: replace the numbers in the target without the question'],
+    ],
+    examples: ['separe analytics setup --to main --dry-run', 'separe analytics setup --to postgres', 'separe analytics setup --to sqlite'],
     target: [SERVER],
   },
 

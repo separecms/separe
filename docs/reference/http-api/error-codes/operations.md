@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-23
+updated: 2026-12-24
 ---
 
 # Error codes: operations
@@ -179,6 +179,17 @@ Server admin › Live traffic (its Sign-ins and Traffic tabs), and blocking a cl
 | 404 | `security_event_not_found` | The event is gone: older than the log's retention, or a wrong id. |
 | 404 | `rdap_not_found` | No registry knows the address: private and documentation ranges are in none. |
 | 502 | `rdap_unavailable` | The registry (`https://rdap.org`) did not answer in time. Try again; the server needs outbound HTTPS. |
+
+## Analytics database error codes
+
+The database of the analytics, when it is Postgres ([Keep the analytics in Postgres](../../../self-hosting/analytics.md#keep-the-analytics-in-postgres)). The errors of single reports are in [Errors of the reports](../activity-and-analytics.md#errors-of-the-reports).
+
+- **`503 analytics_unavailable`**: the database does not answer, or refuses the connection. Reports answer it while the content works. The CLI says the reason and exits `1`.
+- **`409 analytics_setup_refused`** (CLI): the target of `separe-server analytics setup` cannot be used: an old Postgres, missing rights, another encoding, or a schema of a newer Separe. `details.problems` lists each with its fix.
+- **`500 analytics_database_url_invalid`** (start, CLI): `SEPARE_ANALYTICS_DATABASE_URL` is neither `main` nor a `postgres://` URL, or it is `main` while the content is on SQLite.
+- **`500 analytics_database_schema_invalid`** (start, CLI): `SEPARE_ANALYTICS_DATABASE_SCHEMA` is no schema name, or it is the schema of the content.
+- **`500 analytics_database_in_use`**: the schema holds the analytics of another Separe instance, or the content of one. Nothing is stored in it. Set another schema, or take it over with `separe-server analytics setup`.
+- **`409 server_not_started`** (CLI): `setup` found no server data yet, so there is nothing to move. Set `SEPARE_ANALYTICS_DATABASE_URL` and start the server.
 
 ## Database statistics error codes
 

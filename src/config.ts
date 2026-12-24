@@ -49,10 +49,12 @@ export const ENV = {
 
   // ------------------------------------------------------------------------------------------------ Storage
   SEPARE_DATABASE_URL: v('secret', 'Storage', 'A postgres:// URL: run on Postgres. It needs the pg driver (npm i pg; the Docker image has it). Connection options, the Postgres timeouts (statement_timeout, lock_timeout, idle_in_transaction_session_timeout) and pipeline=0 are parameters of the URL. Unset: SQLite in the data directory.'),
-  SEPARE_DATABASE_CA: v('string', 'Storage', 'The PEM text of the CA certificate that signed the Postgres server certificate (for platforms without a disk to keep it on). It turns on verified TLS and replaces sslrootcert in the URL. Several certificates in a row, or one line with a backslash-n for each line break, work too. A value without a certificate stops the server with database_ca_invalid.'),
+  SEPARE_DATABASE_CA: v('string', 'Storage', 'The PEM text of the CA certificate that signed the Postgres server certificate (for platforms without a disk to keep it on), for the content and the analytics. It turns on verified TLS and replaces sslrootcert in the URL. Several certificates in a row, or one line with a backslash-n for each line break, work too. A value without a certificate stops the server with database_ca_invalid.'),
   SQLITE_TMPDIR: v('string', 'Storage', 'Where SQLite writes its temporary files, such as the copy a full VACUUM makes. Unset: TMPDIR, then /var/tmp, /usr/tmp, /tmp. Database maintenance checks the free space there.', undefined, { external: true }),
   TMPDIR: v('string', 'Storage', 'The temporary folder of the system. SQLite uses it when SQLITE_TMPDIR is unset.', undefined, { external: true }),
   SEPARE_DATABASE_SCHEMA: v('string', 'Storage', 'The Postgres schema of the tables (default public), created if missing. The connection\'s search_path is always pinned to it. A * becomes a random suffix (test isolation).'),
+  SEPARE_ANALYTICS_DATABASE_URL: v('secret', 'Storage', 'Where the analytics are kept. Unset: SQLite (analytics.db in the data directory), also when the content is on Postgres. main: the Postgres of the content, in a schema of its own. A postgres:// URL: another Postgres database, with the same URL parameters as SEPARE_DATABASE_URL. Any other value stops the server with analytics_database_url_invalid. separe-server analytics setup sets it and copies the numbers.'),
+  SEPARE_ANALYTICS_DATABASE_SCHEMA: v('string', 'Storage', 'The Postgres schema of the analytics tables, created if missing. Nothing else may be in it, and each instance needs its own. A * becomes a random suffix (test isolation).', 'separe_analytics'),
   SEPARE_S3_URL: v('secret', 'Storage', 'Media in S3-compatible storage: s3://KEY:SECRET@host/bucket?region=…. Unset: files in the data directory.'),
   AWS_ACCESS_KEY_ID: v('string', 'Storage', 'The S3 access key when SEPARE_S3_URL carries no credentials.', undefined, { external: true }),
   AWS_SECRET_ACCESS_KEY: v('secret', 'Storage', 'The S3 secret when SEPARE_S3_URL carries no credentials.', undefined, { external: true }),
@@ -219,6 +221,10 @@ export interface Config {
   databaseUrl?: string
   /** P: Postgres schema (SEPARE_DATABASE_SCHEMA); a `*` becomes a random suffix (test isolation). */
   databaseSchema?: string
+  /** TES-995: `main` or a Postgres URL (SEPARE_ANALYTICS_DATABASE_URL). Undefined = SQLite in dataDir. Read it with analyticsPlace (src/analytics/target.ts). */
+  analyticsDatabaseUrl?: string
+  /** TES-995: the Postgres schema of the analytics (SEPARE_ANALYTICS_DATABASE_SCHEMA). */
+  analyticsDatabaseSchema?: string
   /** P: media in S3-compatible storage (SEPARE_S3_URL). Undefined = local blobs in dataDir. */
   s3?: S3BlobConfig
 }
@@ -254,6 +260,8 @@ export function loadConfig(overrides: Partial<Config> = {}, e: Environment = pro
     imageCacheMb: env.num('SEPARE_IMAGE_CACHE_MB', e),
     databaseUrl: databaseUrlFromEnv(e),
     databaseSchema: env.raw('SEPARE_DATABASE_SCHEMA', e),
+    analyticsDatabaseUrl: env.raw('SEPARE_ANALYTICS_DATABASE_URL', e),
+    analyticsDatabaseSchema: env.raw('SEPARE_ANALYTICS_DATABASE_SCHEMA', e),
     s3: s3ConfigFromEnv(e),
     ...overrides,
   }

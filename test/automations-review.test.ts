@@ -11,15 +11,12 @@ import { automations } from '../src/automations/service.ts'
 
 test('outbound: a redirect to another origin drops credentials; the same origin keeps them', async () => {
   const seen: Record<string, IncomingHttpHeaders> = {}
-  // TES-724: every answer closes its connection, so no request reuses a kept-alive socket that the server's idle timer
-  // closes at the same moment (ECONNRESET when the machine is busy, as on a Postgres run). The other origin is another
-  // port on 127.0.0.1, not `localhost` (which may resolve to ::1 first, where nothing listens).
-  const other = createServer((req, res) => { seen[`other${req.url}`] = req.headers; res.setHeader('connection', 'close'); res.end('ok') })
+  // The other origin is another port on 127.0.0.1, not `localhost` (which may resolve to ::1 first, where nothing listens).
+  const other = createServer((req, res) => { seen[`other${req.url}`] = req.headers; res.end('ok') })
   await new Promise<void>((r) => other.listen(0, '127.0.0.1', r))
   const otherPort = (other.address() as AddressInfo).port
   const first = createServer((req, res) => {
     seen[`first${req.url}`] = req.headers
-    res.setHeader('connection', 'close')
     if (req.url === '/away') { res.writeHead(302, { location: `http://127.0.0.1:${otherPort}/landed` }); return res.end() }
     if (req.url === '/same') { res.writeHead(302, { location: '/here' }); return res.end() }
     res.end('ok')
@@ -41,6 +38,25 @@ test('outbound: a redirect to another origin drops credentials; the same origin 
   } finally {
     for (const s of [first, other]) { s.closeAllConnections(); s.close() }
   }
+})
+
+test('outbound: a request never waits on a connection the other server is closing (TES-918)', async () => {
+  // The server offers keep-alive and drops the connection when a second request comes on it: what a client meets when the
+  // server's idle timer closes a kept connection just as the next request goes out.
+  const used = new WeakSet<object>()
+  const server = createServer((req, res) => {
+    if (used.has(req.socket)) return req.socket.destroy()
+    used.add(req.socket)
+    req.resume().on('end', () => res.end('ok'))
+  })
+  await new Promise<void>((r) => server.listen(0, '127.0.0.1', r))
+  const url = `http://127.0.0.1:${(server.address() as AddressInfo).port}/hook`
+  try {
+    for (let i = 0; i < 3; i++) {
+      assert.equal((await outboundRequest(url, { method: 'POST', body: '{}', allowPrivate: true })).status, 200)
+      await new Promise((r) => setImmediate(r)) // an agent takes its free connections back after the answer
+    }
+  } finally { server.closeAllConnections(); server.close() }
 })
 
 // ---------------------------------------------------------------- HTTP flows on a test server

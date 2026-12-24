@@ -4,7 +4,8 @@
 //  - the search of the request log escapes LIKE wildcards instead of removing them (tool names and paths have "_").
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { AnalyticsStore, newBatch, SEP, type Batch, type RawRow } from '../src/analytics/store.ts'
+import { AnalyticsStore } from '../src/analytics/sqlite/store.ts'
+import { newBatch, SEP, type Batch, type RawRow } from '../src/analytics/batch.ts'
 
 const HOUR = 3600
 const hist = new Map([[10, 3], [50, 1]])
@@ -83,20 +84,20 @@ test('compact reads no big table: every statement is an index or key range', () 
   store.close()
 })
 
-test('the request log text filter (q) escapes LIKE wildcards: "_" and "%" match themselves', () => {
+test('the request log text filter (q) escapes LIKE wildcards: "_" and "%" match themselves', async () => {
   const store = new AnalyticsStore(':memory:')
   const b = newBatch()
   b.raw.push(raw({ tool: 'get_document', path: '/mcp', rid: 'r1' }), raw({ tool: 'getXdocument', path: '/mcp', rid: 'r2' }), raw({ route: '/v1/100%/x', rid: 'r3' }), raw({ route: '/v1/1000/x', rid: 'r4' }))
   store.write(b)
   const f = { project: 'p1', scope: null }
-  const rids = (q: string) => store.requests({ ...f, dims: { q: { in: [q], not: [] } } }, { limit: 10 }).map((r) => r.requestId).sort()
-  assert.deepEqual(rids('get_document'), ['r1'], '"_" is not removed (it matched nothing) and is not a wildcard')
-  assert.deepEqual(rids('100%'), ['r3'])
-  assert.deepEqual(rids('document'), ['r1', 'r2'])
+  const rids = async (q: string) => (await store.requests({ ...f, dims: { q: { in: [q], not: [] } } }, { limit: 10 })).map((r) => r.requestId).sort()
+  assert.deepEqual(await rids('get_document'), ['r1'], '"_" is not removed (it matched nothing) and is not a wildcard')
+  assert.deepEqual(await rids('100%'), ['r3'])
+  assert.deepEqual(await rids('document'), ['r1', 'r2'])
   store.close()
 })
 
-test('sizes() counts every row purge() erases, in every table with project rows (the erase dry run and its audit entry)', () => {
+test('sizes() counts every row purge() erases, in every table with project rows (the erase dry run and its audit entry)', async () => {
   const store = new AnalyticsStore(':memory:')
   const hourNow = Math.floor(Date.now() / 1000 / HOUR) * HOUR
   const b = newBatch()
@@ -125,7 +126,7 @@ test('sizes() counts every row purge() erases, in every table with project rows 
   const count = (t: string, p: string) => Number((store.db.prepare(`SELECT count(*) n FROM ${t} WHERE project = ?`).get(p) as { n: number }).n)
   const before = Object.fromEntries(tables.map((t) => [t, count(t, 'p1')]))
   for (const t of ['dim_hour', 'dim_minute', 'rollup_day', 'rollup_month', 'dim_day', 'dim_month', 'route_day', 'route_month', 'query_day', 'query_month']) assert.ok(before[t] > 0, `${t} has rows to erase`)
-  const sizes = store.sizes('p1')
+  const sizes = await store.sizes('p1')
   store.purge('p1')
   const erased = Object.fromEntries(tables.map((t) => [t, before[t] - count(t, 'p1')]))
   assert.deepEqual(Object.fromEntries(Object.entries(sizes.rows).sort()), Object.fromEntries(Object.entries(erased).sort()))

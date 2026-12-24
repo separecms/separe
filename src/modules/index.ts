@@ -72,7 +72,7 @@ export function startModuleJobs(app: App): void {
   for (const m of definitions()) m.jobs?.(app)
 }
 
-/** The server's stop. */
-export function stopModules(app: App): void {
-  for (const m of definitions()) m.stop?.(app)
+/** The server's stop. Resolves when every module has written what it still held. */
+export async function stopModules(app: App): Promise<void> {
+  await Promise.all(definitions().map((m) => m.stop?.(app)))
 }

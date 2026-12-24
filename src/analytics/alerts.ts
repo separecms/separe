@@ -53,7 +53,11 @@ export class Alerts {
     if (this.#running || now - this.#last < this.#c.opts.alertMs) return
     this.#last = now
     this.#running = this.evaluate(now)
-      .catch((e) => { if (!this.#warned) { this.#warned = true; console.error('[separe] analytics alerts failed (further errors are not logged):', (e as Error).message) } })
+      .catch((e) => {
+        if (this.#warned || (e as { code?: string }).code === 'analytics_unavailable') return // the engine reports an outage
+        this.#warned = true
+        console.error('[separe] analytics alerts failed (further errors are not logged):', (e as Error).message)
+      })
       .finally(() => { this.#running = null })
   }
 

@@ -8,8 +8,7 @@
 //   abortMaintenance(app)                 the CLI on SIGINT/SIGTERM: the run is interrupted, the lock released
 //
 // The targets. `main` is the database the server runs on: SQLite separe.db or Postgres (the tables of Separe's schema).
-// `analytics` is analytics.db, an SQLite file on every
-// engine. firewall-shared.db (rate-limit counters, rebuilt as it goes) is not a target.
+// `analytics` is analytics.db, or the schema of the analytics on Postgres. firewall-shared.db (rate-limit counters, rebuilt as it goes) is not a target.
 //
 // One action at a time per server: the lease of ./lease.ts. The run being made is in meta
 // `database.maintenance.running`, the last runs in `database.maintenance.runs` (Server admin › Database & storage "Last run"), and each
@@ -35,6 +34,8 @@ import type { ActivityActor, Via } from '../../activity/types.ts'
 import { RunStore, runIsLive } from '../../backups/store.ts'
 import { readPending } from '../../backups/studio-restore.ts'
 import { databasesOf } from '../inspect/index.ts'
+import { analytics } from '../../analytics/index.ts'
+import { analyticsPg, withAnalyticsPg } from '../inspect/analytics.ts'
 import { fileSize, iso, num, pgOf } from '../inspect/shared.ts'
 import { ACTION_DEFS, MAINTENANCE_TARGETS, actionDef, cliCommand, type ActionDef, type MaintenanceAction, type MaintenanceEngine, type MaintenanceTarget } from './actions.ts'
 import type { SqliteJob, SqliteOutcome, WorkerMessage } from './sqlite-worker.ts'
@@ -134,7 +135,7 @@ export interface RunRequest { action?: unknown; database?: unknown }
 
 
 export function targetEngine(app: App, target: MaintenanceTarget): MaintenanceEngine {
-  return target === 'main' && pgOf(app) ? 'postgres' : 'sqlite'
+  return databasesOf(app).find((x) => x.id === target)!.engine
 }
 
 function targetDef(app: App, target: MaintenanceTarget) {
@@ -145,7 +146,7 @@ function targetDef(app: App, target: MaintenanceTarget) {
 export function parseTarget(v: unknown): MaintenanceTarget {
   const t = v === undefined || v === null || v === '' ? 'main' : String(v)
   if (!MAINTENANCE_TARGETS.includes(t as MaintenanceTarget)) {
-    throw new SepareError(404, 'database_not_found', `Maintenance has no database "${t}"`, { details: { database: t, databases: MAINTENANCE_TARGETS }, hint: 'Use main (the server\'s database) or analytics (analytics.db)' })
+    throw new SepareError(404, 'database_not_found', `Maintenance has no database "${t}"`, { details: { database: t, databases: MAINTENANCE_TARGETS }, hint: 'Use main (the server\'s database) or analytics (the request log and its statistics)' })
   }
   return t as MaintenanceTarget
 }
@@ -184,19 +185,22 @@ const PG_FACTS = `WITH t AS (SELECT c.oid, c.reltoastrelid, c.relpages FROM pg_c
     (SELECT extversion FROM pg_extension WHERE extname = 'amcheck') AS amcheck
   FROM s`
 
-export function targetFacts(app: App, target: MaintenanceTarget): TargetFacts {
+export async function targetFacts(app: App, target: MaintenanceTarget): Promise<TargetFacts> {
   const { label, path } = targetDef(app, target)
   const engine = targetEngine(app, target)
   const base: TargetFacts = { id: target, label, engine, exists: false, path: engine === 'sqlite' ? path : null, bytes: 0, usedBytes: null, freeBytes: null, autoVacuum: null, indexBytes: null,
     largestTableBytes: null, tables: null, postgres: null, disk: null, tempDisk: null }
   if (engine === 'postgres') {
-    const pg = pgOf(app)!
     try {
-      const r = pg.native(PG_FACTS)[0] ?? {}
+      const own = target === 'analytics' ? analyticsPg(app) : null
+      const { problem } = analytics(app).engine.health()
+      if (own && problem) return { ...base, exists: true, error: problem.message }
+      const r = (own ? await withAnalyticsPg(own, (q) => q(PG_FACTS)) : pgOf(app)!.native(PG_FACTS))[0] ?? {}
       const block = num(r.block) || 8192
+      if (own && !r.schema) return base // nothing recorded yet: the schema comes with the first contact
       return { ...base, exists: true, bytes: num(r.pages) * block, indexBytes: num(r.index_pages) * block, largestTableBytes: num(r.largest_pages) * block, tables: num(r.tables),
-        postgres: { versionNum: num(r.version_num), schema: String(r.schema ?? pg.schema ?? 'public'), amcheck: r.amcheck ? String(r.amcheck) : null, deadRows: num(r.dead), lastVacuum: iso(r.last_vacuum), lastAnalyze: iso(r.last_analyze) } }
-    } catch (e) { return { ...base, error: (e as Error).message } }
+        postgres: { versionNum: num(r.version_num), schema: String(r.schema ?? 'public'), amcheck: r.amcheck ? String(r.amcheck) : null, deadRows: num(r.dead), lastVacuum: iso(r.last_vacuum), lastAnalyze: iso(r.last_analyze) } }
+    } catch (e) { return { ...base, exists: true, error: (e as Error).message } }
   }
   if (!path || !existsSync(path)) return base
   const out: TargetFacts = { ...base, exists: true, bytes: (fileSize(path) ?? 0) + (fileSize(`${path}-wal`) ?? 0) }
@@ -385,12 +389,12 @@ function redactRun<T extends RunRecord | null>(r: T, full: boolean): T {
   return { ...rest, holder: '' } as T
 }
 
-export function maintenanceView(app: App, o: { full?: boolean } = {}) {
+export async function maintenanceView(app: App, o: { full?: boolean } = {}) {
   const full = o.full !== false
   const runs = recentRuns(app)
   const running = currentRun(app)
-  const targets = MAINTENANCE_TARGETS.map((t) => {
-    const f = targetFacts(app, t)
+  const targets = await Promise.all(MAINTENANCE_TARGETS.map(async (t) => {
+    const f = await targetFacts(app, t)
     const actions: ActionView[] = ACTION_DEFS[f.engine].map((def) => {
       const last = lastRunOf(runs, t, def.id)
       const est = estimate(def, f, last)
@@ -403,26 +407,25 @@ export function maintenanceView(app: App, o: { full?: boolean } = {}) {
     })
     const facts = full ? f : { ...f, path: null, disk: f.disk ? { ...f.disk, path: '' } : null, tempDisk: f.tempDisk ? { ...f.tempDisk, path: '' } : null }
     return { ...facts, actions }
-  })
-  const pgSchema = targets[0].postgres?.schema
+  }))
   return {
     engine: targets[0].engine,
     running: redactRun(running, full),
     targets,
     recent: runs.slice(0, 10).map((r) => redactRun(r, full)),
     notes: [
-      targets[0].engine === 'postgres' ? `Postgres: the actions cover the tables of the schema "${pgSchema ?? 'public'}" only. Autovacuum already vacuums and analyzes on its own. analytics.db is an SQLite file next to the data and has its own actions.`
-        : 'SQLite: the main database is separe.db in the data directory; analytics.db is the request log and its statistics.',
+      ...targets.flatMap((t) => (t.postgres ? [`${t.label} on Postgres: the actions cover the tables of the schema "${t.postgres.schema}" only. Autovacuum already vacuums and analyzes on its own.`] : [])),
+      ...(targets.some((t) => t.engine === 'sqlite') ? [`SQLite: ${targets.filter((t) => t.engine === 'sqlite').map((t) => (t.id === 'main' ? 'the main database is separe.db in the data directory' : 'analytics.db is the request log and its statistics')).join('; ')}.`] : []),
       'One maintenance action runs at a time on this server, across all its processes and the CLI. Heavy actions need a person and the step-up confirmation; agents run the light ones.',
     ],
   }
 }
 
 /** The dry run: the action, its estimate and everything that stands in the way now (the lock included). Changes nothing. */
-export function planMaintenance(app: App, req: RunRequest) {
+export async function planMaintenance(app: App, req: RunRequest) {
   const target = parseTarget(req.database)
   const def = resolveAction(app, target, req.action)
-  const f = targetFacts(app, target)
+  const f = await targetFacts(app, target)
   const runs = recentRuns(app)
   const last = lastRunOf(runs, target, def.id)
   const est = estimate(def, f, last)
@@ -448,9 +451,9 @@ export function checkMaintenance(app: App, req: RunRequest): { target: Maintenan
 const toError = (p: Problem) => new SepareError(p.status, p.code, p.message, { details: p.details, hint: p.hint })
 
 /** Take the lock and start the action; resolves with the run (status running). */
-export function startMaintenance(app: App, req: RunRequest, who: Who): RunRecord {
+export async function startMaintenance(app: App, req: RunRequest, who: Who): Promise<RunRecord> {
   const { target, def } = checkMaintenance(app, req)
-  const f = targetFacts(app, target)
+  const f = await targetFacts(app, target)
   const problems = problemsOf(app, def, f)
   if (problems.length) throw toError(problems[0])
   const b = busy(app)
@@ -507,7 +510,7 @@ async function execute(app: App, record: RunRecord, def: ActionDef, f: TargetFac
     // up to the server's busy timeout (5 s, with the event loop blocked) and the change may fail.
     if (pausesWrites(def) && f.engine === 'sqlite' && record.database === 'main') await sleep(PAUSE_SETTLE_MS)
     outcome = f.engine === 'postgres'
-      ? await runPostgresAction({ url: app.config.databaseUrl!, schema: f.postgres!.schema, action: def.id, versionNum: f.postgres!.versionNum }, onProgress)
+      ? await runPostgresAction({ url: record.database === 'analytics' ? analyticsPg(app)!.target.url : app.config.databaseUrl!, schema: f.postgres!.schema, action: def.id, versionNum: f.postgres!.versionNum }, onProgress)
       : await runSqliteWorker({ path: f.path!, action: def.id, ...(o.workerRenews ? { lease: { name: LEASE, holder: record.holder, ttlMs: o.ttlMs } } : {}) }, onProgress)
   } catch (e) {
     error = { code: (e as { code?: string }).code && /^[a-z_]+$/.test(String((e as { code?: string }).code)) ? String((e as { code?: string }).code) : 'maintenance_failed', message: (e as Error).message }
@@ -522,7 +525,7 @@ async function execute(app: App, record: RunRecord, def: ActionDef, f: TargetFac
   record.finishedAt = nowIso()
   if (pausesWrites(def)) clearPause(app, record.holder)
   if (f.engine === 'sqlite' && record.database === 'main') flushDeferred(app.admin.db) // writes the pause held back
-  try { record.bytesAfter = workBytes(def, targetFacts(app, record.database)) } catch { /* the facts cannot be read: leave it */ }
+  try { record.bytesAfter = workBytes(def, await targetFacts(app, record.database)) } catch { /* the facts cannot be read: leave it */ }
   finish(app, record)
   const r = record.result
   const summary = record.error ? `${def.title} of the ${record.database} database failed: ${record.error.message}` : `${def.title} of the ${record.database} database: ${r?.summary ?? record.status}`

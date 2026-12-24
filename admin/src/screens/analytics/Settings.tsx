@@ -137,8 +137,8 @@ function RecordingSettings() {
           </div>
         </Advanced>
       </fieldset>
-      <Panel title="Storage" description="A separate SQLite file next to the content database (analytics.db).">
-        {!st ? <p className="text-sm text-muted-foreground">Not available.</p> : (
+      <Panel title="Storage" description={q.data.engine === 'postgres' ? 'In a Postgres database, apart from the content.' : 'A separate SQLite file next to the content database (analytics.db).'}>
+        {!st ? <p className="text-sm text-muted-foreground" data-testid="analytics-storage-away">The analytics database does not answer. The content is not affected; an instance admin sees the reason in Server admin › Database &amp; storage.</p> : (
           <div className="flex flex-wrap gap-x-6 gap-y-2 text-sm">
             <span className="flex items-center gap-1.5"><Database className="size-4 text-muted-foreground" /><span className="tabular-nums">{fmtCount(st.rows.requests)}</span> logged requests</span>
             {st.log && <span><span className="tabular-nums">{fmtBytes(st.log.bytes)}</span> request log</span>}

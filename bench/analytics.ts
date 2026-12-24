@@ -1,21 +1,21 @@
 #!/usr/bin/env node
-// TES-508: analytics (analytics.db, always SQLite) at scale, in process: the rollups the collector writes and the
+// TES-508: analytics at scale on SQLite or Postgres (TES-995), in process: the rollups the collector writes and the
 // reports per period. A temp data directory with `--projects` projects, each with the demo traffic history
 // (src/analytics/demo.ts: a website, the Studio, agents, scripts and bots) over `--days` detailed days and
 // `--history` older days per hour.
 //
+//   SEPARE_ANALYTICS_DATABASE_URL=postgres://… for Postgres (a schema of its own, dropped at the end); without it, analytics.db
 //   node --disable-warning=ExperimentalWarning bench/analytics.ts [--projects 10] [--days 30] [--history 335] [--requests 20000] [--log-rows 200000] [--rounds 5] [--data <folder>] [--json out.json]
 //
 // `--data` compares two versions of the code on the same data: the first run fills the folder and stops, a later one
 // measures what is there. Copy the folder for each run (a run deletes the old request log rows).
 //
 // What it measures:
-//   fill      the history written into the rollups (how large analytics.db gets, and the time); TES-508: rolling that
-//             history up into the day and month rows, as an older file is on its first start (steps of two days)
+//   fill      the history written into the rollups (how large the database gets, and the time); TES-508: the first run of the
+//             retention job, which rolls that history up into the day and month rows
 //   rollup    the collector's flush after `--requests` real requests through the in-process app (aggregating them into
 //             every rollup and writing one batch), per 1,000 requests; the retention job (compact, with the roll-up of
-//             the hours that ended and the rebuild of the day and month at the retention cut) on the full file; the
-//             roll-up of one hour
+//             the hours that ended and the rebuild of the day and month at the retention cut) on the full file
 //   log       `--log-rows` rows in the request log, half of them older than the retention: the retention job on them, then the
 //             size limit at half of what is left, and an erase of the first project (it has half of the log)
 //   reports   overview, timeseries (in UTC and in a zone east of UTC), routes, queries and a filtered breakdown (the
@@ -26,6 +26,7 @@ import { parseArgs } from 'node:util'
 import { existsSync, mkdirSync, mkdtempSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import { DatabaseSync } from 'node:sqlite'
 
 const { values } = parseArgs({ options: {
   projects: { type: 'string', default: '10' }, days: { type: 'string', default: '30' }, history: { type: 'string', default: '335' },
@@ -35,9 +36,10 @@ const PROJECTS = Number(values.projects), DAYS = Number(values.days), HISTORY = 
 const LOG_ROWS = Number(values['log-rows'])
 if (values.data) mkdirSync(values.data, { recursive: true })
 const dir = values.data ?? mkdtempSync(join(tmpdir(), 'separe-bench-analytics-'))
-const reused = existsSync(join(dir, 'analytics.db'))
+const reused = existsSync(join(dir, 'separe.db'))
 process.env.SEPARE_SECRET_KEY ??= Buffer.alloc(32, 7).toString('base64')
 process.env.SEPARE_DATABASE_URL = 'sqlite:' // the admin database is not what this measures
+const URL_PG = process.env.SEPARE_ANALYTICS_DATABASE_URL || undefined, SCHEMA = process.env.SEPARE_ANALYTICS_DATABASE_SCHEMA || 'separe_analytics_bench'
 import '../test/all-modules.ts'
 
 const { loadConfig } = await import('../src/config.ts')
@@ -45,11 +47,28 @@ const { App } = await import('../src/server/context.ts')
 const { createHttpApp } = await import('../src/server/http.ts')
 const { analytics } = await import('../src/analytics/index.ts')
 const { generateDemoHistory } = await import('../src/analytics/demo.ts')
-const { newBatch } = await import('../src/analytics/store.ts')
+const { newBatch } = await import('../src/analytics/batch.ts')
+const { TABLES } = await import('../src/analytics/tables.ts')
+const { AnalyticsDb } = await import('../src/analytics/postgres/db.ts')
 
-const app = new App(loadConfig({ dataDir: dir, publicUrl: 'http://bench.test' }))
+const app = new App(loadConfig({ dataDir: dir, publicUrl: 'http://bench.test', analyticsDatabaseUrl: URL_PG, analyticsDatabaseSchema: URL_PG ? SCHEMA : undefined }))
 const owner = app.localOwner()
 const col = analytics(app)
+/** The facts of the database that no report has: rows of a table and the size. */
+const facts = (() => {
+  const file = join(dir, 'analytics.db')
+  if (!URL_PG) {
+    const open = <T>(f: (db: DatabaseSync) => T): T => { const db = new DatabaseSync(file); try { return f(db) } finally { db.close() } }
+    const one = async (sql: string) => open((db) => Number(Object.values(db.prepare(sql).get()!)[0]))
+    return { one, bytes: async () => { open((db) => db.exec('PRAGMA wal_checkpoint(TRUNCATE)')); return statSync(file).size }, close: async () => {}, drop: async () => {} }
+  }
+  const db = new AnalyticsDb({ url: URL_PG, schema: SCHEMA })
+  const one = async (sql: string) => Number(Object.values((await db.query(sql)).rows[0])[0])
+  return { one, bytes: () => one(`SELECT coalesce(sum(pg_total_relation_size(c.oid)), 0) FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace WHERE n.nspname = '${SCHEMA}' AND c.relkind = 'r'`),
+    close: () => db.close(), drop: async () => { await db.query(`DROP SCHEMA IF EXISTS "${SCHEMA}" CASCADE`) } }
+})()
+const rows = (t: string) => facts.one(`SELECT COUNT(*) FROM ${t}`)
+console.log(`Analytics on ${URL_PG ? 'Postgres' : 'SQLite'}\n`)
 const median = (xs: number[]) => xs.sort((a, b) => a - b)[Math.floor(xs.length / 2)]
 const fmt = (ms: number) => (ms >= 100 ? ms.toFixed(0) : ms >= 10 ? ms.toFixed(1) : ms.toFixed(2))
 const results: { area: string; name: string; value: number; unit: string; wait?: number }[] = []
@@ -81,12 +100,12 @@ if (reused) for (const p of app.admin.listProjects().filter((x) => x.name.starts
 else for (let i = 0; i < PROJECTS; i++) {
   const p = app.admin.createProject({ name: `Analytics bench ${i}`, ownerId: owner.id, datasets: [{ name: 'production', visibility: 'public' }] })
   projects.push(p.id)
-  synthetic += generateDemoHistory(col.store(), { projectId: p.id, days: DAYS, historyDays: HISTORY, tokens: {}, users: [{ id: owner.id, email: owner.email }] })
+  synthetic += await generateDemoHistory(col.engine, { projectId: p.id, days: DAYS, historyDays: HISTORY, tokens: {}, users: [{ id: owner.id, email: owner.email }] })
 }
 const fillMs = performance.now() - t0
 /** The request log at a chosen size: rows as the collector stores them (about 1 kB each with the indexes), half of them past the 7 days the log is kept. */
-function fillLog() {
-  const store = col.store(), now = Date.now(), kept = 7 * 86400_000
+async function fillLog() {
+  const now = Date.now(), kept = 7 * 86400_000
   const hex = (n: number, i: number) => ((i * 2654435761) >>> 0).toString(16).padStart(8, '0').repeat(Math.ceil(n / 8)).slice(0, n)
   for (let at = 0; at < LOG_ROWS; at += 5000) {
     const b = newBatch()
@@ -100,31 +119,26 @@ function fillLog() {
         qs: `query=*%5B_type%20%3D%3D%20%22post%22%20%26%26%20slug.current%20%3D%3D%20%24slug%5D%5B0%5D&%24slug=%22a-story-about-${i % 5000}%22`, referer: 'https://www.example.com', reqBytes: null,
         timing: JSON.stringify([{ name: 'auth', start: 0.1, ms: 0.2 }, { name: 'query.parse', start: 0.4, ms: 0.1 }, { name: 'query.evaluate', start: 0.5, ms: 1.2 }]), tag: 'website.page', client: 'next/16', origin: 'https://www.example.com', source: 'website', types: 'post' })
     }
-    store.write(b)
+    await col.engine.write(b)
   }
 }
 if (!reused && LOG_ROWS) {
-  const size = () => { col.store().db.exec('PRAGMA wal_checkpoint(TRUNCATE)'); return statSync(join(dir, 'analytics.db')).size }
-  const before = size(), t = performance.now()
-  fillLog()
-  report('fill', `request log, ${LOG_ROWS} rows (${Math.round((size() - before) / LOG_ROWS)} bytes each)`, (performance.now() - t) / 1000, 's')
+  const before = await facts.bytes(), t = performance.now()
+  await fillLog()
+  const ms = performance.now() - t
+  report('fill', `request log, ${LOG_ROWS} rows (${Math.round((await facts.bytes() - before) / LOG_ROWS)} bytes each)`, ms / 1000, 's')
 }
-const file = join(dir, 'analytics.db')
-col.store().db.exec('PRAGMA wal_checkpoint(TRUNCATE)')
-const rows = (t: string) => Number((col.store().db.prepare(`SELECT COUNT(*) AS n FROM ${t}`).get() as { n: number }).n)
-console.log(`${PROJECTS} projects, ${DAYS} detailed days and ${HISTORY} older days each: ${(synthetic / 1e6).toFixed(1)} M synthetic requests, analytics.db ${(statSync(file).size / 1e6).toFixed(0)} MB`)
-console.log(`  rollup_minute ${rows('rollup_minute')}, rollup_hour ${rows('rollup_hour')}, dim_minute ${rows('dim_minute')}, dim_hour ${rows('dim_hour')}, query_hour ${rows('query_hour')}, requests ${rows('requests')}\n`)
-if (!reused) report('fill', `history of ${PROJECTS} projects`, fillMs / 1000, 's')
+const list = async (tables: string[]) => (await Promise.all(tables.map(async (t) => `${t} ${await rows(t)}`))).join(', ')
 if (!reused) {
-  // TES-508: the history into the day and month rows, step by step as the collector does it after its first compaction.
-  let steps = 0, longest = 0
-  const t = performance.now()
-  for (let done = false; !done; steps++) { const s = performance.now(); done = col.store().rollUp(Date.now()); longest = Math.max(longest, performance.now() - s) }
-  report('fill', `roll-up of the history (${steps} steps)`, (performance.now() - t) / 1000, 's')
-  report('fill', 'roll-up: the longest step', longest)
-  console.log(`  rollup_day ${rows('rollup_day')}, rollup_month ${rows('rollup_month')}, dim_day ${rows('dim_day')}, dim_month ${rows('dim_month')}, route_day ${rows('route_day')}, query_day ${rows('query_day')}, mcp_day ${rows('mcp_day')}, firewall_day ${rows('firewall_day')}\n`)
+  report('fill', `history of ${PROJECTS} projects`, fillMs / 1000, 's')
+  // The first run of the retention job on a history without day and month rows. The log keeps everything here.
+  const { ms, wait } = await watched(() => col.engine.retain({ now: Date.now(), requestDays: () => 90, minuteDays: col.opts.minuteDays, minuteStatsHours: col.opts.minuteStatsHours, hourDays: col.opts.hourDays, log: { maxBytes: Number.MAX_SAFE_INTEGER, chosen: true } }))
+  report('fill', 'first retention job: rolls the history up', ms / 1000, 's', wait)
 }
-if (values.data && !reused) { console.log(`The data is in ${dir}. Run the same command again to measure it.`); col.close(); process.exit(0) }
+const total = await facts.bytes()
+console.log(`\n${PROJECTS} projects, ${DAYS} detailed days and ${HISTORY} older days each: ${(synthetic / 1e6).toFixed(1)} M synthetic requests, ${(total / 1e6).toFixed(0)} MB`)
+console.log(`  ${await list(['requests', ...Object.keys(TABLES).filter((t) => /_(minute|hour|day|month)$/.test(t))])}\n`)
+if (values.data && !reused) { console.log(`The data is in ${dir}. Run the same command again to measure it.`); await col.close(); process.exit(0) }
 
 // ---------------------------------------------------------------- rollup: real requests, then the collector's flush
 const http = createHttpApp(app)
@@ -139,21 +153,21 @@ const paths = (i: number) => {
 }
 const flushes: number[] = []
 const chunk = Math.max(1, Math.floor(REQUESTS / ROUNDS))
-const counted = () => Number((col.store().db.prepare('SELECT coalesce(SUM(n), 0) AS n FROM rollup_hour').get() as { n: number }).n)
-const before = counted()
+const counted = () => facts.one('SELECT coalesce(SUM(n), 0) FROM rollup_hour')
+const before = await counted()
+let flushWait = 0
 for (let r = 0; r < ROUNDS + 1; r++) {
   for (let i = 0; i < chunk; i++) await http.request(`http://bench.test${paths(r * chunk + i)}`, { headers: { 'user-agent': i % 3 ? 'Mozilla/5.0 (bench)' : 'separe-js/1.0', origin: i % 4 ? 'http://localhost:3000' : 'https://example.com' } })
-  const t = performance.now()
-  col.flush()
-  if (r) flushes.push(((performance.now() - t) / chunk) * 1000) // the first round warms the statement caches
+  const x = await watched(() => col.flush())
+  if (r) { flushes.push((x.ms / chunk) * 1000); flushWait = Math.max(flushWait, x.wait) } // the first round warms the statement caches
 }
-const recorded = counted() - before
+const recorded = (await counted()) - before
 if (recorded < chunk * (ROUNDS + 1)) throw new Error(`the rollups counted ${recorded} of ${chunk * (ROUNDS + 1)} requests: is the analytics module on?`)
-report('rollup', `flush, per 1,000 requests (${chunk} per flush)`, median(flushes))
+report('rollup', `flush, per 1,000 requests (${chunk} per flush)`, median(flushes), 'ms', flushWait)
 {
-  const before = rows('requests')
+  const before = await rows('requests')
   const { ms, wait } = await watched(() => col.compact())
-  report('rollup', `retention job, ${before - rows('requests')} log rows deleted`, ms, 'ms', wait)
+  report('rollup', `retention job, ${before - await rows('requests')} log rows deleted`, ms, 'ms', wait)
   const again = await watched(() => col.compact())
   report('rollup', 'retention job, nothing to delete', again.ms, 'ms', again.wait)
 }
@@ -185,24 +199,18 @@ for (const range of ['1h', '24h', '7d', '30d', '90d', '1y']) {
   }
 }
 
-{
-  // TES-508: the roll-up of one hour (the current one, written by the flushes above), as the retention job runs it once an hour.
-  const t = performance.now()
-  col.store().rollUp(Date.now() + 3600_000)
-  report('rollup', 'roll-up of one hour (retention job)', performance.now() - t)
-}
-
 if (LOG_ROWS) {
   // TES-994: the log over its size limit (half of what it takes), then an erase of the project with the largest log.
-  const before = rows('requests'), { bytes } = await col.logReach(null, null)
+  const before = await rows('requests'), { bytes } = await col.logReach(null, null)
   const keep = { now: Date.now(), requestDays: () => 7, minuteDays: col.opts.minuteDays, minuteStatsHours: col.opts.minuteStatsHours, hourDays: col.opts.hourDays, log: { maxBytes: bytes / 2, chosen: true } }
   const limit = await watched(() => col.engine.retain(keep))
-  report('rollup', `size limit, ${before - rows('requests')} log rows deleted`, limit.ms, 'ms', limit.wait)
+  report('rollup', `size limit, ${before - await rows('requests')} log rows deleted`, limit.ms, 'ms', limit.wait)
   const erase = await watched(() => col.erase(pid))
   report('rollup', 'erase of one project', erase.ms, 'ms', erase.wait)
 }
 
-if (values.json) writeFileSync(values.json, JSON.stringify({ projects: PROJECTS, logRows: LOG_ROWS, days: DAYS, history: HISTORY, synthetic, bytes: statSync(file).size, results }, null, 1))
-col.close()
-if (!values.data) rmSync(dir, { recursive: true, force: true })
+if (values.json) writeFileSync(values.json, JSON.stringify({ engine: col.engine.name, projects: PROJECTS, logRows: LOG_ROWS, days: DAYS, history: HISTORY, synthetic, bytes: total, results }, null, 1))
+await col.close()
+if (!values.data) { await facts.drop(); rmSync(dir, { recursive: true, force: true }) }
+await facts.close()
 process.exit(0)

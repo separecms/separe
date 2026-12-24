@@ -13,7 +13,7 @@ import {
   ArrowRight, ArrowUpRight, CircleAlert, CircleCheck, CircleMinus, Database, DatabaseBackup, Download, FileText, FolderTree, HardDrive, Layers,
   Loader2, Play, RefreshCw, Server, Stethoscope, Table2, Wrench, type LucideIcon,
 } from 'lucide-react'
-import { count, databaseApi, dbKeys, percent, uptime, useDatabaseOverview, type Overview, type DatabaseInfo } from '@/lib/database'
+import { count, databaseApi, dbKeys, percent, uptime, useDatabaseOverview, type AnalyticsStatus, type Overview, type DatabaseInfo } from '@/lib/database'
 import { backupsApi } from '@/lib/backups'
 import { Button } from '@/components/ui/button'
 import { Badge } from '@/components/ui/badge'
@@ -177,7 +177,7 @@ function DatabasesCard({ o }: { o: Overview }) {
       description="Where this server keeps its data.">
       <div className="space-y-5 divide-y" data-testid="db-databases">
         {o.engine === 'postgres' && o.location.kind === 'postgres' && <PostgresBlock o={o} />}
-        {o.databases.map((d) => <DatabaseBlock key={d.id} d={d} />)}
+        {o.databases.map((d) => <DatabaseBlock key={d.id} d={d} analytics={d.id === 'analytics' ? o.analytics : undefined} />)}
       </div>
     </SectionCard>
   )
@@ -206,21 +206,36 @@ function PostgresBlock({ o }: { o: Overview }) {
   )
 }
 
-function DatabaseBlock({ d }: { d: DatabaseInfo }) {
+/** What is missing of the analytics since the server started, or null. */
+const lostText = (a: AnalyticsStatus) => (a.lost.requests || a.lost.logRows ? `${count(a.lost.requests)} requests are missing from the charts and ${count(a.lost.logRows)} from the request log since the server started.` : null)
+
+/** TES-995: where the analytics are is a setting of the server; the command changes it. */
+function AnalyticsPlace({ a }: { a: AnalyticsStatus }) {
+  return (
+    <p className="pb-3 text-xs text-muted-foreground" data-testid="db-analytics-place">
+      {a.kind === 'postgres' ? 'Server backups do not contain it. ' : ''}To move the analytics {a.kind === 'postgres' ? 'to another database' : 'to Postgres'}, run <code className="font-mono">separe-server analytics setup</code> on the server (<Link to="/help/self-hosting/analytics#keep-the-analytics-in-postgres" className="underline underline-offset-2">how</Link>).
+    </p>
+  )
+}
+
+function DatabaseBlock({ d, analytics }: { d: DatabaseInfo; analytics?: AnalyticsStatus }) {
   const s = d.sqlite
   return (
     <div className="space-y-2 pt-5 first:pt-0" data-testid={`db-database-${d.id}`} data-exists={d.exists}>
       <div className="flex flex-wrap items-center gap-2">
         <span className="text-sm font-medium">{d.label}</span>
         <Badge variant="outline" className="font-normal">{d.engine === 'postgres' ? 'Postgres schema' : 'SQLite'}</Badge>
-        {d.exists && <span className="ml-auto text-sm tabular-nums">{formatBytes(d.bytes)}</span>}
+        {d.exists && !d.error && <span className="ml-auto text-sm tabular-nums">{formatBytes(d.bytes)}</span>}
       </div>
       <p className="text-xs text-muted-foreground">{d.role}</p>
       {!d.exists ? <p className="text-sm text-muted-foreground">Not created yet: the server creates it when it first needs it.</p> : (
         <dl className="divide-y">
           {d.files.map((f) => <Row key={f.name} label={f.role === 'database' ? 'File' : f.role === 'wal' ? 'Write-ahead log' : 'Shared memory'} mono><span title={f.path}>{f.name}</span> <span className="font-sans text-muted-foreground">{formatBytes(f.bytes)}</span></Row>)}
-          <Row label="Tables">{count(d.tables)} · {count(d.rows)} rows</Row>
-          <Row label="Data · indexes">{formatBytes(d.dataBytes)} · {formatBytes(d.indexBytes)}</Row>
+          {d.location && <Row label="Location" mono>{d.location}</Row>}
+          {!d.error && <>
+            <Row label="Tables">{count(d.tables)} · {count(d.rows)} rows</Row>
+            <Row label="Data · indexes">{formatBytes(d.dataBytes)} · {formatBytes(d.indexBytes)}</Row>
+          </>}
           {s && <>
             <Row label="Pages">{count(s.pageCount)} × {formatBytes(s.pageSize)}{s.freelistCount ? <span className="text-muted-foreground"> · {count(s.freelistCount)} free ({formatBytes(s.freeBytes)})</span> : ''}</Row>
             <Row label="Journal · auto-vacuum">{s.journalMode.toUpperCase()} · {s.autoVacuum}</Row>
@@ -229,6 +244,7 @@ function DatabaseBlock({ d }: { d: DatabaseInfo }) {
           {d.error && <p className="py-2 text-sm text-destructive">Could not measure: {d.error}</p>}
         </dl>
       )}
+      {analytics && <AnalyticsPlace a={analytics} />}
     </div>
   )
 }
@@ -285,7 +301,11 @@ function HealthCard({ o }: { o: Overview }) {
           </Fact>
           <Fact id="connections" tone={pg.connections.total > pg.connections.max * 0.8 ? 'warn' : 'ok'} title="Connections">{pg.connections.total} of {pg.connections.max} in use.</Fact>
         </>}
-        {o.disk && diskShare !== null && <Fact id="disk" tone={diskShare < 0.1 ? 'warn' : 'ok'} title="Disk">
+        {o.analytics.kind === 'postgres' && <Fact id="analytics" tone={!o.analytics.available || lostText(o.analytics) ? 'warn' : 'ok'} title="Analytics database">
+          {o.analytics.available ? 'Answers.' : <>Stopped answering <TimeAgo date={o.analytics.since!} />: {o.analytics.problem?.message}. The content is not affected. {count(o.analytics.waiting.requests)} requests wait in memory.{o.analytics.problem?.hint ? ` ${o.analytics.problem.hint}.` : ''}</>}
+          {lostText(o.analytics) && <> {lostText(o.analytics)}</>}
+        </Fact>}
+        {o.disk && diskShare !== null && <Fact id="disk"  tone={diskShare < 0.1 ? 'warn' : 'ok'} title="Disk">
           {formatBytes(o.disk.freeBytes)} free of {formatBytes(o.disk.totalBytes)} ({percent(diskShare)}).
         </Fact>}
         <Fact id="backup" tone={!o.backups.lastServerBackup ? 'warn' : o.backups.lastServerBackup.status === 'ok' ? 'ok' : 'fail'} title="Last server backup">

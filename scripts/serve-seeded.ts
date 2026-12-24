@@ -50,7 +50,7 @@ const { loadConfig } = await import('../src/config.ts')
 if (!values['keep-data']) {
   const cfg = loadConfig()
   if (cfg.databaseUrl && cfg.databaseSchema?.includes('*')) {
-    const { databaseSchemaFor } = await import('../src/store/backends.ts')
+    const { databaseSchemaFor } = await import('../src/store/schema-name.ts')
     const { PgDatabase } = await import('../src/store/postgres/db.ts')
     const db = new PgDatabase(cfg.databaseUrl)
     try { db.exec(`DROP SCHEMA IF EXISTS "${databaseSchemaFor(cfg)!.replace(/"/g, '""')}" CASCADE`) } finally { db.close() }

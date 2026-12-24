@@ -10,6 +10,7 @@ import { VERSION } from '../../version.ts'
 import { transformPoolStats } from '../../media/media.ts'
 import { cacheStatus, invalidateProject, purger } from '../../cache/index.ts'
 import type { Http, Helpers } from './shared.ts'
+import { analyticsStatus } from '../../store/backends.ts'
 import { readCache } from '../../store/read-cache.ts' // WS-X
 import type { PgDatabase } from '../../store/postgres/db.ts'
 
@@ -41,6 +42,7 @@ export function registerCache(http: Http, app: App, h: Helpers) {
       // WS-X: the database behind hosted mode and the admin read cache (src/store/read-cache.ts). On Postgres every
       // round trip blocks the event loop: roundTrips and waitMs are the numbers to watch with a remote database.
       database: databaseMetrics(app),
+      analytics: analyticsMetrics(app),
     }
     c.header('Cache-Control', 'no-store')
     if (c.req.query('format') !== 'prometheus') return c.json(m)
@@ -72,6 +74,10 @@ export function registerCache(http: Http, app: App, h: Helpers) {
       g('database_deferred_statements_total', 'Postgres write-behind statements', d.postgres.deferred, 'counter')
       g('database_wait_seconds_total', 'Time the event loop waited for Postgres', d.postgres.waitMs / 1000, 'counter')
     }
+    g('analytics_available', 'Whether the analytics database answers (1 or 0)', Number(m.analytics.available))
+    g('analytics_waiting_requests', 'Counted requests that are not stored yet', m.analytics.waiting.requests)
+    g('analytics_lost_requests_total', 'Requests missing in the analytics because there was no memory left to keep them', m.analytics.lost.requests, 'counter')
+    g('analytics_lost_log_rows_total', 'Rows missing in the request log because there was no memory left to keep them', m.analytics.lost.logRows, 'counter')
     return c.text(lines.join('\n') + '\n', 200, { 'content-type': 'text/plain; version=0.0.4' })
   })
 
@@ -92,6 +98,12 @@ export function registerCache(http: Http, app: App, h: Helpers) {
     app.activity.record({ action: 'cache.invalidated', projectId: project.id, dataset: b.dataset ?? null, actor: a, target: { type: 'project', id: project.id }, details: { ...(b.dataset ? { dataset: b.dataset } : { all: true }), purgeCdn: !!b.purgeCdn } })
     return c.json(r)
   })
+}
+
+/** TES-995: is the analytics database there, and what is missing (no address: a scraper reads this). */
+function analyticsMetrics(app: App) {
+  const { kind, available, waiting, lost } = analyticsStatus(app)
+  return { kind, available, waiting, lost }
 }
 
 /** WS-X: database counters for /v1/instance/metrics. */

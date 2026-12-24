@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-08
+updated: 2026-12-24
 ---
 
 # Hosting platforms
@@ -195,9 +195,11 @@ Some platforms have no persistent disk, or only on paid plans. Their file system
 - **S3-compatible storage** holds the uploaded media. Use the platform's object storage, or Cloudflare R2, AWS S3 or another provider ([Examples by provider](../storage.md#examples-by-provider)).
 - **`SEPARE_SECRET_KEY`** must be set. Without it, each deploy generates a new key, and stored credentials stop opening.
 
-Set both URLs before the first start. Moving an existing instance later works too ([Moving an existing instance](../storage.md#moving-an-existing-instance)).
+Analytics can be in the same Postgres: set `SEPARE_ANALYTICS_DATABASE_URL=main` ([Keep the analytics in Postgres](../analytics.md#keep-the-analytics-in-postgres)).
 
-Everything else in `/data` is lost at every deploy: analytics, the activity archive, the caches and server backups on the disk target. Add a remote backup target for snapshots and server backups ([Targets](../server-backups.md#targets)). The full layout: [Data directory layout](../../reference/configuration.md#data-directory-layout).
+Set the URLs before the first start. Moving an existing instance later works too ([Moving an existing instance](../storage.md#moving-an-existing-instance)).
+
+Everything else in `/data` is lost at every deploy: analytics that are not in Postgres, the activity archive, the caches and server backups on the disk target. Add a remote backup target for snapshots and server backups ([Targets](../server-backups.md#targets)). The full layout: [Data directory layout](../../reference/configuration.md#data-directory-layout).
 
 A restore from the Studio writes a marker into `/data` and restarts. Without a disk, that marker can be gone after the restart. Restore the database with the provider's tools instead.
 

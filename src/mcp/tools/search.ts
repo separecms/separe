@@ -57,7 +57,9 @@ function knowledgeSearch(tc: ToolContext, ctx: Ctx, a: Record<string, unknown>) 
 
 /**
  * TES-453: private types this credential was not granted (they never show in its results), named in the hint of an
- * empty answer, so an agent asks for the grant instead of concluding the knowledge base is empty.
+ * empty answer, so an agent asks for the grant instead of concluding the knowledge base is empty. TES-972: the hint also ends
+ * the search (runs spent up to 12 calls looking for the pages with other tools), and an agent of the project is told where
+ * its own reads are set, which is not among the tokens.
  */
 export function ungrantedHint(app: App, project: Project, access: Access, only?: string[]): Record<string, string> {
   if (!limitsReads(access)) return {}
@@ -65,8 +67,10 @@ export function ungrantedHint(app: App, project: Project, access: Access, only?:
   const names = [...privateTypes(schema)].filter((t) => !app.content.canReadType({ access, project }, t, 'private') && (!only?.length || only.includes(t)) && scopeReads(access, t))
   // TES-865: form types need the permission content:private-fields, whatever the type scope says.
   const forms = readsSubmissions(access) ? [] : names.filter((t) => privacyOf(schema).forms.has(t))
-  return names.length ? { hint: `${names.join(', ')} ${names.length === 1 ? 'is a private type' : 'are private types'} this credential may not read, so ${names.length === 1 ? 'its' : 'their'} pages never show. ` +
-    'Ask a project admin to grant it: project tokens under Settings › API › Tokens (types.read), OAuth connections under Settings › API › Connections, personal agent tokens under Account › Connections (Read private data).' +
+  const agent = access.principal.kind === 'token' && !!access.principal.token.agentId
+  return names.length ? { hint: `${names.join(', ')} ${names.length === 1 ? 'is a private type' : 'are private types'} this credential may not read, so ${names.length === 1 ? 'its' : 'their'} pages never show, with any tool. ` +
+    'Go on without them, do not search again, and say in your answer what you could not read. ' +
+    (agent ? 'A project admin grants it in this agent\'s settings (Reads types).' : 'Ask a project admin to grant it: project tokens under Settings › API › Tokens (types.read), OAuth connections under Settings › API › Connections, personal agent tokens under Account › Connections (Read private data).') +
     (forms.length ? ` ${forms.join(', ')} ${forms.length === 1 ? 'is a form' : 'are forms'}: submissions also need the permission content:private-fields (a role other than viewer, or a custom role or token that grants it).` : '') } : {}
 }
 

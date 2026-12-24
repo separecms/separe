@@ -8,7 +8,7 @@ import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSy
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { migrateSideDb, sideDir, sideSteps, sideVersion } from '../src/store/side-migrations.ts'
-import { AnalyticsStore } from '../src/analytics/store.ts'
+import { AnalyticsStore } from '../src/analytics/sqlite/store.ts'
 import { SharedState } from '../src/firewall/shared.ts'
 import { SepareError } from '../src/lib/errors.ts'
 
@@ -43,7 +43,7 @@ test('TES-555 analytics.db of 0.102.0 is upgraded in place, rows kept, and match
     legacy(old, 'analytics', "INSERT INTO meta (k, v) VALUES ('secret', 's3cret'); INSERT INTO requests (ts, project, method, route, grp, status, ms, principal) VALUES (1, 'p1', 'GET', '/x', 'api', 200, 1.5, 'anon');")
     const a = new AnalyticsStore(old)
     assert.equal(sideVersion(a.db), sideSteps(sideDir('analytics')).at(-1)!.level)
-    assert.equal(a.getMeta('secret'), 's3cret')
+    assert.equal(a.mark('secret'), 's3cret')
     assert.equal((a.db.prepare('SELECT COUNT(*) AS n FROM requests').get() as { n: number }).n, 1)
     a.close()
     new AnalyticsStore(fresh).close()

@@ -22,6 +22,7 @@ How to run the CLI, the options every command takes, the targets and the overvie
 - [cors](#cors)
 - [firewall](#firewall)
 - [embeds](#embeds)
+- [analytics](#separe-server-analytics)
 
 ## init
 
@@ -88,6 +89,7 @@ Options:
 
 - **`--with <list>`**: `postgres`, `s3`, and the deployment files `docker`, `caddy`, `nginx` and `systemd`.
 - **`--database-url`**, **`--database-schema`**: Postgres. Implies `postgres`. With `docker` and no URL, Postgres runs in Docker Compose.
+- **`--analytics`**: where the [analytics](../../self-hosting/analytics.md#keep-the-analytics-in-postgres) are stored. `sqlite` (default), `main` (the Postgres of the content), or `postgres` with the URL in `SEPARE_ANALYTICS_DATABASE_URL`.
 - **`--s3-url <url>`**: `SEPARE_S3_URL`, such as `s3://KEY:SECRET@host/bucket?region=…&prefix=…&pathStyle=1`. Implies `s3`.
 - **`--domain <host>`**: the host name for TLS in the Caddyfile and `nginx.conf`.
 
@@ -627,7 +629,7 @@ npx separe-server instance move --to s3
 - It runs in one transaction, in foreign-key order. The row count of every table is verified before it commits.
 - The target must be empty (`target_not_empty`).
 - `--dry-run`: count only. The SQLite file is opened read-only.
-- Afterwards, set `SEPARE_DATABASE_URL` (and `SEPARE_DATABASE_SCHEMA`) and start Separe. Analytics and the firewall's shared state stay in SQLite files in `SEPARE_DATA_DIR`.
+- Afterwards, set `SEPARE_DATABASE_URL` (and `SEPARE_DATABASE_SCHEMA`) and start Separe. The analytics stay where they are; [`separe-server analytics setup`](#separe-server-analytics) moves them. The firewall's shared state stays in an SQLite file in `SEPARE_DATA_DIR`.
 
 **`--to s3`**: the local media directory moves to the bucket of `SEPARE_S3_URL`.
 
@@ -908,3 +910,34 @@ npx separe-server embeds refresh --project 7cr5wa0e --dataset production --older
 It prints the JSON result (`refreshed`, `failed`, `skipped`, `remaining`) and exits `1` when an embed could not be resolved.
 
 Agents and scripts use `POST /v1/projects/:pid/embeds/refresh` (agents through `call_api`).
+
+## separe-server analytics
+
+Where the [analytics](../../self-hosting/analytics.md#keep-the-analytics-in-postgres) of this server are stored, and the move between SQLite and Postgres. It works on this machine's data and `.env`.
+
+```bash
+npx separe-server analytics status
+npx separe-server analytics setup --to main --dry-run
+npx separe-server analytics setup --to main
+npx separe-server analytics setup --to postgres
+npx separe-server analytics setup --to sqlite
+```
+
+- **`status`**: the database, its size and rows, the last stored request, and whether it answers. Exits `1` when it does not.
+- **`setup --to <where>`**: checks the target, creates what is missing, copies the counts and statistics, and writes `SEPARE_ANALYTICS_DATABASE_URL` into `.env`. Restart the server afterwards.
+  - **`sqlite`**: `analytics.db` in the data directory.
+  - **`main`**: the Postgres of the content (`SEPARE_DATABASE_URL`), in a schema of its own.
+  - **`postgres`**: another Postgres. The URL comes from `SEPARE_ANALYTICS_DATABASE_URL` in the environment, or the command asks for it.
+  - **`postgres://…`**: the same with the URL on the command line, where the shell keeps it in its history.
+
+Options of `setup`:
+
+- `--schema <name>`: the schema of the tables. Default `separe_analytics`.
+- `--no-history`: copy nothing; the analytics start empty.
+- `--dry-run`: the checks and the plan. Changes nothing.
+- `--yes`: replace numbers in the target, or take over the schema of another instance, without the question ([Confirmations](../cli.md#confirmations)).
+- `--json`: the plan or the result. Never a password.
+
+When the command cannot write `.env` (a container, or a variable that the platform sets), it prints the line to set.
+
+Errors: `analytics_unavailable`, `analytics_setup_refused`, `analytics_database_url_invalid`, `analytics_database_schema_invalid` ([Error codes](../http-api/error-codes/operations.md#analytics-database-error-codes)).

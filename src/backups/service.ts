@@ -24,6 +24,7 @@ import { parseSchedule, applyRetention, checkRetention } from '../dataops/retent
 import { DataOpsStore } from '../dataops/store.ts'
 import { S3BlobStorage } from '../media/s3-blobs.ts'
 import { ArchiveWriter, readServerArchive, archiveIsEncrypted, archiveFileName, type ServerManifest } from './archive.ts'
+import { analyticsPlace } from '../analytics/target.ts'
 import { copySqlite, dumpPostgres, sqliteProblem, sqliteTables } from './database.ts'
 import { resolveCompression, checkPassphrase, zstdAvailable, type CompressionChoice } from './codec.ts'
 import { RunStore, historyPaging, type RunRow, type HistoryQuery, type RunStatus, type RunKind } from './store.ts'
@@ -430,7 +431,9 @@ export class ServerBackups {
       // 1. Databases: consistent online copies.
       this.#step({ phase: 'databases', message: 'Copying the databases' })
       const home = this.homeDir
-      const dbFiles = this.app.database === 'postgres' ? ['analytics.db', 'firewall-shared.db'] : ['separe.db', 'analytics.db', 'firewall-shared.db']
+      // TES-995: analytics in Postgres are not in the archive (docs/self-hosting/server-backups.md): a file of the time before is not theirs.
+      const analytics = analyticsPlace(this.app.config).engine
+      const dbFiles = [...(this.app.database === 'postgres' ? [] : ['separe.db']), ...(analytics === 'sqlite' ? ['analytics.db'] : []), 'firewall-shared.db']
       if (this.app.database === 'postgres') {
         const tmp = join(work, 'db', 'postgres.sqlite')
         mkdirSync(join(work, 'db'), { recursive: true })
@@ -496,7 +499,7 @@ export class ServerBackups {
       this.#step({ phase: 'archive', message: 'Writing the manifest' })
       const result = await writer.finish({
         id: run.id, createdAt: run.startedAt, finishedAt: nowIso(), separeVersion: VERSION,
-        database: this.app.database === 'postgres' ? 'postgres' : 'sqlite', media, secretKey,
+        database: this.app.database === 'postgres' ? 'postgres' : 'sqlite', analytics, media, secretKey,
       })
       writer = null
       // 4. Targets.
@@ -530,7 +533,7 @@ export class ServerBackups {
         status: 'ok', bytes: result.bytes, originalBytes: result.manifest.totals.size, media: media.included,
         error: failedTargets.length ? `Not stored on ${failedTargets.map((t) => t.name).join(', ')}: ${failedTargets[0].error}` : null,
         hint: failedTargets.length ? 'Test those targets in Server admin › Backups › Settings' : null,
-        details: { file, sha256: result.sha256, targets, encrypted, secretKey, compression: result.manifest.compression, databases, mediaInfo: media, entries: result.manifest.totals.files, database: result.manifest.database, separeVersion: VERSION, progress: null },
+        details: { file, sha256: result.sha256, targets, encrypted, secretKey, compression: result.manifest.compression, databases, mediaInfo: media, entries: result.manifest.totals.files, database: result.manifest.database, analytics, separeVersion: VERSION, progress: null },
       })
       // 5. Retention.
       this.#step({ phase: 'prune', message: 'Applying retention' })
@@ -707,7 +710,7 @@ export class ServerBackups {
         passphrase: { set: !!this.passphraseSource(s), source: this.passphraseSource(s), readable: s.encrypt ? !!this.passphrase(s) : null },
       },
       environment: {
-        backupDir: this.backupDir, database: this.app.database, media: this.app.blobs instanceof S3BlobStorage ? 's3' : 'local',
+        backupDir: this.backupDir, database: this.app.database, analytics: analyticsPlace(this.app.config).engine, media: this.app.blobs instanceof S3BlobStorage ? 's3' : 'local',
         ...this.#s3Environment(s),
         zstd: zstdAvailable(), compressionInUse: resolveCompression(s.compression), secretKeyIncluded: s.encrypt && s.includeSecretKey && !!secretKeyMaterial(),
       },

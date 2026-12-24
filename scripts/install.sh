@@ -53,6 +53,9 @@ Options:
   --version <vX.Y.Z>    Install or upgrade to this release instead of the latest
   --with storage        Also run Postgres and an S3-compatible server (new installs only)
   --with postgres       Also run Postgres; media stay on the server's disk (new installs only)
+  --analytics <where>   Where the analytics are stored (new installs only): sqlite, a file on the server's disk (default);
+                        main, the Postgres of --with; or postgres, another one: its URL is in the environment
+                        variable SEPARE_ANALYTICS_DATABASE_URL, so it does not end up in the shell history
   --with updater        Add the updater: Update in Server admin › Updates (new installs and upgrades; servers only)
   --behind-proxy        Run behind the web server of this server (no Caddy of Separe's own; needs --domain)
   --port <number>       With --local or --behind-proxy: Separe's port on 127.0.0.1 (default 4400, or the next free one)
@@ -128,7 +131,7 @@ init_settings() {
 
   LATEST_TAG=""
   SERVER_DIR="/opt/separe"
-  DOMAIN="" EMAIL="" VERSION="" SOURCE="" INSTALL_DIR="" WITH_STORAGE=0 WITH_POSTGRES=0 WITH_UPDATER=0 FIREWALL=0 IP_ARG=""
+  DOMAIN="" EMAIL="" VERSION="" SOURCE="" INSTALL_DIR="" WITH_STORAGE=0 WITH_POSTGRES=0 WITH_UPDATER=0 FIREWALL=0 IP_ARG="" ANALYTICS="" ANALYTICS_URL=""
   SKIP_DNS=0 ASSUME_YES=0 DRY_RUN=0 INTERACTIVE=0 JSON=0 STAGING_CA=0 REQUIRE_HTTPS=0 WAIT_MINUTES=0 ACTION="install"
   EXISTING=0 CURRENT_VERSION="" TARGET_VERSION="" HOST_PORT=4400 PROFILES="tls" ENV_URL=""
   NEED_DOCKER=1 NEED_SWAP=0 PREFLIGHT_FAILED=0 STAGING="" STEP=0 STEPS=0
@@ -292,7 +295,7 @@ parse_args() {
       --*=*) value="${arg#*=}"; arg="${arg%%=*}" ;;
     esac
     case "$arg" in
-      --domain | --email | --version | --source | --dir | --with | --ip | --wait | --port | --build-timeout)
+      --domain | --email | --version | --source | --dir | --with | --ip | --wait | --port | --build-timeout | --analytics)
         if [[ -z "$value" ]]; then
           [[ $# -ge 2 && "$2" != --* ]] || usage_error "$arg needs a value."
           value="$2"; shift
@@ -308,6 +311,7 @@ parse_args() {
       --wait) WAIT_MINUTES="$value" ;;
       --build-timeout) BUILD_TIMEOUT_MINUTES="$value" ;;
       --port) PORT_ARG="$value" ;;
+      --analytics) ANALYTICS="$value" ;;
       --behind-proxy) BEHIND_PROXY=1 ;;
       --local) LOCAL_ARG=1 ;;
       --server) SERVER_ARG=1 ;;
@@ -352,7 +356,7 @@ parse_args() {
   fi
   BUILD_TIMEOUT_MINUTES="$((10#$BUILD_TIMEOUT_MINUTES))"
   if [[ -n "$IP_ARG" ]] && ! valid_ip4 "$IP_ARG"; then usage_error "--ip must be an IPv4 address (got: $IP_ARG)."; fi
-  if [[ $ACTION != install && ( -n "$DOMAIN" || -n "$VERSION" || -n "$SOURCE" || $WITH_STORAGE == 1 || $WITH_POSTGRES == 1 || $WITH_UPDATER == 1 || $BEHIND_PROXY == 1 || -n "$PORT_ARG" ) ]]; then
+  if [[ $ACTION != install && ( -n "$DOMAIN" || -n "$VERSION" || -n "$SOURCE" || $WITH_STORAGE == 1 || $WITH_POSTGRES == 1 || $WITH_UPDATER == 1 || $BEHIND_PROXY == 1 || -n "$PORT_ARG" || -n "$ANALYTICS" ) ]]; then
     usage_error "--$ACTION takes only --dir, --local, --server, --yes, --json and --dry-run."
   fi
   [[ $LOCAL_ARG == 0 || $SERVER_ARG == 0 ]] || usage_error "Use --local or --server, not both."
@@ -373,7 +377,24 @@ parse_args() {
     fi
     PORT_ARG="$((10#$PORT_ARG))"
   fi
+  parse_analytics
   return 0
+}
+
+parse_analytics() { # --analytics: where the analytics are stored; the URL of another Postgres comes from the environment
+  local url="${SEPARE_ANALYTICS_DATABASE_URL:-}" valid="^postgres(ql)?://[^[:space:]'\"]+$" loopback='@(localhost|127\.0\.0\.1)[:/]'
+  case "$ANALYTICS" in
+    "" | sqlite) ANALYTICS_URL="" ;;
+    main)
+      [[ $WITH_STORAGE == 1 || $WITH_POSTGRES == 1 ]] || usage_error "--analytics main stores the analytics in the Postgres of the content: add --with postgres."
+      ANALYTICS_URL=main ;;
+    postgres | postgres://* | postgresql://*)
+      [[ "$ANALYTICS" == postgres ]] && ANALYTICS="$url"
+      [[ "$ANALYTICS" =~ $valid ]] || usage_error "--analytics postgres needs a postgres:// URL in SEPARE_ANALYTICS_DATABASE_URL."
+      [[ ! "$ANALYTICS" =~ $loopback ]] || usage_error "The URL of the analytics points at localhost, which inside the container is the container itself. Use a host name, or --analytics main."
+      ANALYTICS_URL="$ANALYTICS"; ANALYTICS=postgres ;;
+    *) usage_error "--analytics must be sqlite, main or postgres." ;;
+  esac
 }
 
 port_needs_mode() { usage_error "--port goes with --local or --behind-proxy (Separe's own Caddy reaches it on any port)."; }
@@ -746,6 +767,7 @@ read_existing() {
     if [[ $WITH_STORAGE == 1 || $WITH_POSTGRES == 1 ]] && [[ ",$PROFILES," != *",storage,"* && ",$PROFILES," != *",postgres,"* ]]; then
       warn "--with is ignored: .env exists and is kept. Moving to Postgres: docs/self-hosting/storage.md"
     fi
+    if [[ -n "$ANALYTICS" ]]; then warn "--analytics is ignored: .env exists and is kept. Moving the analytics: docs/self-hosting/analytics.md"; fi
     return 0
   fi
   if [[ $LOCAL_ARG == 1 ]]; then warn "--local is ignored: $INSTALL_DIR is a server install (.env), and .env is kept."; fi
@@ -781,6 +803,7 @@ read_existing() {
   elif [[ $WITH_POSTGRES == 1 && ",$PROFILES," != *",postgres,"* && ",$PROFILES," != *",storage,"* ]]; then
     warn "--with postgres is ignored: .env exists and is kept. Moving to Postgres: docs/self-hosting/storage.md"
   fi
+  if [[ -n "$ANALYTICS" ]]; then warn "--analytics is ignored: .env exists and is kept. Moving the analytics: docs/self-hosting/analytics.md"; fi
   return 0
 }
 
@@ -1761,6 +1784,10 @@ dry_storage_lines() { # the storage lines of .env in a dry run
     info "    SEPARE_POSTGRES_PASSWORD=<generated>"
     info "    SEPARE_DATABASE_URL=postgres://separe:…@postgres:5432/separe"
   fi
+  # Never the URL of the analytics: it has a password.
+  if [[ "$ANALYTICS_URL" == main ]]; then info "    SEPARE_ANALYTICS_DATABASE_URL=main"
+  elif [[ -n "$ANALYTICS_URL" ]]; then info "    SEPARE_ANALYTICS_DATABASE_URL=postgres://…"; fi
+  return 0
 }
 dry_names_lines() { # COMPOSE_PROJECT_NAME and SEPARE_IMAGE, when the environment set other names
   if [[ "$PROJECT" != separe || "$IMAGE" != separe:local ]]; then info "    COMPOSE_PROJECT_NAME=$PROJECT"; info "    SEPARE_IMAGE=$IMAGE"; fi
@@ -2181,6 +2208,11 @@ prepare_env() {
         echo "# Postgres (the postgres profile); media stay in the data volume: docs/self-hosting/storage.md"
         echo "SEPARE_POSTGRES_PASSWORD=$pg"
         echo "SEPARE_DATABASE_URL=postgres://separe:$pg@postgres:5432/separe"
+      fi
+      if [[ -n "$ANALYTICS_URL" ]]; then
+        echo
+        echo "# Where the analytics are stored (main: the same Postgres, a schema of its own): docs/self-hosting/analytics.md"
+        echo "SEPARE_ANALYTICS_DATABASE_URL='$ANALYTICS_URL'"
       fi
       echo
       echo "# More options (email, media CDN, modules, AI): .env.example"
