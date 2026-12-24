@@ -334,6 +334,13 @@ export function assertWriteScopeAvailable(scope: WriteScope | null, permissions:
   }
 }
 
+/** 422 `invalid_write_filter`: identity() in the limit of a credential nobody is behind (a project token, an AI agent) matches nothing. */
+export function assertNoIdentity(scope: WriteScope | null, holder: string): void {
+  if (!scope?.filter || !compileWriteFilter(scope.filter).usesIdentity) return
+  throw new SepareError(422, 'invalid_write_filter', `identity() is nobody for ${holder}, so this limit would allow no change`, {
+    hint: 'Name the person or the value, for example owner.id == "usr_…", or use a role or a personal agent token: there identity() is the person' })
+}
+
 export interface ReportedWriteScope extends WriteScope { /** Who identity() is, when the filter asks. */ identity?: { id: string; name: string | null }; /** The stored limit cannot be read: nothing may be written until somebody sets it again. */ unreadable?: true }
 /** Write scopes as callers read them. Every one in the list applies; an empty list is no limit. */
 export const reportedWriteScopesOf = (scopes: readonly BoundWriteScope[], nameOf?: (id: string) => string | null | undefined): ReportedWriteScope[] =>

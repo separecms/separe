@@ -9,6 +9,7 @@ import { asAssistant, runApprovedBy, isPerson } from '../provenance.ts' // TES-5
 import { randomUUID } from 'node:crypto'
 import type { App } from '../../server/context.ts'
 import type { Ctx } from '../../content/service.ts'
+import { writeLimitPrompt } from '../../content/write-scope.ts' // TES-583
 import type { Access, Principal } from '../../auth/permissions.ts'
 import type { AgentTag, User } from '../../store/types.ts'
 import type { ChatMessage, ChatResult, LlmProvider, SystemSegment } from '../provider.ts'
@@ -477,7 +478,7 @@ export class AssistantService {
     const own = surfaceTools(this.app, ctx.project, ctx.access, 'assistant').filter((t) => can(ctx.access, (t.perm ?? 'content:read') as never, ctx.ds.name))
     const base = { app: this.app, project: ctx.project, surface: 'assistant' as const, dataset: ctx.ds.name, agent, catalog: true,
       model: { text: `Content model (compact):\n${schemaSummary(this.app, ctx)}`, version: String(this.app.schemas.get(ctx.project.id).version ?? '') },
-      task: { type: doc?.type ?? null, locale: ctx.project.settings.i18n.defaultLanguage }, location: location ?? null, document: doc, run: run ?? null, now, user: promptUser(ctx.access), persona } // TES-551 (M4): the person's preferences; TES-777: the persona
+      task: { type: doc?.type ?? null, locale: ctx.project.settings.i18n.defaultLanguage }, location: location ?? null, document: doc, run: run ?? null, now, user: promptUser(ctx.access), persona, limit: writeLimitPrompt(this.app.content, ctx) } // TES-551 (M4): the person's preferences; TES-777: the persona
     // The catalog decides whether read_instruction is offered, and the platform rules mention it.
     const probe = compile({ ...base, platform: { text: '' } })
     const hasCatalog = probe.segments.some((x) => x.id === 'catalog')

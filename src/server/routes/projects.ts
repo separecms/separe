@@ -15,7 +15,7 @@ import { analytics } from '../../analytics/index.ts' // WS-N
 import type { App } from '../context.ts'
 import type { SchemaIndex } from '../../schema/builtins.ts'
 import { SepareError, forbidden, notFound, badRequest } from '../../lib/errors.ts'
-import { assertWriteScopeAvailable, parseWriteScope } from '../../auth/write-scope.ts' // TES-583
+import { assertNoIdentity, assertWriteScopeAvailable, parseWriteScope } from '../../auth/write-scope.ts' // TES-583
 import { reportedScope, writeLimitOf, writeScopeWarnings } from '../../content/write-scope.ts'
 import { assertKnownTypes, assertTypesWithin, can, inDatasetScope, parseTypeScope, TOKEN_TYPES, inOrganizationScope, reachesProject } from '../../auth/permissions.ts'
 import type { Project, Webhook } from '../../store/types.ts'
@@ -314,6 +314,7 @@ export function registerProjects(http: Http, app: App, h: Helpers) {
     if (perms.includes('content:create')) types.write = checkCreateTypes(app, a.projectId, types.write)
     const writeScope = parseWriteScope(b.writeScope) // TES-583
     assertWriteScopeAvailable(writeScope, perms)
+    assertNoIdentity(writeScope, 'an API token')
     const typeNames = app.schemas.get(a.projectId).documentTypes().map((t) => t.name)
     assertKnownTypes(types, typeNames)
     assertTypesWithin(types, a, typeNames, privateTypes(app.schemas.get(a.projectId)))

@@ -3,7 +3,7 @@
 import type { Context } from 'hono'
 import type { App } from '../context.ts'
 import { assertKnownTypes, assertTypesWithin, cappedPermissions, inDatasetScope, isScopedAccess, parseTypeScope, TOKEN_TYPES, type Access } from '../../auth/permissions.ts'
-import { assertWriteScopeAvailable, parseWriteScope, type WriteScope } from '../../auth/write-scope.ts' // TES-583
+import { assertNoIdentity, assertWriteScopeAvailable, parseWriteScope, type WriteScope } from '../../auth/write-scope.ts' // TES-583
 import { writeScopeWarnings } from '../../content/write-scope.ts'
 import { SepareError, badRequest, notFound, unauthorized } from '../../lib/errors.ts'
 import { PERMISSIONS, type Permission, type TypeScope, type User } from '../../store/types.ts'
@@ -102,7 +102,7 @@ export function registerAgentAccess(http: Http, app: App, h: Helpers) {
     let writeScope: WriteScope | null | undefined
     if ('writeScope' in b) {
       writeScope = parseWriteScope(b.writeScope)
-      if (!svc.oauth.clientNameForToken(id)) assertWriteScopeAvailable(writeScope, token.permissions)
+      if (!svc.oauth.clientNameForToken(id)) { assertWriteScopeAvailable(writeScope, token.permissions); assertNoIdentity(writeScope, 'an API token') }
     }
     // 0.17: an agent setting the policy keeps at least its own approvals (no escalation).
     const policy = 'policy' in b ? withCreator(normalizePolicy(b.policy ?? null), callerPolicy(a)) : undefined

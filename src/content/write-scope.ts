@@ -403,7 +403,7 @@ export function documentWriteInfo(svc: ContentService, ctx: Ctx, id: string, v: 
  * The limits in words, for a sentence that starts with "You can change": `documents where Office is North, only the
  * fields Title and Body`. A filter that is more than plain conditions is shown as it is written.
  */
-export function describeWriteScopes(svc: ContentService, ctx: Ctx, scopes: readonly BoundWriteScope[], o: { you?: string | null } = {}): string {
+export function describeWriteScopes(svc: ContentService, ctx: Ctx, scopes: readonly BoundWriteScope[], o: { you?: string | null; /** Ids instead of titles and names, which are content (for a prompt). */ ids?: boolean } = {}): string {
   const schema = svc.schemas.get(ctx.project.id)
   const types = schema.documentTypes()
   const locale = ctx.project.settings.i18n?.defaultLanguage
@@ -411,9 +411,10 @@ export function describeWriteScopes(svc: ContentService, ctx: Ctx, scopes: reado
   const field = (name: string): string => SYSTEM_TITLES[name] ?? ((f) => (f ? fieldTitle(f) : name))(types.flatMap((t) => t.fields).find((f) => f.name === name))
   const raw = svc.store.load(ctx.ds)
   const word = (p: FieldPath, v: FilterValue, identity: string | null): string => {
-    if ('identity' in v) return identity && identity === o.you ? 'you' : identity ? svc.personName?.(ctx, identity) ?? 'the person' : 'the person'
+    if ('identity' in v) return identity && identity === o.you ? 'you' : identity ? o.ids ? identity : svc.personName?.(ctx, identity) ?? 'the person' : 'the person'
     if (typeof v.value === 'boolean') return v.value ? 'yes' : 'no'
     const x = String(v.value ?? 'empty')
+    if (o.ids) return p[0] === '_type' ? x : JSON.stringify(x)
     if (p[0] === '_type') return schema.get(x)?.title ?? x
     if (p[0] === '_sites') return sites.get(x) ?? x
     if (p.at(-1) === '_ref') { const d = raw.get(x) ?? raw.get(draftOf(x)); return d && svc.canRead(ctx, d) ? documentTitle(schema.get(d._type), d, locale) || x : x }
@@ -444,6 +445,10 @@ export function describeWriteScopes(svc: ContentService, ctx: Ctx, scopes: reado
   return [filters.length ? `documents where ${filters.join(', and ')}` : '', fields ?? '', languages ?? ''].filter(Boolean).join(', ')
 }
 const SYSTEM_TITLES: Record<string, string> = { _type: 'the type', _sites: 'Website', _lang: 'Language', _id: 'the document ID', _translationOf: 'the source document', _template: 'Template', _visibility: 'Visibility', _createdAt: 'the creation date' }
+
+/** What the system prompt of an AI agent (or the assistant of a limited person) says about its limit; null without one. */
+export const writeLimitPrompt = (svc: ContentService, ctx: Ctx): string | null => (!hasWriteScope(ctx.access) ? null
+  : `What you may change (set by the admins; you still read everything your role reads): ${describeWriteScopes(svc, ctx, ctx.access.writeScopes, { you: personOf(ctx.access), ids: true })}. Any other change is refused, so do not try it: leave it as it is and say what somebody else should change.`)
 
 // ---------------------------------------------------------------- for the people who set a limit
 /** `writeLimit`, the limit of a role or a token in words, next to it in a list; `identity()` is "the person". */

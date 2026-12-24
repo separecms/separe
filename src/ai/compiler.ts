@@ -37,7 +37,7 @@ import { personaText, type Persona } from './personas.ts'
 import { WRITING_STYLE, WRITING_STYLE_SURFACES, WRITING_STYLE_TEXT, WRITING_STYLE_TITLE, WRITING_STYLE_VERSION, writingStyle } from './writing-style.ts' // TES-944
 import { noteUse, userPreferences } from './memory.ts' // TES-551 (M4): the user segment, lastUsedAt
 
-export type SegmentId = 'platform' | 'style' | 'locked' | 'agent' | 'inherited' | 'catalog' | 'model' | 'persona' | 'user'
+export type SegmentId = 'platform' | 'style' | 'locked' | 'agent' | 'inherited' | 'catalog' | 'model' | 'persona' | 'limit' | 'user'
 export type ContextId = 'auto' | 'location' | 'document' | 'run' | 'now'
 export interface PromptSource {
   level: 'platform' | 'plugin' | InstructionLevel | 'schema' | 'location' | 'document' | 'run' | 'clock' | 'persona'
@@ -105,7 +105,10 @@ export interface CompileInput {
    */
   user?: string | null
   /** TES-777: the assistant's persona: its guidance becomes the `persona` segment, and instructions with appliesTo.personas follow it. */
-  persona?: Persona | null  /**
+  persona?: Persona | null
+  /** TES-583: what the caller may change, when their changes are limited (writeLimitPrompt in src/content/write-scope.ts). */
+  limit?: string | null
+  /**
    * TES-772: a replay with other instructions: the body of the agent's own instruction with this slug for this one
    * request (it is added when the agent has none). Nothing is stored.
    */
@@ -185,6 +188,7 @@ export function compile(i: CompileInput): CompiledPrompt {
   if (i.model) segments.push(measure({ id: 'model', title: 'Content model', text: i.model.text, cache: 'stable', sources: [{ level: 'schema', id: i.project?.id ?? null, version: i.model.version }] }))
   const persona = i.persona ? personaText(i.persona) : ''
   if (persona) segments.push(measure({ id: 'persona', title: `Persona: ${i.persona!.name}`, text: persona, cache: 'stable', sources: [{ level: 'persona', id: i.persona!.id, title: i.persona!.name }] }))
+  if (i.limit) segments.push(measure({ id: 'limit', title: 'What it may change', text: i.limit, cache: 'session', sources: [{ level: 'platform', id: 'write-limit', title: 'Write limit' }] }))
   // TES-551 (M4): the person's preferences, last and session-cached (another person's prompt shares everything before it).
   const prefs = i.user && i.instructions !== 'none' ? userPreferences(i.app, i.user, i.surface) : []
   if (prefs.length) segments.push(measure({ id: 'user', title: 'Your preferences', text: block(USER_HEADING, prefs), cache: 'session', sources: prefs.map(sourceOf) }))

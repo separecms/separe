@@ -18,6 +18,8 @@ import type { App } from '../server/context.ts'
 import type { Access } from '../auth/permissions.ts'
 import type { ApiToken, Permission, TypeScope } from '../store/types.ts'
 import { can, inDatasetScope, normalizeTypes, principalKey, resolveAccess, scopeWithin, tokenRolePermissions, assertKnownTypes, assertCan } from '../auth/permissions.ts'
+import { assertNoIdentity, joinWriteScopes, parseWriteScope, writeScopeJson, writeScopesWithin } from '../auth/write-scope.ts' // TES-583
+import { writeLimitOf, writeScopeWarnings } from '../content/write-scope.ts'
 import { SepareError } from '../lib/errors.ts'
 import { newId, nowIso } from '../lib/ids.ts'
 import { isObj } from '../lib/json.ts'
@@ -151,14 +153,18 @@ export function beyond(app: App, projectId: string, inner: Access, outer: Access
     if (where.length) out.push(`${p} on ${where.join(', ')}`)
   }
   const schema = app.schemas.get(projectId)
-  if (!scopeWithin(inner, outer, schema.documentTypes().map((t) => t.name), privateTypes(schema))) out.push('document types')
+  if (!writeScopesWithin(inner.writeScopes, outer.writeScopes)) out.push('changes without a write limit') // TES-583
+  if (!scopeWithin({ ...inner, writeScopes: outer.writeScopes }, outer, schema.documentTypes().map((t) => t.name), privateTypes(schema))) out.push('document types')
   return [...new Set(out)]
 }
+
+/** TES-583: `inner`, whose changes also stay inside the write scopes of `outer` (whoever started its run, the agent above it). */
+export const heldTo = (inner: Access, outer: Pick<Access, 'writeScopes'>): Access => ({ ...inner, writeScopes: joinWriteScopes(inner.writeScopes, outer.writeScopes) })
 
 /** The access a credential with this role and scope would have (for the checks before it exists, and src/ai/abilities.ts). */
 export function wouldHave(app: App, projectId: string, role: AgentRole, scope: AgentProfile['scope']): Access {
   const token = { id: 'tok_agent_check', projectId, label: 'check', prefix: '', role, permissions: tokenRolePermissions(role), datasets: scope.datasets ?? null,
-    createdBy: null, createdAt: nowIso(), lastUsedAt: null, types: scopeTypes(scope) } as ApiToken
+    createdBy: null, createdAt: nowIso(), lastUsedAt: null, types: scopeTypes(scope), writeScope: scope.writeScope ?? null } as ApiToken
   return resolveAccess({ kind: 'token', token }, projectId, () => undefined)
 }
 const scopeTypes = (scope: AgentProfile['scope']): TypeScope => normalizeTypes({ read: scope.types?.read ?? ['*'], write: scope.types?.write ?? null })
@@ -253,9 +259,9 @@ export function validate(app: App, access: Access, b: Record<string, unknown>, p
   // scope
   let scope = prev?.scope ?? {}
   if (has('scope')) {
-    if (!isObj(b.scope)) throw bad('scope', 'must be { datasets?, types? }', 'For example { "datasets": ["production"], "types": { "read": ["*"], "write": ["post"] } }')
-    const extra = Object.keys(b.scope).filter((k) => !['datasets', 'types'].includes(k))
-    if (extra.length) throw bad(`scope.${extra[0]}`, 'unknown field (datasets, types)')
+    if (!isObj(b.scope)) throw bad('scope', 'must be { datasets?, types?, writeScope? }', 'For example { "datasets": ["production"], "types": { "read": ["*"], "write": ["post"] } }')
+    const extra = Object.keys(b.scope).filter((k) => !['datasets', 'types', 'writeScope'].includes(k))
+    if (extra.length) throw bad(`scope.${extra[0]}`, 'unknown field (datasets, types, writeScope)')
     const datasets = b.scope.datasets === undefined || b.scope.datasets === null ? null : b.scope.datasets
     if (datasets !== null) {
       if (!Array.isArray(datasets) || !datasets.length || datasets.some((d) => typeof d !== 'string')) throw bad('scope.datasets', 'must be null (every dataset) or a list of dataset names')
@@ -270,7 +276,9 @@ export function validate(app: App, access: Access, b: Record<string, unknown>, p
       assertKnownTypes(t, app.schemas.get(access.projectId).documentTypes().map((x) => x.name))
       types = { read: t.read ?? undefined, write: t.write ?? undefined }
     }
-    scope = { ...(datasets ? { datasets: [...new Set(datasets as string[])] } : {}), ...(types ? { types } : {}) }
+    const writeScope = parseWriteScope(b.scope.writeScope) // TES-583
+    assertNoIdentity(writeScope, 'an AI agent')
+    scope = { ...(datasets ? { datasets: [...new Set(datasets as string[])] } : {}), ...(types ? { types } : {}), ...(writeScope ? { writeScope } : {}) }
   }
   // models: the server's money, so instance admins only (null = the project's models).
   let models = prev?.models ?? null
@@ -379,11 +387,19 @@ export function agentInstructions(app: App, agentId: string): string {
 }
 
 /** The public shape of a custom agent: the built-in view plus its role, owner, pause reason and instructions. */
+/** TES-583: the write limit in words, and advice on it (a field or language the project does not have). */
+function limitText(app: App, a: AgentProfile, viewer: Access) {
+  const project = app.project(a.projectId)
+  const warnings = writeScopeWarnings(app.schemas.get(a.projectId), project, a.scope.writeScope!)
+  return { ...writeLimitOf(app.content, { project, ds: app.dataset(project), access: viewer }, a.scope.writeScope), ...(warnings.length ? { warnings } : {}) }
+}
+
 export function customView(app: App, a: AgentProfile, viewer: Access) {
   const ref = parseRef(a.ownerId)
   const cred = a.kind === 'custom' ? agentCredential(app, a) : null
   return {
     ...agentView(a), role: a.role, paused: a.paused,
+    ...(a.scope.writeScope ? limitText(app, a, viewer) : {}),
     owner: ref ? { kind: ref.kind, id: can(viewer, 'admin') ? ref.id : null, label: ownerLabel(app, ref, a.projectId, viewer) } : null,
     credential: cred && can(viewer, 'admin') ? { id: cred.id, label: cred.label } : null,
     ...(a.kind === 'custom' ? { instructions: agentInstructions(app, a.id) } : {}),
@@ -407,7 +423,7 @@ function assertWithin(app: App, access: Access, input: Input) {
   const more = beyond(app, access.projectId, wouldHave(app, access.projectId, input.role, input.scope), access)
   if (more.length) {
     throw new SepareError(403, 'ai_agent_exceeds_owner', `The agent would be able to do more than you: ${more.join('; ')}`, { details: { beyond: more },
-      hint: 'Give the agent a lower role or a narrower scope (datasets, types), or ask someone who has that access' })
+      hint: 'Give the agent a lower role or a narrower scope (datasets, types, writeScope), or ask someone who has that access' })
   }
 }
 
@@ -438,7 +454,7 @@ export function createAgent(app: App, access: Access, body: Record<string, unkno
     if (opts.template) stmt(app.admin.db, 'UPDATE ai_agents SET template = ? WHERE id = ?').run(JSON.stringify(opts.template), id)
     stmt(app.admin.db, 'UPDATE ai_agents SET trust = ?, quiet_hours = ? WHERE id = ?').run(JSON.stringify(input.trust), input.quietHours ? JSON.stringify(input.quietHours) : null, id) // TES-773
     const t = app.admin.createToken({ projectId: access.projectId, label: `Agent: ${input.name}`, permissions: tokenRolePermissions(input.role), role: input.role, datasets: input.scope.datasets ?? null,
-      createdBy: ref.kind === 'user' ? ref.id : null, types: scopeTypes(input.scope), origin: originOf(app, access.principal), agentId: id })
+      createdBy: ref.kind === 'user' ? ref.id : null, types: scopeTypes(input.scope), writeScope: input.scope.writeScope ?? null, origin: originOf(app, access.principal), agentId: id })
     stmt(app.admin.db, 'UPDATE ai_agents SET credential_id = ? WHERE id = ?').run(t.token.id, id)
   })
   let agent = getAgent(app, access.projectId, id)
@@ -476,12 +492,12 @@ export function updateCustomAgent(app: App, access: Access, a: AgentProfile, bod
       JSON.stringify(next.trust), next.quietHours ? JSON.stringify(next.quietHours) : null, now, a.id)
     const cred = agentCredential(app, a)
     if (cred) {
-      stmt(app.admin.db, 'UPDATE api_tokens SET label = ?, role = ?, permissions = ?, datasets = ?, types = ? WHERE id = ?').run(`Agent: ${next.name}`, next.role, JSON.stringify(tokenRolePermissions(next.role!)),
-        next.scope.datasets?.length ? JSON.stringify(next.scope.datasets) : null, JSON.stringify(scopeTypes(next.scope)), cred.id)
+      stmt(app.admin.db, 'UPDATE api_tokens SET label = ?, role = ?, permissions = ?, datasets = ?, types = ?, write_scope = ? WHERE id = ?').run(`Agent: ${next.name}`, next.role, JSON.stringify(tokenRolePermissions(next.role!)),
+        next.scope.datasets?.length ? JSON.stringify(next.scope.datasets) : null, JSON.stringify(scopeTypes(next.scope)), writeScopeJson(next.scope.writeScope), cred.id)
     } else {
       // The credential was lost (a database restore): a new one, bound to the editor.
       const t = app.admin.createToken({ projectId: a.projectId, label: `Agent: ${next.name}`, permissions: tokenRolePermissions(next.role!), role: next.role!, datasets: next.scope.datasets ?? null,
-        createdBy: ref.kind === 'user' ? ref.id : null, types: scopeTypes(next.scope), origin: originOf(app, access.principal), agentId: a.id })
+        createdBy: ref.kind === 'user' ? ref.id : null, types: scopeTypes(next.scope), writeScope: next.scope.writeScope ?? null, origin: originOf(app, access.principal), agentId: a.id })
       stmt(app.admin.db, 'UPDATE ai_agents SET credential_id = ?, owner_id = ? WHERE id = ?').run(t.token.id, refKey(ref), a.id)
     }
   })
