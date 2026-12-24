@@ -60,7 +60,7 @@ function mockReply(body: any, res: ServerResponse): unknown[] | null {
     res.on('close', () => clearInterval(timer))
     return null
   }
-  if (/project for our recipes/.test(asked)) return done ? say('The project waits for your click on Run.') : calls([['create_project', { name: 'Recipes' }]])
+  if (/project for our recipes/.test(asked)) return done === 0 ? calls([['load_tools', { names: ['create_project'] }]]) : done === 1 ? calls([['create_project', { name: 'Recipes' }]]) : say('The project waits for your click on Run.')
   if (/Good morning/.test(asked)) return [chunk({ content: 'Hello.' }, 'stop'), { ...usage, usage: { ...usage.usage, cost: 0.02 } }]
   return say('Hello.')
 }
