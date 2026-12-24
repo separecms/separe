@@ -173,7 +173,7 @@ function LimitFields({ value, onChange, permissions, types, subject, idPrefix, p
   return (
     <fieldset className="min-w-0 space-y-3" data-testid="write-limit" disabled={disabled}>
       <legend className="text-sm font-medium">Limit on changes</legend>
-      <p className="-mt-2 text-xs text-muted-foreground">Tick what {who.name} may change; with nothing ticked there is no limit. It hides nothing: {who.reads}.{(subject === 'personal' || subject === 'app') && ' It can only narrow what the person may do, and with a limit it does no admin work and changes no schema or automations.'}</p>
+      <p className="-mt-2 text-xs text-muted-foreground">Tick what {who.name} may change; with nothing ticked there is no limit. It hides nothing: {who.reads}.{(subject === 'personal' || subject === 'app') && ` It can only narrow what ${subject === 'personal' ? 'you' : 'its person'} may do, and with a limit it does no admin work and changes no schema or automations.`}</p>
       {conflict && <Notice size="sm" tone="bad" data-testid="write-limit-conflict">A limit cannot go together with {conflict}: whoever has {limitConflicts(permissions).length > 1 ? 'these permissions' : 'this permission'} could get around it. Untick {limitConflicts(permissions).length > 1 ? 'them' : 'it'}, or remove the limit.</Notice>}
 
       <div className="divide-y overflow-hidden rounded-lg border">
@@ -229,7 +229,7 @@ function LimitFields({ value, onChange, permissions, types, subject, idPrefix, p
 function Start({ id, title, hint, on, onToggle, children }: { id: string; title: string; hint: string; on: boolean; onToggle: (on: boolean) => void; children: ReactNode }) {
   return (
     <div data-on={on || undefined}>
-      <label htmlFor={id} className="flex cursor-pointer items-start gap-2.5 px-3 py-2.5 hover:bg-accent/40">
+      <label htmlFor={id} className={cn('flex cursor-pointer items-start gap-2.5 px-3 py-2.5', !on && 'hover:bg-accent/40')}>
         <Checkbox id={id} className="mt-0.5" checked={on} onCheckedChange={(v) => onToggle(v === true)} aria-describedby={`${id}-hint`} />
         <span className="min-w-0"><span className="block text-sm">{title}</span><span id={`${id}-hint`} className="block text-xs text-muted-foreground">{hint}</span></span>
       </label>
@@ -353,8 +353,8 @@ function FieldList({ choices, value, onChange }: { choices: FieldChoice[]; value
 
 /** Names typed by hand, where several projects with schemas and languages of their own are behind the limit. */
 const NAMES = {
-  field: { label: 'Add a field by name', list: 'Fields it can change', example: 'summary', ok: /^[A-Za-z]\w{0,63}$/, rule: 'Letters, digits and _; it starts with a letter' },
-  language: { label: 'Add a language by its id', list: 'Languages it can change', example: 'de', ok: /^[A-Za-z][A-Za-z0-9_-]{0,34}$/, rule: 'A language id such as de or pt_BR' },
+  field: { label: 'Add a field by name', list: 'Fields it can change', example: 'for example summary', ok: /^[A-Za-z]\w{0,63}$/, rule: 'Letters, digits and _; it starts with a letter' },
+  language: { label: 'Add a language by its id', list: 'Languages it can change', example: 'for example de', ok: /^[A-Za-z][A-Za-z0-9_-]{0,34}$/, rule: 'A language id such as de or pt_BR' },
 }
 function Names({ value, onChange, kind }: { value: string[]; onChange: (v: string[]) => void; kind: keyof typeof NAMES }) {
   const n = NAMES[kind]
@@ -366,7 +366,7 @@ function Names({ value, onChange, kind }: { value: string[]; onChange: (v: strin
     <div className="space-y-2">
       <Labelled label={n.label}>{(id) => (
         <div className="flex gap-2">
-          <Input id={id} value={text} onChange={(e) => setText(e.target.value)} placeholder={n.example} className="h-8 font-mono text-sm" aria-invalid={bad || undefined} onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); add() } }} />
+          <Input id={id} value={text} onChange={(e) => setText(e.target.value)} placeholder={n.example} className="h-8 font-mono text-sm placeholder:font-sans" aria-invalid={bad || undefined} onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); add() } }} />
           <Button type="button" size="sm" variant="outline" onClick={add} disabled={!name || bad}><Plus />Add</Button>
         </div>)}
       </Labelled>

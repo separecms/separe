@@ -51,7 +51,7 @@ export function LocalePicker({ value, onChange, label, title, state, readOnly, t
             <SelectItem key={l.id} value={l.id} aria-label={s || readOnly?.(l.id) ? [l.title ?? l.id, s?.label, readOnly?.(l.id) && 'read-only'].filter(Boolean).join(', ') : undefined}>
               {dot(l.id)}
               <LocaleLabel locale={l} isDefault={l.id === p.defaultLocale} />
-              {readOnly?.(l.id) && <Lock className="size-3 text-muted-foreground" aria-hidden />}
+              {readOnly?.(l.id) && <><Lock className="size-3 text-muted-foreground" aria-hidden /><span className="sr-only">read-only</span></>}
             </SelectItem>
           )
         })}

@@ -390,6 +390,21 @@ test('consent screen of a step-up: Custom with what the connection has and what 
   await page.getByRole('button', { name: 'Allow access' }).click()
   await expect.poll(() => sent.length).toBe(1)
   expect(sent[0]).toMatchObject({ projectId: PID, permissions: ['content:read', 'content:write', 'assets:write'] })
+
+  // A limit of its own on the app, set in Account › Connections; connecting again keeps it and says so (TES-583).
+  await page.waitForURL('about:blank')
+  await page.goto('/admin/account/connections')
+  const app = page.getByTestId('connected-app').filter({ hasText: name })
+  await app.getByTestId('connected-app-limit-edit').click()
+  const dialog = page.getByRole('dialog')
+  await dialog.getByLabel('Only these languages').click()
+  await expect(dialog.getByRole('button', { name: 'Save' })).toBeDisabled()
+  await dialog.getByLabel('Add a language by its id').fill('de')
+  await dialog.getByRole('button', { name: 'Add' }).click()
+  await dialog.getByRole('button', { name: 'Save' }).click()
+  await expect(app.getByTestId('connected-app-limit')).toHaveText('Changes only the language de')
+  await page.goto(step.location)
+  await expect(page.getByTestId('consent-limit')).toContainText('Changes only the language de')
 })
 
 /**

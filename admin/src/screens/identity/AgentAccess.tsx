@@ -354,7 +354,7 @@ function PersonalTokenDialog({ data, state, onClose }: { data: AgentAccess; stat
           <div className="flex items-center justify-between gap-4 rounded-lg border p-3">
             <Label htmlFor="pat-private" className="flex-col items-start gap-0.5">
               <span>Read private data</span>
-              <span className="font-normal text-muted-foreground">Form submissions, other private types (personal data) and private media files, where your role can read them. Off: the agent never sees them.</span>
+              <span className="leading-normal font-normal text-muted-foreground">Form submissions, other private types (personal data) and private media files, where your role can read them. Off: the agent never sees them.</span>
             </Label>
             <Switch id="pat-private" checked={readPrivate} onCheckedChange={setReadPrivate} />
           </div>

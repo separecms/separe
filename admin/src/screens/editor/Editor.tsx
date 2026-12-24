@@ -973,7 +973,7 @@ export function Editor({ typeDef: schemaType, id, focusRequest }: { typeDef: Typ
         <div className="relative flex min-h-0 flex-1">
         {/* TES-748: `relative`, so an absolutely placed control inside a field (Radix's hidden input beside a switch) is
             contained and clipped here; otherwise it overflows the panes above, and jumping to a field scrolled them. */}
-        <div className={cn('relative min-h-0 flex-1 overflow-y-auto', readOnlyView && READ_ONLY_FORM)} data-editor-form data-read-only={readOnlyView || undefined} onFocusCapture={onFormFocus} onBlurCapture={onFormBlur}>
+        <div className={cn('relative min-h-0 flex-1 overflow-y-auto', READ_ONLY_FORM)} data-editor-form data-read-only={readOnlyView || undefined} onFocusCapture={onFormFocus} onBlurCapture={onFormBlur}>
           {/* 0.28 W1: while writing mode is open it renders these fields itself (one input per field on the page) */}
           {builtinOpen && !writing && (
             <div className="sticky top-0 z-10 flex flex-wrap items-center gap-x-3 gap-y-2 border-b bg-background/95 px-4 py-2 backdrop-blur sm:px-8" data-testid="inspect-bar">
@@ -1015,7 +1015,7 @@ export function Editor({ typeDef: schemaType, id, focusRequest }: { typeDef: Typ
         {sidebarOn && (
           <EditorSidebar title={typeDef.title ?? typeDef.name} columnWidth={columnWidth} other={!!pluginPanel || comments.open}
             errorCount={errors.filter((i) => sidebarFields.has(String(pathSegments(i.path)[0] ?? ''))).length}
-            fields={sidebarFields} formProps={{ 'data-read-only': readOnlyView || undefined, onFocusCapture: onFormFocus, onBlurCapture: onFormBlur }} className={cn(readOnlyView && READ_ONLY_FORM)}>
+            fields={sidebarFields} formProps={{ 'data-read-only': readOnlyView || undefined, onFocusCapture: onFormFocus, onBlurCapture: onFormBlur }} className={READ_ONLY_FORM}>
             <SummaryPanel typeDef={typeDef} id={id} doc={doc} info={info} image={group === 'all' ? null : lt.layout.image} body={lt.layout.body} onField={onField} locale={effLocale}
               scheduledAt={scheduleChip?.runAt ?? null} views={scoreViews} onOpenView={(k) => setViewOpen(k)} />
             {sidebarPanels.map(panelNode)}
@@ -1105,7 +1105,7 @@ function KeptEditsNotice({ edits, typeDef, onRestore, onDiscard }: { edits: Unsa
   )
 }
 
-/** TES-820: inputs of a read-only editor look read-only (muted, no shadow), not like fields waiting for text. */
+/** TES-820: read-only inputs, of the whole editor or of one locked field, look read-only (muted, no shadow), not like fields waiting for text. */
 const READ_ONLY_FORM = '[&_input[readonly]]:bg-muted/40 [&_input[readonly]]:shadow-none [&_textarea[readonly]]:bg-muted/40 [&_textarea[readonly]]:shadow-none [&_[contenteditable=false]]:cursor-default'
 
 /** TES-852: why a locked document is read-only, and how to get access ("Locked: only Mira and 1 other can edit it …"). */
