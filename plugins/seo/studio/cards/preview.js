@@ -39,7 +39,7 @@ export function PagePicker({ value, onChange, types, pages = [], typeTitle, labe
         (searching ? found.isLoading : latest.isLoading) ? h('div', { className: 'space-y-1 p-1' }, [0, 1, 2].map((i) => h(Skeleton, { key: i, className: 'h-8' })))
           : (searching && found.error) ? h('p', { className: 'px-2 py-4 text-center text-sm text-muted-foreground', role: 'alert' }, 'The search did not answer. Try again.')
             : !rows.length ? h('p', { className: 'px-2 py-4 text-center text-sm text-muted-foreground' }, searching ? `Nothing matches “${q}”` : 'No pages yet')
-              : rows.map((r) => h('button', { key: r.page ?? r.id, type: 'button', role: 'option', 'aria-selected': same(r), onClick: () => pick(r), className: 'flex w-full min-w-0 items-center gap-2 rounded-md px-2 py-1.5 text-left text-sm outline-none hover:bg-accent focus-visible:bg-accent' },
+              : rows.map((r) => h('button', { key: r.page ?? r.id, type: 'button', role: 'option', 'aria-selected': same(r), disabled: !settled /* the list is about to change under the pointer */, onClick: () => pick(r), className: 'flex w-full min-w-0 items-center gap-2 rounded-md px-2 py-1.5 text-left text-sm outline-none hover:bg-accent focus-visible:bg-accent' },
                 h('span', { className: 'min-w-0 flex-1 truncate' }, r.title), h('span', { className: 'shrink-0 text-xs text-muted-foreground' }, r.detail), h(icons.Check, { className: cn('size-4 shrink-0', !same(r) && 'invisible'), 'aria-hidden': true }))))))
 }
 
