@@ -6,7 +6,7 @@
 //               switch were settings.ai.assistant { name, enabled }; how it answers is a persona (./personas.ts), and it
 //               takes no new agent-level instructions (TES-966; stored ones keep working).
 //   actions     the AI actions and saved actions (kind actions, delegated, single-shot). Its instructions are where an
-//               admin adds "for every generated text …". Its name is fixed (TES-966), like digest's.
+//               admin adds "for every generated text …". Its name is fixed (TES-966), like digest's and craft's.
 //
 // TES-551 (M2): custom agents (kind custom, their own credential, budgets, background runs) are in ./custom-agents.ts
 // and the `agents` module. Every save is a version (ai_agent_versions), like automations.
@@ -26,9 +26,10 @@ export type AgentKind = (typeof AGENT_KINDS)[number]
 export const BUILTIN_AGENTS = ['assistant', 'actions'] as const
 /**
  * TES-819 (4): built-in agents of a module, listed while their module is on in the project (created on first use like
- * the others). `digest` writes the AI summary of a digest (src/digest/summary.ts); its switch stops every summary.
+ * the others). `craft` answers in Craft (TES-1000: src/ai/assistant/craft.ts); its switch stops Craft and leaves the
+ * assistant alone. `digest` writes the AI summary of a digest (src/digest/summary.ts); its switch stops every summary.
  */
-export const MODULE_AGENTS = { digest: 'notifications' } as const satisfies Record<string, ModuleName>
+export const MODULE_AGENTS = { craft: 'craft', digest: 'notifications' } as const satisfies Record<string, ModuleName>
 export type BuiltinAgent = (typeof BUILTIN_AGENTS)[number] | keyof typeof MODULE_AGENTS
 const isBuiltinSlug = (s: string): s is BuiltinAgent => (BUILTIN_AGENTS as readonly string[]).includes(s) || s in MODULE_AGENTS
 
@@ -79,6 +80,8 @@ export interface TemplateBase {
  * message may cost (maxRunUsd) is the guard, the counts only stop a loop that goes nowhere.
  */
 export const ASSISTANT_LIMITS: AgentLimits = { maxSteps: 20, maxToolCalls: 60, maxOutputTokens: 12_000, maxRunMinutes: 10, maxWritesPerRun: 0, runsPerDay: 0, maxRunUsd: 1, maxDelegations: 0 }
+/** TES-1000: one message in Craft builds a whole piece of work, so it may take longer and cost more than the panel's. */
+export const CRAFT_LIMITS: AgentLimits = { ...ASSISTANT_LIMITS, maxSteps: 60, maxToolCalls: 200, maxRunMinutes: 20, maxRunUsd: 3 }
 const ACTION_LIMITS: AgentLimits = { maxSteps: 1, maxToolCalls: 0, maxOutputTokens: 16000, maxRunMinutes: 5, maxWritesPerRun: 20, runsPerDay: 0, maxRunUsd: 0, maxDelegations: 0 }
 /** TES-551 (M6): a custom agent's delegations per run when its stored limits do not say (agents made before M6). */
 export const DEFAULT_MAX_DELEGATIONS = 3
@@ -88,6 +91,9 @@ const DEFAULTS: Record<BuiltinAgent, Pick<AgentProfile, 'name' | 'description' |
     autonomy: 'suggest', tools: { toolsets: ['assistant'] }, limits: ASSISTANT_LIMITS },
   actions: { name: 'AI actions', description: 'The AI actions of the editor and the saved actions: one call that writes fields of one document, as a proposal or into the draft.', kind: 'actions', enabled: true,
     autonomy: 'approve', tools: { toolsets: [] }, limits: ACTION_LIMITS },
+  // TES-1000: on from the start: who may use it is decided by the assistant's own switch and the craft module.
+  craft: { name: 'Craft', description: 'Craft, the screen for building with AI: it plans and builds content types, content and settings with the person\'s access, and proposes changes the person applies.', kind: 'assistant', enabled: true,
+    autonomy: 'suggest', tools: { toolsets: ['assistant'] }, limits: CRAFT_LIMITS },
   // TES-819 (4): a single call like an action (kind actions), which only writes text for a digest; it changes nothing.
   digest: { name: 'Digest summaries', description: 'Writes the AI summary that opens a digest (when the digest turns it on), from what that copy of the digest tells. One call per distinct copy in a run.', kind: 'actions', enabled: true,
     autonomy: 'suggest', tools: { toolsets: [] }, limits: { ...ACTION_LIMITS, maxOutputTokens: 600, maxWritesPerRun: 0 } },

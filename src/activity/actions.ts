@@ -177,6 +177,7 @@ const SUMMARIES = {
   'ai.call_approved': (d) => `Approved an AI agent's call${str(d.tool) ? ` to ${d.tool}` : ''}`,
   'ai.call_rejected': (d) => `Rejected an AI agent's call${str(d.tool) ? ` to ${d.tool}` : ''}`,
   'ai.conversation_deleted': () => 'Deleted an AI assistant conversation',
+  'ai.conversation_moved': () => 'Opened an assistant conversation in Craft', // TES-1000
   'ai.conversation_viewed': () => 'Viewed an AI assistant conversation',
   ...family('ai', { eval_case_created: 'Added', eval_case_updated: 'Changed', eval_case_deleted: 'Deleted' }, (_d, l) => the('eval case', l, 'an')),
   'ai.eval_run_started': (d) => `Started an AI eval run${num(d.cases) !== null ? ` (${count(d.cases, 'case')})` : ''}`,

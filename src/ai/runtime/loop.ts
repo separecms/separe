@@ -83,7 +83,7 @@ export interface LoopInput<E> {
   /** The runtime env each tool gets (without the step; the loop adds run, seq and key). */
   env: Omit<ToolRunEnv, 'seq' | 'idempotencyKey'>
   /** `maxRunUsd`: what one message may cost (0: only the budgets hold it). */
-  limits: Pick<AgentLimits, 'maxSteps' | 'maxToolCalls' | 'maxOutputTokens' | 'maxRunUsd'>
+  limits: Pick<AgentLimits, 'maxSteps' | 'maxToolCalls' | 'maxOutputTokens' | 'maxRunUsd' | 'maxRunMinutes'>
   autonomy: Autonomy
   requireApproval?: string[]
   signal?: AbortSignal
@@ -149,6 +149,7 @@ const plain = (m: ChatMessage): ChatMessage => { const { cache: _c, ...rest } = 
 
 /** Run the loop. Yields text and tool events; returns what the run produced (errors after the start end up in `error`). */
 export async function* runLoop<E>(i: LoopInput<E>): AsyncGenerator<LoopEvent<E>, LoopResult> {
+  const begun = Date.now()
   const transcript: ChatMessage[] = []
   const steps: StepView[] = []
   const callIds: string[] = []
@@ -310,10 +311,12 @@ export async function* runLoop<E>(i: LoopInput<E>): AsyncGenerator<LoopEvent<E>,
       finishModel(c, toolResults)
       // Past a limit: one last message that must answer (tools stay declared so the history is valid for every provider).
       const spent = i.limits.maxRunUsd > 0 && totals.costUsd >= i.limits.maxRunUsd
-      const reached: 'steps' | 'tool_calls' | 'cost' | null = rounds >= i.limits.maxSteps ? 'steps' : hit?.limit === 'tool_calls' ? 'tool_calls' : spent ? 'cost' : null
+      // TES-1000: an answer that builds for long ends in time to report, instead of when the connection does.
+      const late = i.limits.maxRunMinutes > 0 && Date.now() - begun >= i.limits.maxRunMinutes * 60_000
+      const reached: 'steps' | 'tool_calls' | 'cost' | 'minutes' | null = rounds >= i.limits.maxSteps ? 'steps' : hit?.limit === 'tool_calls' ? 'tool_calls' : spent ? 'cost' : late ? 'minutes' : null
       if (reached) {
         over = near = true
-        const max: number = reached === 'steps' ? i.limits.maxSteps : reached === 'cost' ? i.limits.maxRunUsd : i.limits.maxToolCalls
+        const max: number = reached === 'steps' ? i.limits.maxSteps : reached === 'cost' ? i.limits.maxRunUsd : reached === 'minutes' ? i.limits.maxRunMinutes : i.limits.maxToolCalls
         hit ??= { limit: reached, max }
         transcript.push({ role: 'user', content: lastMessageNote(reached, max) })
       }
