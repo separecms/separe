@@ -477,8 +477,8 @@ export function agentUsage(app: App, f: AiCallFilter) {
     m.set(v, e)
   }
   return rows.map((r) => {
-    // TES-781: the instance-scope assistant has no ai_agents row (its id is "assistant").
-    const agent = (stmt(db(app), 'SELECT slug, name, kind FROM ai_agents WHERE id = ?').get(r.k) as Row | undefined) ?? (r.k === 'assistant' ? { slug: 'assistant', name: 'Assistant', kind: 'assistant' } : undefined)
+    // TES-781: the instance-scope assistant has no ai_agents row (its id is "assistant", or "craft" in Craft).
+    const agent = (stmt(db(app), 'SELECT slug, name, kind FROM ai_agents WHERE id = ?').get(r.k) as Row | undefined) ?? (r.k === 'assistant' ? { slug: 'assistant', name: 'Assistant', kind: 'assistant' } : r.k === 'craft' ? { slug: 'craft', name: 'Craft', kind: 'assistant' } : undefined)
     const t = totalsOf(r)
     const versions = [...(prefixes.get(r.k)?.entries() ?? [])].map(([prefixVersion, e]) => ({ prefixVersion, ...e, cacheHitRatio: hitRatio(e.tokensCached, e.tokensIn) }))
       .sort((a, b) => (a.last < b.last ? 1 : -1)).slice(0, 10)

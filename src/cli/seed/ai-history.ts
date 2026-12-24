@@ -10,6 +10,8 @@
 //     output limit in the middle of its answer: its page says so, and Continue goes on with it.
 //   - One assistant conversation of the demo admin (demo@example.com) about SEO descriptions: two turns, the handbook
 //     page the answer cites, and the posts it found.
+//   - TES-1000: one Craft conversation of the demo admin: a page about workshops, with Craft's plan (one step done, one
+//     that a developer has to do, one for the reader) and the draft it made (written through the content service).
 //   - AI actions and translations of the team in the AI log: alt text, SEO fields, a summary, a release summary, a
 //     translation into German, a call the provider refused with an error, and one of the translator, whose role may not
 //     use AI (refused, no cost).
@@ -17,6 +19,7 @@
 import type { App } from '../../server/context.ts'
 import type { User } from '../../store/types.ts'
 import type { Ctx } from '../../content/service.ts'
+import type { AgentTag } from '../../store/types.ts'
 import { stmt } from '../../store/sqlite/db.ts'
 import { resolveAccess } from '../../auth/permissions.ts'
 import { moduleEnabled } from '../../modules.ts'
@@ -26,7 +29,8 @@ import { recordAiUsage, type AiCallRecord } from '../../ai/log.ts'
 import { RunStore, type Run } from '../../ai/runtime/store.ts'
 import { agentRunner, initialState, type LoopState } from '../../ai/runtime/runner.ts' // TES-844: pause and take over, as a person does
 import { limitError } from '../../ai/runtime/turn-end.ts' // TES-932
-import { ConversationStore, type Citation, type StepView } from '../../ai/assistant/store.ts'
+import { ConversationStore, type Citation, type ProposalView, type StepView } from '../../ai/assistant/store.ts'
+import { checkPlan, type AssistantSurface } from '../../ai/assistant/craft.ts' // TES-1000
 import { studioPath } from '../../ai/knowledge.ts'
 import { HANDBOOK_PAGES, handbookId } from './handbook-pages.ts'
 
@@ -46,6 +50,9 @@ export const DEMO_TAKEN_OVER_TASK = 'Check the handbook page "Our two sites" aga
 export const DEMO_STOPPED_TASK = 'List every claim in our last seven posts with its source, one table per post.'
 /** The demo admin's assistant conversation (its first message is its title). */
 export const DEMO_CONVERSATION = 'How long can an SEO description be?'
+/** TES-1000: the demo admin's Craft conversation, and the draft page it made. */
+export const DEMO_CRAFT_CONVERSATION = 'We run workshops for editors. Make a page about them, and a form for feedback after each one.'
+export const DEMO_CRAFT_PAGE = 'workshops-for-editors'
 /** The models the made-up history names (no model ran): the large one for agents and the assistant, the small one for actions. */
 export const DEMO_MODELS = { large: 'demo-model', small: 'demo-model-mini' } as const
 /** USD per million tokens (input, output): what the history's costs are computed with. */
@@ -55,7 +62,7 @@ const DAY = 864e5
 const iso = (ms: number) => new Date(ms).toISOString()
 const cost = (model: string, input: number, output: number) => Math.round(((input * PRICE[model][0] + output * PRICE[model][1]) / 1e6) * 1e6) / 1e6
 
-export interface AiHistory { agentId: string | null; runIds: string[]; conversationId: string | null; calls: number }
+export interface AiHistory { agentId: string | null; runIds: string[]; conversationId: string | null; /** TES-1000 */ craftConversationId: string | null; calls: number }
 
 /**
  * The AI history of the demo project. `byKey` are the demo people (src/cli/seed/people.ts); `now` anchors the times
@@ -64,7 +71,7 @@ export interface AiHistory { agentId: string | null; runIds: string[]; conversat
  */
 export function seedAiHistory(app: App, o: { ctx: Ctx; owner: User; byKey: Record<string, User>; releaseId?: string | null; now?: number }): AiHistory {
   const pid = o.ctx.project.id
-  const out: AiHistory = { agentId: null, runIds: [], conversationId: null, calls: 0 }
+  const out: AiHistory = { agentId: null, runIds: [], conversationId: null, craftConversationId: null, calls: 0 }
   if (!moduleEnabled(app, 'ai', pid)) return out
   const conversations = new ConversationStore(app.admin.db)
   if (conversations.list({ projectId: pid, userId: o.owner.id }, { page: 1, pageSize: 50, offset: 0, sort: 'updated', order: 'desc' }).conversations.some((c) => c.title === DEMO_CONVERSATION)) return out
@@ -232,25 +239,34 @@ export function seedAiHistory(app: App, o: { ctx: Ctx; owner: User; byKey: Recor
     agentRunner(app).takeOver(ownerAccess, taken.id)
   }
 
-  // ---------------------------------------------------------------- the demo admin's assistant conversation
-  const assistant = builtinAgent(app, pid, 'assistant')
-  const conv = conversations.create({ projectId: pid, userId: o.owner.id, agentId: assistant.id, dataset: 'production', title: DEMO_CONVERSATION })
-  out.conversationId = conv.id
-  const stamps: [string, number][] = []
-  const turn = (start: number, question: string, work: (tl: ReturnType<typeof timeline>) => { answer: string; steps: StepView[]; citations: Citation[] }) => {
-    const asked = conversations.addMessage({ conversationId: conv.id, role: 'user', content: question, steps: [], proposals: [], citations: [], transcript: [], inputTokens: 0, outputTokens: 0, cachedTokens: 0, costUsd: 0, callIds: [], model: null, error: null })
-    stamps.push([asked.id, start])
-    const messageId = `msg_${conv.id.slice(5, 17)}${stamps.length}`
-    const run = runs.create({ projectId: pid, dataset: 'production', agentId: assistant.id, agentVersion: assistant.version, threadId: conv.id, trigger: 'studio', starter: `user:${o.owner.id}`, userId: o.owner.id, task: question, autonomy: assistant.autonomy })
-    const tl = timeline(run, start + 1000, { principal: { kind: 'user', user: o.owner }, principalLabel: `${o.owner.name || o.owner.email} via AI`, feature: 'assistant', agentId: assistant.id, conversationId: conv.id, messageId })
-    const r = work(tl)
-    conversations.addMessage({ id: messageId, conversationId: conv.id, role: 'assistant', content: r.answer, steps: r.steps, proposals: [], citations: r.citations, transcript: [],
-      ...tl.totals, callIds: tl.callIds, model: DEMO_MODELS.large, error: null, runId: run.id })
-    runs.finish(run.id, 'succeeded', { result: { messageId, proposals: [], citations: r.citations.length } })
-    tl.close()
-    stamps.push([messageId, tl.t])
-    return tl.t
+  // ---------------------------------------------------------------- the demo admin's conversations
+  /** A conversation of the demo admin on one surface: its turns, each answer a run with its calls. */
+  const talk = (surface: AssistantSurface, title: string) => {
+    const agent = builtinAgent(app, pid, surface)
+    const conv = conversations.create({ projectId: pid, userId: o.owner.id, agentId: agent.id, dataset: 'production', title, surface })
+    const stamps: [string, number][] = []
+    return { conv, agent,
+      turn(start: number, question: string, work: (tl: ReturnType<typeof timeline>) => { answer: string; steps: StepView[]; citations: Citation[]; proposals?: ProposalView[] }) {
+        const asked = conversations.addMessage({ conversationId: conv.id, role: 'user', content: question, steps: [], proposals: [], citations: [], transcript: [], inputTokens: 0, outputTokens: 0, cachedTokens: 0, costUsd: 0, callIds: [], model: null, error: null })
+        stamps.push([asked.id, start])
+        const messageId = `msg_${conv.id.slice(5, 17)}${stamps.length}`
+        const run = runs.create({ projectId: pid, dataset: 'production', agentId: agent.id, agentVersion: agent.version, threadId: conv.id, trigger: 'studio', starter: `user:${o.owner.id}`, userId: o.owner.id, task: question, autonomy: agent.autonomy })
+        const tl = timeline(run, start + 1000, { principal: { kind: 'user', user: o.owner }, principalLabel: `${o.owner.name || o.owner.email} via AI`, feature: 'assistant', agentId: agent.id, conversationId: conv.id, messageId })
+        const r = work(tl), proposals = r.proposals ?? []
+        conversations.addMessage({ id: messageId, conversationId: conv.id, role: 'assistant', content: r.answer, steps: r.steps, proposals, citations: r.citations, transcript: [],
+          ...tl.totals, callIds: tl.callIds, model: DEMO_MODELS.large, error: null, runId: run.id })
+        runs.finish(run.id, 'succeeded', { result: { messageId, proposals: proposals.map((p) => p.id), citations: r.citations.length } })
+        tl.close()
+        stamps.push([messageId, tl.t])
+      },
+      /** The stores stamp "now": the times are moved back once the turns are written. */
+      close() {
+        for (const [id, ts] of stamps) stmt(db, 'UPDATE ai_messages SET created_at = ? WHERE id = ?').run(iso(ts), id)
+        stmt(db, 'UPDATE ai_threads SET created_at = ?, updated_at = ? WHERE id = ?').run(iso(stamps[0][1]), iso(stamps[stamps.length - 1][1]), conv.id)
+      } }
   }
+  const { conv, turn, close } = talk('assistant', DEMO_CONVERSATION)
+  out.conversationId = conv.id
   const pageId = handbookId('titles-and-descriptions')
   const pageTitle = HANDBOOK_PAGES.find((p) => p.id === 'titles-and-descriptions')?.title ?? pageId
   const first = at(3, 10, 14)
@@ -276,7 +292,46 @@ export function seedAiHistory(app: App, o: { ctx: Ctx; owner: User; byKey: Recor
         ? `${short.length === 1 ? 'One post has' : `${short.length} posts have`} no SEO description or one under 120 characters:\n\n${list}\n\nThe SEO reviewer's standing goal *Every blog post has an SEO description* checks the same, and can propose descriptions once the agent is on.`
         : 'Every blog post has an SEO description of at least 120 characters.' }
   })
-  for (const [id, ts] of stamps) stmt(db, 'UPDATE ai_messages SET created_at = ? WHERE id = ?').run(iso(ts), id)
-  stmt(db, 'UPDATE ai_threads SET created_at = ?, updated_at = ? WHERE id = ?').run(iso(first), iso(stamps[stamps.length - 1][1]), conv.id)
+  close()
+  if (!moduleEnabled(app, 'craft', pid)) return out
+
+  // ---------------------------------------------------------------- TES-1000: the demo admin's Craft conversation
+  // It looked at the project, made a page as a draft, and left the form to a developer.
+  const craft = talk('craft', DEMO_CRAFT_CONVERSATION)
+  const tag: AgentTag = { kind: 'llm', action: 'assistant', userId: o.owner.id, via: 'studio', label: `${o.owner.name || o.owner.email} via AI`, agentId: craft.agent.id, agentName: craft.agent.name }
+  const attributes = { title: { en: 'Workshops for editors' }, parent: { _type: 'reference', _ref: 'services' }, slug: { _type: 'slug', current: DEMO_CRAFT_PAGE }, sections: [
+    { _type: 'hero', _key: 'hero', variant: 'centered', heading: { en: 'Workshops for editors' }, subheading: { en: 'Half a day with your own content: plan it, write it, publish it.' } },
+    { _type: 'steps', _key: 'day', variant: 'steps', heading: { en: 'How the day goes' }, items: [
+      { _type: 'step', _key: 'a', title: { en: 'Look at your site' }, text: { en: 'We go through three of your pages together.' } },
+      { _type: 'step', _key: 'b', title: { en: 'Write' }, text: { en: 'Everyone rewrites one page of their own.' } },
+      { _type: 'step', _key: 'c', title: { en: 'Review and publish' }, text: { en: 'You review each other and publish what is ready.' } }] },
+    { _type: 'faq', _key: 'faq', variant: 'split', heading: { en: 'Before you come' }, items: [
+      { _type: 'question', _key: 'a', question: { en: 'What do I bring?' }, answer: { en: 'A laptop and one page you want to improve.' } }] }] }
+  craft.turn(at(2, 9, 5), DEMO_CRAFT_CONVERSATION, (tl) => {
+    tl.model(11_800, 420, 4200)
+    const steps = [
+      tl.tool('get_schema', { type: 'page' }, 60, { summary: 'Page', target: 'Page' }, 4800),
+      tl.tool('get_project_context', {}, 80, { summary: 'Found', target: 'Separe Demo' }, 5200),
+      tl.tool('propose_create', { type: 'page', summary: 'A page about the workshops' }, 140, { summary: 'New page (4 fields)', target: 'Workshops for editors' }, 900),
+      tl.tool('set_craft_plan', { title: 'Workshops for editors' }, 10, { summary: '1 of 3 steps done, 1 blocked', target: 'Workshops for editors' }, 420),
+    ]
+    tl.model(14_900, 310, 3900)
+    app.content.actions(o.ctx, [{ actionType: 'create', type: 'page', id: DEMO_CRAFT_PAGE, attributes: { ...attributes, _sites: ['main'] } }] as never, { agent: tag })
+    const proposal: ProposalView = { id: `prop_${craft.conv.id.slice(5, 17)}`, documentId: DEMO_CRAFT_PAGE, dataset: 'production', type: 'page', typeTitle: 'Page', title: 'Workshops for editors', created: true, status: 'applied', valid: true, errors: 0,
+      summary: 'A page about the workshops: what they are, how the day goes and what to bring', changes: [
+        { path: 'title', label: 'Title', before: null, after: 'Workshops for editors' }, { path: 'slug', label: 'Slug', before: null, after: DEMO_CRAFT_PAGE }, { path: 'parent', label: 'Parent', before: null, after: 'Services' }, { path: 'sections', label: 'Sections', before: null, after: '3 sections: Hero, Timeline, FAQ' }] }
+    return { steps, citations: [], proposals: [proposal],
+      answer: `The page [Workshops for editors](doc:${DEMO_CRAFT_PAGE}) is there as a draft under Services: an opening, the three parts of the day and one question people ask. I used the sections your other pages use.
+
+**The feedback form needs your developer.** The content model of this project lives in the website's code, so I cannot add the form myself. It needs these fields: the date of the workshop, a rating from 1 to 5, what to do better, and an optional email.
+
+I left out the dates and the price, because I do not know them. Next, tell me both and I add them to the page.` }
+  })
+  conversations.setPlan(craft.conv.id, checkPlan({ title: 'Workshops for editors', steps: [
+    { id: 'page', title: 'A page that says what the workshops are', status: 'done', note: 'A draft with three sections' },
+    { id: 'form', title: 'A form for feedback', status: 'blocked', note: 'A developer adds it to the code of the website' },
+    { id: 'publish', title: 'Dates and price added, the page read and published', status: 'todo' }] }))
+  craft.close()
+  out.craftConversationId = craft.conv.id
   return out
 }

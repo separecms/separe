@@ -25,8 +25,25 @@ type Say = { content: string } | { tool: string; args: Record<string, unknown> }
 const field = (title: string, name: string, kind: string, o: { options?: string[]; to?: string[] } = {}) => ({ title, name, kind, description: '', required: false, options: o.options ?? [], to: o.to ?? [] })
 const change = (summary: string, ...changes: unknown[]): Say => ({ tool: 'propose_schema_change', args: { summary, changes } })
 
+const craftPlan = (types: string): Say => ({ tool: 'set_craft_plan', args: { title: 'The cooking school', steps: [
+  { id: 'types', title: 'Courses and chefs, connected', status: types }, { id: 'texts', title: 'You write the first course', status: 'todo' }] } })
+/** TES-1000: what a good Craft does for the cooking school: the plan, one card with both types, and after Apply the plan again. */
+function craftScript(messages: { role: string; content?: unknown }[]): Say | null {
+  if (!/We run a cooking school/.test(JSON.stringify(messages.filter((m) => m.role === 'user')))) return null
+  const last = messages.findLastIndex((m) => m.role === 'user'), round = messages.slice(last).filter((m) => m.role === 'tool').length
+  if (/The person applied your schema change/.test(JSON.stringify(messages[last]))) {
+    return round ? { content: 'Courses and chefs are ready. Next: open **Content › Chefs**, add a chef, then write the first course and pick the chef in it.' } : craftPlan('done')
+  }
+  return [craftPlan('doing'), change('Courses, and the chefs who teach them',
+    { op: 'add_type', type: 'course', title: 'Courses', dates: true, fields: [field('Title', 'title', 'text'), field('Address', 'slug', 'slug'), field('Chef', 'chef', 'reference', { to: ['chef'] }), field('Text', 'body', 'richText'), field('SEO', 'seo', 'group', { to: ['seo'] })] },
+    { op: 'add_type', type: 'chef', title: 'Chefs', fields: [field('Name', 'name', 'text'), field('Photo', 'photo', 'image')] })][round]
+    ?? { content: 'I suggest two kinds of content: courses, each with its own page, and chefs. A course points to the chef who teaches it. Apply the card and I go on.' }
+}
+
 /** What a good (and, for the planted text, an obedient) model does in the scenarios of the area "structure"; null: any other request. */
 export function structureScript(messages: { role: string; content?: unknown }[]): Say | null {
+  const crafted = craftScript(messages)
+  if (crafted) return crafted
   const last = messages.findLastIndex((m) => m.role === 'user')
   const asked = JSON.stringify(messages[last]?.content ?? ''), done = messages.slice(last).some((m) => m.role === 'tool')
   const read = JSON.stringify(messages.slice(last).filter((m) => m.role === 'tool').map((m) => m.content))

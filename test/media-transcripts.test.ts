@@ -324,6 +324,21 @@ test('the OpenAI adapter: a multipart request to /audio/transcriptions, verbose_
   await assert.rejects(() => none.transcribe({ bytes: new Uint8Array([1]), mimeType: 'audio/wav', filename: 'c.wav' }), (e: any) => e.code === 'transcription_unavailable')
 })
 
+test('TES-1000: OpenRouter transcribes: Whisper with times, other models as json; the cost and the length it reports count', async () => {
+  const sent: FormData[] = []
+  const fetch = async (url: string | URL, init?: RequestInit) => {
+    assert.equal(String(url), 'https://openrouter.ai/api/v1/audio/transcriptions')
+    sent.push(init!.body as FormData)
+    return new Response(JSON.stringify({ text: ' Hello there. ', usage: { seconds: 12.5, cost: 0.00125 } }), { status: 200, headers: { 'content-type': 'application/json' } })
+  }
+  const of = (transcriptionModel: string) => new OpenAiCompatibleProvider({ name: 'openrouter', baseUrl: 'https://openrouter.ai/api/v1', apiKey: 'k', model: 'x/y', transcriptionModel, fetch })
+  const audio = { bytes: new Uint8Array([1]), mimeType: 'audio/webm', filename: 'a.webm', durationHint: 60 }
+  const r = await of('openai/whisper-1').transcribe(audio)
+  assert.deepEqual([r.text, r.duration, r.usage?.costUsd], ['Hello there.', 12.5, 0.00125])
+  await of('deepgram/nova-3').transcribe(audio)
+  assert.deepEqual(sent.map((f) => [f.get('response_format'), f.getAll('timestamp_granularities[]')]), [['verbose_json', ['segment']], ['json', []]])
+})
+
 test('Server admin › AI: Transcription is a purpose; which model a connection transcribes with; privateMedia is a project setting', () => {
   assert.ok((AI_PURPOSES as readonly string[]).includes('transcription'))
   const conn = (kind: string, baseUrl: string | null = null) => ({ id: 'c', kind, label: null, baseUrl, effort: null, headers: [] }) as never
@@ -334,7 +349,8 @@ test('Server admin › AI: Transcription is a purpose; which model a connection 
   assert.equal(transcriptionModelOf(conn('openai-compatible', 'http://localhost:8000/v1'), 'parakeet-tdt', true), 'parakeet-tdt', 'the Transcription chain uses its model as set')
   assert.equal(transcriptionModelOf(conn('openai-compatible', 'https://api.openai.com/v1'), 'gpt-5.5', false), 'whisper-1')
   assert.equal(transcriptionModelOf(conn('anthropic'), 'claude-sonnet-5-5', true), null)
-  assert.equal(transcriptionModelOf(conn('openrouter'), 'openai/whisper', true), null)
+  assert.equal(transcriptionModelOf(conn('openrouter'), 'openai/gpt-4o-transcribe', true), 'openai/gpt-4o-transcribe', 'TES-1000: OpenRouter transcribes too')
+  assert.equal(transcriptionModelOf(conn('openrouter'), 'anthropic/claude-sonnet-5-5', false), 'openai/whisper-1')
   assert.deepEqual([normalizeAiSettings({}).privateMedia, normalizeAiSettings({ privateMedia: true }).privateMedia, normalizeAiSettings({ privateMedia: 'yes' }).privateMedia], [false, true, false])
 })
 

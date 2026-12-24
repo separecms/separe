@@ -198,7 +198,7 @@ A cursor stays only where a list cannot count:
 | `GET /p/:projectId/v1/profiles/:dataset` | `profiles` | `name` | public profiles |
 | `GET /p/:projectId/v1/profiles/:dataset/:user/content` | `documents` | `date` | `type` |
 | `GET /p/:projectId/v1/assets/:dataset` | `assets` | `created` (upload time), `name` (`asc` by default), `size` | the [library filters](http-api/assets.md#media-library) and `facets` |
-| `GET /p/:projectId/v1/ai/assistant/conversations` | `conversations` | `updated`, `created`, `messages`, `tokens`, `cost` | `all`, `user`, `model`, `from`, `to`, `q` |
+| `GET /p/:projectId/v1/ai/assistant/conversations` | `conversations` | `updated`, `created`, `messages`, `tokens`, `cost` | `surface`, `all`, `user`, `model`, `from`, `to`, `q` |
 | `GET /v1/instance/ai/conversations` | `conversations` | the same | the same and `project` |
 | `GET /v1/instance/backups/history` | `items` | `started`, `status`, `size`, `duration` | `kind`, `project`, `status`, `source`, `from`, `to` |
 

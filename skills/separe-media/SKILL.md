@@ -71,7 +71,7 @@ The transcript of an audio or uploaded video field is `transcript: { text, lang,
 4. With only `assetId`, it returns the transcript without writing; use that for a file not in a field yet.
 5. The draft is reviewed and published as usual (server skill `separe-content-ops`).
 
-Errors, each with a hint: `409 transcription_unavailable` (the project's models cannot transcribe: Anthropic and OpenRouter have no speech-to-text; an admin adds an OpenAI model under Server admin › AI › Use for › Transcription; do not retry), `403 ai_private_media` (a private dataset whose media the project does not send: tell the user, a project admin decides with `settings.ai.privateMedia`), `413 transcription_too_large` (over 24 MB and not MP3 or WAV, or over 200 MB: ask for an MP3), `422 transcription_no_file` (an external video: nothing to transcribe), `402 ai_budget_exceeded`. External YouTube and Vimeo videos have their own captions.
+Errors, each with a hint: `409 transcription_unavailable` (the project's models cannot transcribe: Anthropic has no speech-to-text; an admin adds an OpenAI or OpenRouter model under Server admin › AI › Use for › Transcription; do not retry), `403 ai_private_media` (a private dataset whose media the project does not send: tell the user, a project admin decides with `settings.ai.privateMedia`), `413 transcription_too_large` (over 24 MB and not MP3 or WAV, or over 200 MB: ask for an MP3), `422 transcription_no_file` (an external video: nothing to transcribe), `402 ai_budget_exceeded`. External YouTube and Vimeo videos have their own captions.
 
 ## AI tags
 

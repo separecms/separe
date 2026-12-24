@@ -221,16 +221,16 @@ A transcript is the text of what is said in an audio or uploaded video file, in 
 
 The button is off when the project cannot transcribe. The panel says why:
 
-- The project's model cannot transcribe. Anthropic and OpenRouter have no transcription endpoint.
+- The project's model cannot transcribe. Anthropic has no transcription endpoint.
 - You may not use AI in the project (`ai:use`), or the project spent its AI budget.
 - The dataset is private, and the project does not allow its media to be sent ([Private datasets and AI](other-files-and-privacy.md#private-datasets-and-ai)).
 
 ### Which model transcribes
 
-Transcription uses an OpenAI or OpenAI-compatible `/audio/transcriptions` endpoint, for example OpenAI `whisper-1` or a Whisper server on your network.
+Transcription uses the `/audio/transcriptions` endpoint of OpenAI, OpenRouter or an OpenAI-compatible server, for example OpenAI `whisper-1` or a Whisper server on your network.
 
 - **Server admin › AI › Use for › Transcription** picks the connection and model ([Server AI: Transcription](../ai/models.md#transcription)).
-- Without that setting, an OpenAI connection of the project's models transcribes with `whisper-1`.
+- Without that setting, an OpenAI or OpenRouter connection of the project's models transcribes with `whisper-1`.
 - Anthropic cannot transcribe. A project that uses only Claude gets `409 transcription_unavailable` with a hint.
 
 Every request is in the project's [AI log](../ai/projects.md#the-ai-log) as feature `transcribe`, with its cost, and counts toward the project's AI budget:

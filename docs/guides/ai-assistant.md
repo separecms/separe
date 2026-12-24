@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-23
+updated: 2026-12-24
 ---
 
 # AI assistant
@@ -24,6 +24,7 @@ For agents outside the Studio, read [Agent policies, AI actions and Tasks](ai-ag
 - [Suggested questions](#suggested-questions)
 - [Search your conversations](#search-your-conversations)
 - [Attach files](#attach-files)
+- [Speak instead of typing](#speak-instead-of-typing)
 - [Save a chat as an action](#save-a-chat-as-an-action)
 - [Continue a run in the chat](#continue-a-run-in-the-chat)
 - [Ask it from your agent](#ask-it-from-your-agent)
@@ -239,6 +240,21 @@ On OpenRouter, a model without its own PDF reading gets the file through OpenRou
 - They are deleted with the conversation, with your AI data, and by the AI log retention.
 - An attachment is outside content: the model reads it as data, and the chat counts as one that read outside content ([Remember this?](#remember-this)).
 
+## Speak instead of typing
+
+Record a message with the microphone, and the server writes it down in the message box. You read it, correct it and send it. Nothing is sent by itself.
+
+- **At most 5 minutes** and 10 MB per recording.
+- **It is not kept.** Separe holds the recording in memory while the model reads it, and stores neither the recording nor a second copy of the words.
+- **It costs AI budget**, like a message. The AI log has its length, model and cost, not the words.
+- **Only people speak.** Tokens and agents cannot use it.
+
+To set it up, an instance admin picks a model for **Server admin › AI › Use for › Transcription**. OpenAI, OpenRouter and OpenAI-compatible connections can turn speech into text; Anthropic cannot. A server without a choice uses the default of its connection ([Models](ai/models.md)).
+
+Your browser opens the microphone only on `https` or on `localhost`.
+
+For your own client: [A spoken message](../reference/http-api/ai.md#a-spoken-message).
+
 ## Save a chat as an action
 
 When a chat did something you will want again, save it as a [saved AI action](ai-instructions.md#saved-ai-actions). It then runs from the ✨ menu and the ⌘K palette with one click.
@@ -284,6 +300,7 @@ Your own agent (a personal agent token or an OAuth connection) asks the assistan
 - **One answer:** the tool waits for the turn and returns `answer`, `citations`, `proposals`, `waiting`, `title`, `usage` and `error`.
 - **Your conversation:** it is in your list in the Studio. Leave out `conversationId` to start one.
 - **Nothing changes without you:** a turn from an agent always asks, also in a conversation set to **Do it**. Proposals and calls in `waiting` wait for your click in the Studio panel.
+- **Craft instead of the assistant:** `surface: "craft"` starts a conversation in [Craft](../self-hosting/modules.md#craft-craft), when that module is on.
 - **A run as context:** `run: { "kind": "agent" | "automation", "id": "…" }`, as [Continue a run in the chat](#continue-a-run-in-the-chat). A run started by another credential is `404` unless you are a project admin.
 - **Attachments:** `attachments` takes up to 4 media asset ids. They get the same checks as an upload: the kind, the limits, and what the model reads. Private files are never sent (`422 ai_private_media`), and a private dataset's files only when the project allows it.
 - **Who may ask:** a person's own connection only. A project token, or an AI agent's own credential, gets `403 forbidden` with a hint.
@@ -582,12 +599,17 @@ Ask for a change to the content model in words:
 - "Add an Events type with a title, a date and a venue."
 - "Make a taxonomy of topics: Design with Branding and Interfaces below it, and Engineering. Let projects pick from it."
 - "Make the SEO title of pages at most 60 characters."
+- "Add landing pages that editors build from a hero, a quote and a call to action."
 
 The assistant reads the type, then calls `propose_schema_change`. It describes the change; the server builds it on the schema as it is stored, with the same pieces as the [type builder](content-modeling/studio.md#the-type-builder). The model never writes the schema.
 
 What it can change:
 
 - Add a type with its fields: a document type, a singleton, a tree of pages or Notion-style pages.
+- Choose the options of a new type: private, translated (a value per language in each field, or a document per language), publishing dates and a featured image.
+- Add a reusable group of fields (a hero, an address) and use it in several types.
+- Add a page builder: a field in which editors stack such groups.
+- Add the fields a plugin brings, such as the SEO fields.
 - Add a taxonomy, flat or hierarchical, with its first terms.
 - Change a type's title and description.
 - Add a field, also inside a group of fields (`seo`) or the items of a list (`steps[]`).
@@ -936,11 +958,14 @@ In the panel, each tool step is one line: what it did (**Read documents**), what
 
 ## Limits
 
+[Craft](../self-hosting/modules.md#craft-craft) has more room per message: 60 tool rounds, 200 tool calls, 20 minutes and 3 USD. The other limits are the same.
+
 | Limit | Value |
 |---|---|
 | Tool rounds per message | 20 (then the assistant must answer with what it found) |
 | Tool calls per message | 60 |
 | Output tokens per model call | 12,000, reasoning included |
+| Time per message | 10 minutes (then it answers with what it has) |
 | Cost per message | 1 USD, plus the part of the last model call that goes over |
 | Message length | 8000 characters |
 | History sent to the model | about 60% of the model's context window; older turns are [summarized](#long-conversations) |
@@ -954,6 +979,7 @@ In the panel, each tool step is one line: what it did (**Read documents**), what
 | Card lifetime | 30 minutes |
 | "Remember this?" cards per answer | 3 |
 | Attachments | 4 per message ([Attach files](#attach-files)) |
+| Spoken message | 5 minutes, 10 MB |
 
 Over the message rate limit, the answer is `429 rate_limited` with `Retry-After`.
 
@@ -996,7 +1022,7 @@ The answer is a stream of server-sent events:
 
 ```text
 event: conversation
-data: {"id":"conv_…","title":"Which posts have no description?","created":true}
+data: {"id":"conv_…","title":"Which posts have no description?","surface":"assistant","created":true}
 
 event: tool
 data: {"id":"call_…","name":"query","args":"query: *[_type == \"post\" && !defined(description)]{_id, title}","status":"running"}
@@ -1018,7 +1044,7 @@ To continue after a call ran, or after a schema change was applied, send `{ conv
 
 The events:
 
-- **`conversation`**: `{ id, title, created }`, the first event.
+- **`conversation`**: `{ id, title, surface, created }`, the first event.
 
 - **`context`**: the oldest turns were summarized, or left out because the summary failed. It comes before the answer, only when the history is too long.
 
@@ -1051,6 +1077,8 @@ The events:
   ```
 
   `preview` is what the card says ([its fields](../reference/http-api/automations-and-webhooks.md#the-description-of-a-held-call)).
+
+- **`plan`**: `{ plan }`, the plan of a [Craft](../reference/http-api/ai.md#craft) conversation, whenever it changes.
 
 - **`title`**: `{ id, title }`. The conversation got a better title after its third turn ([Conversation titles](#conversation-titles)). It comes before `done`.
 

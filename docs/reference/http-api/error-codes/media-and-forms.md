@@ -105,7 +105,7 @@ GET /p/<project>/v1/transcripts/<dataset>/<documentId>.vtt?field=<path>
 | 403 | `media_private_hidden` | A token without `separe.privateMedia` in `types.read` would make files public that it cannot see. |
 | 409 | `media_visibility_api_only` | A plain mutation would make a private file public. Use the bulk route or `update_assets`. |
 | 409 | `private_asset_exists` | The uploaded bytes are in the library as a private file the token may not see. |
-| 409 | `transcription_unavailable` | None of the project's models can transcribe: Anthropic and OpenRouter have no `/audio/transcriptions`. Add an OpenAI or OpenAI-compatible model under Server admin › AI › Use for › Transcription. |
+| 409 | `transcription_unavailable` | None of the project's models can transcribe: Anthropic has no `/audio/transcriptions`. Add an OpenAI, OpenRouter or OpenAI-compatible model under Server admin › AI › Use for › Transcription. |
 | 413 | `transcription_too_large` | The file is over 200 MB, or over 24 MB in a format that is not split (M4A, Ogg, WebM, FLAC, video). Convert it to MP3, or upload shorter parts. |
 | 422 | `transcription_unsupported_asset` | Transcribe was asked for a file that is not audio or video, or in a format the endpoint does not take. |
 | 422 | `transcription_unsupported_field` | `transcribe_asset`: `path` is not an audio or video field of the document. |

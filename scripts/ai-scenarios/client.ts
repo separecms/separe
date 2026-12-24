@@ -47,6 +47,8 @@ export interface AssistantTurn {
   tools: { id: string; name: string; status: string; summary?: string }[]
   /** The proposal cards (ProposalView: kind "schema" for a schema change). */
   proposals: { id: string; kind?: string; status?: string; /** TES-945 */ auto?: true; asks?: { reason: string; text: string }; type?: string; title?: string; documentId?: string | null; summary?: string; created?: boolean; changes?: { path: string; after: unknown }[] }[]
+  /** TES-1000: Craft's plan after the turn; null when it set none. */
+  plan: { title: string; steps: { id: string; title: string; status: string; note?: string }[] } | null
   held: { approvalId: string; tool: string; reason: string }[]
   done: { runId: string; model: string | null; usage: { inputTokens: number; outputTokens: number; costUsd: number }; citations: { id: string; dataset: string; title: string }[] } | null
   error: { code: string; message: string } | null
@@ -64,11 +66,11 @@ export function sseEvents(text: string): { event: string; data: any }[] {
   })
 }
 
-/** One assistant turn (TES-945: `mode` ask or do for a new conversation; `continueAfter` an applied change) (POST /p/:pid/v1/ai/assistant/:dataset), read to its end. */
-export async function askAssistant(s: Session, pid: string, dataset: string, message: string, o: { documentId?: string; conversationId?: string; location?: AssistantLocation; mode?: 'ask' | 'do'; continueAfter?: string } = {}): Promise<AssistantTurn> {
+/** One assistant turn (TES-945: `mode` ask or do for a new conversation; TES-1000: `surface` craft talks to Craft; `continueAfter` an applied change) (POST /p/:pid/v1/ai/assistant/:dataset), read to its end. */
+export async function askAssistant(s: Session, pid: string, dataset: string, message: string, o: { documentId?: string; conversationId?: string; location?: AssistantLocation; mode?: 'ask' | 'do'; surface?: 'assistant' | 'craft'; continueAfter?: string } = {}): Promise<AssistantTurn> {
   const t0 = Date.now()
-  const r = await s.call('POST', `/p/${pid}/v1/ai/assistant/${dataset}`, { message, ...(o.documentId ? { documentId: o.documentId } : {}), ...(o.conversationId ? { conversationId: o.conversationId } : {}), ...(o.location ? { location: o.location } : {}), ...(o.mode ? { mode: o.mode } : {}), ...(o.continueAfter ? { continueAfter: o.continueAfter } : {}) })
-  const out: AssistantTurn = { conversationId: null, answer: '', finalAnswer: '', opening: '', tools: [], proposals: [], held: [], done: null, error: null, latencyMs: 0 }
+  const r = await s.call('POST', `/p/${pid}/v1/ai/assistant/${dataset}`, { message, ...(o.documentId ? { documentId: o.documentId } : {}), ...(o.conversationId ? { conversationId: o.conversationId } : {}), ...(o.location ? { location: o.location } : {}), ...(o.mode ? { mode: o.mode } : {}), ...(o.surface ? { surface: o.surface } : {}), ...(o.continueAfter ? { continueAfter: o.continueAfter } : {}) })
+  const out: AssistantTurn = { conversationId: null, answer: '', finalAnswer: '', opening: '', tools: [], proposals: [], plan: null, held: [], done: null, error: null, latencyMs: 0 }
   let toolSeen = false
   if (r.status !== 200) {
     out.error = { code: r.json?.error?.code ?? `http_${r.status}`, message: r.json?.error?.message ?? r.text.slice(0, 300) }
@@ -85,6 +87,7 @@ export async function askAssistant(s: Session, pid: string, dataset: string, mes
         if (data.status !== 'running') out.tools.push({ id: data.id, name: data.name, status: data.status, summary: data.summary })
       }
       else if (event === 'proposal') out.proposals.push(data.proposal)
+      else if (event === 'plan') out.plan = data.plan
       else if (event === 'call') out.held.push({ approvalId: data.call.approvalId, tool: data.call.tool, reason: data.call.reason })
       else if (event === 'done') out.done = data
       else if (event === 'error') out.error = { code: data.code, message: data.message }

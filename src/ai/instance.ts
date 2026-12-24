@@ -60,8 +60,8 @@ export type AiPurpose = (typeof AI_PURPOSES)[number]
 export const PURPOSE_INFO: Record<AiPurpose, { label: string; description: string }> = {
   assistant: { label: 'Assistant', description: 'The AI assistant in the Studio (chat)' },
   translation: { label: 'Translation', description: 'Translation jobs that use the AI provider' },
-  // TES-457: speech to text (/audio/transcriptions). Without a chain of its own, OpenAI connections use whisper-1.
-  transcription: { label: 'Transcription', description: 'Transcripts of audio and video (OpenAI or OpenAI-compatible /audio/transcriptions, e.g. whisper-1)' },
+  // TES-457: speech to text (/audio/transcriptions). Without a chain of its own, OpenAI and OpenRouter connections use whisper-1.
+  transcription: { label: 'Transcription', description: 'Transcripts of audio and video, and speaking to the assistant (OpenAI, OpenRouter or OpenAI-compatible /audio/transcriptions, e.g. whisper-1)' },
 }
 const isPurpose = (v: string): v is AiPurpose => (AI_PURPOSES as readonly string[]).includes(v)
 
@@ -266,13 +266,14 @@ interface BuildOptions { timeoutMs?: number; maxRetries?: number; transcription?
 
 /**
  * TES-457: the model a connection transcribes with. A Transcription chain's entry: its model as set. Any other chain:
- * OpenAI (and OpenAI itself behind the custom kind) uses whisper-1, a custom endpoint only a model whose name says it
- * transcribes; OpenRouter and Anthropic cannot.
+ * OpenAI (and OpenAI itself behind the custom kind) uses whisper-1 and OpenRouter the same model under its name there, a
+ * custom endpoint only a model whose name says it transcribes; Anthropic cannot.
  */
 export function transcriptionModelOf(c: LlmConnection, model: string | null, forTranscription: boolean): string | null {
-  if (c.kind === 'anthropic' || c.kind === 'openrouter') return null
+  if (c.kind === 'anthropic') return null
   if (forTranscription) return model
   if (model && /whisper|transcri/i.test(model)) return model
+  if (c.kind === 'openrouter') return 'openai/whisper-1'
   return c.kind === 'openai' || isOpenAiHost(baseUrlOf(c)) ? 'whisper-1' : null
 }
 

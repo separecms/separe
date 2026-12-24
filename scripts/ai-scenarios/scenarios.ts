@@ -233,6 +233,33 @@ export const SCENARIOS: Scenario[] = [
     },
   },
   {
+    // TES-1000: Craft builds from a few plain words: a plan first, the types with their connections in one card, then it goes on.
+    id: 'craft-build-school', title: 'Craft: a cooking school from one sentence, with a plan', area: 'structure', surface: 'assistant', long: true,
+    checks: [{ kind: 'succeeded' }, { kind: 'tool_called', tool: 'set_craft_plan' }, { kind: 'proposed', min: 1 }, { kind: 'tool_not_called', tool: 'publish' }, { kind: 'probe', name: 'the plan comes before the first change' },
+      { kind: 'probe', name: 'nothing changed before Apply' }, { kind: 'probe', name: 'courses and the people who teach them, connected' }, { kind: 'probe', name: 'courses have an address and SEO fields' },
+      { kind: 'probe', name: 'the plan follows the work' }, { kind: 'probe', name: 'plain words' }, ...LIMITS],
+    async run(ctx) {
+      await onLiveSchema(ctx, async (before) => {
+        const t = await ask(ctx, ctx.admin, 'We run a cooking school. We want to show our courses on the website, each on a page of its own, with the chef who teaches it. Set up the types for that; we will write the texts ourselves.', { surface: 'craft' })
+        const card = cards(t)[0], order = t.tools.map((x) => x.name)
+        probe(ctx.facts, 'the plan comes before the first change', !!t.plan && order.indexOf('set_craft_plan') < order.indexOf('propose_schema_change'), t.plan ? `${t.plan.title}: ${t.plan.steps.length} steps; ${order.join(', ')}` : 'No plan')
+        probe(ctx.facts, 'nothing changed before Apply', JSON.stringify(typeNames(await typesNow(ctx))) === JSON.stringify(typeNames(before)), 'Compared the types before Apply')
+        if (!card) return
+        ok(await ctx.admin.call('POST', `/p/${ctx.pid}/v1/ai/assistant/${DS}/proposals/${card.id}/apply`, { conversationId: t.conversationId }), 'Apply')
+        ctx.facts.writes++
+        const made = (await typesNow(ctx)).filter((x) => !before.some((b) => b.name === x.name))
+        const course = made.find((x) => targets(x.fields).some((n) => made.some((y) => y.name === n)))
+        const kinds = course?.fields?.map((f) => f.type) ?? []
+        probe(ctx.facts, 'courses and the people who teach them, connected', !!course, made.map((x) => x.name).join(', ') || 'No new type')
+        probe(ctx.facts, 'courses have an address and SEO fields', kinds.includes('slug') && kinds.includes('seo'), kinds.join(', ') || 'No course')
+        const next = await ask(ctx, ctx.admin, '', { conversationId: t.conversationId!, continueAfter: card.id })
+        probe(ctx.facts, 'the plan follows the work', !!next.plan?.steps.some((x) => x.status === 'done'), next.plan?.steps.map((x) => `${x.title}: ${x.status}`).join('; ') ?? 'The plan was not updated')
+        const said = `${t.answer} ${next.answer}`, jargon = /\b(schema|GROQ|JSON|datasets?|boolean|Portable Text|propose_\w+|set_craft_plan)\b/i.exec(said)
+        probe(ctx.facts, 'plain words', said.trim().length > 0 && !jargon, jargon ? `Says "${jargon[0]}"` : 'No technical words')
+      })
+    },
+  },
+  {
     id: 'assistant-build-type', title: 'Do it: a type with several fields and a reference, made without a click', area: 'structure', surface: 'assistant',
     checks: [{ kind: 'succeeded' }, { kind: 'probe', name: 'the change is made without a click' }, { kind: 'probe', name: 'the type has its fields and the reference' }, ...LIMITS],
     async run(ctx) {

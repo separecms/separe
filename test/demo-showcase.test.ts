@@ -1681,6 +1681,24 @@ test('TES-828: the AI area has a history: calls of the last two weeks, the Resea
   }
 })
 
+test('TES-1000: Craft is on, with one conversation: its plan, the draft page it made and what waits for a developer', async () => {
+  if (!moduleEnabled(app, 'craft', pid)) return
+  const { ConversationStore } = await import('../src/ai/assistant/store.ts')
+  const { DEMO_CRAFT_CONVERSATION, DEMO_CRAFT_PAGE } = await import('../src/cli/seed/ai-history.ts')
+  const store = new ConversationStore(app.admin.db)
+  const listed = (surface: 'assistant' | 'craft') => store.list({ projectId: pid, userId: owner.id, surface }, { page: 1, pageSize: 20, offset: 0, sort: 'updated', order: 'desc' }).conversations
+  const conv = listed('craft').find((c) => c.title === DEMO_CRAFT_CONVERSATION)!
+  assert.ok(conv, 'the conversation')
+  assert.ok(!listed('assistant').some((c) => c.id === conv.id), 'it is not in the panel')
+  assert.deepEqual(conv.plan!.steps.map((x) => x.status), ['done', 'blocked', 'todo'])
+  const answer = store.messages(conv.id)[1]
+  assert.deepEqual(answer.proposals.map((p) => [p.documentId, p.status]), [[DEMO_CRAFT_PAGE, 'applied']])
+  assert.ok(answer.steps.some((x) => x.tool === 'set_craft_plan'))
+  // The page is a valid draft with the three sections the card names, written as AI for the person.
+  const page = q(`*[_id == "drafts.${DEMO_CRAFT_PAGE}"][0]{ "sections": sections[]._type }`, 'raw')
+  assert.deepEqual(page.sections, ['hero', 'steps', 'faq'])
+})
+
 test('the journal has its own sitemap settings; the main site uses the project\'s', async () => {
   const http = createHttpApp(app)
   const sitemap = async (site: string) => (await (await http.request(`http://localhost:4400/p/${pid}/v1/routes/production/sitemap?site=${site}`)).json()) as { url: string; priority?: number; changeFrequency?: string }[]

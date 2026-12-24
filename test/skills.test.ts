@@ -28,7 +28,7 @@ import { routeBoundary } from '../src/auth/agent-boundaries.ts'
 import { seededDemo } from './demo-seed.ts' // one seed per test run, a copy per file
 
 const ROOT = resolve(import.meta.dirname, '..')
-const EXPECTED = ['separe-admin', 'separe-automations', 'separe-best-practices', 'separe-content-modeling', 'separe-content-ops', 'separe-i18n', 'separe-media', 'separe-migration']
+const EXPECTED = ['separe-admin', 'separe-automations', 'separe-best-practices', 'separe-content-modeling', 'separe-content-ops', 'separe-craft', 'separe-i18n', 'separe-media', 'separe-migration']
 /** The audience split (docs/getting-started/ecosystem.md): client skills work in a repository without MCP. */
 const CLIENT = ['separe-best-practices', 'separe-content-modeling', 'separe-migration']
 const SERVER = EXPECTED.filter((n) => !CLIENT.includes(n))

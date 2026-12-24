@@ -23,7 +23,7 @@ import { ChainProvider, systemString } from '../provider.ts'
 import { chainModelKeys } from '../instance.ts'
 import { mayUseConnection, paidFor, projectConnection } from '../connection.ts' // TES-864
 import { knowledgeSources } from '../knowledge.ts'
-import { ASSISTANT_LIMITS, builtinAgent, type AgentProfile } from '../agents.ts'
+import { ASSISTANT_LIMITS, assertAgentEnabled, builtinAgent, type AgentProfile } from '../agents.ts'
 import { compile, compileLog, withContext, type CompiledPrompt } from '../compiler.ts'
 import { instancePersonas, personasAt, pickPersona, type Persona, type PersonaView } from '../personas.ts'
 import { promptUser } from '../memory.ts'
@@ -64,6 +64,7 @@ import { openDocument, schemaSummary, wrapData } from './prompt.ts'
 import { storedLocation, type AssistantLocation } from './location.ts'
 import { runContext, type RunContext, type RunRef } from './run-context.ts' // TES-770: Continue in chat
 import { argsSummary } from './tools.ts'
+import { assertSurface, craftSkill, SET_CRAFT_PLAN, surfaceConflict, type AssistantSurface, type CraftPlan } from './craft.ts' // TES-1000
 import { checkCall } from '../../agent/call-check.ts' // TES-933
 import { describeCall, type PreviewTool } from '../../agent/call-preview.ts'
 import { catalogText, loadedOf, loadInto, offeredTools, toolbox, type Toolbox } from './toolsets.ts'
@@ -98,7 +99,7 @@ export const MAX_HELD_ARGS_CHARS = 20_000
 /** TES-551 (W-G2): what the panel shows above an answer before its steps are opened. */
 export interface RunSummary { status: string; modelCalls: number; toolCalls: number; failed: number; ms: number | null }
 export type AssistantEvent =
-  | { type: 'conversation'; id: string; title: string; created: boolean; persona: { id: string; name: string } }
+  | { type: 'conversation'; id: string; title: string; created: boolean; persona: { id: string; name: string }; surface: AssistantSurface }
   | { type: 'text'; text: string }
   | { type: 'tool'; id: string; name: string; title?: string; args: string; status: 'running' | 'ok' | 'error' | 'held'; summary?: string
     /** TES-934: while it runs, what it does in words. */
@@ -106,6 +107,8 @@ export type AssistantEvent =
     /** TES-770: the step's card details and a "Remember this?" card. */
     target?: string; read?: boolean; ms?: number; input?: string; output?: string; memory?: StepView['memory'] }
   | { type: 'proposal'; proposal: ProposalView }
+  /** TES-1000 (Craft): the plan as the model just set it: the whole plan, stored with the conversation. */
+  | { type: 'plan'; plan: CraftPlan }
   /** 2026-11-24 (assistant tools): a call that waits for the person's click (Run or Cancel). */
   | { type: 'call'; stepId: string; call: HeldCall }
   /** 0.43 (TES-378): older turns were summarized (or dropped, when the summary failed) to fit the context budget. */
@@ -135,10 +138,13 @@ const NOT_A_PERSON = { message: 'The assistant talks to people: in the Studio, o
  * May this principal use the assistant in its project? Returns the provider and settings, or throws: 403 forbidden
  * (not a person or a person's own connection, no content:read), the AI gate's errors (ai_disabled, ai_forbidden,
  * ai_budget_exceeded, llm_not_configured) and 403 ai_assistant_disabled. Instance admins: always, when a provider exists.
+ * TES-1000: Craft is there for whoever may use the assistant, while its module is on (404 module_disabled) and its own
+ * agent is not stopped (403 ai_agent_disabled, for everyone: a kill switch has no exceptions).
  */
-export function assistantGate(app: App, access: Access): { provider: LlmProvider; settings: ProjectAiSettings; agent: AgentProfile } {
+export function assistantGate(app: App, access: Access, surface: AssistantSurface = 'assistant'): { provider: LlmProvider; settings: ProjectAiSettings; agent: AgentProfile } {
   if (!assistantPerson(app, access)) throw new SepareError(403, 'forbidden', NOT_A_PERSON.message, { hint: NOT_A_PERSON.hint })
   if (!access.perms.has('content:read')) throw new SepareError(403, 'forbidden', 'Missing permission: content:read', { details: { required: 'content:read' } })
+  assertSurface(app, surface, access.projectId)
   const settings = projectAiSettings(app, access.projectId)
   const provider = aiProvider(app, access, 'assistant')
   const agent = builtinAgent(app, access.projectId, 'assistant')
@@ -146,7 +152,7 @@ export function assistantGate(app: App, access: Access): { provider: LlmProvider
     throw new SepareError(403, 'ai_assistant_disabled', 'The AI assistant is turned off for this project', { hint: 'A project admin turns it on in Settings › AI (the assistant agent: PUT /v1/projects/<project>/ai/agents/assistant { "enabled": true })' })
   }
   if (typeof provider.chat !== 'function') throw new SepareError(422, 'llm_chat_unavailable', 'The configured model does not support chat', { hint: 'Add an Anthropic, OpenAI, OpenRouter or OpenAI-compatible model in Server admin › AI' })
-  return { provider, settings, agent }
+  return { provider, settings, agent: surface === 'craft' ? assertAgentEnabled(app, access.projectId, 'craft') : agent }
 }
 
 /**
@@ -168,9 +174,11 @@ function assistantPause(app: App, access: Access, code: string | null): Assistan
 }
 
 /** Like assistantGate, for status routes: never throws and logs nothing (the AI log records only real attempts). */
-export function assistantStatus(app: App, access: Access): { available: true; model: string | null } | { available: false; reason: { code: string; message: string; hint?: string }; paused?: AssistantPause } {
+export function assistantStatus(app: App, access: Access, surface: AssistantSurface = 'assistant'): { available: true; model: string | null } | { available: false; reason: { code: string; message: string; hint?: string }; paused?: AssistantPause } {
   if (!assistantPerson(app, access)) return { available: false, reason: { code: 'forbidden', ...NOT_A_PERSON } }
   if (!access.perms.has('content:read')) return { available: false, reason: { code: 'forbidden', message: 'Missing permission: content:read' } }
+  const closed = refusalOf(() => assertSurface(app, surface, access.projectId))
+  if (closed) return { available: false, reason: closed }
   const st = aiStatus(app, access, 'assistant')
   if (!st.canUse) {
     const paused = assistantPause(app, access, st.reason)
@@ -179,7 +187,16 @@ export function assistantStatus(app: App, access: Access): { available: true; mo
   if (!isInstanceAdmin(access) && !builtinAgent(app, access.projectId, 'assistant').enabled) {
     return { available: false, reason: { code: 'ai_assistant_disabled', message: 'The AI assistant is turned off for this project', hint: 'A project admin turns it on in Settings › AI (the assistant agent: PUT /v1/projects/<project>/ai/agents/assistant { "enabled": true })' } }
   }
+  const stopped = surface === 'craft' ? refusalOf(() => assertAgentEnabled(app, access.projectId, 'craft')) : null
+  if (stopped) return { available: false, reason: stopped }
   return { available: true, model: st.model }
+}
+/** The refusal of a check in the words of a status, or null. */
+function refusalOf(check: () => unknown): { code: string; message: string; hint?: string } | null {
+  try { check(); return null } catch (e) {
+    if (!(e instanceof SepareError)) throw e
+    return { code: e.code, message: e.message, ...(e.hint ? { hint: e.hint } : {}) }
+  }
 }
 
 
@@ -369,6 +386,8 @@ export interface TurnRequest { conversationId?: string | null; message: string; 
   persona?: string | null
   /** TES-945: ask before every change, or do it (./mode.ts): stored on the conversation. Left out: as it is (a new one asks). */
   mode?: AssistantMode | null
+  /** TES-1000: the surface of a new conversation (default the assistant's panel); with a stored one it must match (409 conversation_surface). */
+  surface?: AssistantSurface | null
   /** TES-770: attachments uploaded for this message (POST …/ai/assistant/attachments): their ids. */
   attachments?: unknown
   /** TES-770: the run this message is about ("Continue in chat"; parseRunRef checked it): read with the person's access, in its context. */
@@ -378,6 +397,9 @@ export interface TurnRequest { conversationId?: string | null; message: string; 
 /** 2026-11-24: the message a continuation sends the model (stored with the conversation; the panel does not show it as the person's). */
 export const continuationText = (tool: string, id: string, ran: boolean) =>
   `[Separe] The person ${ran ? 'clicked Run on' : 'cancelled'} your call ${tool} (${id}); the outcome is above. Continue: tell the person what happened and finish what they asked. Make no other change they did not ask for.`
+
+/** TES-1000: opens the note about the documents the person applied or discarded. */
+const DECIDED_NOTE = '[Separe] What the person did with the documents you proposed:'
 
 /** TES-945: the message that lets the model go on after the person applied its schema change. */
 export const appliedText = (id: string) =>
@@ -394,8 +416,13 @@ export interface AssistantPrompt { compiled: CompiledPrompt; system: SystemSegme
  * settings and tools) or the instance outside projects (the person's role and the project-less tools). The turn itself
  * (the history and its compaction, the loop, held calls, the AI log, the activity) is the same for both.
  */
+/** What the person has open, and (TES-1000) the plan of the Craft conversation: the context of the newest message. */
+interface OpenContext { documentId?: string | null; location?: AssistantLocation | null; run?: RunContext | null; plan?: CraftPlan | null }
+
 interface TurnScope {
   kind: 'project' | 'instance'
+  /** TES-1000: the panel or Craft: it decides the agent (limits, kill switch), the prompt and the plan. */
+  surface: AssistantSurface
   /** null: the instance scope. */
   projectId: string | null
   /** '' in the instance scope. */
@@ -406,7 +433,7 @@ interface TurnScope {
   provider: LlmProvider
   /** Retention of the scope's conversations (at most every 10 minutes). */
   sweep(): void
-  prompt(open: { documentId?: string | null; location?: AssistantLocation | null; run?: RunContext | null }, loaded: readonly string[], persona: Persona, doIt: boolean): AssistantPrompt
+  prompt(open: OpenContext, loaded: readonly string[], persona: Persona, doIt: boolean): AssistantPrompt
   /** TES-770: the run a message is about, as the person may read it (404 otherwise; 400 outside projects). */
   runContext(ref: RunRef): RunContext
   /** TES-777: the personas a person picks from here (a project's, or the built-ins and the server's outside projects). */
@@ -469,16 +496,16 @@ export class AssistantService {
    * conversation loaded (`loaded`), with the rest listed in load_tools (src/ai/assistant/toolsets.ts). TES-776: the
    * open document and the person's location go into the context of the newest message.
    */
-  prompt(ctx: Ctx, settings: ProjectAiSettings, open: { documentId?: string | null; location?: AssistantLocation | null; run?: RunContext | null } | null = {}, now: Date | null = new Date(), loaded: readonly string[] = [], persona: Persona | null = null, doIt = false): AssistantPrompt {
+  prompt(ctx: Ctx, settings: ProjectAiSettings, open: OpenContext | null = {}, now: Date | null = new Date(), loaded: readonly string[] = [], persona: Persona | null = null, doIt = false, surface: AssistantSurface = 'assistant'): AssistantPrompt {
     const { documentId, location, run } = open ?? {}
-    const agent = builtinAgent(this.app, ctx.project.id, 'assistant')
+    const agent = builtinAgent(this.app, ctx.project.id, surface)
     const canPropose = can(ctx.access, 'content:write', ctx.ds.name)
     const knowledge = knowledgeSources(settings.knowledge.sources)
     const doc = documentId ? openDocument(this.app, ctx, documentId) : null
-    const own = surfaceTools(this.app, ctx.project, ctx.access, 'assistant').filter((t) => can(ctx.access, (t.perm ?? 'content:read') as never, ctx.ds.name))
+    const own = this.#ownTools(ctx, surface)
     const base = { app: this.app, project: ctx.project, surface: 'assistant' as const, dataset: ctx.ds.name, agent, catalog: true,
       model: { text: `Content model (compact):\n${schemaSummary(this.app, ctx)}`, version: String(this.app.schemas.get(ctx.project.id).version ?? '') },
-      task: { type: doc?.type ?? null, locale: ctx.project.settings.i18n.defaultLanguage }, location: location ?? null, document: doc, run: run ?? null, now, user: promptUser(ctx.access), persona, limit: writeLimitPrompt(this.app.content, ctx) } // TES-551 (M4): the person's preferences; TES-777: the persona
+      task: { type: doc?.type ?? null, locale: ctx.project.settings.i18n.defaultLanguage }, location: location ?? null, document: doc, run: run ?? null, plan: open?.plan ?? null, now, user: promptUser(ctx.access), persona, limit: writeLimitPrompt(this.app.content, ctx) } // TES-551 (M4): the person's preferences; TES-777: the persona
     // The catalog decides whether read_instruction is offered, and the platform rules mention it.
     const probe = compile({ ...base, platform: { text: '' } })
     const hasCatalog = probe.segments.some((x) => x.id === 'catalog')
@@ -487,7 +514,7 @@ export class AssistantService {
     const tools = this.offered(box, loaded)
     const compiled = compile({ ...base, tools: tools.map((t) => ({ name: t.name, title: t.title, group: t.group })),
       platform: { text: assistantPlatform({ name: agent.name, projectName: ctx.project.name, dataset: ctx.ds.name, canPropose, person: personOf(ctx.access, assistantPerson(this.app, ctx.access)), knowledge: knowledge.map((k) => k.dataset), catalog: hasCatalog,
-        loadTools: tools.some((t) => t.name === 'load_tools'), doIt }) } })
+        loadTools: tools.some((t) => t.name === 'load_tools'), doIt, craft: surface === 'craft' }) }, skill: craftSkill(surface) })
     return { compiled, system: compiled.segments.map((x) => ({ id: x.id, text: x.text, cache: x.cache })), tools, box, agent, canPropose, knowledge }
   }
 
@@ -495,9 +522,14 @@ export class AssistantService {
    * TES-934: the names of every tool the assistant can use for this person here (offered or loadable): their permissions,
    * a read-only role and the modules that are on decide it. The Studio suggests only questions these tools answer.
    */
-  toolNames(ctx: Ctx): string[] {
-    const own = surfaceTools(this.app, ctx.project, ctx.access, 'assistant').filter((t) => can(ctx.access, (t.perm ?? 'content:read') as never, ctx.ds.name))
+  toolNames(ctx: Ctx, surface: AssistantSurface = 'assistant'): string[] {
+    const own = this.#ownTools(ctx, surface)
     return [...own, ...toolbox(this.app, ctx, own).mcp].map((t) => t.name)
+  }
+
+  /** The assistant's own tools this caller may use here. TES-1000: the plan tool belongs to Craft only. */
+  #ownTools(ctx: Ctx, surface: AssistantSurface): Tool[] {
+    return surfaceTools(this.app, ctx.project, ctx.access, 'assistant').filter((t) => (surface === 'craft' || t.name !== SET_CRAFT_PLAN.name) && can(ctx.access, (t.perm ?? 'content:read') as never, ctx.ds.name))
   }
 
   /** 2026-11-24: the tools one model call is offered, load_tools describing the toolsets the person can still load. */
@@ -507,17 +539,29 @@ export class AssistantService {
 
   /** One turn in a project, streamed. Errors after the turn started are reported as an `error` event (and stored with the message). */
   async *turn(input: TurnInput): AsyncGenerator<AssistantEvent> {
-    yield* this.#turn(this.#projectScope(input.ctx), input)
+    yield* this.#turn(this.#projectScope(input.ctx, this.#surfaceFor(input, input.ctx.project.id, assistantPerson(this.app, input.ctx.access)?.id)), input)
   }
 
   /** TES-781: one turn of the instance scope (outside every project), streamed like a project's. */
   async *instanceTurn(input: InstanceTurnInput): AsyncGenerator<AssistantEvent> {
-    yield* this.#turn(this.#instanceScope(input.principal), input)
+    yield* this.#turn(this.#instanceScope(input.principal, this.#surfaceFor(input, null, input.principal?.kind === 'user' ? input.principal.user.id : undefined)), input)
+  }
+
+  /**
+   * TES-1000: the surface a turn runs on: the stored conversation's, else the one asked for. Known before the gate, which
+   * differs per surface. 409 when the request names the other one: a panel never answers a Craft conversation with the
+   * assistant's limits, or the other way round. A conversation of someone else is not looked into (#turn answers 404).
+   */
+  #surfaceFor(input: TurnRequest, projectId: string | null, userId: string | undefined): AssistantSurface {
+    const conv = input.conversationId ? this.store.get(input.conversationId) : null
+    if (!conv || conv.userId !== userId || conv.projectId !== projectId) return input.surface ?? 'assistant'
+    if (input.surface && input.surface !== conv.surface) throw surfaceConflict(conv.id, conv.surface)
+    return conv.surface
   }
 
   /** The project scope of a turn: the caller's access, dataset, project AI settings and the project's tools. */
-  #projectScope(ctx: Ctx): TurnScope {
-    const { provider, settings } = assistantGate(this.app, ctx.access)
+  #projectScope(ctx: Ctx, surface: AssistantSurface): TurnScope {
+    const { provider, settings } = assistantGate(this.app, ctx.access, surface)
     // TES-815: the person, or their own connection over MCP (ask_assistant); the tools then run with that connection's
     // access and policy (asAssistant leaves a token as it is), and writes still wait for the person's click in the Studio.
     const user = assistantPerson(this.app, ctx.access)
@@ -525,9 +569,9 @@ export class AssistantService {
     if (ctx.access.principal.kind === 'user' && ctx.access.principal.agent) throw new SepareError(403, 'forbidden', NOT_A_PERSON.message, { hint: NOT_A_PERSON.hint })
     let canPropose = false
     return {
-      kind: 'project', projectId: ctx.project.id, dataset: ctx.ds.name, user, actor: ctx.access, provider,
+      kind: 'project', surface, projectId: ctx.project.id, dataset: ctx.ds.name, user, actor: ctx.access, provider,
       sweep: () => { this.sweep(ctx.project.id) },
-      prompt: (open, loaded, persona, doIt) => { const p = this.prompt(ctx, settings, open, new Date(), loaded, persona, doIt); canPropose = p.canPropose; return p },
+      prompt: (open, loaded, persona, doIt) => { const p = this.prompt(ctx, settings, open, new Date(), loaded, persona, doIt, surface); canPropose = p.canPropose; return p },
       personas: () => personasAt(this.app, { projectId: ctx.project.id }),
       runContext: (ref) => runContext(this.app, ctx, ref),
       running: (tag, loaded, own) => {
@@ -573,16 +617,16 @@ export class AssistantService {
    * TES-781: the instance scope of a turn: the person signed in, the instance's model (Server admin › AI) and the
    * project-less tools of their role (src/ai/assistant/instance.ts). No content, no proposals, no project budget.
    */
-  #instanceScope(principal: Principal | null | undefined): TurnScope {
-    const { provider, agent, person, role } = instanceGate(this.app, principal)
+  #instanceScope(principal: Principal | null | undefined, surface: AssistantSurface): TurnScope {
+    const { provider, agent, person, role } = instanceGate(this.app, principal, surface)
     return {
-      kind: 'instance', projectId: null, dataset: '', user: person.user, actor: person, provider,
+      kind: 'instance', surface, projectId: null, dataset: '', user: person.user, actor: person, provider,
       sweep: () => { this.sweep(null) },
-      prompt: (open, loaded, persona) => this.instancePrompt(person, role, agent, open, new Date(), loaded, persona),
+      prompt: (open, loaded, persona) => this.instancePrompt(person, role, agent, open, new Date(), loaded, persona, surface),
       personas: () => instancePersonas(this.app),
       runContext: () => { throw new SepareError(400, 'invalid_run', 'run belongs to a project\'s assistant', { hint: 'Ask about a run in its project: POST /p/<project>/v1/ai/assistant/<dataset>' }) },
       running: (tag, _loaded, own) => {
-        const box = instanceToolbox(this.app, { ...person, agent: tag }, role)
+        const box = instanceToolbox(this.app, { ...person, agent: tag }, role, surface)
         return { ctx: null, box: { ...box, own, mcp: box.mcp.map((t) => forAssistant(this.app, t)) } }
       },
       openTaint: () => null,
@@ -597,17 +641,17 @@ export class AssistantService {
    * TES-781: the instance-scope prompt (the preview and the turn): the instance rules for the person's role, the
    * instance's instructions and the person's preferences; load_tools and the role's tools.
    */
-  instancePrompt(person: Extract<Principal, { kind: 'user' }>, role: InstanceRole, agent: AgentProfile, open: { location?: AssistantLocation | null } | null = {}, now: Date | null = new Date(), loaded: readonly string[] = [], persona: Persona | null = null): AssistantPrompt {
-    const box = instanceToolbox(this.app, person, role)
+  instancePrompt(person: Extract<Principal, { kind: 'user' }>, role: InstanceRole, agent: AgentProfile, open: Pick<OpenContext, 'location' | 'plan'> | null = {}, now: Date | null = new Date(), loaded: readonly string[] = [], persona: Persona | null = null, surface: AssistantSurface = 'assistant'): AssistantPrompt {
+    const box = instanceToolbox(this.app, person, role, surface)
     box.mcp = box.mcp.map((t) => forAssistant(this.app, t))
-    const base = { app: this.app, project: null, surface: 'assistant' as const, dataset: null, agent, catalog: true, model: null, task: {}, location: open?.location ?? null, document: null, now,
+    const base = { app: this.app, project: null, surface: 'assistant' as const, dataset: null, agent, catalog: true, model: null, task: {}, location: open?.location ?? null, document: null, plan: open?.plan ?? null, now,
       user: promptUser({ principal: person } as Access), persona }
     const probe = compile({ ...base, platform: { text: '' } })
     const hasCatalog = probe.segments.some((x) => x.id === 'catalog')
     const tools = this.offered(box, loaded)
     const me = { id: person.user.id, name: person.user.name?.trim() || person.user.email, role: null }
     const compiled = compile({ ...base, tools: tools.map((t) => ({ name: t.name, title: t.title, group: t.group })),
-      platform: { text: instanceAssistantPlatform({ name: agent.name, person: me, role, catalog: hasCatalog, loadTools: tools.some((t) => t.name === 'load_tools') }) } })
+      platform: { text: instanceAssistantPlatform({ name: agent.name, person: me, role, catalog: hasCatalog, loadTools: tools.some((t) => t.name === 'load_tools'), craft: surface === 'craft' }) }, skill: craftSkill(surface) })
     return { compiled, system: compiled.segments.map((x) => ({ id: x.id, text: x.text, cache: x.cache })), tools, box, agent, canPropose: false, knowledge: [] }
   }
 
@@ -669,15 +713,15 @@ export class AssistantService {
     const loadedBefore = loaded.join(',')
     // TES-770: the run the message is about (404 before anything is stored when the person may not read it).
     const about = input.run ? scope.runContext(input.run) : null
-    const p = scope.prompt({ documentId: input.documentId, location: input.location, run: about }, loaded, persona, mayAct && (input.mode ?? conv?.mode) === 'do')
+    const p = scope.prompt({ documentId: input.documentId, location: input.location, run: about, plan: conv?.plan ?? null }, loaded, persona, mayAct && (input.mode ?? conv?.mode) === 'do')
     const { agent } = p
     const created = !conv
-    if (!conv) conv = this.store.create({ projectId: scope.projectId, userId: user.id, agentId: agent.id, dataset: scope.dataset, title: text.replace(/\s+/g, ' ').slice(0, 80), documentId: input.documentId ?? null, persona: chosen, mode: input.mode ?? 'ask' })
+    if (!conv) conv = this.store.create({ projectId: scope.projectId, userId: user.id, agentId: agent.id, dataset: scope.dataset, title: text.replace(/\s+/g, ' ').slice(0, 80), documentId: input.documentId ?? null, persona: chosen, mode: input.mode ?? 'ask', surface: scope.surface })
     else {
       if (chosen && conv.persona !== chosen) this.store.setPersona(conv.id, chosen)
       if (input.mode && conv.mode !== input.mode) this.store.setMode(conv.id, input.mode)
     }
-    yield { type: 'conversation', id: conv.id, title: conv.title, created, persona: { id: persona.id, name: persona.name } }
+    yield { type: 'conversation', id: conv.id, title: conv.title, created, persona: { id: persona.id, name: persona.name }, surface: scope.surface }
 
     const asked = storedLocation(input.location ?? null, input.documentId, about)
     // TES-770: with attachments, the transcript keeps what the model reads of them in later turns (text files, a note).
@@ -727,7 +771,7 @@ export class AssistantService {
         fallback: !!r.result?.fallbackFrom?.length, usage: r.result ? { ...r.result.usage, cachedTokens: r.result.usage.cachedInputTokens ?? 0 } : null,
         latencyMs: Date.now() - r.started, status, ...(r.err ? callErrorLog(r.err) : status === 'refused' ? { errorCode: 'agent_refused' } : {}),
         requestId: input.requestId ?? null,
-        details: { call: callIds.length + 1, ...compileLog(p.compiled), ...(r.prefixVersion ? { prefixVersion: r.prefixVersion } : {}), ...(r.purpose ? { purpose: r.purpose } : { tools: (r.result?.message.toolCalls ?? []).map((c) => c.name) }) },
+        details: { call: callIds.length + 1, ...(scope.surface === 'craft' ? { surface: 'craft' } : {}), ...compileLog(p.compiled), ...(r.prefixVersion ? { prefixVersion: r.prefixVersion } : {}), ...(r.purpose ? { purpose: r.purpose } : { tools: (r.result?.message.toolCalls ?? []).map((c) => c.name) }) },
         bodies: logBodies(side ? side.system : systemText, r.messages, side ? [] : chatTools(tools), side ? side.maxTokens : agent.limits.maxOutputTokens, r.result ? {
           stopReason: r.result.stopReason, text: r.result.message.content, toolCalls: r.result.message.toolCalls ?? [], toolResults: r.toolResults ?? [],
           model: r.result.model, provider: r.result.provider, raw: r.result.raw, ...(r.result.fallbackFrom ? { fallbackFrom: r.result.fallbackFrom } : {}),
@@ -883,7 +927,9 @@ export class AssistantService {
           proposals.push(view)
           pending.push({ type: 'proposal', proposal: view })
           return view
-        }, settle },
+        }, settle,
+        // TES-1000: the plan of a Craft conversation: stored with it, and shown at once.
+        ...(scope.surface === 'craft' ? { setPlan: (craftPlan: CraftPlan) => { this.store.setPlan(convId, craftPlan); pending.push({ type: 'plan', plan: craftPlan }) } } : {}) },
       limits: agent.limits, autonomy: agent.autonomy, requireApproval: agent.requireApproval, signal: input.signal, cacheKey: scope.cacheKey, ...(persona.effort ? { effort: persona.effort } : {}),
       taint: inherited, taintTypes: scope.taintTypes,
       checkBudget, record: (r) => record(r), drain: () => pending.splice(0),
@@ -935,7 +981,7 @@ export class AssistantService {
       action: 'ai.assistant_message', category: 'agents', projectId: scope.projectId, dataset: scope.dataset || null, actor: scope.actor,
       target: { type: 'conversation', id: conv.id, label: 'Assistant conversation' }, outcome: error || stopped ? 'failed' : 'success',
       summary: `Asked ${agent.name}${steps.length ? ` (${steps.length} tool call${steps.length === 1 ? '' : 's'})` : ''}${proposals.length ? `, ${proposals.length} proposal${proposals.length === 1 ? '' : 's'}` : ''}${calls.length ? `, ${calls.length} call${calls.length === 1 ? '' : 's'} waiting for a click` : ''}${error ? `, failed: ${error.code}` : stopped ? ', stopped at a limit' : ''}`,
-      details: { conversationId: conv.id, messageId, runId: run.id, agent: agent.slug, scope: scope.kind, tools: [...new Set(steps.map((x) => x.tool))], toolCalls: steps.length, proposals: proposals.map((x) => ({ id: x.id, documentId: x.documentId, type: x.type })),
+      details: { conversationId: conv.id, messageId, runId: run.id, agent: agent.slug, scope: scope.kind, surface: scope.surface, tools: [...new Set(steps.map((x) => x.tool))], toolCalls: steps.length, proposals: proposals.map((x) => ({ id: x.id, documentId: x.documentId, type: x.type })),
         documentId: input.documentId ?? null, ...(asked ? { location: { screen: asked.screen?.id ?? null, label: asked.screen?.label ?? null, path: asked.path?.split('?')[0] ?? null } } : {}), model, usage: totals, calls: callIds, ...(calls.length ? { held: calls } : {}), ...(loaded.length ? { toolsets: loaded } : {}), ...(context ? { context } : {}), ...(error || stopped ? { error: (error ?? stopped)!.code } : {}) },
     })
     if (shownError) yield { type: 'error', ...shownError }
@@ -991,6 +1037,7 @@ export class AssistantService {
       if (!proposals.transition(proposalId, 'pending', 'discarded', `user:${user.id}`)) throw decided()
       this.store.setProposalStatus(conv.id, proposalId, 'discarded')
       if (plan) this.#note(conv.id, proposalId, `[Separe] The person dismissed your schema change (${proposalId}): nothing changed. Do not propose it again unless they ask.`)
+      else this.#noteDocument(conv.id, view, 'discarded, nothing changed; do not propose it again unless they ask')
       this.app.activity.record({ action: 'ai.proposal_discarded', category: 'agents', projectId: ctx.project.id, dataset: ctx.ds.name, actor: ctx.access, target: plan ? { type: 'schema', id: view.type, label: view.title } : { type: 'document', id: view.documentId, label: view.title }, ...(plan ? {} : { docType: view.type }),
         summary: `Discarded the assistant's proposal for ${view.title} (${label})`, details: { conversationId: conv.id, proposalId, fields: view.changes.map((c) => c.path), agent: { label } } })
       return { ok: true, status: 'discarded' as const }
@@ -1023,6 +1070,7 @@ export class AssistantService {
     const r = { result }
     this.store.setProposalStatus(conv.id, proposalId, 'applied', keep ? { appliedPaths: keep } : {})
     const skipped = keep ? all.filter((p) => !keep.includes(p)) : []
+    this.#noteDocument(conv.id, view, `applied to the draft${skipped.length ? `, without ${skipped.join(', ')}` : ''}`)
     this.app.activity.record({ action: 'ai.proposal_applied', category: 'agents', projectId: ctx.project.id, dataset: ctx.ds.name, actor: ctx.access, target: { type: 'document', id: view.documentId, label: view.title }, docType: view.type,
       revision: r.result?.transactionId, changes: keep ?? all, summary: `Applied the assistant's proposal to the draft of ${view.title}${skipped.length ? ` (${keep!.length} of ${all.length} fields)` : ''} (${label})`,
       details: { conversationId: conv.id, proposalId, created: view.created, transactionId: r.result?.transactionId ?? null, agent: { label }, ...(skipped.length ? { skipped } : {}) } })
@@ -1106,7 +1154,7 @@ export class AssistantService {
       if (!tools) {
         let list: PreviewTool[] = []
         try {
-          list = reader ? personTools(this.app, this.app.project(reader.projectId), reader) : own && person.kind === 'user' ? instanceToolbox(this.app, person, instanceGate(this.app, person).role).mcp : []
+          list = reader ? personTools(this.app, this.app.project(reader.projectId), reader) : own && person.kind === 'user' ? instanceToolbox(this.app, person, instanceGate(this.app, person, cv.surface).role, cv.surface).mcp : []
         } catch { /* the assistant is off: the cards are described from what they hold */ }
         tools = new Map(list.map((t) => [t.name, t]))
       }
@@ -1176,18 +1224,17 @@ export class AssistantService {
     const tagOf = (ag: AgentProfile): AgentTag => ({ kind: 'llm', action: 'assistant', userId: user.id, via: via ?? 'studio', label: `${user.name || user.email} via AI`, agentId: ag.id, agentName: ag.name, aiRunId: run.id })
     const args = { ...a.args }
     if (ctx) {
-      assistantGate(this.app, ctx.access)
+      agent = assistantGate(this.app, ctx.access, conv.surface).agent
       if (moduleEnabled(this.app, 'agents', ctx.project.id)) { const stopped = agentsStopped(this.app, ctx.project.id); if (stopped) throw stopped }
-      agent = builtinAgent(this.app, ctx.project.id, 'assistant')
       tag = tagOf(agent)
       runCtx = asAssistant(ctx, tag)
       const found = toolbox(this.app, runCtx, [], loaded).mcp.find((t) => t.name === a.tool)
       tool = found ? forAssistant(this.app, found) : null
     } else {
-      const g = instanceGate(this.app, person)
+      const g = instanceGate(this.app, person, conv.surface)
       agent = g.agent
       tag = tagOf(agent)
-      const found = instanceToolbox(this.app, { ...person, agent: tag }, g.role).mcp.find((t) => t.name === a.tool)
+      const found = instanceToolbox(this.app, { ...person, agent: tag }, g.role, conv.surface).mcp.find((t) => t.name === a.tool)
       tool = found ? forAssistant(this.app, found) : null
     }
     if (!tool) throw new SepareError(403, 'forbidden', `You cannot use ${a.tool} here (any more)`, { details: { tool: a.tool }, hint: ctx ? 'Cancel the card; a project admin can give you the access it needs' : 'Cancel the card; an admin of this server or of the organization can do it' })
@@ -1322,13 +1369,25 @@ export class AssistantService {
     return p && p.conversationId === conv.id && p.owner === `user:${userId}` && p.status === 'applied' && p.decision?.schema && !p.decision.undone ? p.id : null
   }
 
+  /**
+   * TES-1000: what the person did with the proposed documents of one answer, so a longer piece of work goes on from what
+   * is there. One note per answer, a line per document (ids and field paths only, no text of a document).
+   */
+  #noteDocument(convId: string, p: { id: string; documentId: string; type: string }, outcome: string) {
+    this.#note(convId, p.id, `- ${p.type} ${p.documentId}: ${outcome}`, DECIDED_NOTE)
+  }
+
   /** TES-945: add what became of a proposal to the transcript of its answer, so the model reads it in the next turn. */
-  #note(convId: string, proposalId: string, note: string) {
+  #note(convId: string, proposalId: string, note: string, /** TES-1000: notes under one heading are one message */ heading?: string) {
     tx(this.app.admin.db, () => {
       const m = this.store.messages(convId).find((x) => x.proposals.some((p) => p.id === proposalId))
       if (!m) return
+      if (heading && m.transcript.some((t) => t.role === 'user' && t.content.startsWith(heading))) {
+        this.store.updateMessage(m.id, { transcript: m.transcript.map((t) => (t.role === 'user' && t.content.startsWith(heading) ? { ...t, content: `${t.content}\n${note}` } : t)) })
+        return
+      }
       const base = m.transcript.length ? m.transcript : [{ role: 'assistant' as const, content: m.content || '(no answer)' }]
-      this.store.updateMessage(m.id, { transcript: [...base, { role: 'user', content: note }, { role: 'assistant', content: 'Noted.' }] })
+      this.store.updateMessage(m.id, { transcript: [...base, { role: 'user', content: heading ? `${heading}\n${note}` : note }, { role: 'assistant', content: 'Noted.' }] })
     })
   }
 

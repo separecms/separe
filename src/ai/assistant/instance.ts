@@ -23,12 +23,13 @@ import { moduleDisabled, moduleEnabled } from '../../modules.ts'
 import { agents } from '../../agent/index.ts'
 import { providerForPurpose } from '../instance.ts'
 import { LLM_HINT, type LlmProvider } from '../provider.ts'
-import { ASSISTANT_LIMITS, type AgentProfile } from '../agents.ts'
+import { ASSISTANT_LIMITS, CRAFT_LIMITS, type AgentProfile } from '../agents.ts'
 import { fromStudioPerson } from '../../mcp/credential.ts'
 import { personGlobalTools } from '../../mcp/server.ts'
 import type { InstanceRole } from '../platform.ts'
 import { LOAD_TOOLS } from './tools.ts'
 import { boxOf, type Toolbox } from './toolsets.ts'
+import { assertSurface, SET_CRAFT_PLAN, type AssistantSurface } from './craft.ts' // TES-1000
 
 export type { InstanceRole } from '../platform.ts'
 type Person = Extract<Principal, { kind: 'user' }>
@@ -74,9 +75,10 @@ function instanceProvider(app: App): LlmProvider | null {
 }
 
 /** Why the instance-scope assistant is not available to this person, or null. */
-function refusal(app: App, p: Principal | null | undefined): SepareError | null {
+function refusal(app: App, p: Principal | null | undefined, surface: AssistantSurface): SepareError | null {
   if (!p || p.kind !== 'user' || p.agent) return signedIn()
   if (!moduleEnabled(app, 'ai')) return moduleDisabled('ai')
+  try { assertSurface(app, surface) } catch (e) { return e as SepareError } // TES-1000: the switch of the server
   // TES-582: these conversations are about the whole server and everything of the person, more than such a session opens.
   const closed = outsideProjectsClosed(app, p.user)
   if (closed) return closed
@@ -88,29 +90,31 @@ function refusal(app: App, p: Principal | null | undefined): SepareError | null 
 
 /**
  * The instance-scope assistant's built-in profile: the project assistant's limits and autonomy ("suggest": every
- * change waits for the person's click). It has no row (ai_agents rows belong to a project).
+ * change waits for the person's click). It has no row (ai_agents rows belong to a project). TES-1000: in Craft it is
+ * Craft's agent, with Craft's limits; the module's switch of the server turns it off.
  */
-export function instanceAgent(): AgentProfile {
+export function instanceAgent(surface: AssistantSurface = 'assistant'): AgentProfile {
+  const craft = surface === 'craft'
   const now = new Date(0).toISOString()
-  return { id: 'assistant', projectId: '', slug: 'assistant', name: 'Assistant', description: 'The Studio assistant outside projects', icon: null, kind: 'assistant', enabled: true,
-    identity: 'delegated', credentialId: null, tools: { toolsets: ['assistant'] }, scope: {}, models: null, autonomy: 'suggest', requireApproval: [], budget: null, limits: ASSISTANT_LIMITS,
+  return { id: surface, projectId: '', slug: surface, name: craft ? 'Craft' : 'Assistant', description: craft ? 'Craft outside projects' : 'The Studio assistant outside projects', icon: null, kind: 'assistant', enabled: true,
+    identity: 'delegated', credentialId: null, tools: { toolsets: ['assistant'] }, scope: {}, models: null, autonomy: 'suggest', requireApproval: [], budget: null, limits: craft ? CRAFT_LIMITS : ASSISTANT_LIMITS,
     version: 1, createdAt: now, updatedAt: now, role: null, ownerId: null, paused: null, template: null, trust: {}, quietHours: null }
 }
 
 /** May this person use the assistant outside projects? Its model, profile and their role, or throws (with a hint). */
-export function instanceGate(app: App, p: Principal | null | undefined): { provider: LlmProvider; agent: AgentProfile; person: Person; role: InstanceRole } {
-  const err = refusal(app, p)
+export function instanceGate(app: App, p: Principal | null | undefined, surface: AssistantSurface = 'assistant'): { provider: LlmProvider; agent: AgentProfile; person: Person; role: InstanceRole } {
+  const err = refusal(app, p, surface)
   if (err) throw err
   const person = p as Person
-  return { provider: instanceProvider(app)!, agent: instanceAgent(), person, role: instanceRole(app, person) }
+  return { provider: instanceProvider(app)!, agent: instanceAgent(surface), person, role: instanceRole(app, person) }
 }
 
 /** Like instanceGate, for the status route: never throws. */
-export function instanceStatus(app: App, p: Principal | null | undefined) {
-  const err = refusal(app, p)
+export function instanceStatus(app: App, p: Principal | null | undefined, surface: AssistantSurface = 'assistant') {
+  const err = refusal(app, p, surface)
   const person = p && p.kind === 'user' && !p.agent ? p : null
   const role = person ? instanceRole(app, person) : null
-  const agent = instanceAgent()
+  const agent = instanceAgent(surface)
   if (err) return { available: false as const, scope: 'instance' as const, name: agent.name, role, model: null, reason: { code: err.code, message: err.message, ...(err.hint ? { hint: err.hint } : {}) } }
   return { available: true as const, scope: 'instance' as const, name: agent.name, role, model: instanceProvider(app)!.model }
 }
@@ -145,10 +149,10 @@ function asInstanceTool(g: GlobalTool, role: InstanceRole): Tool {
  * offered on every call, the rest loadable). `p` is the principal the tools run as (the person with the assistant's
  * tag): the routes the tools call see an AI agent acting for them.
  */
-export function instanceToolbox(app: App, p: Person, role: InstanceRole): Toolbox {
+export function instanceToolbox(app: App, p: Person, role: InstanceRole, surface: AssistantSurface = 'assistant'): Toolbox {
   const allowed = allowedFor(role)
   const mcp = personGlobalTools(app, fromStudioPerson(app, p))
     .filter((t) => !INSTANCE_NEVER.has(t.name) && (!allowed || allowed.has(t.name)) && t.name !== LOAD_TOOLS.name)
     .map((t) => asInstanceTool(t, role))
-  return boxOf([LOAD_TOOLS], mcp, new Set(CORE[role]))
+  return boxOf(surface === 'craft' ? [LOAD_TOOLS, SET_CRAFT_PLAN] : [LOAD_TOOLS], mcp, new Set(CORE[role]))
 }

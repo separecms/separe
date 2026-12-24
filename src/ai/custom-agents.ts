@@ -62,7 +62,7 @@ export const DEFAULT_AGENT_BUDGET: AiBudget = { limitUsd: 5, period: 'day' }
 /** The agent-level instruction that holds what the Studio and the API call the agent's instructions. */
 export { AGENT_INSTRUCTIONS_SLUG }
 const SLUG = /^[a-z][a-z0-9-]{1,39}$/
-const RESERVED = new Set(['assistant', 'actions', 'digest', 'new', 'runs', 'pause', 'all']) // TES-819: digest is a module's built-in agent
+const RESERVED = new Set(['assistant', 'actions', 'craft', 'digest', 'new', 'runs', 'pause', 'all']) // TES-819: digest is a module's built-in agent
 const NAME = /^[a-z][a-z0-9_.-]{0,63}$/
 const FIELDS = ['slug', 'name', 'description', 'icon', 'enabled', 'role', 'tools', 'scope', 'models', 'autonomy', 'requireApproval', 'budget', 'limits', 'instructions', /** TES-773 */ 'trust', 'quietHours']
 const READ_ONLY = ['id', 'kind', 'builtin', 'identity', 'version', 'createdAt', 'updatedAt', 'owner', 'paused', 'credential']

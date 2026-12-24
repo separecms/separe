@@ -19,7 +19,7 @@ import type { App } from '../../server/context.ts'
 import { can } from '../../auth/permissions.ts'
 import { SepareError } from '../../lib/errors.ts'
 import { toolsetTitle } from '../../mcp/toolsets.ts'
-import { AGENT_CORE_EXTRA, CORE_TOOLS, assistantGroups, inToolsets, personTools } from '../../mcp/server.ts'
+import { AGENT_CORE_EXTRA, CORE_TOOLS, assistantGroups, docsTool, inToolsets, personTools } from '../../mcp/server.ts'
 
 /**
  * Most tools one model call of the assistant is offered (its own, the core set and the loaded toolsets): the custom
@@ -69,7 +69,8 @@ export function toolbox(app: App, ctx: Ctx, own: Tool[], loaded: () => readonly 
     const offered = offeredTools({ ...box, own: [] }, loaded())
     return assistantGroups(offered)
   }
-  const mcp = personTools(app, ctx.project, ctx.access, groups)
+  const docs = docsTool(app, ctx.access)
+  const mcp = [...personTools(app, ctx.project, ctx.access, groups), ...(docs ? [docs] : [])]
     .filter((t) => !mine.has(t.name) && can(ctx.access, (t.perm ?? 'content:read') as never, ctx.ds.name) && (writer || readTool(t)))
     .map(projectOnly)
   const coreNames = new Set([...CORE_TOOLS, ...AGENT_CORE_EXTRA]) // TES-551 (M3): the assistant keeps release and asset tools in its core set

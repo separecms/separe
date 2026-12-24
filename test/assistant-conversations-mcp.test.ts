@@ -5,6 +5,7 @@
 import './all-modules.ts'
 import { test, after, before } from 'node:test'
 import assert from 'node:assert/strict'
+import { setInstanceModules } from '../src/modules.ts'
 import { securityHarness } from './security-helpers.ts'
 import { agents } from '../src/agent/index.ts'
 import type { ChatEvent, ChatRequest, LlmProvider } from '../src/ai/provider.ts'
@@ -101,4 +102,26 @@ test('denied: a project token has no person (403); the audit view stays with pro
   assert.equal(audit.ok, false, 'an editor\'s agent does not get every conversation')
   const direct = await call('GET', `/p/${pid}/v1/ai/assistant/conversations`, { token })
   assert.equal(direct.status, 403)
+})
+
+test('TES-1000: ask_assistant talks to Craft as the person; list_ai_runs lists its conversations by surface', async () => {
+  const pat = await call('POST', '/v1/auth/agent-tokens', { cookie: ada.cookie, csrf: ada.csrf, body: { label: 'ada builder', permissions: ['content:read', 'content:write', 'ai:use'] } })
+  assert.equal(pat.status, 201, pat.text)
+  const builder = pat.json.secret as string
+  setInstanceModules(app, { craft: false })
+  const off = await tool(builder, 'ask_assistant', { message: 'We need a blog', surface: 'craft' })
+  assert.deepEqual([off.ok, off.data.code], [false, 'module_disabled'])
+  setInstanceModules(app, { craft: true })
+  const r = await tool(builder, 'ask_assistant', { message: 'We need a blog', surface: 'craft' })
+  assert.ok(r.ok, JSON.stringify(r.data))
+  assert.equal(r.data.surface, 'craft')
+  const ids = async (args: Record<string, unknown>) => ((await tool(builder, 'list_ai_runs', { kind: 'conversation', mine: true, ...args })).data.conversations as { id: string }[]).map((c) => c.id)
+  assert.deepEqual(await ids({ surface: 'craft' }), [r.data.conversationId])
+  assert.ok(!(await ids({})).includes(r.data.conversationId))
+  const again = await tool(builder, 'ask_assistant', { message: 'And authors', conversationId: r.data.conversationId, surface: 'assistant' })
+  assert.deepEqual([again.ok, again.data.code], [false, 'conversation_surface'])
+  // Moving a conversation of the panel to Craft is the person's, in the Studio.
+  const panel = (await tool(builder, 'ask_assistant', { message: 'In the panel' })).data.conversationId
+  const moved = await tool(builder, 'call_api', { method: 'PATCH', path: `/p/${pid}/v1/ai/assistant/conversations/${panel}`, body: { surface: 'craft' } })
+  assert.deepEqual([moved.ok, moved.data.code], [false, 'human_required'], JSON.stringify(moved.data))
 })

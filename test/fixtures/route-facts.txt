@@ -49,6 +49,7 @@ POST /p/:pid/:ver/ai/assistant/:dataset/proposals/:id/apply  module=ai tier=agen
 POST /p/:pid/:ver/ai/assistant/:dataset/proposals/:id/discard  module=ai tier=agent anonymous=401:unauthorized reader=400:bad_request
 POST /p/:pid/:ver/ai/assistant/:dataset/proposals/:id/request  module=ai tier=agent anonymous=401:unauthorized reader=400:bad_request
 POST /p/:pid/:ver/ai/assistant/:dataset/proposals/:id/undo  module=ai tier=agent anonymous=401:unauthorized reader=403:forbidden
+POST /p/:pid/:ver/ai/assistant/:dataset/transcribe  module=ai tier=agent anonymous=401:unauthorized reader=403:human_required
 GET /p/:pid/:ver/ai/assistant/conversations  module=ai tier=open anonymous=401:unauthorized reader=403:forbidden
 DELETE /p/:pid/:ver/ai/assistant/conversations/:id  module=ai tier=agent anonymous=401:unauthorized reader=404:not_found
 GET /p/:pid/:ver/ai/assistant/conversations/:id  module=ai tier=open anonymous=401:unauthorized reader=404:not_found
@@ -240,6 +241,7 @@ PATCH /v1/ai/assistant/conversations/:id  tier=agent anonymous=401:unauthorized
 POST /v1/ai/assistant/memory  tier=agent anonymous=401:unauthorized
 POST /v1/ai/assistant/memory/:id/undo  tier=agent anonymous=401:unauthorized
 GET /v1/ai/assistant/status  tier=open anonymous=401:unauthorized
+POST /v1/ai/assistant/transcribe  module=ai tier=agent anonymous=401:unauthorized
 POST /v1/auth/2fa/disable  tier=studio:account anonymous=401:unauthorized
 POST /v1/auth/2fa/enable  tier=studio:account anonymous=401:unauthorized
 POST /v1/auth/2fa/recovery-codes  tier=studio:account anonymous=401:unauthorized

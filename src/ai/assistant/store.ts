@@ -13,6 +13,7 @@ import { proposalStore, type StoredProposal } from '../proposals.ts'
 import type { SchemaCard } from '../schema-change.ts'
 import { parseJsonColumn, num } from '../../lib/json.ts'
 import type { Asks, AssistantMode } from './mode.ts'
+import { storedPlan, type AssistantSurface, type CraftPlan } from './craft.ts'
 import type { StoredLocation } from './location.ts'
 import type { CallCheck } from '../../agent/call-check.ts'
 import type { CallPreview } from '../../agent/call-preview.ts'
@@ -141,6 +142,10 @@ export interface Conversation extends Totals {
   persona: string | null
   /** TES-945: `ask`: every change waits for a click; `do`: the assistant makes safe changes itself (./mode.ts). */
   mode: AssistantMode
+  /** TES-1000: where it lives: the assistant's panel or the Craft screen (./craft.ts). */
+  surface: AssistantSurface
+  /** TES-1000: the plan of a Craft conversation, as the model last set it. */
+  plan: CraftPlan | null
   /** TES-770: an earlier turn read untrusted input (the "Remember this?" card warns and offers no direct save for everyone). */
   tainted: boolean
   /**
@@ -173,6 +178,8 @@ const toConversation = (r: Row): Conversation => ({
   clearedSeq: r.cleared_seq === null || r.cleared_seq === undefined ? null : num(r.cleared_seq),
   persona: r.persona ?? null,
   mode: r.mode === 'do' ? 'do' : 'ask',
+  surface: r.surface === 'craft' ? 'craft' : 'assistant',
+  plan: storedPlan(r.plan),
   tainted: num(r.tainted) === 1,
   titleSource: r.title_source === 'auto' || r.title_source === 'kept' || r.title_source === 'person' ? r.title_source : 'first',
 })
@@ -194,6 +201,8 @@ export interface ConversationFilter {
   projectId?: string | null; userId?: string; model?: string; from?: string; to?: string; q?: string
   /** 'project': every project's conversations, none of the instance scope (with projectId left out). */
   scope?: 'project'
+  /** TES-1000: only the conversations of this surface. */
+  surface?: AssistantSurface
 }
 
 export class ConversationStore {
@@ -201,17 +210,21 @@ export class ConversationStore {
   constructor(db: DatabaseSync) { this.db = db }
 
   /** TES-781: projectId null starts a conversation of the instance scope (dataset ''). */
-  create(c: { projectId: string | null; userId: string; dataset: string; title: string; documentId?: string | null; agentId?: string | null; persona?: string | null; mode?: AssistantMode }): Conversation {
+  create(c: { projectId: string | null; userId: string; dataset: string; title: string; documentId?: string | null; agentId?: string | null; persona?: string | null; mode?: AssistantMode; surface?: AssistantSurface }): Conversation {
     const now = nowIso()
     const id = `conv_${randomUUID().replace(/-/g, '').slice(0, 20)}`
-    this.db.prepare('INSERT INTO ai_threads (id, project_id, user_id, agent_id, dataset, title, document_id, persona, mode, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)')
-      .run(id, c.projectId, c.userId, c.agentId ?? null, c.dataset, c.title.slice(0, 200), c.documentId ?? null, c.persona ?? null, c.mode === 'do' ? 'do' : null, now, now)
+    this.db.prepare('INSERT INTO ai_threads (id, project_id, user_id, agent_id, dataset, title, document_id, persona, mode, surface, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)')
+      .run(id, c.projectId, c.userId, c.agentId ?? null, c.dataset, c.title.slice(0, 200), c.documentId ?? null, c.persona ?? null, c.mode === 'do' ? 'do' : null, c.surface ?? 'assistant', now, now)
     return this.get(id)!
   }
   /** TES-777: the persona of a conversation from its next message on. */
   setPersona(id: string, persona: string) { this.db.prepare('UPDATE ai_threads SET persona = ? WHERE id = ?').run(persona, id) }
   /** TES-945: whether the assistant asks or acts in a conversation, from now on. */
   setMode(id: string, mode: AssistantMode) { this.db.prepare('UPDATE ai_threads SET mode = ? WHERE id = ?').run(mode === 'do' ? 'do' : null, id) }
+  /** TES-1000: "Open in Craft": the conversation moves from the panel to Craft (one way) and is answered by Craft's agent from now on. */
+  moveToCraft(id: string, agentId: string | null) { this.db.prepare('UPDATE ai_threads SET surface = ?, agent_id = COALESCE(?, agent_id) WHERE id = ?').run('craft', agentId, id) }
+  /** TES-1000: the plan of a Craft conversation (each call replaces it). */
+  setPlan(id: string, plan: CraftPlan) { this.db.prepare('UPDATE ai_threads SET plan = ? WHERE id = ?').run(JSON.stringify(plan), id) }
   /** TES-777: the persona of the person's latest conversation in a scope (a project, or null for outside projects): their default for a new one. */
   lastPersona(userId: string, projectId: string | null): string | null {
     const r = (projectId === null
@@ -252,6 +265,7 @@ export class ConversationStore {
     if (f.projectId) { where.push('project_id = ?'); params.push(f.projectId) }
     else if (f.projectId === null) where.push('project_id IS NULL')
     else if (f.scope === 'project') where.push('project_id IS NOT NULL')
+    if (f.surface) { where.push('surface = ?'); params.push(f.surface) }
     if (f.userId) { where.push('user_id = ?'); params.push(f.userId) }
     if (f.model) { where.push('model = ?'); params.push(f.model) }
     if (f.from) { where.push('updated_at >= ?'); params.push(f.from) }
