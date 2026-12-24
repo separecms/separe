@@ -6,6 +6,9 @@ import { untracked } from '../lib/read-tracker.ts'
 import type { App } from '../server/context.ts'
 import type { Access } from '../auth/permissions.ts'
 import { can } from '../auth/permissions.ts'
+import { canReadPrivate } from '../content/visibility.ts'
+import { isTemplate } from '../content/templates.ts'
+import type { Dataset, Project } from '../store/types.ts'
 import type { Doc } from '../query/index.ts'
 import { agents } from '../agent/index.ts'
 import { providerName, undeliveredText, type EmailDeliveryStatus } from '../email/status.ts'
@@ -115,6 +118,30 @@ export function setDismissed(app: App, projectId: string, userId: string, dismis
   app.admin.settings.set(metaKey(projectId, userId), dismissed ? { dismissedAt: new Date().toISOString() } : null)
 }
 
+/** A published document of a type of the project (no draft, no version, nothing of Separe's own). */
+const isPublished = (d: Doc) => !d._id.startsWith('drafts.') && !String(d._type).startsWith('separe.') && !d._id.includes('.')
+
+/** How many published documents the caller may read (TES-455: canRead of each). */
+export function publishedCount(app: App, project: Project, ds: Dataset, access?: Access): number {
+  if (!access) return count(app.store.load(ds).values(), isPublished)
+  const ctx = { project, ds, access }
+  const readable = (d: Doc) => app.content.canRead(ctx, d)
+  // Without private content the caller's view is another perspective (or refused), so each document is asked.
+  if (!canReadPrivate(access, ds.name)) return count(app.store.load(ds).values(), (d) => isPublished(d) && readable(d))
+  // The caller's view of the dataset is what canRead lets through, except for templates, which no view has. The number
+  // is kept with the view: a write, another access, a restricted document and a new schema all lead to a new one.
+  const pages = app.content.memo(ctx, 'raw', 'onboarding:published', () => count(app.content.viewFor(ctx, 'raw').all(), isPublished))
+  const templates = app.content.templateTypes(ds)
+  if (!templates.size) return pages
+  return pages + count(app.store.load(ds).values(), (d) => templates.has(d._type) && isTemplate(d) && isPublished(d) && readable(d))
+}
+
+function count(docs: Iterable<Doc>, ok: (d: Doc) => boolean): number {
+  let n = 0
+  for (const d of docs) if (ok(d)) n++
+  return n
+}
+
 /** Compute the checklist of a project. `userId` decides the dismissal flag only. */
 /** `access` limits what the checklist reveals (TES-302): counts only cover types the caller may read, and token labels
  *  are shown to admins only. Omit it for trusted callers (the instance doctor, tests). */
@@ -124,10 +151,8 @@ export function onboardingStatus(app: App, projectId: string, userId: string | n
   const docTypes = types.filter((t) => t.type === 'document' && !t.form?.enabled)
   const datasets = app.admin.datasets(projectId)
   const ds = datasets.find((d) => d.name === project.settings.defaultDataset) ?? datasets[0]
-  let published = 0
-  // TES-455: per document (C15 canRead). TES-935: untracked, a count is not a read of what the documents say.
-  const counts = (d: Doc) => !access || untracked(() => app.content.canRead({ project, ds: ds!, access }, d))
-  if (ds) for (const d of app.store.load(ds).values()) { if (!d._id.startsWith('drafts.') && !String(d._type).startsWith('separe.') && !d._id.includes('.') && counts(d)) published++ }
+  // TES-935: untracked, a count is not a read of what the documents say.
+  const published = ds ? untracked(() => publishedCount(app, project, ds, access)) : 0
   const showLabels = !access || can(access, 'admin')
   const label = (t: { label: string }) => showLabels ? `"${t.label}"` : 'a token'
   const tokens = app.admin.tokens(projectId)

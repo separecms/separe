@@ -24,15 +24,16 @@ function stepTask(t: AutomationTask & { canDecide?: boolean }, refs: StepRefs): 
   }
 }
 
-/** The references of approval tasks, resolved once per run, automation and document. */
-function stepRefs(app: App, access: Access) {
+/** The references of these approval tasks: the datasets of their runs read together, each automation once. */
+function stepRefs(app: App, access: Access, tasks: AutomationTask[]) {
   const svc = automations(app)
   const project = app.project(access.projectId)
   const schema = app.schemas.get(project.id)
   const locale = project.settings.i18n.defaultLanguage
   const titles = new Map<string, string>()
+  const datasets = svc.store.runDatasets(tasks.map((t) => t.runId))
   return (t: AutomationTask): StepRefs => {
-    const name = svc.store.run(t.runId)?.dataset
+    const name = datasets.get(t.runId)
     const ds = (name && app.admin.dataset(project.id, name)) || app.dataset(project)
     let automation = titles.get(t.automationId)
     if (automation === undefined) titles.set(t.automationId, (automation = svc.store.automation(project.id, t.automationId)?.title ?? t.automationId))
@@ -51,7 +52,7 @@ function stepTasks(app: App, access: Access, filter: TaskFilter): Task[] {
   const ds = app.dataset(project)
   const mine = filter.mine || !can(access, 'automations:read')
   const r = automations(app).tasks({ project, ds, access }, { status: STEP_STATUSES[filter.status ?? 'open'], mine, limit: 200 })
-  const refs = stepRefs(app, access)
+  const refs = stepRefs(app, access, r.tasks)
   return r.tasks.map((t) => stepTask(t, refs(t)))
 }
 
@@ -60,7 +61,7 @@ function getStepTask(app: App, access: Access, id: string, ref: string): Task {
   const project = app.project(access.projectId)
   const ds = app.dataset(project)
   const t = automations(app).getTask({ project, ds, access }, ref) as AutomationTask & { canDecide?: boolean }
-  return stepTask(t, stepRefs(app, access)(t))
+  return stepTask(t, stepRefs(app, access, [t])(t))
 }
 
 async function decideStep(app: App, access: Access, id: string, ref: string, d: TaskDecisionInput): Promise<Task> {
@@ -85,7 +86,7 @@ async function decideStep(app: App, access: Access, id: string, ref: string, d: 
     }
   }
   const t = await automations(app).decide({ project, ds, access }, ref, { decision: d.decision === 'approve' ? 'approved' : 'rejected', ...(d.comment !== undefined ? { comment: d.comment } : {}), ...(d.input !== undefined ? { input: d.input } : {}) })
-  return stepTask(t as AutomationTask & { canDecide?: boolean }, stepRefs(app, access)(t))
+  return stepTask(t as AutomationTask & { canDecide?: boolean }, stepRefs(app, access, [t])(t))
 }
 
 export const STEP_TASKS: TaskSource = {

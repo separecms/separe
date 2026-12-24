@@ -34,14 +34,18 @@ export interface StorageRow { source: StorageSource; projectId: string; key: str
 /** The sources a breakdown always shows (zero when empty): the library and the built-in file sources. */
 export function storageSources(): string[] { return [LIBRARY_SOURCE, ...builtinFileSources().map((s) => s.id)] }
 
-/** Every stored file of the organization that counts in the storage quota (fresh from the database). */
-export function storageRows(app: App, organizationId: string): StorageRow[] {
+/**
+ * Every stored file of the organization that counts in the storage quota (fresh from the database). `totalOnly`: for the
+ * sum alone, which the quota checks before every upload: the split by source is then not worked out where it takes the
+ * history (src/files/sources/private-assets.ts). The sum is the same.
+ */
+export function storageRows(app: App, organizationId: string, o: { totalOnly?: boolean } = {}): StorageRow[] {
   const out: StorageRow[] = []
   // Library assets: private assets (form uploads, files of private documents) are the file sources' rows below.
   for (const r of app.identity.orgs.assetRows(organizationId)) if (!r.private) out.push({ source: LIBRARY_SOURCE, projectId: r.projectId, key: r.assetId ?? r.id, size: r.size })
   for (const src of builtinFileSources()) {
     if (!src.storage) continue
-    for (const r of src.storage(app, organizationId)) out.push({ source: (r as { source?: string }).source ?? src.id, projectId: r.projectId, key: r.key, size: r.size })
+    for (const r of src.storage(app, organizationId, o)) out.push({ source: (r as { source?: string }).source ?? src.id, projectId: r.projectId, key: r.key, size: r.size })
   }
   return out
 }
@@ -130,7 +134,7 @@ export function storageBytes(app: App, organizationId: string, fresh = false): n
   const s = stateOf(app)
   const hit = s.storage.get(organizationId)
   if (!fresh && hit && Date.now() - hit.at < STORAGE_TTL_MS) return hit.bytes
-  const bytes = sumStorage(storageRows(app, organizationId)).total
+  const bytes = sumStorage(storageRows(app, organizationId, { totalOnly: true })).total
   s.storage.set(organizationId, { at: Date.now(), bytes })
   return bytes
 }

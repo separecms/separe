@@ -421,7 +421,7 @@ A node says who may open it (`perm`, `use`, `module`, `when`) and lists its tabs
 
 **The same page on several levels** (server, organization, project, account): each level keeps its screen, with its data, texts and rules, and takes the parts from shared components. Tokens use `components/access/TokenParts.tsx`; people, invitations and roles use `components/identity/`; email uses the cards in `screens/email/`; client details use one form. Extend these before you write a second dialog or table.
 
-Screens outside these lists are lazy routes: add a `lazy()` import and wrap the element in `page()` in `admin/src/App.tsx` (the comment above the routes shows the pattern). Lazy-load editor-only or chart code inside a screen the same way, with a skeleton as the `Suspense` fallback. Vendor chunks are configured in `admin/vite.config.ts`; never import a lazy screen statically from the shell. Lists of documents go through `lib/doclist.ts` (server-side paging, search and count), never `*[_type == $t]` without a slice.
+Screens outside these lists are lazy routes: add a `lazy()` import and wrap the element in `page()` in `admin/src/App.tsx` (the comment above the routes shows the pattern). Lazy-load editor-only or chart code inside a screen the same way, with a skeleton as the `Suspense` fallback (`test/studio-chart-chunks.test.ts` fails when the content list, the editor, notes or the Inbox load the chart library). Vendor chunks are configured in `admin/vite.config.ts`; never import a lazy screen statically from the shell. Lists of documents go through `lib/doclist.ts` (server-side paging, search and count), never `*[_type == $t]` without a slice.
 
 ### Hands-on test of a Studio change
 

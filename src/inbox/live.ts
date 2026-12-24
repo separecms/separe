@@ -10,22 +10,32 @@
 // (every 15 s) re-checks the reader and computes the signature too, which catches what no listener hears (a snooze
 // that ends, a change made by another server process).
 //
+// Computing an Inbox takes a few milliseconds, so a pass over many open Studios shares and yields: the streams of one
+// person that reach the same are answered by one computation (sharedPulse), and other requests run between two people.
+//
 // The shared hub (src/lib/stream-hub.ts) and stream (src/server/sse.ts): at most 5 streams per person, a maximum age
 // after which the Studio reconnects.
 import type { App } from '../server/context.ts'
 import { StreamHub, type HubSubscriber } from '../lib/stream-hub.ts'
+import type { InboxPulse } from './service.ts'
 
 export const INBOX_LIVE = { maxPerUser: 5, heartbeatMs: 15_000, maxAgeMs: 60 * 60_000, debounceMs: 250 }
 
 export interface InboxSubscriber extends HubSubscriber {
   projectId: string
   userId: string
-  /** Compute the person's Inbox again and send it when it changed. */
-  refresh(): void
+  /** Compute the person's Inbox again and send it when it changed. `shared`: what this pass computed for the person's other streams. */
+  refresh(shared: Map<string, InboxPulse>): void
 }
 
+const turn = () => new Promise<void>((done) => { setImmediate(done) })
+
 export class InboxHub extends StreamHub<InboxSubscriber> {
-  #waiting = new Map<string, { timer: NodeJS.Timeout; users: Set<string> | null }>()
+  /** Changes not yet sent, per project; `due` once their burst is over. */
+  #waiting = new Map<string, { timer: NodeJS.Timeout; users: Set<string> | null; due: boolean }>()
+  /** Projects with a pass under way: what changes meanwhile waits for its end, so passes never pile up. */
+  #busy = new Set<string>()
+  #beating = false
 
   constructor() { super({ maxPerKey: () => INBOX_LIVE.maxPerUser, heartbeatMs: () => INBOX_LIVE.heartbeatMs }) }
 
@@ -40,22 +50,50 @@ export class InboxHub extends StreamHub<InboxSubscriber> {
       if (cur.users) { if (users) for (const u of users) cur.users.add(u); else cur.users = null }
       return
     }
-    const timer = setTimeout(() => this.flush(projectId), INBOX_LIVE.debounceMs)
+    const timer = setTimeout(() => { void this.flush(projectId) }, INBOX_LIVE.debounceMs)
     timer.unref?.()
-    this.#waiting.set(projectId, { timer, users: users ? new Set(users) : null })
+    this.#waiting.set(projectId, { timer, users: users ? new Set(users) : null, due: false })
   }
 
-  /** Compute the waiting streams of a project now (the timer calls it; tests too). */
-  flush(projectId?: string) {
-    for (const [pid, w] of [...this.#waiting]) {
-      if (projectId && pid !== projectId) continue
-      clearTimeout(w.timer)
-      this.#waiting.delete(pid)
-      for (const s of this.subscribers()) {
-        if (s.projectId !== pid || (w.users && !w.users.has(s.userId))) continue
-        try { s.refresh() } catch { /* its stream ends on the next heartbeat */ }
+  /** Compute the waiting streams of a project now (the timer calls it; tests too). Resolves when they are answered. */
+  async flush(projectId?: string): Promise<void> {
+    const due = [...this.#waiting].filter(([pid]) => !projectId || pid === projectId)
+    for (const [, w] of due) { clearTimeout(w.timer); w.due = true }
+    await Promise.all(due.map(([pid]) => this.#pass(pid)))
+  }
+
+  async #pass(projectId: string): Promise<void> {
+    if (this.#busy.has(projectId)) return
+    this.#busy.add(projectId)
+    try {
+      for (let w = this.#waiting.get(projectId); w?.due; w = this.#waiting.get(projectId)) {
+        this.#waiting.delete(projectId)
+        const { users } = w
+        await this.#refresh(this.subscribers().filter((s) => s.projectId === projectId && (!users || users.has(s.userId))))
       }
+    } finally { this.#busy.delete(projectId) }
+  }
+
+  /** Refresh streams, one person of one project at a time. */
+  async #refresh(streams: InboxSubscriber[]): Promise<void> {
+    const people = new Map<string, InboxSubscriber[]>()
+    for (const s of streams) { const key = `${s.projectId}|${s.userId}`; const own = people.get(key); if (own) own.push(s); else people.set(key, [s]) }
+    let first = true
+    for (const own of people.values()) {
+      if (!first) await turn()
+      first = false
+      const open = new Set(this.subscribers()) // some may have closed meanwhile
+      const shared = new Map<string, InboxPulse>()
+      for (const s of own) if (open.has(s)) { try { s.refresh(shared) } catch { /* its stream ends on the next heartbeat */ } }
     }
+  }
+
+  /** The heartbeat also computes every open Inbox again, for what no listener hears. */
+  override heartbeat() {
+    super.heartbeat()
+    if (this.#beating) return
+    this.#beating = true
+    void this.#refresh(this.subscribers()).finally(() => { this.#beating = false })
   }
 
   override close(reason = 'shutdown') {

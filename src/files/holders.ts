@@ -12,7 +12,9 @@
 // Every query is a LIKE on the stored JSON for the asset id (or, for the orphans scan, the content hash), so a
 // reference anywhere in a document counts. Tables a mode does not have are skipped.
 import type { App } from '../server/context.ts'
-import { stmt } from '../store/sqlite/db.ts'
+import type { Dataset } from '../store/types.ts'
+import { inJson, stmt } from '../store/sqlite/db.ts'
+import { baseOf } from '../lib/names.ts'
 
 export type HolderKind = 'waiting' | 'trash' | 'history'
 export interface Holder {
@@ -48,6 +50,9 @@ export function referencedPrivateIds(text: string): Set<string> {
   return out
 }
 
+/** The document type a stored revision names (the first `_type` of its JSON). */
+const revisionType = (snapshot: unknown): string | undefined => /"_type"\s*:\s*"([^"]+)"/.exec(String(snapshot ?? ''))?.[1]
+
 type Row = Record<string, unknown>
 function rows(app: App, sql: string, ...args: unknown[]): Row[] {
   try { return stmt(app.admin.db, sql).all(...(args as never[])) as Row[] } catch { return [] } // a table this mode has not
@@ -81,7 +86,7 @@ export function privateAssetHolders(app: App, projectId: string, datasetId: stri
     add(r.doc, { kind: waiting ? 'waiting' : 'history', place: 'release', documentId: String(r.document_id), documentType: String(r.doc_type), datasetId, label: `Release “${String(r.title ?? '').slice(0, 80)}”` })
   }
   for (const r of rows(app, `SELECT document_id, snapshot FROM revisions WHERE dataset_id = ? AND snapshot LIKE ?${ESC}`, datasetId, P)) {
-    const type = /"_type"\s*:\s*"([^"]+)"/.exec(String(r.snapshot ?? ''))?.[1]
+    const type = revisionType(r.snapshot)
     add(r.snapshot, { kind: 'history', place: 'revision', documentId: rootId(String(r.document_id)), ...(type ? { documentType: type } : {}), datasetId, label: 'An earlier version' })
   }
   for (const r of rows(app, `SELECT document_id, type, published, draft, release_versions FROM trash WHERE dataset_id = ?`, datasetId)) {
@@ -103,19 +108,52 @@ export function privateAssetHolders(app: App, projectId: string, datasetId: stri
 }
 
 /**
+ * Which of these private assets a document of one of `types` holds outside the live store: what privateAssetHolders
+ * answers about these types, without reading every revision of the dataset. The history is read by document: those of
+ * these types now, those no longer live, and those that may have been of another type: deleted once and made again, or
+ * replaced by a restore, a promotion or an import (every other write refuses to change a type). Which documents have a
+ * history at all comes from an index.
+ */
+export function assetsHeldByTypes(app: App, projectId: string, ds: Dataset, types: ReadonlySet<string>, ids: ReadonlySet<string>): Set<string> {
+  const out = new Set<string>()
+  if (!ids.size || !types.size) return out
+  const add = (text: unknown) => { if (typeof text === 'string' && text.includes('private-')) for (const id of referencedPrivateIds(text)) if (ids.has(id)) out.add(id) }
+  const db = app.admin.db, T = JSON.stringify([...types]), P = like('private-')
+  for (const r of rows(app, `SELECT published, draft, release_versions FROM trash WHERE dataset_id = ? AND ${inJson(db, 'type')}`, ds.id, T)) { add(r.published); add(r.draft); add(r.release_versions) }
+  for (const r of rows(app, `SELECT doc FROM release_documents WHERE dataset_id = ? AND ${inJson(db, 'doc_type')} AND doc LIKE ?${ESC}`, ds.id, T, P)) add(r.doc)
+  for (const r of rows(app, `SELECT before FROM ai_run_writes WHERE project_id = ? AND dataset = ? AND ${inJson(db, 'doc_type')} AND before LIKE ?${ESC}`, projectId, ds.name, T, P)) add(r.before)
+  if (out.size === ids.size) return out
+  const raw = app.store.load(ds)
+  const changed = new Set(rows(app, `SELECT DISTINCT document_id FROM revisions WHERE dataset_id = ? AND ((snapshot IS NULL AND kind NOT IN ('publish', 'unpublish')) OR kind IN ('restore', 'promote', 'import'))`, ds.id).map((r) => baseOf(String(r.document_id))))
+  const read: string[] = []
+  for (const r of rows(app, 'SELECT DISTINCT document_id FROM revisions WHERE dataset_id = ?', ds.id)) {
+    const id = String(r.document_id), base = baseOf(id), live = raw.get(base) ?? raw.get(`drafts.${base}`)
+    if (!live || types.has(live._type) || changed.has(base)) read.push(id)
+  }
+  for (let i = 0; i < read.length && out.size < ids.size; i += 500) {
+    for (const r of rows(app, `SELECT snapshot FROM revisions WHERE dataset_id = ? AND ${inJson(db, 'document_id')} AND snapshot LIKE ?${ESC}`, ds.id, JSON.stringify(read.slice(i, i + 500)), P)) {
+      if (types.has(revisionType(r.snapshot) ?? '')) add(r.snapshot)
+    }
+  }
+  return out
+}
+
+/**
  * Is `needle` (an asset id or a content hash) named anywhere outside the live store of the project, or by any stored
  * document at all (the orphans scan's last check, made just before a delete)? Fresh from the database every time.
  */
-export function heldAnywhere(app: App, projectId: string, needle: string): string | null {
+export function heldAnywhere(app: App, projectId: string, needle: string, o: { stored?: boolean } = {}): string | null {
   const L = like(needle)
-  const datasets = app.admin.datasets(projectId).map((d) => d.id)
-  const inSets = (col: string) => `${col} IN (${datasets.map(() => '?').join(',') || "''"})`
   const hit = (sql: string, ...args: unknown[]) => rows(app, sql, ...args).length > 0
-  if (hit(`SELECT 1 AS x FROM documents WHERE ${inSets('dataset_id')} AND doc LIKE ?${ESC} LIMIT 1`, ...datasets, L)) return 'a document'
-  if (hit(`SELECT 1 AS x FROM release_documents WHERE ${inSets('dataset_id')} AND doc LIKE ?${ESC} LIMIT 1`, ...datasets, L)) return 'a release version'
-  if (hit(`SELECT 1 AS x FROM revisions WHERE ${inSets('dataset_id')} AND snapshot LIKE ?${ESC} LIMIT 1`, ...datasets, L)) return 'the history'
-  if (hit(`SELECT 1 AS x FROM trash WHERE ${inSets('dataset_id')} AND (published LIKE ?${ESC} OR draft LIKE ?${ESC} OR release_versions LIKE ?${ESC}) LIMIT 1`, ...datasets, L, L, L)) return 'the Trash'
-  if (hit(`SELECT 1 AS x FROM ai_run_writes WHERE project_id = ? AND before LIKE ?${ESC} LIMIT 1`, projectId, L)) return 'an AI run'
+  if (o.stored !== false) {
+    const datasets = app.admin.datasets(projectId).map((d) => d.id)
+    const inSets = (col: string) => `${col} IN (${datasets.map(() => '?').join(',') || "''"})`
+    if (hit(`SELECT 1 AS x FROM documents WHERE ${inSets('dataset_id')} AND doc LIKE ?${ESC} LIMIT 1`, ...datasets, L)) return 'a document'
+    if (hit(`SELECT 1 AS x FROM release_documents WHERE ${inSets('dataset_id')} AND doc LIKE ?${ESC} LIMIT 1`, ...datasets, L)) return 'a release version'
+    if (hit(`SELECT 1 AS x FROM revisions WHERE ${inSets('dataset_id')} AND snapshot LIKE ?${ESC} LIMIT 1`, ...datasets, L)) return 'the history'
+    if (hit(`SELECT 1 AS x FROM trash WHERE ${inSets('dataset_id')} AND (published LIKE ?${ESC} OR draft LIKE ?${ESC} OR release_versions LIKE ?${ESC}) LIMIT 1`, ...datasets, L, L, L)) return 'the Trash'
+    if (hit(`SELECT 1 AS x FROM ai_run_writes WHERE project_id = ? AND before LIKE ?${ESC} LIMIT 1`, projectId, L)) return 'an AI run'
+  }
   if (hit(`SELECT 1 AS x FROM ai_run_approvals WHERE project_id = ? AND status = 'pending' AND args LIKE ?${ESC} LIMIT 1`, projectId, L)) return 'an approval'
   if (hit(`SELECT 1 AS x FROM agent_approvals WHERE project_id = ? AND status = 'pending' AND args LIKE ?${ESC} LIMIT 1`, projectId, L)) return 'an approval'
   if (hit(`SELECT 1 AS x FROM ai_proposals WHERE project_id = ? AND status = 'pending' AND actions LIKE ?${ESC} LIMIT 1`, projectId, L)) return 'an AI proposal'
@@ -123,4 +161,82 @@ export function heldAnywhere(app: App, projectId: string, needle: string): strin
   if (hit(`SELECT 1 AS x FROM project_profiles WHERE project_id = ? AND fields LIKE ?${ESC} LIMIT 1`, projectId, L)) return 'a member profile'
   if (hit(`SELECT 1 AS x FROM comment_attachments WHERE project_id = ? AND file LIKE ?${ESC} LIMIT 1`, projectId, L)) return 'a comment attachment'
   return null
+}
+
+const HASH = 40
+/** 1 for the character codes of hex digits, in both cases. */
+const HEX = new Uint8Array(128)
+for (const c of '0123456789abcdefABCDEF') HEX[c.charCodeAt(0)] = 1
+const isHex = (code: number) => code < 128 && HEX[code] === 1
+
+/**
+ * Where a text has 40 or more hex digits in a row ([from, to)). A run that long covers one of any 40 positions in a
+ * row, so only every 40th is looked at first: several times faster than a regular expression, which counts over a long history.
+ */
+function hexRuns(text: string): [from: number, to: number][] {
+  const out: [number, number][] = []
+  for (let i = HASH - 1; i < text.length; i += HASH) {
+    if (!isHex(text.charCodeAt(i))) continue
+    let from = i, to = i + 1
+    while (from > 0 && isHex(text.charCodeAt(from - 1))) from--
+    while (to < text.length && isHex(text.charCodeAt(to))) to++
+    if (to - from >= HASH) out.push([from, to])
+    i = to // no hex digit there: the next run starts after it
+  }
+  return out
+}
+/** Let other requests run. */
+export const nextTurn = () => new Promise<void>((done) => { setImmediate(done) })
+/** Characters of stored text one page of holdersOfHashes reads before other requests run. */
+const PAGE_CHARS = 1_000_000
+
+/**
+ * heldAnywhere for many content hashes (40 hex characters) at once: where each is named, the first place in the same
+ * order; a hash that is named nowhere is left out. Each table is read once, whatever the number of hashes, a page at a
+ * time with a turn of the event loop between the pages, so what is written meanwhile may be missed: a report uses it,
+ * never the check right before a delete.
+ */
+export async function holdersOfHashes(app: App, projectId: string, hashes: Iterable<string>): Promise<Map<string, string>> {
+  const found = new Map<string, string>()
+  const open = new Set(hashes)
+  const search = (text: unknown, place: string) => {
+    if (typeof text !== 'string') return
+    // A hash inside a longer run of hex digits is named too, and LIKE ignores the case of letters.
+    for (const [from, to] of hexRuns(text)) {
+      for (let i = from; i + HASH <= to; i++) {
+        const h = text.slice(i, i + HASH).toLowerCase()
+        if (open.delete(h)) found.set(h, place)
+      }
+    }
+  }
+  /** One table in the order of `keys` (a unique key with an index): `sql` ends with its WHERE conditions. */
+  const read = async (place: string, sql: string, args: unknown[], keys: string[], cols: string[]) => {
+    const order = keys.join(', '), after = ` AND (${order}) > (${keys.map(() => '?').join(', ')})`
+    let last: unknown[] | null = null
+    let size = 50
+    while (open.size) {
+      const page: Row[] = rows(app, `${sql}${last ? after : ''} ORDER BY ${order} LIMIT ?`, ...args, ...(last ?? []), size)
+      let chars = 0
+      for (const r of page) for (const c of cols) { if (typeof r[c] === 'string') chars += r[c].length; search(r[c], place) }
+      await nextTurn()
+      if (page.length < size) return
+      last = keys.map((k) => page[page.length - 1][k])
+      // The next page by the size of this one's rows: small rows many at a time, large ones few.
+      size = Math.min(1000, Math.max(1, Math.floor(PAGE_CHARS / Math.max(1, chars / page.length))))
+    }
+  }
+  const datasets = app.admin.datasets(projectId).map((d) => d.id)
+  const each = async (place: string, sql: string, keys: string[], cols: string[]) => { for (const d of datasets) await read(place, sql, [d], keys, cols) }
+  await each('a document', 'SELECT id, doc FROM documents WHERE dataset_id = ?', ['id'], ['doc'])
+  await each('a release version', 'SELECT release_id, document_id, doc FROM release_documents WHERE dataset_id = ?', ['release_id', 'document_id'], ['doc'])
+  await each('the history', 'SELECT document_id, rev, snapshot FROM revisions WHERE dataset_id = ?', ['document_id', 'rev'], ['snapshot'])
+  await each('the Trash', 'SELECT document_id, published, draft, release_versions FROM trash WHERE dataset_id = ?', ['document_id'], ['published', 'draft', 'release_versions'])
+  await read('an AI run', 'SELECT run_id, dataset, document_id, before FROM ai_run_writes WHERE project_id = ?', [projectId], ['run_id', 'dataset', 'document_id'], ['before'])
+  // The places without a history of their own are small: heldAnywhere's own statements name the place.
+  for (const h of [...open]) {
+    const where = heldAnywhere(app, projectId, h, { stored: false })
+    if (where) { open.delete(h); found.set(h, where) }
+    await nextTurn()
+  }
+  return found
 }

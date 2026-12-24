@@ -2,7 +2,7 @@
 // so hosted mode keeps them in the content transaction; 000_baseline.sql, Postgres counterpart too).
 import type { AutomationCondition } from './definition/values.ts' // TES-857
 import type { DatabaseSync } from 'node:sqlite'
-import { stmt, tx } from '../store/sqlite/db.ts'
+import { inJson, stmt, tx } from '../store/sqlite/db.ts'
 import { nowIso } from '../lib/ids.ts'
 import { readCache } from '../store/read-cache.ts'
 import { acquireLease as takeLease, releaseLease as giveUpLease } from '../store/leases.ts' // the scheduler leases
@@ -329,6 +329,11 @@ export class AutomationStore {
   run(id: string): RunRow | undefined {
     const r = this.#get('SELECT * FROM automation_runs WHERE id = ?', id)
     return r && toRun(r)
+  }
+  /** The dataset of each of these runs, in one query (the tasks of a list name it). */
+  runDatasets(ids: readonly string[]): Map<string, string> {
+    if (!ids.length) return new Map()
+    return new Map(this.#all(`SELECT id, dataset FROM automation_runs WHERE ${inJson(this.db, 'id')}`, JSON.stringify([...new Set(ids)])).map((r) => [r.id, r.dataset]))
   }
   /** Save interpreter progress (and extend the lease) — only while this holder owns the run. */
   saveRun(id: string, holder: string | null, patch: { status?: RunStatus; state?: RunState | null; error?: RunRow['error']; waiting?: RunRow['waiting']; dueAt?: string | null; finishedAt?: string | null; leaseUntil?: number | null; leaseHolder?: string | null }): boolean {

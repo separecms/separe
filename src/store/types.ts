@@ -488,6 +488,11 @@ export interface ContentStore {
   hasTransaction(ds: Dataset, id: string): boolean
   history(ds: Dataset, id: string, limit: number): RevisionMeta[]
   /**
+   * Of these documents (base ids), the time of the newest revision of one of these kinds that is no deletion, among the
+   * `limit` newest of each: what a find() over history() answers, read together. Documents without one are left out.
+   */
+  lastRevisionOf(ds: Dataset, ids: readonly string[], kinds: readonly string[], limit: number): Map<string, string>
+  /**
    * TES-935: who wrote these documents (base ids, either version) since `from`, oldest first, from the write log: the
    * history merges and prunes, the log does not. Null when the log since then is too long to read.
    */

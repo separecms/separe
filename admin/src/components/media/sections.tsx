@@ -3,11 +3,12 @@
 // an order, the asset kinds it applies to and the permission it needs; plugins' `assetPanels` join with the same
 // fields (placement `tab` and order 100 unless they say otherwise). The page and the quick look draw the same list:
 // the page as tabs under the preview and cards beside it, the quick look as one tab of the side cards plus the tabs.
-import type { ComponentType, ReactNode } from 'react'
+import { lazy, Suspense, type ComponentType, type ReactNode } from 'react'
 import { Link as RouterLink } from 'react-router'
 import { Accessibility, ChartColumn, Copy, Crop, Eye, FileText, FileUp, Gauge, History, Info, Link2, Scale, Tag, Trash2, Waypoints } from 'lucide-react'
 import { useProject } from '@/lib/project'
 import { Button } from '@/components/ui/button'
+import { Skeleton } from '@/components/ui/skeleton'
 import { PluginBoundary } from '@/components/plugins/PluginBoundary'
 import { pluginIcon, usePluginAssetPanels } from '@/components/plugins/PluginsProvider'
 import { useInvalidateMedia, type AssetDetail, type AssetKind, type LibraryAsset } from './api'
@@ -17,10 +18,12 @@ import { AssetUrlsTab } from './AssetUrlsTab'
 import { AssetOptimization, hasOptimization } from './AssetOptimization'
 import { SimilarAssets } from './SimilarAssets'
 import { AssetVersions } from './AssetVersions'
-import { AssetTraffic } from './AssetTraffic'
 import { FileVisibility } from './visibility'
 import { UsageList } from './dialogs'
 import { TimeAgo } from '@/components/app/TimeAgo'
+
+// It draws a chart. Every image field, picker and editor reaches this list, so the chart library loads with the tab.
+const AssetTraffic = lazy(() => import('./AssetTraffic').then((m) => ({ default: m.AssetTraffic })))
 
 export type AssetSectionPlacement = 'tab' | 'side'
 
@@ -81,7 +84,8 @@ export const CORE_ASSET_SECTIONS: AssetSection[] = [
   { id: 'file', title: 'File', icon: Info, placement: 'tab', order: 10, render: (c) => <AssetFacts detail={c.detail} /> },
   { id: 'usage', title: 'Usage', icon: Waypoints, placement: 'tab', order: 20, badge: (c) => c.detail.usage.count || null, render: (c) => <UsageSection c={c} /> },
   // TES-983: only in the answer for people who read analytics, while the module is on.
-  { id: 'traffic', title: 'Traffic', icon: ChartColumn, placement: 'tab', order: 25, when: (c) => !!c.detail.traffic, render: (c) => <AssetTraffic traffic={c.detail.traffic!} createdAt={c.asset._createdAt} /> },
+  { id: 'traffic', title: 'Traffic', icon: ChartColumn, placement: 'tab', order: 25, when: (c) => !!c.detail.traffic,
+    render: (c) => <Suspense fallback={<Skeleton className="h-80 w-full" />}><AssetTraffic traffic={c.detail.traffic!} createdAt={c.asset._createdAt} /></Suspense> },
   { id: 'urls', title: 'URLs and sizes', icon: Link2, placement: 'tab', order: 30, render: (c) => <AssetUrlsTab detail={c.detail} /> },
   { id: 'versions', title: 'Versions', icon: FileUp, placement: 'tab', order: 40, when: (c) => versionsOf(c) > 1, badge: versionsOf, testId: 'asset-versions-tab',
     render: (c) => <AssetVersions detail={c.detail} canWrite={c.canWrite} onRestored={(id) => c.gone(id)} onNavigate={c.navigate} /> },

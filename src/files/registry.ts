@@ -91,8 +91,11 @@ export interface FileSource {
   open(app: App, ctx: Ctx, file: SourceFile): Promise<FileBody | null>
   /** Delete files (already checked with `get` by the service, in this dataset). Returns what it deleted and what it refused. */
   delete?(app: App, ctx: Ctx, files: SourceFile[], o: { dryRun: boolean }): Promise<DeleteOutcome> | DeleteOutcome
-  /** Every stored file of an organization that counts in its storage quota (read fresh from the database). */
-  storage?(app: App, organizationId: string): SourceStorageRow[]
+  /**
+   * Every stored file of an organization that counts in its storage quota (read fresh from the database). `totalOnly`:
+   * only the sum of the rows is used, so a source may leave out work that decides under which source a file is shown.
+   */
+  storage?(app: App, organizationId: string, o?: { totalOnly?: boolean }): SourceStorageRow[]
   /** Blob keys (private/<project>/…) the source still uses in a project: the orphans scan keeps them. */
   references?(app: App, projectId: string): Set<string> | Promise<Set<string>>
   /** Prefixes under private/<project>/ whose blobs belong to this source (for the orphans report's grouping). */

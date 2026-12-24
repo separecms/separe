@@ -337,12 +337,17 @@ export class CalendarService {
       documentId: String(d._id).replace(/^drafts\./, ''), releaseId: null, releases: releasesOf(String(d._id).replace(/^drafts\./, '')), lang: typeof d._lang === 'string' ? d._lang : null,
       sites: Array.isArray(d._sites) ? d._sites.filter((s): s is string => typeof s === 'string') : [], authors: this.#people(t, d), field: null, can: { reschedule: false }, ...extra,
     })
-    /** A date or datetime field value as an entry time. */
+    // Formatting a day in a time zone is the expensive part, and most documents are far from the asked days: a time more
+    // than a day outside them is not formatted. `date` is then empty, which is in no range (dateIn), so such a time still
+    // counts as set. The day of slack leaves the exact answer to dateIn, also where a clock change moves midnight.
+    const near = (ms: number) => ms >= startMs - 86_400_000 && ms < endMs + 86_400_000
+    const dayNear = (iso: string) => (near(Date.parse(iso)) ? dayOf(iso) : '')
+    /** A date or datetime field value as an entry time (`date` empty: far outside the asked days). */
     const fieldTime = (f: FieldDef, v: unknown): { at: string; date: string; allDay: boolean } | null => {
       if (typeof v !== 'string' || !v) return null
-      if (f.type === 'date') return DAY.test(v) ? { at: dayStart(v, tz), date: v, allDay: true } : null
+      if (f.type === 'date') return DAY.test(v) ? { at: dateIn(v) ? dayStart(v, tz) : v, date: v, allDay: true } : null
       const ms = Date.parse(v)
-      return Number.isFinite(ms) ? { at: new Date(ms).toISOString(), date: dayOf(new Date(ms).toISOString()), allDay: false } : null
+      return Number.isFinite(ms) ? { at: new Date(ms).toISOString(), date: near(ms) ? localToday(ms, tz) : '', allDay: false } : null
     }
 
     // ---- single-document schedules
@@ -406,7 +411,7 @@ export class CalendarService {
         }))
       }
       if (pub) {
-        const when = (dates.published && fieldTime(dates.published, pub[dates.published.name])) || (typeof pub._updatedAt === 'string' ? { at: pub._updatedAt, date: dayOf(pub._updatedAt), allDay: false } : null)
+        const when = (dates.published && fieldTime(dates.published, pub[dates.published.name])) || (typeof pub._updatedAt === 'string' ? { at: pub._updatedAt, date: dayNear(pub._updatedAt), allDay: false } : null)
         if (when && dateIn(when.date)) {
           const viaField = !!(dates.published && pub[dates.published.name])
           entries.push(docEntry('published', 'published', `published:${base}`, t, pub, when.at, when.allDay, when.date, {
