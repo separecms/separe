@@ -1212,7 +1212,7 @@ Document types:
  },
  {
   "name": "read_docs",
-  "description": "One page of the Separe documentation as Markdown, by its path relative to docs/ (\"guides/content-modeling.md\"; \"README.md\" is the index). anchor returns only that section (from search_docs). A page over 40,000 characters comes back cut before a heading (truncated: true, with every heading and its anchor): read the rest section by section. updated: when the page last changed. Links inside a page are relative to it. path also takes the links of MCP resources: separe://docs/<path>, separe://skill/<name>, separe://skill/<name>/references/<topic>.md (Agent Skills).",
+  "description": "One page of the Separe documentation as Markdown, by its path relative to docs/ (\"guides/content-modeling.md\"; \"README.md\" is the index). anchor returns only that section (from search_docs). A page over 40,000 characters comes back cut before a heading (truncated: true, with every heading and its anchor): read the rest section by section. updated: when the page last changed. Links inside a page are relative to it. path also takes separe://docs/<path>, separe://skill/<name>, separe://skill/<name>/references/<topic>.md (Agent Skills).",
   "parameters": {
    "type": "object",
    "properties": {
