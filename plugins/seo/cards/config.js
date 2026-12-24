@@ -1,6 +1,7 @@
 // What a type's card is made of, and where each part comes from. Code (the type's `options.og`, deployed with the
 // schema, and the template's own theme) wins over the Studio settings (the plugin's options), which win over the
-// defaults. Every value carries its source, so the Studio can lock what the code owns and agents can explain it.
+// defaults. Only the template is the other way round: one chosen for the type in the Studio wins over the schema's.
+// Every value carries its source, so the Studio can lock what the code owns and agents can explain it.
 import { createHash } from 'node:crypto'
 import { OG_SIZE, OG_THEME_KEYS, checkOgLayout, checkOgTypeOptions, ogTemplateRoot } from '../../../sdk/og.js'
 import { BUILTIN_TEMPLATES } from './templates.js'
@@ -170,18 +171,18 @@ export function typeConfig({ typeDef, types, options = {}, settings = {} }) {
   // A template somebody named and nobody defines: the card is drawn with the next one in line, and everything that
   // shows the type says so (the Share images page and tab, seo_card_templates, seo_card_preview).
   const missing = (name, where, path) => unknownTemplate(name, where, path, templates)
-  const problem = typeof o.template === 'string' ? (byName(o.template) ? null : missing(o.template, `The schema (options.og.template of ${name})`, 'options.og.template'))
-    : isObj(o.template) ? null
-      : stringOpt(row?.template) ? (byName(row.template) ? null : missing(row.template, `The setting for ${base.title}`, 'typeTemplates'))
-        : stringOpt(options.template) && !byName(options.template) ? missing(options.template, 'The default template', 'template') : null
-  if (isObj(o.template)) template = { ...byName(o.template.name), source: 'type' }
-  else if (typeof o.template === 'string' && byName(o.template)) template = { ...byName(o.template), source: 'type' }
-  else if (stringOpt(row?.template) && byName(row.template)) template = { ...byName(row.template), source: 'settings' }
+  // The schema's template is what the type starts with; a template chosen for the type in the project wins over it.
+  const inSchema = isObj(o.template) ? o.template.name : stringOpt(o.template)
+  const problem = stringOpt(row?.template) && !byName(row.template) ? missing(row.template, `The setting for ${base.title}`, 'typeTemplates')
+    : inSchema ? (byName(inSchema) ? null : missing(inSchema, `The schema (options.og.template of ${name})`, 'options.og.template'))
+      : stringOpt(options.template) && !byName(options.template) ? missing(options.template, 'The default template', 'template') : null
+  if (stringOpt(row?.template) && byName(row.template)) template = { ...byName(row.template), source: 'settings' }
+  else if (inSchema && byName(inSchema)) template = { ...byName(inSchema), source: 'type' }
   else if (stringOpt(options.template) && byName(options.template)) template = { ...byName(options.template), source: 'settings' }
   else template = { ...byName('standard'), source: 'default' }
   return {
     ...base, covered, reason, source: a.source,
-    template, problem, mapping: mappingOf(typeDef, o), prefer: o.prefer === 'image' ? 'image' : 'card',
+    template, schemaTemplate: inSchema && byName(inSchema) ? inSchema : null, problem, mapping: mappingOf(typeDef, o), prefer: o.prefer === 'image' ? 'image' : 'card',
     themeOverrides: isObj(o.theme) ? o.theme : {},
   }
 }

@@ -123,7 +123,7 @@ export function ShareImagesTool() {
       h('div', { className: 'min-w-0 space-y-6' },
         h(LookCard, { overview: o, cards, site, sites, open: look, setOpen: setLook }),
         h(WhereCard, { overview: o, rows, target, onShow: show, onNew: (use) => setStarting(use ?? ''), openTemplates: () => open({ view: 'templates' }), site })),
-      h('div', { className: 'min-w-0 lg:sticky lg:top-4' }, h(PreviewCard, { overview: o, cards, rows, target, setTarget, site, latest, onRedraw: () => setRedraw(true) }))),
+      h('div', { className: 'min-w-0 lg:sticky lg:top-4' }, h(PreviewCard, { overview: o, cards, rows, target, setTarget, site, latest, onRedraw: () => setRedraw(true), onNew: (type) => setStarting(type) }))),
     bar(true), dialogs)
 }
 

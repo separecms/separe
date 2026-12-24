@@ -21,7 +21,7 @@ export function NewTemplateDialog({ open, onOpenChange, templates, onStart, forT
 }
 
 /** Deleting says who uses the template before it asks. */
-function DeleteDialog({ template: t, onClose, defaultTitle }) {
+function DeleteDialog({ template: t, types, onClose, defaultTitle }) {
   const { pid } = useProject()
   const cards = usePluginApi(NAME)
   const qc = useQueryClient()
@@ -31,6 +31,7 @@ function DeleteDialog({ template: t, onClose, defaultTitle }) {
   // Changed by somebody else since the list was read: read it again, and the dialog follows.
   useEffect(() => { if (dry.error?.code === 'seo_template_changed') qc.invalidateQueries({ queryKey: overviewKey(pid) }) }, [dry.error]) // eslint-disable-line react-hooks/exhaustive-deps
   const used = dry.data?.usedBy
+  const fromSchema = (used?.types ?? []).some((u) => types.find((x) => x.type === u.type)?.template?.schema)
   const names = used ? usedByWords({ usedBy: used }) : ''
   const problem = dry.error ? describeError(dry.error) : null
   const remove = async () => {
@@ -44,7 +45,7 @@ function DeleteDialog({ template: t, onClose, defaultTitle }) {
         h(DialogDescription, null, 'A deleted template cannot be brought back here. A project snapshot has it, if you made one.')),
       problem ? h(Alert, { variant: 'destructive' }, h(icons.AlertTriangle, { className: 'size-4' }), h(AlertTitle, null, problem.title), problem.description ? h(AlertDescription, null, problem.description) : null)
         : dry.isLoading ? h(Skeleton, { className: 'h-5 w-60' })
-          : h('p', { className: 'text-sm' }, names ? `Used by ${names}. ${dry.data.pages ? `${plural(dry.data.pages, 'published page')} ${dry.data.pages === 1 ? 'gets' : 'get'} ` : 'Their cards get '}${used.isDefault ? 'Standard' : `the default template (${defaultTitle})`} at once.` : 'Nothing uses it.'),
+          : h('p', { className: 'text-sm' }, names ? `Used by ${names}. ${dry.data.pages ? `${plural(dry.data.pages, 'published page')} ${dry.data.pages === 1 ? 'gets' : 'get'} ` : 'Their cards get '}${used.isDefault ? 'Standard' : fromSchema ? 'the template of their schema or the default' : `the default template (${defaultTitle})`} at once.` : 'Nothing uses it.'),
       h(DialogFooter, null,
         h(Button, { type: 'button', variant: 'ghost', disabled: busy, onClick: onClose }, 'Cancel'),
         h(Button, { type: 'button', variant: 'destructive', disabled: busy || !dry.data, onClick: remove }, busy ? h(icons.Loader2, { className: 'animate-spin', 'aria-hidden': true }) : null, 'Delete template'))))
@@ -89,5 +90,5 @@ export function TemplatesView({ overview: o, target, openTemplate, startFrom, on
           : h(EmptyState, { icon: icons.Image, title: 'No template of your own yet', variant: 'card', action: admin ? h(Button, { type: 'button', size: 'sm', onClick: onNew }, h(icons.Plus, { 'aria-hidden': true }), 'New template') : null },
             admin ? 'Make one from blocks: a title, a picture, a price or any other field of the page.' : 'An admin of the project can make one.'))
     }),
-    current ? h(DeleteDialog, { key: current.revision, template: current, onClose: () => setDeleting(null), defaultTitle }) : null)
+    current ? h(DeleteDialog, { key: current.revision, template: current, types: o.types, onClose: () => setDeleting(null), defaultTitle }) : null)
 }

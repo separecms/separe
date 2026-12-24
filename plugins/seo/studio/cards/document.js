@@ -48,7 +48,7 @@ function Texts({ plan }) {
 }
 
 /** The drawn card or one's own picture. An own picture stays until the person takes it out, whichever side they look at. */
-function SourceCard({ document, setField: setFieldOf, isLive, picture, typeDef, typeRow, templateTitle, plan, onOriginal }) {
+function SourceCard({ document, setField: setFieldOf, isLive, picture, typeDef, typeRow, chosen, templateTitle, plan, onOriginal }) {
   const { can, to } = useProject()
   const seo = usePluginOptions(NAME).seoField || 'seo'
   const own = refOf(document?.[seo]?.ogImage)
@@ -70,7 +70,7 @@ function SourceCard({ document, setField: setFieldOf, isLive, picture, typeDef, 
     if (!covered) return h('p', { className: 'text-sm text-muted-foreground' }, `Pages of this type get no drawn card. Networks get ${picture?.image ? pictureFrom(picture.image) : 'no picture'}. `, can('admin') ? h(Link, { to: to('plugins', NAME, 'share-images'), className: 'text-foreground underline underline-offset-2' }, 'Turn cards on') : 'An admin can turn cards on.')
     return h(Fragment, null,
       h('div', { className: 'flex items-start justify-between gap-3' },
-        h('p', { className: 'min-w-0 text-sm' }, h('span', { className: 'block font-medium' }, templateTitle), h('span', { className: 'block text-xs text-muted-foreground' }, `Template, ${typeRow.template?.source === 'type' ? 'set in the schema' : typeRow.template?.source === 'settings' ? `set for ${typeRow.title}` : 'the default'}`)),
+        h('p', { className: 'min-w-0 text-sm' }, h('span', { className: 'block font-medium' }, templateTitle), h('span', { className: 'block text-xs text-muted-foreground' }, `Template, ${typeRow.template?.source === 'type' ? 'from the schema' : chosen ? `set for ${typeRow.title}` : 'the default'}`)),
         can('admin') ? h(Button, { asChild: true, size: 'sm', variant: 'outline' }, h(Link, { to: to('plugins', NAME, 'share-images') }, h(icons.Palette, { 'aria-hidden': true }), 'Change the look')) : null),
       plan ? h('div', { className: 'divide-y border-t' }, h(Photo, { plan, onOpen: onOriginal }), h(Texts, { plan })) : null)
   }
@@ -158,7 +158,7 @@ export function ShareImageView({ id, document, typeDef, locale, setField }) {
         drawn ? h(CardNotes, { notes: info.data?.notes ?? [] }) : null,
         info.error ? h(ErrorState, { error: info.error, onRetry: () => info.refetch() }) : null,
         older),
-      h(SourceCard, { document, setField: readOnly ? undefined : setField, isLive: !!live.data && same(live.data.image, p.image), picture: p, typeDef, typeRow, templateTitle, plan: info.data?.plan, onOriginal: () => setOpen(pictures.length - 1) })),
+      h(SourceCard, { document, setField: readOnly ? undefined : setField, isLive: !!live.data && same(live.data.image, p.image), picture: p, typeDef, typeRow, chosen: (ov.data?.settings?.project?.typeTemplates ?? []).some((r) => r?.type === p.type && r.template === info.data?.plan?.template.name), templateTitle, plan: info.data?.plan, onOriginal: () => setOpen(pictures.length - 1) })),
     open !== null && pictures.length ? h(ImageLightbox, { images: pictures, index: Math.min(open, pictures.length - 1), onIndex: setOpen, onClose: () => setOpen(null), testId: 'og-full-size' }) : null,
     h('section', { className: 'space-y-3', 'aria-labelledby': 'og-networks-title', 'data-testid': 'og-networks' },
       h('div', { className: 'space-y-0.5' }, h('h3', { id: 'og-networks-title', className: 'text-sm font-semibold' }, 'When somebody shares the link'),

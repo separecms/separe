@@ -37,6 +37,7 @@ import { ActionError, ErrorState } from '@/components/app/StateScreen'
 import { DataTable, type Column } from '@/components/app/data-table'
 import { StatusChip, type StatusInfo } from '@/components/app/ToneBadge'
 import { TimeAgo } from '@/components/app/TimeAgo'
+import { roleTitle } from '@/components/identity/roles'
 import { confirmDialog } from '@/components/app/confirm'
 import { RolesPeoplePicker, type RolesPeopleSource } from '@/components/app/scope-pickers'
 import { WidgetSettingsForm, type JsonSchema } from '@/components/dashboard/WidgetSettingsForm'
@@ -87,9 +88,12 @@ const DAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 
 const ORG_ROLES = [{ id: 'administrator', label: 'Administrator' }, { id: 'developer', label: 'Developer' }, { id: 'member', label: 'Member' }]
 const INSTANCE_ROLES = [{ id: 'admin', label: 'Instance admins' }]
 const hourLabel = (h: number) => `${String(h).padStart(2, '0')}:00`
-const recipientsLabel = (r: Recipients) => (r.mode === 'subscribe'
-  ? `Members who subscribe${r.roles.length ? ` (${r.roles.join(', ')})` : ''}`
-  : [r.roles.length ? r.roles.join(', ') : '', r.people.length ? `${r.people.length} ${r.people.length === 1 ? 'person' : 'people'}` : ''].filter(Boolean).join(' · ') || 'Nobody yet')
+/** Who gets a digest: what they are, and under it which roles may subscribe. */
+function RecipientsCell({ r }: { r: Recipients }) {
+  const roles = r.roles.map(roleTitle).join(', ')
+  if (r.mode === 'subscribe') return <span className="block min-w-44 text-sm">Members who subscribe{roles && <span className="block text-xs text-muted-foreground">{roles}</span>}</span>
+  return <span className="block min-w-32 text-sm">{[roles, r.people.length ? `${r.people.length} ${r.people.length === 1 ? 'person' : 'people'}` : ''].filter(Boolean).join(' · ') || 'Nobody yet'}</span>
+}
 
 export interface DigestsSettingsProps {
   /** The level's API prefix: /v1/organizations/<id>, /v1/projects/<id>. */
@@ -128,9 +132,9 @@ export function DigestsSettings({ base, level, description, openId, pagePath, ch
   const columns: Column<Digest>[] = [
     { id: 'name', header: 'Name', primary: true, cell: (d) => <span className="block min-w-40"><span className="block font-medium">{d.name}</span>{d.description && <span className="block text-xs text-muted-foreground">{d.description}</span>}</span> },
     { id: 'when', header: 'Schedule', cell: (d) => <span className="text-sm">{d.scheduleLabel}</span> },
-    { id: 'to', header: 'Recipients', showFrom: 'md', cell: (d) => <span className="text-sm">{recipientsLabel(d.recipients)}</span> },
+    { id: 'to', header: 'Recipients', showFrom: 'md', cell: (d) => <RecipientsCell r={d.recipients} /> },
     { id: 'status', header: 'Status', cell: (d) => <StatusChip status={!d.enabled ? 'off' : d.paused ? 'paused' : 'on'} map={DIGEST_STATUS} /> },
-    { id: 'last', header: 'Last sent', showFrom: 'md', className: 'whitespace-nowrap text-muted-foreground', cell: (d) => (d.lastRun ? <span title={`${d.lastRun.sent} sent, ${d.lastRun.skipped} skipped${d.lastRun.failed ? `, ${d.lastRun.failed} failed` : ''}`}><TimeAgo date={d.lastRun.startedAt} /> · {d.lastRun.sent} sent</span> : 'Never') },
+    { id: 'last', header: 'Last sent', showFrom: 'md', className: 'whitespace-nowrap text-muted-foreground', cell: (d) => (d.lastRun ? <span title={`${d.lastRun.sent} sent, ${d.lastRun.skipped} skipped${d.lastRun.failed ? `, ${d.lastRun.failed} failed` : ''}`}><TimeAgo date={d.lastRun.startedAt} /><span className="block text-xs">{d.lastRun.sent} sent</span></span> : 'Never') },
     { id: 'menu', header: <span className="sr-only">Actions</span>, width: '3rem', cell: (d) => canManage && (
       <DropdownMenu>
         <DropdownMenuTrigger asChild><Button variant="ghost" size="icon-sm" aria-label={`Actions for ${d.name}`} onClick={(e) => e.stopPropagation()}><MoreHorizontal /></Button></DropdownMenuTrigger>

@@ -121,14 +121,14 @@ export function TemplateSketch({ template, className }) {
 const label = (text) => h('div', { key: `label-${text}`, role: 'presentation', className: 'px-2 pt-2 pb-1 text-xs font-medium text-muted-foreground' }, text)
 export const NEW_TEMPLATE = '+new'
 
-/** The choice of a template: names with a small sketch, in groups. `defaultTitle` adds "Default (…)"; `onNew` a way to make one. */
-export function TemplateSelect({ id, value, onChange, templates, disabled, defaultTitle, name, onNew, className }) {
+/** The choice of a template: names with a small sketch, in groups. `defaultTitle` adds "Default (…)", or "From the schema (…)" with `defaultLabel`; `onNew` a way to make one. */
+export function TemplateSelect({ id, value, onChange, templates, disabled, defaultTitle, defaultLabel = 'Default', name, onNew, className }) {
   const known = !value || value === 'default' || templates.some((t) => t.name === value)
   const item = (t) => h(SelectItem, { key: t.name, value: t.name, className: '[&>span:last-child]:min-w-0' }, h('span', { className: 'flex min-w-0 items-center gap-2.5' }, h(TemplateSketch, { template: t, className: 'w-10' }), h('span', { className: 'min-w-0 truncate' }, t.title)))
   return h(Select, { value: value || 'default', disabled, onValueChange: (v) => (v === NEW_TEMPLATE ? onNew() : onChange(v)) },
     h(SelectTrigger, { id, className: cn('h-8 w-48 min-w-0 [&_[data-sketch]]:hidden', !known && 'border-destructive', className), 'aria-label': name }, h(SelectValue, { className: 'min-w-0' })),
     h(SelectContent, { className: 'max-w-80' },
-      defaultTitle ? h(SelectItem, { value: 'default' }, h('span', { className: 'block min-w-0 truncate' }, `Default (${defaultTitle})`)) : null,
+      defaultTitle ? h(SelectItem, { value: 'default' }, h('span', { className: 'block min-w-0 truncate' }, `${defaultLabel} (${defaultTitle})`)) : null,
       known ? null : h(SelectItem, { value }, `${value} (deleted)`),
       SOURCES.map(([source, title]) => { const list = templates.filter((t) => t.source === source); return list.length ? [label(title), ...list.map(item)] : null }),
       onNew ? h(SelectItem, { value: NEW_TEMPLATE, className: 'mt-1 border-t pt-2' }, 'New template…') : null))
@@ -148,11 +148,11 @@ export const pageDetail = (p) => (p.kind === 'app' ? 'A page of your app' : p.pa
 
 // ------------------------------------------------------------------ small pieces
 
-/** A value the schema owns: what that means, who changes it and where. */
-export function SetInCode({ what = 'This' }) {
+/** Cards of a type the schema turned on or off: who changes that and where. */
+export function SetInCode({ on }) {
   return h(Tooltip, null,
     h(TooltipTrigger, { asChild: true }, h(Badge, { variant: 'outline', tabIndex: 0, className: 'shrink-0 gap-1 font-normal text-muted-foreground' }, h(icons.Lock, { className: 'size-3', 'aria-hidden': true }), 'Set in code')),
-    h(TooltipContent, { className: 'max-w-64' }, `${what} is set in the schema (options.og of the type). A developer changes it there and deploys the schema.`))
+    h(TooltipContent, { className: 'max-w-64' }, `The schema turns these cards ${on ? 'on' : 'off'} (options.og of the type). A developer changes it there and deploys the schema.`))
 }
 
 export function RendererAlert({ renderer }) {

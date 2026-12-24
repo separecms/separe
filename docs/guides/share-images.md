@@ -97,8 +97,8 @@ You can add your own in two ways:
 
 Which template a page gets, first match wins:
 
-1. the type's `options.og.template` in the schema ([Cards in code](#cards-in-code)), shown as **Set in code**;
-2. the template for its type in the project's settings;
+1. the template an admin chose for its type in the project;
+2. the type's `options.og.template` in the schema ([Cards in code](#cards-in-code)), shown as **From the schema**;
 3. the project's default template;
 4. the server's default template.
 
@@ -312,7 +312,7 @@ Open **SEO › Share images** in the project sidebar. A preview of a real page s
   - **Default template** counts for every row that names no other.
   - Each row has a switch and a template. A click on its name shows one of its pages in the preview.
   - Types without an address wait behind one line at the end, and a line counts the private types, which never get cards.
-- **Preview**: pick any page. **All templates** draws it with each of them; a click on one takes it for the type.
+- **Preview**: pick any page. **All templates** draws it with each of them; a click on one takes it for the type, and **New template…** starts one for it. The line under the picture says where the template comes from.
 - **Templates**: the library and [the builder](#make-a-template-in-the-studio).
 - **Redraw…**: [new addresses](#redraw).
 
@@ -320,7 +320,7 @@ One **Save** at the bottom saves everything on the page, and says before that ho
 
 **Several websites:** pick one at the top to give it its own look. Its empty values follow the settings of all websites. The list of types and the templates count for every website.
 
-Values the code sets show **Set in code** and are read-only here. Change them in the schema and deploy.
+A type whose schema sets `options.og` shows **Set in code**, and its switch is read-only: change it in the schema and deploy. Its template can still be changed here. **From the schema** in the template list goes back to the one in code.
 
 Who sees what: everybody who may read content sees the page. Admins change it.
 
@@ -550,7 +550,7 @@ A page of such a type also has no **Share image** tab. **Where cards are made** 
 
 **The price is missing on the card.** The page has no price, or its type hides the field on that page. The Share images page lists a field that the type lost or keeps private under **Problems in the settings**.
 
-**The template of one type cannot be changed.** Its schema sets it (`options.og.template`), so it shows **Set in code**. Change it in the schema and deploy.
+**A new template in the schema does not show.** An admin chose another template for the type, and that one wins. Under **Where cards are made**, set the type to **From the schema**.
 
 **The renderer is missing.** See [Install the renderer](#install-the-renderer).
 

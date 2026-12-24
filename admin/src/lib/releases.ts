@@ -173,11 +173,12 @@ export function utcToZoned(iso: string, zone: string): { date: string; time: str
   const w = wallClock(iso, zone)
   return { date: w.slice(0, 10), time: w.slice(11, 16) }
 }
-/** "Dec 1, 2026, 9:00 AM", with the zone's short name ("CET") when it is not the browser's. */
+/** "Dec 1, 2026, 9:00 AM", with the zone's short name ("CET") when its clock shows another time than the browser's. */
 export function formatInZone(iso: string | null | undefined, zone?: string | null): string {
   if (!iso) return ''
   const z = zone && validZone(zone) ? zone : browserZone()
-  return `${fullDate(iso, { timeZone: z })}${z !== browserZone() ? ` ${zoneName(z, iso)}` : ''}`
+  const text = fullDate(iso, { timeZone: z })
+  return text === fullDate(iso, { timeZone: browserZone() }) ? text : `${text} ${zoneName(z, iso)}`
 }
 /** "in 3 hours" / "2 days ago". */
 export function relative(iso: string | null | undefined): string {

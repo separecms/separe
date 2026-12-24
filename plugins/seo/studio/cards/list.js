@@ -19,11 +19,12 @@ export function useRows(o, cards) {
   const defaultName = names.has(template) ? template : 'standard'
   const typeRows = (o?.types ?? []).map((t) => {
     const fixed = t.source === 'private' || t.source === 'code'
-    const inCode = t.template?.source === 'type'
-    const chosen = inCode ? t.template.name : typeTemplates.find((r) => r.type === t.type)?.template || null
+    // What the type gets while nobody chose a template for it: the one of its schema, else the project's default.
+    const inSchema = t.template?.schema ?? null
+    const chosen = typeTemplates.find((r) => r.type === t.type)?.template || null
     return {
-      ...t, on: fixed ? t.covered : appliesTo(types.find((x) => x.name === t.type), { options: { cardTypes }, settings }).on, inCode, chosen,
-      lost: !!chosen && !names.has(chosen), shows: chosen && names.has(chosen) ? chosen : defaultName,
+      ...t, on: fixed ? t.covered : appliesTo(types.find((x) => x.name === t.type), { options: { cardTypes }, settings }).on, inSchema, chosen,
+      lost: !!chosen && !names.has(chosen), shows: chosen && names.has(chosen) ? chosen : inSchema ?? defaultName,
     }
   })
   const pageRows = (o?.pages ?? []).map((p) => { const row = cardPages.find((x) => x.page === p.page); return { ...p, on: !!row, chosen: row?.template || null, lost: !!row?.template && !names.has(row.template), shows: row?.template && names.has(row.template) ? row.template : defaultName } })
@@ -32,7 +33,7 @@ export function useRows(o, cards) {
     typeRows, pageRows, template, defaultTitle: titleOf(defaultName), titleOf,
     setDefault: (v) => cards.set('template', v),
     setTypeOn: (t, on) => { const next = withTypes({ cardTypes }, types, { [t.type]: on === t.hasUrl ? null : on }, { settings }); cards.set('cardTypes', next.on.length || next.off.length ? next : null) },
-    setTypeTemplate: (type, v) => { const rest = typeTemplates.filter((r) => r.type !== type); cards.set('typeTemplates', orNull(v === 'default' ? rest : [...rest, { type, template: v }])) },
+    setTypeTemplate: (type, v) => { const rest = typeTemplates.filter((r) => r.type !== type), own = typeRows.find((t) => t.type === type)?.inSchema; cards.set('typeTemplates', orNull(v === 'default' || v === own ? rest : [...rest, { type, template: v }])) },
     setPageOn: (page, on) => cards.set('cardPages', orNull(on ? [...cardPages, { page }] : cardPages.filter((r) => r.page !== page))),
     setPageTemplate: (page, v) => cards.set('cardPages', cardPages.map((r) => (r.page === page ? { page, ...(v === 'default' ? {} : { template: v }) } : r))),
   }
@@ -62,16 +63,16 @@ export function WhereCard({ overview: o, rows, target, onShow, onNew, openTempla
   const hidden = typeRows.length - open.length
   const languages = h(Link, { to: to('settings', 'languages'), className: 'text-foreground underline underline-offset-2' }, 'Languages & URLs')
   const select = (row, name, set, forWhat) => h(TemplateSelect, {
-    value: row.chosen ?? 'default', onChange: set, templates: o.templates, defaultTitle, disabled: !admin, name: `Template of ${name}`, onNew: admin ? () => onNew(forWhat) : null,
+    value: row.chosen ?? 'default', onChange: set, templates: o.templates, defaultTitle: row.inSchema ? rows.titleOf(row.inSchema) : defaultTitle, defaultLabel: row.inSchema ? 'From the schema' : 'Default', disabled: !admin, name: `Template of ${name}`, onNew: admin ? () => onNew(forWhat) : null,
   })
-  const deleted = (row) => (row.lost ? h('span', { className: 'text-destructive' }, `Its template “${row.chosen}” is gone, so the default is used. `) : null)
+  const deleted = (row) => (row.lost ? h('span', { className: 'text-destructive' }, `Its template “${row.chosen}” is gone, so ${row.inSchema ? 'the one of the schema' : 'the default'} is used. `) : null)
   const typeRow = (t) => h(Row, {
     key: t.type, title: t.title, testId: `og-type-${t.type}`, on: t.on, current: target?.type === t.type && !target?.page, onShow: t.on ? () => onShow({ type: t.type }) : null,
-    badge: t.source === 'code' || t.inCode ? h(SetInCode, { what: t.inCode ? 'The template' : 'Whether these pages get a card' }) : null,
+    badge: t.source === 'code' ? h(SetInCode, { on: t.on }) : null,
     detail: t.on ? h(Fragment, null, deleted(t), t.covered ? (t.pages ? `${plural(t.pages, 'published page')}` : 'No published page yet') : 'Turned on, not saved yet', t.hasUrl ? '' : '. Links to them have no address yet')
       : !t.hasUrl ? null : t.covered ? 'Turned off, not saved yet' : t.reason === 'off_in_code' ? 'Turned off in the schema' : 'Turned off',
     control: h(Fragment, null,
-      !t.on ? h(NoCards) : t.inCode ? h('span', { className: 'inline-flex h-8 w-48 items-center truncate rounded-lg border bg-muted/40 px-2.5 text-sm text-muted-foreground' }, rows.titleOf(t.chosen)) : select(t, t.title, (v) => { rows.setTypeTemplate(t.type, v); onShow({ type: t.type }) }, t.type),
+      !t.on ? h(NoCards) : select(t, t.title, (v) => { rows.setTypeTemplate(t.type, v); onShow({ type: t.type }) }, t.type),
       h(Switch, { checked: t.on, disabled: !admin || t.source === 'code', 'aria-label': `Cards for ${t.title}`, onCheckedChange: (v) => { rows.setTypeOn(t, v); if (v) onShow({ type: t.type }) } })),
   })
   const pageRow = (p) => {

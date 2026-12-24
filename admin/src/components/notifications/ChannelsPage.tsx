@@ -77,8 +77,7 @@ export function ChannelsPage({ base }: { base: string }) {
     try { await api(`${base}/notification-channels/${c.id}`, { method: 'DELETE' }); toast.success('Channel deleted', { description: c.name }); refresh() } catch (e) { toastError(e) }
   }
   const columns: Column<Channel>[] = [
-    { id: 'name', header: 'Name', primary: true, cell: (c) => { const Icon = channelKind(c.kind).icon; return <span className="flex items-center gap-2 font-medium"><Icon className="size-4 shrink-0 text-muted-foreground" aria-hidden />{c.name}</span> } },
-    { id: 'kind', header: 'Kind', cell: (c) => <span className="text-sm">{kindLabel(c)}</span> },
+    { id: 'name', header: 'Name', primary: true, cell: (c) => { const Icon = channelKind(c.kind).icon; return <span className="flex min-w-44 items-center gap-2.5"><Icon className="size-4 shrink-0 text-muted-foreground" aria-hidden /><span className="min-w-0"><span className="block font-medium">{c.name}</span><span className="block text-xs text-muted-foreground">{kindLabel(c)}</span></span></span> } },
     { id: 'target', header: 'Where', showFrom: 'md', className: 'max-w-64', cell: (c) => <span className="block truncate font-mono text-xs text-muted-foreground" title={c.target ?? undefined}>{c.target}</span> },
     { id: 'status', header: 'Status', cell: (c) => <><StatusChip status={c.state} map={CHANNEL_STATUS} />{c.state !== 'active' && (c.pausedReason || c.lastError) && <div className="mt-1 max-w-56 truncate text-xs text-destructive" title={c.pausedReason ?? c.lastError ?? undefined}>{c.pausedReason ?? c.lastError}</div>}</> },
     { id: 'last', header: 'Last sent', showFrom: 'lg', className: 'whitespace-nowrap text-muted-foreground', cell: (c) => (c.lastSentAt ? <TimeAgo date={c.lastSentAt} /> : 'Never') },
