@@ -828,6 +828,13 @@
    "hint": "Require two-factor authentication of members or some roles"
   },
   {
+   "id": "single-sign-on",
+   "label": "Single sign-on",
+   "icon": "IdCard",
+   "group": "Access",
+   "hint": "Let members sign in with Google Workspace, Microsoft Entra ID, Okta or another provider"
+  },
+  {
    "id": "sign-ins",
    "label": "Sign-ins",
    "adminLabel": "Member sign-ins",
@@ -920,6 +927,10 @@
   "two-factor/settings": "/instance/organization/two-factor/settings",
   "two-factor/personas": "/instance/organization/two-factor/personas",
   "two-factor/one": "/instance/organization/two-factor/one",
+  "single-sign-on": "/instance/organization/single-sign-on",
+  "single-sign-on/settings": "/instance/organization/single-sign-on/settings",
+  "single-sign-on/personas": "/instance/organization/single-sign-on/personas",
+  "single-sign-on/one": "/instance/organization/single-sign-on/one",
   "sign-ins": "/instance/organization/sign-ins",
   "sign-ins/settings": "/instance/organization/sign-ins/settings",
   "sign-ins/personas": "/instance/organization/sign-ins/personas",
@@ -2445,7 +2456,7 @@
   "one organization, modules all": {
    "groups": [
     "People: users organizations",
-    "Organization: organization-general organization-projects organization-usage organization-members organization-roles organization-two-factor organization-sign-ins organization-backups",
+    "Organization: organization-general organization-projects organization-usage organization-members organization-roles organization-two-factor organization-single-sign-on organization-sign-ins organization-backups",
     "Monitoring: activity health database[overview maintenance files] analytics messages",
     "Platform: site updates modules deleted-projects",
     "Security: traffic firewall sign-in allowed-addresses tokens approvals client-details",
@@ -2460,6 +2471,7 @@
     "Server admin › Organization › Members → /instance/organization/members",
     "Server admin › Organization › Roles → /instance/organization/roles",
     "Server admin › Organization › Two-factor → /instance/organization/two-factor",
+    "Server admin › Organization › Single sign-on → /instance/organization/single-sign-on",
     "Server admin › Organization › Member sign-ins → /instance/organization/sign-ins",
     "Server admin › Organization › Project backups → /instance/organization/backups",
     "Server admin › Activity → /instance/activity",
@@ -2587,7 +2599,7 @@
   "one organization, modules none": {
    "groups": [
     "People: users organizations",
-    "Organization: organization-general organization-projects organization-usage organization-members organization-roles organization-two-factor organization-sign-ins organization-backups",
+    "Organization: organization-general organization-projects organization-usage organization-members organization-roles organization-two-factor organization-single-sign-on organization-sign-ins organization-backups",
     "Monitoring: activity health database[overview maintenance files] messages",
     "Platform: site updates modules deleted-projects",
     "Security: traffic sign-in allowed-addresses tokens approvals client-details",
@@ -2602,6 +2614,7 @@
     "Server admin › Organization › Members → /instance/organization/members",
     "Server admin › Organization › Roles → /instance/organization/roles",
     "Server admin › Organization › Two-factor → /instance/organization/two-factor",
+    "Server admin › Organization › Single sign-on → /instance/organization/single-sign-on",
     "Server admin › Organization › Member sign-ins → /instance/organization/sign-ins",
     "Server admin › Organization › Project backups → /instance/organization/backups",
     "Server admin › Activity → /instance/activity",
@@ -2712,7 +2725,7 @@
   "one organization, modules some": {
    "groups": [
     "People: users organizations",
-    "Organization: organization-general organization-projects organization-usage organization-members organization-roles organization-two-factor organization-sign-ins organization-backups",
+    "Organization: organization-general organization-projects organization-usage organization-members organization-roles organization-two-factor organization-single-sign-on organization-sign-ins organization-backups",
     "Monitoring: activity health database[overview maintenance files] messages",
     "Platform: site updates modules deleted-projects",
     "Security: traffic sign-in allowed-addresses tokens approvals client-details",
@@ -2794,7 +2807,7 @@
    "sections": [
     "tools: projects usage activity",
     "Organization: general deleted-projects",
-    "Access: members roles tokens approvals two-factor sign-ins",
+    "Access: members roles tokens approvals two-factor single-sign-on sign-ins",
     "Resources: modules email backups client-details notifications ai"
    ],
    "answers": {
@@ -2806,7 +2819,7 @@
    "sections": [
     "tools: projects usage activity",
     "Organization: general deleted-projects",
-    "Access: members roles tokens approvals two-factor sign-ins",
+    "Access: members roles tokens approvals two-factor single-sign-on sign-ins",
     "Resources: modules email backups client-details ai"
    ],
    "answers": {
@@ -2819,7 +2832,7 @@
    "sections": [
     "tools: projects usage activity",
     "Organization: general deleted-projects",
-    "Access: members roles tokens approvals two-factor sign-ins",
+    "Access: members roles tokens approvals two-factor single-sign-on sign-ins",
     "Resources: modules email backups client-details notifications ai"
    ],
    "answers": {
@@ -2843,6 +2856,7 @@
     "tokens": "→ general",
     "approvals": "→ general",
     "two-factor": "→ general",
+    "single-sign-on": "→ general",
     "sign-ins": "→ general",
     "modules": "→ general",
     "email": "→ general",
@@ -2867,6 +2881,7 @@
     "tokens": "→ general",
     "approvals": "→ general",
     "two-factor": "→ general",
+    "single-sign-on": "→ general",
     "sign-ins": "→ general",
     "modules": "→ general",
     "email": "→ general",
@@ -2891,6 +2906,7 @@
     "tokens": "→ general",
     "approvals": "→ general",
     "two-factor": "→ general",
+    "single-sign-on": "→ general",
     "sign-ins": "→ general",
     "modules": "→ general",
     "email": "→ general",
@@ -2916,6 +2932,7 @@
     "tokens": "→ roles",
     "approvals": "→ roles",
     "two-factor": "→ roles",
+    "single-sign-on": "→ roles",
     "sign-ins": "→ roles",
     "modules": "→ roles",
     "email": "→ roles",
@@ -2941,6 +2958,7 @@
     "tokens": "→ roles",
     "approvals": "→ roles",
     "two-factor": "→ roles",
+    "single-sign-on": "→ roles",
     "sign-ins": "→ roles",
     "modules": "→ roles",
     "email": "→ roles",
@@ -2966,6 +2984,7 @@
     "tokens": "→ roles",
     "approvals": "→ roles",
     "two-factor": "→ roles",
+    "single-sign-on": "→ roles",
     "sign-ins": "→ roles",
     "modules": "→ roles",
     "email": "→ roles",
@@ -2991,6 +3010,7 @@
     "tokens": "→ roles",
     "approvals": "→ roles",
     "two-factor": "→ roles",
+    "single-sign-on": "→ roles",
     "sign-ins": "→ roles",
     "modules": "→ roles",
     "email": "→ roles",
@@ -3016,6 +3036,7 @@
     "tokens": "→ roles",
     "approvals": "→ roles",
     "two-factor": "→ roles",
+    "single-sign-on": "→ roles",
     "sign-ins": "→ roles",
     "modules": "→ roles",
     "email": "→ roles",
@@ -3041,6 +3062,7 @@
     "tokens": "→ roles",
     "approvals": "→ roles",
     "two-factor": "→ roles",
+    "single-sign-on": "→ roles",
     "sign-ins": "→ roles",
     "modules": "→ roles",
     "email": "→ roles",
@@ -3053,7 +3075,7 @@
    "sections": [
     "tools: projects usage activity",
     "Organization: general deleted-projects",
-    "Access: members roles tokens approvals two-factor sign-ins",
+    "Access: members roles tokens approvals two-factor single-sign-on sign-ins",
     "Resources: modules email backups client-details notifications ai"
    ],
    "answers": {
@@ -3065,7 +3087,7 @@
    "sections": [
     "tools: projects usage activity",
     "Organization: general deleted-projects",
-    "Access: members roles tokens approvals two-factor sign-ins",
+    "Access: members roles tokens approvals two-factor single-sign-on sign-ins",
     "Resources: modules email backups client-details ai"
    ],
    "answers": {
@@ -3078,7 +3100,7 @@
    "sections": [
     "tools: projects usage activity",
     "Organization: general deleted-projects",
-    "Access: members roles tokens approvals two-factor sign-ins",
+    "Access: members roles tokens approvals two-factor single-sign-on sign-ins",
     "Resources: modules email backups client-details notifications ai"
    ],
    "answers": {

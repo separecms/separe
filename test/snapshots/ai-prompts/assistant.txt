@@ -445,7 +445,7 @@ Document types:
  },
  {
   "name": "get_settings",
-  "description": "Settings by section. scope \"project\" (default): project, sites, cors, i18n, redirects, history, retention, approvals, map, dashboard, modules, plugins, activity, email, embeds, backups, clientDetails, previewLinks, twoFactor, brand; with their module on: translation, analytics, ai, ai.personas, notificationPauses, feeds. scope \"organization\": email, activity, modules, clientDetails, plugins, approvals, twoFactor, brand, dashboard; with their module on: notificationPauses, ai, ai.personas. scope \"instance\" (instance admins): email, sessions, signin, logging, backups, modules, plugins, clientDetails, geocode, embeds, security, searchEngines, approvals, twoFactor; with their module on: notificationPauses, ai.personas, ai. No section: all you may read (larger ones as keys only). about: true returns the manual: read it before writing. No secrets.",
+  "description": "Settings by section. scope \"project\" (default): project, sites, cors, i18n, redirects, history, retention, approvals, map, dashboard, modules, plugins, activity, email, embeds, backups, clientDetails, previewLinks, twoFactor, brand; with their module on: translation, analytics, ai, ai.personas, notificationPauses, feeds. scope \"organization\": email, activity, modules, clientDetails, plugins, approvals, twoFactor, sso, brand, dashboard; with their module on: notificationPauses, ai, ai.personas. scope \"instance\" (instance admins): email, sessions, signin, logging, backups, modules, plugins, clientDetails, geocode, embeds, security, searchEngines, approvals, sso, twoFactor; with their module on: notificationPauses, ai.personas, ai. No section: all you may read (larger ones as keys only). about: true returns the manual: read it before writing. No secrets.",
   "parameters": {
    "type": "object",
    "properties": {
@@ -487,6 +487,7 @@ Document types:
       "feeds",
       "twoFactor",
       "brand",
+      "sso",
       "sessions",
       "signin",
       "logging",
@@ -1636,7 +1637,7 @@ Document types:
  },
  {
   "name": "update_settings",
-  "description": "Change one settings section (those of get_settings) of the project (default), its organization or the instance. Read get_settings { scope, section, about: true } first (the section's keys and rules). One rule everywhere: mode \"merge\" (default) changes only the keys you send (nested objects merge, null clears a key, lists replace); mode \"replace\" sets the whole section. Organization and instance transports (ai, email, sessions, signin, twoFactor, logging) need confirm: true. Modules and plugins switch the same way at every scope: section \"modules\" or \"plugins\" with { \"<name>\": true | false }; each waits for a person's approval. Brand, AI keys, email transport, personas and sign-in: Studio only.",
+  "description": "Change one settings section (those of get_settings) of the project (default), its organization or the instance. Read get_settings { scope, section, about: true } first (the section's keys and rules). Mode \"merge\" (default) changes only the keys you send (nested objects merge, null clears a key, lists replace); mode \"replace\" sets the whole section. Organization and instance transports (ai, email, sessions, signin, twoFactor, logging) need confirm: true. Modules and plugins switch the same way at every scope: section \"modules\" or \"plugins\" with { \"<name>\": true | false }; each waits for a person's approval. Brand, AI keys, email transport, personas and sign-in: Studio only.",
   "parameters": {
    "type": "object",
    "properties": {
@@ -1678,6 +1679,7 @@ Document types:
       "feeds",
       "twoFactor",
       "brand",
+      "sso",
       "sessions",
       "signin",
       "logging",

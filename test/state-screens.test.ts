@@ -222,6 +222,7 @@ const ACTION_KEPT: Record<string, [number, string]> = {
   'screens/schema/builder/FieldRows.tsx': [1, 'a field row badge'],
   'screens/schema/builder/FieldSettings.tsx': [1, 'the field’s problems (validation)'],
   'screens/schema/builder/TypeBuilder.tsx': [1, 'the type’s problems (validation)'],
+  'screens/organizations/sso/SetupSteps.tsx': [1, 'a status: what the last test sign-in at the provider found, with its reason and reference'],
   'screens/schema/builder/TypeSettings.tsx': [1, 'the type’s problems (validation)'],
   'screens/schema/dialogs.tsx': [2, 'breaking changes in a schema review, and the force switch'],
   'screens/schema/wizard/NewTypeWizard.tsx': [1, 'the new type’s problems (validation)'],

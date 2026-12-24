@@ -75,6 +75,8 @@ const MEANT: [file: string, starts: string, why: string][] = [
   ['src/backups/kept-store.ts', 'SELECT * FROM kept_snapshots', 'only projects deleted for good have rows'],
   ['src/backups/kept-store.ts', 'UPDATE kept_snapshots', 'one row by its key'],
   ['src/backups/kept-store.ts', 'DELETE FROM kept_snapshots', 'one row by its key'],
+  // TES-582: whose account a provider speaks for, and who has left an organization: a project in the trash can come back with its members.
+  ['src/store/sqlite/admin-store.ts', 'SELECT organization_id AS id FROM organization_members WHERE user_id = ? UNION', 'a project in the trash still ties the account to its organization'],
   // A person's data and credentials, wherever they are (account deletion, account recovery, the data export).
   ['src/agent/oauth.ts', 'SELECT id FROM oauth_grants WHERE user_id = ?', 'account recovery revokes every connection'],
   ['src/ai/assistant/attachments.ts', 'SELECT * FROM ai_attachments WHERE user_id = ?', 'account deletion'],

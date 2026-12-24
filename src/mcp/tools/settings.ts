@@ -475,7 +475,7 @@ function updateSettingsTool(env: ScopeEnv): ScopedTool {
     name: 'update_settings', toolset: 'admin', title: 'Change settings', group: 'settings', perm: 'admin', annotations: ANN.update,
     covers: ['POST /v1/projects/:pid/cors', 'DELETE /v1/projects/:pid/cors/:id', 'PUT /v1/instance/logging', 'PATCH /v1/instance/activity/settings', 'DELETE /v1/dashboards/:scope/:id/definition', 'PUT /v1/dashboards/:scope/:id/owner'],
     description: 'Change one settings section (those of get_settings) of the project (default), its organization or the instance. Read get_settings { scope, section, about: true } first (the section\'s keys and rules). ' +
-      'One rule everywhere: mode "merge" (default) changes only the keys you send (nested objects merge, null clears a key, lists replace); mode "replace" sets the whole section. ' +
+      'Mode "merge" (default) changes only the keys you send (nested objects merge, null clears a key, lists replace); mode "replace" sets the whole section. ' +
       'Organization and instance transports (ai, email, sessions, signin, twoFactor, logging) need confirm: true. ' +
       'Modules and plugins switch the same way at every scope: section "modules" or "plugins" with { "<name>": true | false }; each waits for a person\'s approval. Brand, AI keys, email transport, personas and sign-in: Studio only.',
     inputSchema: toolHelpers.obj({ scope: scopeProp(['project', 'organization', 'instance'], 'Whose settings'), section: { type: 'string', enum: ALL_NAMES }, value: { type: 'object', description: 'The settings to set (get_settings { section, about: true } describes them)' },
