@@ -69,6 +69,7 @@ export const CHECKS = {
   media: { title: 'Media storage', area: 'storage', docs: 'docs/self-hosting/storage.md', why: 'Uploads and image delivery fail while the media storage cannot be reached.' },
   file_moves: { title: 'File visibility moves', area: 'storage', docs: 'docs/guides/access-control/private-content.md#when-a-file-move-fails', why: 'Files of a document that became private can stay reachable at their public address until the move succeeds.' },
   data_integrity: { title: 'Data integrity', area: 'database', docs: 'docs/guides/data-integrity.md', why: 'Nothing is lost or removed on its own; the extra data stays until someone reviews it and cleans it up.' },
+  single_sign_on: { title: 'Single sign-on', area: 'security', docs: 'docs/guides/single-sign-on.md#when-something-does-not-work', why: 'People of these organizations sign in with their identity provider; where it is required, they have no other way in.' },
   email: { title: 'Email transport', area: 'email', docs: 'docs/self-hosting/email.md', why: 'Invitations, password resets and sign-in links go out with this transport.' },
   project_email: { title: 'Project email', area: 'email', docs: 'docs/self-hosting/email.md', why: 'Email of these projects, such as form notifications, may not arrive.' },
   email_send: { title: 'Test email', area: 'email', docs: 'docs/self-hosting/email.md', why: 'If the test message does not go out, real email does not either.' },
@@ -132,6 +133,7 @@ function screensOf(c: CheckResult): Pick<CheckResult, 'screen' | 'links' | 'call
       const shown = bad.length ? bad : list.filter((x) => x.id)
       return shown.length ? { screen: { label: 'Settings › Email', path: `${p(shown[0].id!)}/settings/email` }, ...(shown.length > 1 ? { links: shown.slice(0, 12).map((x) => ({ label: x.name ?? x.id!, path: `${p(x.id!)}/settings/email` })) } : {}) } : {}
     }
+    case 'single_sign_on': return { screen: { label: 'Server admin › Sign-in methods', path: '/instance/sign-in' } }
     case 'ai': return { screen: { label: 'Server admin › AI', path: '/instance/ai/providers' } }
     case 'public_url': case 'project_hosts': return { screen: { label: 'Server admin › Site address', path: '/instance/site' } }
     case 'migrations': return { screen: { label: 'Server admin › Database & storage', path: '/instance/database' } }

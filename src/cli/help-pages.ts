@@ -159,6 +159,20 @@ export const SERVER_HELP_PAGES: Record<string, HelpPage> = {
     target: [SERVER],
   },
 
+  organizations: {
+    title: 'Single sign-on of the organizations',
+    about: ['The way back in when single sign-on is required and nobody can sign in with the provider.'],
+    usage: [
+      ['separe organizations sso', 'the organizations with single sign-on: on or off, required, the provider and its domains'],
+      ['separe organizations sso off <organization>', 'turn single sign-on of one organization off (its slug or id); the setup is kept, sessions made with it end, people sign in with their password or a link by email again'],
+    ],
+    options: [
+      json('the same as data: { "connections": [ … ] }, or what off changed'),
+    ],
+    examples: ['separe organizations sso', 'separe organizations sso off acme', 'docker compose exec separe separe-server organizations sso off acme'],
+    target: [SERVER],
+  },
+
   tokens: {
     title: 'API tokens',
     about: ['For a project, for a person\'s agents, or for the whole server.', 'The secret is printed once, last, alone on its line. Descriptions, address ranges and rate limits of instance tokens: Studio › Server admin › Security › API.'],

@@ -685,6 +685,12 @@ Each check belongs to one area of the server: `configuration`, `security`, `data
 - **`backups`**: every active project has an enabled snapshot schedule, and none failed last time. *Fix:* Settings › Data › Backups ([Backups and migration](backups-and-migration.md)).
 - **`rclone`**: rclone is installed (the Docker image includes it), with its version. Fails when SFTP, FTP/FTPS or rclone backup targets exist but rclone does not; skipped when nothing needs it. *Fix:* install rclone ([rclone.org/install](https://rclone.org/install/)) on the server's `PATH`.
 
+### Sign-in
+
+- **`single_sign_on`**: for every organization with [single sign-on](../guides/single-sign-on.md) on, the stored client secret opens with the server's secret key and the provider answers.
+  - A problem is a failure where the organization requires single sign-on, otherwise a warning. Skipped when no organization uses it.
+  - *Fix:* enter the client secret again in Organization settings › Single sign-on. When nobody gets in, turn it off on the server ([Locked out](../guides/single-sign-on.md#locked-out)).
+
 ### Email and AI
 
 - **`email`**: the instance transport, used for invitations, password resets and every project that inherits it. SMTP connects and logs in; an API provider accepts the key. Nothing is sent.

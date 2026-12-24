@@ -139,6 +139,7 @@ switch (cmd) {
     break
   }
   case 'users': await done(await (await import('./cli/users.ts')).usersCli(rest)) // 0.17: was create-user
+  case 'organizations': await done(await (await import('./cli/organizations.ts')).organizationsCli(rest)) // TES-582
   case 'tokens': await done(await (await import('./cli/tokens.ts')).tokensCli(rest)) // 0.17: was token
   case 'embeds': await done(await (await import('./cli/embeds.ts')).embedsCli(rest)) // WS-G (TES-179)
   case 'typegen': await done(await (await import('../sdk/cli/typegen.ts')).typegenCli(rest)) // moved to sdk/cli/typegen.ts (AA)

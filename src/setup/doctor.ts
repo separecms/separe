@@ -21,7 +21,8 @@ import { secretKeyFile, readSecretKeyFile } from './secret-key.ts'
 import { envFilePath, modeOf } from './env-file.ts'
 import { defaultMailer, Mailer } from '../email/mailer.ts'
 import { withInstanceDefaults, buildTransport, plainSecrets, senderOf } from '../email/instance.ts' // 0.19 (WS-Q)
-import type { StoredSecrets } from '../lib/secrets.ts'
+import { decryptSecret, type StoredSecrets } from '../lib/secrets.ts'
+import { allowPrivateNetwork, guardedFetch } from '../lib/outbound.ts'
 import { smtpVerify } from '../email/smtp.ts'
 import { ORGANIZATION_TRANSPORTS_KEY } from '../email/organization.ts'
 import { emailDeliveryStatus, outcomeFromRow, providerName, LAST_OUTCOME_SQL, FAILED_SINCE_SQL, type EmailDeliveryStatus } from '../email/status.ts'
@@ -390,7 +391,7 @@ export async function runDoctor(opts: DoctorOptions = {}): Promise<DoctorReport>
       }
     }
     if (want('database')) await timed('database', openDb)
-    else if (['setup_token', 'migrations', 'postgres', 'search', 'file_moves', 'data_integrity', 'clock', 'memory', 'backups', 'server_backups', 'rclone', 'project_email', 'email', 'ai', 'project_hosts'].some(want)) openDb()
+    else if (['setup_token', 'migrations', 'postgres', 'search', 'file_moves', 'data_integrity', 'clock', 'memory', 'backups', 'server_backups', 'rclone', 'project_email', 'single_sign_on', 'email', 'ai', 'project_hosts'].some(want)) openDb()
   }
   const db = probe as DbProbe | null
   /** One instance setting of the `meta` table (undefined without a database, before the first migration, or when unset). */
@@ -583,6 +584,38 @@ export async function runDoctor(opts: DoctorOptions = {}): Promise<DoctorReport>
       } finally {
         try { opened?.admin.db.close() } catch { /* already closed */ }
       }
+    })
+  }
+
+  // single_sign_on (TES-582): the stored client secret opens and the provider answers, for every connection that is on.
+  if (want('single_sign_on')) {
+    await timed('single_sign_on', async () => {
+      if (!db || users === null) { add('single_sign_on', 'skip', 'No database yet'); return }
+      let rows: { name: string; slug: string; required: boolean; live: { issuer: string; clientSecret: string } }[]
+      try {
+        rows = db.all('SELECT o.name, o.slug, c.live, c.required FROM sso_connections c JOIN organizations o ON o.id = c.organization_id WHERE c.enabled = 1 AND c.live IS NOT NULL ORDER BY o.name')
+          .map((r) => ({ name: String(r.name), slug: String(r.slug), required: !!Number(r.required), live: JSON.parse(String(r.live)) }))
+      } catch (e) { add('single_sign_on', 'skip', `Cannot read the connections: ${(e as Error).message}`, { hint: 'Start the server once so its migrations run' }); return }
+      if (!rows.length) { add('single_sign_on', 'skip', 'No organization uses single sign-on'); return }
+      const checked = await Promise.all(rows.map(async (r) => {
+        let problem: string | null = null
+        try { decryptSecret(r.live.clientSecret) } catch { problem = 'the stored client secret cannot be opened with the current secret key' }
+        if (!problem && !opts.offline) {
+          const url = `${r.live.issuer.replace(/\/$/, '')}/.well-known/openid-configuration`
+          try {
+            const res = await (opts.fetch ? opts.fetch(url, { redirect: 'manual' }) : guardedFetch(url, { redirect: 'manual', signal: AbortSignal.timeout(10_000) }, allowPrivateNetwork(publicUrl)))
+            void res.body?.cancel()
+            if (res.status !== 200) problem = `the provider ${r.live.issuer} answers ${res.status}`
+          } catch { problem = `the provider ${r.live.issuer} does not answer` }
+        }
+        return { ...r, problem }
+      }))
+      const bad = checked.filter((r) => r.problem)
+      const details = { organizations: checked.map((r) => ({ name: r.name, slug: r.slug, required: r.required, issuer: r.live.issuer, problem: r.problem })) }
+      if (!bad.length) { add('single_sign_on', 'ok', `${count(checked.length, 'organization')}: ${opts.offline ? 'the stored secrets open (the providers were not asked: offline)' : 'the providers answer'}`, { details }); return }
+      const first = bad.find((r) => r.required) ?? bad[0]
+      add('single_sign_on', bad.some((r) => r.required) ? 'fail' : 'warn', `${first.name}: ${first.problem}${first.required ? ', and it requires single sign-on' : ''}${bad.length > 1 ? `; also ${bad.filter((r) => r !== first).slice(0, 3).map((r) => r.name).join(', ')}` : ''}`,
+        { details, hint: `Enter the client secret again, or check the issuer, in Organization settings › Single sign-on. If nobody gets in: \`separe-server organizations sso off ${first.slug}\`` })
     })
   }
 

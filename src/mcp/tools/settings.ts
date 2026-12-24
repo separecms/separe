@@ -260,6 +260,10 @@ const ORGANIZATION: Record<string, Section> = {
     about: 'plugins the organization turns off for its projects: { "<plugin>": false }; true or null inherits the server\'s setting again (list_plugin_catalog lists the installed plugins). The answer lists every plugin with the level that decided' },
   approvals: { read: '/approval-rules', replace: '/approval-rules', dryRun: true, confirm: true, group: 'organizations', out: approvalsOut, about: APPROVALS_ABOUT('the organization') }, // TES-890
   twoFactor: { read: '/two-factor', merge: '/two-factor', dryRun: true, confirm: true, group: 'organizations', about: TWO_FACTOR_ABOUT('the organization (administrators only)', '"administrator", "developer", "member"') }, // TES-835
+  // TES-582: read only for agents: a person sets it up in the Studio.
+  sso: { read: '/sso', group: 'organizations', about: 'single sign-on of the organization with its own identity provider (administrators), read only: ' +
+    'configured, enabled, required, live (issuer, client id; the secret only as set), domains (each with verified and the TXT record), test (the last test sign-in), steps and next (what is done and what comes next), requireMissing (why it cannot be required yet), warnings, people. ' +
+    'Setting it up, testing, turning it on or off and requiring it is a person\'s, in the Studio (Organization settings › Single sign-on). Locked out: separe-server organizations sso off <organization> on the server' },
   brand: { group: 'organizations', about: `${BRAND_ABOUT('the organization (administrators change it)')}; its projects fall back to it`, // TES-830
     get: async (c) => (await callApi<Obj>(c.env.app, c.as(true), { method: 'GET', path: c.base })).organization?.brand,
     set: async (c, value) => (await callApi<Obj>(c.env.app, c.as(), { method: 'PATCH', path: c.base, body: { settings: brandValue(value) } })).organization?.brand },
@@ -385,6 +389,7 @@ const INSTANCE: Record<string, Section> = {
     about: 'search engines and this server: the administration (Studio, APIs, MCP, OAuth, sign-in) is always noindex and disallowed in robots.txt; public images, thumbs and share cards are indexable, public files noindex, all crawlable for link previews. ' +
       '{ hideMedia: false (default) | true (images, thumbs and share cards get noindex too) }. Reading returns settings, paths (what each kind answers) and robotsTxt' },
   approvals: { read: '/v1/instance/approval-rules', replace: '/v1/instance/approval-rules', dryRun: true, confirm: true, group: 'instance', out: approvalsOut, about: APPROVALS_ABOUT('the server') }, // TES-890
+  sso: { read: '/v1/instance/sso', group: 'instance', about: 'the single sign-on connections of every organization, read only: organization, issuer, domains, enabled, required, reach ("organization": what people open after signing in with it ends at that organization; "server": everything they may open), warnings. A person changes the reach in Server admin › Sign-in methods' }, // TES-582
   twoFactor: { read: '/v1/instance/two-factor', merge: '/v1/instance/two-factor', dryRun: true, confirm: true, group: 'instance', about: TWO_FACTOR_ABOUT('the whole server', '"admin" (instance admins)') }, // TES-835
 }
 

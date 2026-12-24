@@ -8,9 +8,14 @@ import { emergencyReady } from './reach.ts'
 const nameOf = (app: App, oid: string) => app.identity.orgs.get(oid)?.name ?? oid
 export const settingsUrl = (app: App, organizationId: string) => `${app.config.publicUrl}/admin/organizations/${encodeURIComponent(app.identity.orgs.get(organizationId)?.slug ?? organizationId)}/settings/single-sign-on`
 
+const sending = new Set<Promise<unknown>>()
+/** The notices on their way: the command line waits for them before its process ends. */
+export const noticesSent = (): Promise<unknown> => Promise.allSettled([...sending])
 /** A security notice to the administrators of the organization, the person who did it left out. */
 export function tellAdministrators(app: App, organizationId: string, event: string, detail: string, o: { by?: User | null; except?: string; url?: string } = {}): void {
-  void noticeAdministrators(app, { organizations: [organizationId] }, event, detail, o.except, o.by ?? null, { url: o.url ?? settingsUrl(app, organizationId), label: 'Open Single sign-on' })
+  const p: Promise<unknown> = Promise.resolve(noticeAdministrators(app, { organizations: [organizationId] }, event, detail, o.except, o.by ?? null, { url: o.url ?? settingsUrl(app, organizationId), label: 'Open Single sign-on' }))
+    .catch((e) => console.error('[separe] single sign-on notice', (e as Error).message)).finally(() => sending.delete(p))
+  sending.add(p)
 }
 
 /** The person's own notice that an identity of the provider now opens their account. */
