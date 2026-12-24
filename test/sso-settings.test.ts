@@ -27,7 +27,7 @@ const conn = () => app.sso.ofOrganization(oid)!
 
 test('nothing is set up: the first step is the provider, and nobody signs in', async () => {
   const v = await a.req('GET', S)
-  assert.deepEqual([v.json.configured, v.json.enabled, v.json.next, v.json.redirectUri], [false, false, 'provider', 'http://cms.test/v1/auth/sso/callback'])
+  assert.deepEqual([v.json.configured, v.json.enabled, v.json.next, v.json.redirectUri], [false, false, 'provider', `http://cms.test/v1/auth/sso/callback/${oid}`])
   assert.equal(app.sso.connections().length, 0, 'reading creates nothing')
   assert.equal((await a.req('POST', `${S}/test`, {})).json.error.code, 'sso_not_set_up')
   assert.equal((await a.req('GET', '/v1/auth/status')).json.signIn?.sso ?? false, false)
@@ -308,6 +308,12 @@ test('separe doctor names the organization whose provider or secret is broken', 
   app.sso.update(conn().id, { required: false })
   assert.equal((await check(503)).status, 'warn')
   assert.equal((await check(503, { offline: true })).status, 'ok')
-  app.sso.update(conn().id, { live: { ...conn().live!, clientSecret: 'enc:v1:broken' } })
+  // On a server that may use private addresses, too, the metadata address of a cloud is asked by nobody.
+  const live = conn().live!, publicUrl = app.config.publicUrl
+  app.sso.update(conn().id, { live: { ...live, issuer: 'http://169.254.169.254' } })
+  app.config.publicUrl = 'http://localhost:4400'
+  assert.match((await check(200, { fetch: undefined })).message, /has an address that Separe never connects to/)
+  app.config.publicUrl = publicUrl
+  app.sso.update(conn().id, { live: { ...live, clientSecret: 'enc:v1:broken' } })
   assert.match((await check(200)).message, /secret cannot be opened/)
 })

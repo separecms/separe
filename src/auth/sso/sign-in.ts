@@ -63,14 +63,14 @@ export async function start(app: App, o: StartInput): Promise<string> {
   if (app.sso.attemptWait(ipHash, START_LIMITS)) throw new SsoRefusal('rate_limited')
   if (o.purpose === 'test') forgetProvider(app, s.issuer)
   const domains = app.sso.domains(o.connection.id).filter((d) => d.verifiedAt).map((d) => d.domain)
-  const go = await authorizationUrl(app, s, { domains, choose: !!o.choose || o.purpose === 'test' })
+  const go = await authorizationUrl(app, s, { organizationId: o.connection.organizationId, domains, choose: !!o.choose || o.purpose === 'test' })
   app.sso.addAttempt({ purpose: o.purpose, connectionId: o.connection.id, state: go.state, browser: o.browser, nonce: go.nonce, verifier: encryptSecret(go.verifier), fingerprint: fingerprintOf(s),
     returnTo: o.returnTo ?? null, remember: !!o.remember, userId: o.session?.user.id ?? null, sessionHash: o.session?.row.idHash ?? null, ipHash })
   return go.url
 }
 
 // ------------------------------------------------------------------------------------------------ the way back
-export interface FinishInput { params: URLSearchParams; browser: string | null; session: { user: User; row: SessionRow } | null }
+export interface FinishInput { /** the organization in the address the answer came to */ organizationId: string; params: URLSearchParams; browser: string | null; session: { user: User; row: SessionRow } | null }
 export type Finished =
   | { kind: 'session'; connection: SsoConnection; user: User; at: string; remember: boolean; returnTo: string | null }
   | { kind: 'second_factor'; connection: SsoConnection; user: User; at: string; remember: boolean; returnTo: string | null }
@@ -85,6 +85,8 @@ export async function finish(app: App, o: FinishInput): Promise<Finished> {
   const attempt = state && state.length <= 200 && o.params.getAll('state').length === 1 ? app.sso.attempt(state) : undefined
   if (!attempt) return refused('state_unknown')
   const connection = app.sso.byId(attempt.connectionId) ?? null
+  // The answer came to the address of another organization: its provider made it, and nobody else may see it (redirectUri).
+  if (connection && connection.organizationId !== o.organizationId) return refused('other_connection', { connection: app.sso.ofOrganization(o.organizationId) ?? null })
   const at = { connection, returnTo: attempt.returnTo }
   // Another browser learns nothing and spends nothing: the person's own way back still works.
   if (!o.browser || !safeEqual(sha256(o.browser), attempt.browserHash)) return refused('other_browser', at)
@@ -98,7 +100,7 @@ export async function finish(app: App, o: FinishInput): Promise<Finished> {
   let claims: Claims | null = null
   try {
     const verifier = decryptSecret(attempt.verifier)
-    claims = await redeem(app, settings, o.params, { state: state!, nonce: attempt.nonce, verifier })
+    claims = await redeem(app, settings, o.params, { organizationId: connection.organizationId, state: state!, nonce: attempt.nonce, verifier })
     if (attempt.purpose === 'test') return test(app, connection.id, settings, claims, o.session!.user, null, null)
     // The settings may have changed while the provider answered; from here on nothing waits.
     const now = app.sso.byId(connection.id)

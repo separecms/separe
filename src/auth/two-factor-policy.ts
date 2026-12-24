@@ -215,7 +215,7 @@ const OPEN: readonly [string, RegExp][] = [
   ['GET', /^\/v1\/auth\/(me|status|session|account|two-factor|step-up)$/],
   ['POST', /^\/v1\/auth\/(logout|session|2fa\/setup|2fa\/enable|step-up\/link|step-up\/verify)$/],
   ['POST', /^\/v1\/auth\/(login|login\/2fa|handoff|magic-link|magic-link\/verify|setup|setup\/check|accept-invite|accept-invite\/check|reset-password|reset-password\/check|forgot-password|confirm-email|sso\/(lookup|link|link\/check))$/],
-  ['GET', /^\/v1\/auth\/sso\/(start|callback)$/], // TES-582
+  ['GET', /^\/v1\/auth\/sso\/(start|callback\/[^/]+)$/], // TES-582
 ]
 /** API paths (everything else, like the Studio's files, public media and /healthz, is not a session's business here). */
 const API_PATH = /^\/(v1|v\d{4}-\d{2}-\d{2}|p|mcp|oauth)(\/|$)/

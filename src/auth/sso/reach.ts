@@ -16,7 +16,7 @@
 import type { App } from '../../server/context.ts'
 import type { User } from '../../store/types.ts'
 import type { SessionRow } from '../../store/sqlite/admin-store.ts'
-import { reachOf, userReaches, withReach, type Principal, type SessionReach } from '../permissions.ts'
+import { inOrganizationScope, reachOf, reachesProject, userReaches, withReach, type Principal, type SessionReach } from '../permissions.ts'
 import { seeAsPrincipal } from '../../identity/see-as.ts'
 import { SepareError } from '../../lib/errors.ts'
 import { sessionClock, DAY } from '../sessions.ts'
@@ -87,6 +87,23 @@ export function metByProvider(app: App, session: Pick<SessionRow, 'sso'>): strin
   return c?.providerMfa ? c.organizationId : null
 }
 
+// ------------------------------------------------------------------------------------------------ lists and stored rows
+// A route about the person themselves reads rows by user id, and those rows are in every organization of theirs. These
+// two keep the session's limit there; test/sso-limits.test.ts asks every such route for what it must not show.
+/** Does the caller (a session, or an agent credential) reach the project a row belongs to? `null`: a row outside the projects. */
+export function reachesRow(app: App, p: Principal, projectId: string | null): boolean {
+  if (p.kind !== 'user') return true
+  const project = projectId ? app.admin.project(projectId) : null
+  if (project) return reachesProject(p, project)
+  // Outside the projects, or in one that is in the trash: then only for a caller who reaches every organization.
+  return inOrganizationScope(p, null) && (!projectId || (!reachOf(p.user) && !p.organizationExcluded?.length))
+}
+/** The account of a session as it is stored now, still with the session's limit: never decide with userById() alone. */
+export function readAgain(app: App, user: Pick<User, 'id'>): User | undefined {
+  const stored = app.admin.userById(user.id)
+  return stored && withReach(stored, reachOf(user))
+}
+
 // ------------------------------------------------------------------------------------------------ the answers
 const nameOf = (app: App, oid: string) => app.identity.orgs.get(oid)?.name ?? oid
 export function ssoRequired(app: App, organizationId: string): SepareError {
@@ -138,7 +155,7 @@ const LIMITED: readonly [RegExp, RegExp][] = [
   [/^DELETE$/, /^\/v1\/auth\/step-up\/remember$/],
   [/^(PATCH|DELETE)$/, /^\/v1\/auth\/onboarding$/],
   [/^PATCH$/, /^\/v1\/auth\/(me|notifications)$/],
-  [/^.*$/, /^\/v1\/auth\/(login|login\/2fa|handoff|magic-link|magic-link\/verify|setup|setup\/check|accept-invite|accept-invite\/check|reset-password|reset-password\/check|forgot-password|confirm-email|sso\/(lookup|start|callback|link\/check))$/],
+  [/^.*$/, /^\/v1\/auth\/(login|login\/2fa|handoff|magic-link|magic-link\/verify|setup|setup\/check|accept-invite|accept-invite\/check|reset-password|reset-password\/check|forgot-password|confirm-email|sso\/(lookup|start|callback\/[^/]+|link\/check))$/],
   // Setting up a second factor (the route refuses accounts that reach further than this organization: assertOwnAccount).
   [/^POST$/, /^\/v1\/auth\/2fa\/(setup|enable)$/],
   // What a session may make for agents: limited to the organization by the routes themselves.

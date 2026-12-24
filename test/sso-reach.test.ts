@@ -36,14 +36,16 @@ const secretDoc = `secret-${B.slug}-title`
   assert.ok(own.status < 300, own.text)
 }
 
-test('every route: nothing of another organization and nothing of the server', async () => {
-  const b = await signIn('boss')
-  const params: Record<string, string> = { pid: pb, projectId: pb, project: pb, oid: B.id, ver: 'v1', dataset: 'production', type: 'post', docId: 'post-b', id: 'post-b' }
+/**
+ * Asks every route there is about organization `oid` and its project. A refusal counts only by its code: an error about
+ * the input means that the route went past the access check. Returns the routes that answered something else than
+ * `code`, a visitor without a session got no such answer, and `known` does not name.
+ */
+async function everyRoute(b: Browser, oid: string, pid: string, code: string, o: { only?: RegExp; known?: RegExp } = {}) {
+  const params: Record<string, string> = { pid, projectId: pid, project: pid, oid, ver: 'v1', dataset: 'production', type: 'post', docId: 'post-b', id: 'post-b' }
   const path = (p: string) => p.replace(/:([a-zA-Z]+)(\{[^}]*\})?\??/g, (_, k: string) => params[k] ?? 'x').replace(/\*$/, 'x')
   const routes = [...new Map(h.http.routes.filter((r) => r.method !== 'ALL' && !r.path.startsWith('/admin') && r.path !== '/*' && r.path !== '*').map((r) => [`${r.method} ${r.path}`, r])).values()]
   assert.ok(routes.length > 700, `${routes.length} routes`)
-  const leaks: string[] = []
-  let refused = 0
   // Its own request: a live stream that opens would never end, so its status is all that is read.
   const ask = async (method: string, url: string, who: Browser | null) => {
     const read = ['GET', 'HEAD'].includes(method)
@@ -51,23 +53,45 @@ test('every route: nothing of another organization and nothing of the server', a
       ...(who ? { cookie: [...who.jar].map(([k, v]) => `${k}=${v}`).join('; '), 'x-csrf-token': who.csrf } : {}) }, body: read ? undefined : '{}' })
     const stream = (res.headers.get('content-type') ?? '').includes('event-stream')
     if (stream) await res.body?.cancel()
-    return { status: res.status, text: stream ? '' : await res.text() }
+    const text = stream ? '' : await res.text()
+    let error: string | undefined
+    try { error = JSON.parse(text).error?.code } catch { /* a page or a file */ }
+    return { status: res.status, text, error }
   }
+  const leaks: string[] = []
+  let refused = 0
   for (const r of routes) {
-    if (/logout|sso\/start|see-as$/.test(r.path)) continue
+    if (/logout|sso\/start/.test(r.path) || (o.only && !o.only.test(r.path))) continue
     const url = path(r.path)
     const mine = await ask(r.method, url, b)
-    if (mine.text.includes(secretDoc) || mine.text.includes(pb) && mine.status < 300) leaks.push(`${r.method} ${r.path} shows the other organization (${mine.status})`)
-    if (mine.status >= 400) { refused++; continue }
-    // What answers must be what an anonymous visitor gets, or one of the few routes about the person or their lists.
+    if (mine.text.includes(secretDoc) || (mine.text.includes(pid) && mine.status < 300)) leaks.push(`${r.method} ${r.path} shows the other organization (${mine.status})`)
+    if (mine.error === code || (r.method === 'HEAD' && mine.status === 403)) { refused++; continue } // HEAD: no text to read
+    if (o.known?.test(r.path)) continue
     const anon = await ask(r.method, url, null)
-    if (anon.status < 400) continue
-    if (/^\/v1\/(auth\/|projects$|organizations$|search$|inbox\/tasks|calendar\/feeds|docs|skills|plugins|brand|field-types|geocode|profiles|agent\/tool-groups|ai\/assistant\/status)/.test(r.path) || r.path === '/mcp') continue
-    leaks.push(`${r.method} ${r.path} → ${mine.status}`)
+    if (anon.status !== mine.status || anon.error !== mine.error) leaks.push(`${r.method} ${r.path} -> ${mine.status} ${mine.error ?? ''}`)
   }
+  return { leaks, refused }
+}
+/** The routes about the person themselves and their lists; what those show is asked in test/sso-limits.test.ts. */
+const PERSONAL = /^\/v1\/(auth\/|see-as$|oauth\/requests\/|projects$|organizations$|search$|inbox\/tasks|calendar\/feeds|docs|skills|plugins|brand|field-types|geocode|profiles|agent\/tool-groups|ai\/assistant\/status)|^\/mcp$/
+
+test('every route: nothing of another organization and nothing of the server', async () => {
+  const b = await signIn('boss')
+  const { leaks, refused } = await everyRoute(b, B.id, pb, 'sso_session_limited', { known: PERSONAL })
   assert.deepEqual(leaks, [])
-  assert.ok(refused > 600, `${refused} refused`)
+  assert.ok(refused > 1000, `${refused} refused`)
   assert.equal((await b.req('GET', '/v1/auth/me')).status, 200, 'and the session is still there')
+})
+
+test('every route of an organization that requires single sign-on: closed for a password, an instance admin\'s too', async () => {
+  const b = await h.signIn(boss.email)
+  app.sso.update(conn.id, { required: true })
+  try {
+    // The server's own pages about its backups stay the server's: they name a project and hold nothing of it.
+    const { leaks, refused } = await everyRoute(b, A.id, pa, 'sso_required', { only: /:(pid|projectId|project|oid)\b/, known: /^\/v1\/instance\/backups\// })
+    assert.deepEqual(leaks, [])
+    assert.ok(refused > 700, `${refused} refused`)
+  } finally { app.sso.update(conn.id, { required: false }) }
 })
 
 test('the refusals name the way on; lists hold the own organization only', async () => {

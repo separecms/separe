@@ -37,7 +37,7 @@ test('the request: code flow with PKCE, state and nonce, bound to the browser', 
   const u = new URL(r.headers.get('location')!)
   assert.equal(u.origin + u.pathname, 'https://id.acme.test/authorize')
   const q = Object.fromEntries(u.searchParams)
-  assert.deepEqual([q.response_type, q.code_challenge_method, q.scope, q.redirect_uri], ['code', 'S256', 'openid email profile', 'http://cms.test/v1/auth/sso/callback'])
+  assert.deepEqual([q.response_type, q.code_challenge_method, q.scope, q.redirect_uri], ['code', 'S256', 'openid email profile', `http://cms.test/v1/auth/sso/callback/${h.oid}`])
   assert.ok(q.state.length >= 40 && q.nonce.length >= 40 && q.code_challenge.length === 43)
   const cookie = r.cookies.find((c) => c.startsWith('separe_sso='))!
   assert.match(cookie, /HttpOnly/i); assert.match(cookie, /SameSite=Lax/i); assert.match(cookie, /Path=\/v1\/auth\/sso/i)
@@ -124,10 +124,38 @@ test('the iss parameter of the answer names the provider that was asked (mix-up)
   assert.ok(!idp.requests.slice(-1)[0].url.endsWith('/token'), 'the code is not sent')
 })
 
+test('mix-up: an answer of one organization\'s provider that comes with the sign-in of another goes to nobody', async () => {
+  // Globex has a hostile administrator and provider. Neither provider sends `iss`, so only the address of the way back tells them apart.
+  const globex = h.organization('Globex')
+  const evil = new StandIn('https://id.globex.test')
+  const theirs = h.connect(globex.id, evil, { domains: ['globex.test'] })
+  const before = users()
+  // The attacker starts a sign-in with Acme in their own browser and keeps the address: its nonce and PKCE challenge are theirs.
+  const attacker = h.browser(), victim = h.browser()
+  const kept = new URL(await h.depart(attacker, conn.id))
+  // The victim, an administrator of Acme, is led to the sign-in of Globex; its provider sends them on to Acme's with the victim's own state.
+  const theirState = new URL(await h.depart(victim, theirs.id)).searchParams.get('state')!
+  kept.searchParams.set('state', theirState)
+  const back = idp.authorize(kept.href, { sub: 'admin-1', email: 'admin@acme.test' })
+  const code = new URL(back).searchParams.get('code')!
+  const sent = () => [...evil.requests, ...idp.requests].filter((r) => `${r.url} ${r.body}`.includes(code))
+  const r = await h.arrive(victim, back)
+  assert.deepEqual(sent().map((x) => x.url), [], 'the code goes to no provider, least of all to the attacker\'s')
+  refused(r, 'expired', 'other_connection', before)
+  assert.equal((app.admin.db.prepare('SELECT COUNT(*) AS n FROM sso_sign_ins WHERE connection_id = ? AND used_at IS NOT NULL').get(theirs.id) as { n: number }).n, 0, 'the sign-in is not used up')
+  // Unknown or missing organization in the address.
+  const again = idp.authorize(await h.depart(victim, conn.id), ana)
+  const lost = new URL(again); lost.pathname = '/v1/auth/sso/callback/org_nobody'
+  assert.equal((await h.arrive(victim, lost.href)).at.error, 'expired')
+  lost.pathname = '/v1/auth/sso/callback'
+  assert.equal((await h.arrive(victim, lost.href)).status, 404)
+  assert.equal((await h.arrive(victim, again)).signedIn, true, 'the right address still works')
+})
+
 test('the person cancels, the secret is refused, the provider is down: each with its reason', async () => {
   const n = users(), b = h.browser()
   const state = new URL(await h.depart(b, conn.id)).searchParams.get('state')!
-  refused(await h.arrive(b, `http://cms.test/v1/auth/sso/callback?error=access_denied&state=${state}`), 'cancelled', 'provider_denied', n)
+  refused(await h.arrive(b, `http://cms.test/v1/auth/sso/callback/${h.oid}?error=access_denied&state=${state}`), 'cancelled', 'provider_denied', n)
   const back = idp.authorize(await h.depart(b, conn.id), ana)
   idp.clientSecret = 'rotated'
   refused(await h.arrive(b, back), 'failed', 'client_refused', n)
@@ -260,7 +288,7 @@ test('limits: one network starts so many sign-ins; agents never start one', asyn
   assert.match(last, /#error=rate_limited/)
   assert.ok((await h.depart(h.browser(), conn.id)).startsWith('https://id.acme.test/'), 'another network still may')
   const t = await h.token(['content:read'])
-  for (const p of ['start?connection=x', 'callback?state=x']) assert.equal((await h.call('GET', `/v1/auth/sso/${p}`, { token: t })).json.error.code, 'people_only')
+  for (const p of ['start?connection=x', `callback/${h.oid}?state=x`]) assert.equal((await h.call('GET', `/v1/auth/sso/${p}`, { token: t })).json.error.code, 'people_only')
 })
 
 test('the public address: a sign-in started on another host moves there first, once', async () => {

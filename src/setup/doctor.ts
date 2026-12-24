@@ -607,10 +607,10 @@ export async function runDoctor(opts: DoctorOptions = {}): Promise<DoctorReport>
         if (!problem && !opts.offline) {
           const url = `${r.live.issuer.replace(/\/$/, '')}/.well-known/openid-configuration`
           try {
-            const res = await (opts.fetch ? opts.fetch(url, { redirect: 'manual' }) : guardedFetch(url, { redirect: 'manual', signal: AbortSignal.timeout(10_000) }, allowPrivateNetwork(publicUrl)))
+            const res = await (opts.fetch ? opts.fetch(url, { redirect: 'manual' }) : guardedFetch(url, { redirect: 'manual', signal: AbortSignal.timeout(10_000) }, { allowPrivate: allowPrivateNetwork(publicUrl), denyLinkLocal: true }))
             void res.body?.cancel()
             if (res.status !== 200) problem = `the provider ${r.live.issuer} answers ${res.status}`
-          } catch { problem = `the provider ${r.live.issuer} does not answer` }
+          } catch (e) { problem = (e as { code?: unknown }).code === 'private_address' ? `the provider ${r.live.issuer} has an address that Separe never connects to` : `the provider ${r.live.issuer} does not answer` }
         }
         return { ...r, problem }
       }))

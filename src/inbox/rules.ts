@@ -28,6 +28,7 @@
 import type { App } from '../server/context.ts'
 import { ROLE_PERMISSIONS, type Access, type Principal } from '../auth/permissions.ts'
 import type { AgentPolicy, User } from '../store/types.ts'
+import { readAgain } from '../auth/sso/reach.ts'
 import { SepareError } from '../lib/errors.ts'
 import { isObj } from '../lib/json.ts'
 import { stmt } from '../store/sqlite/db.ts'
@@ -363,7 +364,7 @@ export function namesPerson(app: App, projectId: string, user: Pick<User, 'id' |
   if (users.has(user.id.toLowerCase()) || users.has(user.email.toLowerCase())) return true
   const roles = new Set(assignees.roles ?? [])
   if (!roles.size) return false
-  const full = app.admin.userById(user.id)
+  const full = readAgain(app, user) // TES-582: with the limit of the session that asks
   const access = full ? app.identity.userAccess(projectId, full) : null
   const role = user.role ?? access?.role
   if (role && roles.has(role)) return true
@@ -379,7 +380,7 @@ export function namesPerson(app: App, projectId: string, user: Pick<User, 'id' |
 function approves(app: App, place: RulePlace, r: LevelRule, user: User): boolean {
   const named = r.approvers
   if (!named) return true
-  if (r.level === 'project') return place.scope === 'project' && namesPerson(app, place.projectId, { id: user.id, email: user.email }, named)
+  if (r.level === 'project') return place.scope === 'project' && namesPerson(app, place.projectId, user, named)
   const users = new Set((named.users ?? []).map((x) => x.toLowerCase()))
   if (users.has(user.id.toLowerCase()) || users.has(user.email.toLowerCase())) return true
   const roles = new Set(named.roles ?? [])

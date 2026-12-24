@@ -39,7 +39,13 @@ export interface Claims {
   name: string | null
 }
 
-export const redirectUri = (app: App): string => `${app.config.publicUrl.replace(/\/$/, '')}/v1/auth/sso/callback`
+/**
+ * The way back from the provider, one address for each organization (they have one connection each, and the address is
+ * known before anything is saved). A provider sends its answer only to an address registered with the app, so the
+ * address says whose answer it is: with one for all, a hostile provider could send a person on to another
+ * organization's provider with its own `state` and receive that provider's code (the mix-up attack of RFC 9700, 4.4).
+ */
+export const redirectUri = (app: App, organizationId: string): string => `${app.config.publicUrl.replace(/\/$/, '')}/v1/auth/sso/callback/${encodeURIComponent(organizationId)}`
 
 type Fetch = (url: string, init: RequestInit, policy: { allowPrivate: boolean; denyLinkLocal: boolean }) => Promise<Response>
 let send: Fetch = guardedFetch
@@ -113,14 +119,14 @@ const clientOf = (lib: Lib, s: ProviderSettings): Client => ({ client_id: s.clie
 // ------------------------------------------------------------------------------------------------ there
 export interface Going { url: string; state: string; nonce: string; verifier: string }
 /** The address at the provider, and the secrets that prove the answer belongs to this sign-in. */
-export async function authorizationUrl(app: App, s: ProviderSettings, o: { domains: string[]; choose: boolean }): Promise<Going> {
+export async function authorizationUrl(app: App, s: ProviderSettings, o: { organizationId: string; domains: string[]; choose: boolean }): Promise<Going> {
   const lib = await load()
   const as = await discover(app, s.issuer)
   const state = lib.generateRandomState(), nonce = lib.generateRandomNonce(), verifier = lib.generateRandomCodeVerifier()
   const url = new URL(as.authorization_endpoint!)
   const set = (k: string, v: string) => url.searchParams.set(k, v)
   set('client_id', s.clientId)
-  set('redirect_uri', redirectUri(app))
+  set('redirect_uri', redirectUri(app, o.organizationId))
   set('response_type', 'code')
   set('scope', 'openid email profile')
   set('state', state)
@@ -135,7 +141,7 @@ export async function authorizationUrl(app: App, s: ProviderSettings, o: { domai
 
 // ------------------------------------------------------------------------------------------------ and back
 /** Exchange the answer of the provider for the person's checked claims. */
-export async function redeem(app: App, s: ProviderSettings, params: URLSearchParams, a: { state: string; nonce: string; verifier: string }): Promise<Claims> {
+export async function redeem(app: App, s: ProviderSettings, params: URLSearchParams, a: { organizationId: string; state: string; nonce: string; verifier: string }): Promise<Claims> {
   const lib = await load()
   const as = await discover(app, s.issuer)
   const client = clientOf(lib, s)
@@ -147,7 +153,7 @@ export async function redeem(app: App, s: ProviderSettings, params: URLSearchPar
   try { secret = decryptSecret(s.clientSecret) } catch { throw new SsoRefusal('client_refused', 'secret_unreadable') }
   const methods = as.token_endpoint_auth_methods_supported
   const auth = methods?.includes('client_secret_post') ? lib.ClientSecretPost(secret) : lib.ClientSecretBasic(secret)
-  const res = await step('provider_error', () => lib.authorizationCodeGrantRequest(as, client, auth, answer, redirectUri(app), a.verifier, o))
+  const res = await step('provider_error', () => lib.authorizationCodeGrantRequest(as, client, auth, answer, redirectUri(app, a.organizationId), a.verifier, o))
   if (res.status >= 500) throw new SsoRefusal('provider_error', `http_${res.status}`)
   const tokens = await step('id_token', () => lib.processAuthorizationCodeResponse(as, client, res, { expectedNonce: a.nonce, requireIdToken: true }))
   await step('signature', () => lib.validateApplicationLevelSignature(as, res, o))

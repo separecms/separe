@@ -462,8 +462,8 @@ function markTextMentionsUnread(app: App, userId: string, projectId: string, ids
 export const TEXT_MENTION_SOURCE: InboxSource = {
   id: 'text-mentions', prefix: 'mnt_',
   list: textMentionNotices,
-  markRead: markTextMentionsRead,
-  markUnread: markTextMentionsUnread,
+  markRead: (app, { projectId }, userId, o) => markTextMentionsRead(app, userId, projectId, o),
+  markUnread: (app, { projectId }, userId, ids) => markTextMentionsUnread(app, userId, projectId, ids),
 }
 
 /** A document deleted for good takes its mention notifications with it. */

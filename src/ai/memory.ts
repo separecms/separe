@@ -14,7 +14,8 @@
 //    ones nobody needs.
 import type { App } from '../server/context.ts'
 import type { Access, Principal } from '../auth/permissions.ts'
-import { can, personOf, principalKey } from '../auth/permissions.ts'
+import { can, inOrganizationScope, personOf, principalKey } from '../auth/permissions.ts'
+import { reachesRow } from '../auth/sso/reach.ts'
 import { SepareError, notFound } from '../lib/errors.ts'
 import { nowIso } from '../lib/ids.ts'
 import { isObj, parseJsonColumn } from '../lib/json.ts'
@@ -319,21 +320,26 @@ export function readUserPreferences(app: App, principal: Principal, userId: stri
 
 /**
  * The AI data of a person, for their account export (GET /v1/auth/ai/export): preferences and proposals, feedback,
- * and their assistant threads with the messages. Nothing of other people.
+ * and their assistant threads with the messages. Nothing of other people, and nothing of an organization the person's
+ * session does not open (TES-582), nor of one a credential of theirs does
+ * not reach.
  */
-export function accountAiData(app: App, userId: string) {
+export function accountAiData(app: App, p: Extract<Principal, { kind: 'user' }>) {
+  const userId = p.user.id
+  const inside = (projectId: unknown) => reachesRow(app, p, (projectId as string | null) ?? null)
   const db = app.admin.db
   const prefs = listPreferences(app, userId)
   const feedback = (stmt(db, 'SELECT project_id, target, rating, comment, created_at, updated_at FROM ai_feedback WHERE user_id = ? ORDER BY created_at').all(userId) as Record<string, unknown>[])
+    .filter((r) => inside(r.project_id))
     .map((r) => ({ projectId: r.project_id, target: r.target, rating: r.rating, comment: r.comment ?? null, createdAt: r.created_at, updatedAt: r.updated_at }))
-  const threads = (stmt(db, 'SELECT id, project_id, dataset, title, created_at, updated_at FROM ai_threads WHERE user_id = ? ORDER BY created_at').all(userId) as Record<string, unknown>[]).map((t) => ({
+  const threads = (stmt(db, 'SELECT id, project_id, dataset, title, created_at, updated_at FROM ai_threads WHERE user_id = ? ORDER BY created_at').all(userId) as Record<string, unknown>[]).filter((t) => inside(t.project_id)).map((t) => ({
     id: t.id, projectId: t.project_id, dataset: t.dataset, title: t.title, createdAt: t.created_at, updatedAt: t.updated_at,
     // TES-776: where the person asked each question, when the Studio sent it.
     messages: (stmt(db, 'SELECT role, content, location, created_at FROM ai_messages WHERE conversation_id = ? ORDER BY seq').all(String(t.id)) as Record<string, unknown>[])
       .map((m) => ({ role: m.role, content: m.content, ...(m.location ? { location: parseJsonColumn(m.location, null) } : {}), createdAt: m.created_at })),
   }))
   // The project instructions this person proposed (through the assistant, or an agent credential of theirs).
-  const proposed = proposalsBy(app, userId).map(({ i }) => ({ id: i.id, projectId: i.projectId, level: i.level, slug: i.slug, title: i.title, body: i.body, status: i.status, proposedAt: i.proposal?.at ?? null, reason: i.proposal?.reason ?? null }))
+  const proposed = proposalsBy(app, userId).filter(({ i }) => (i.projectId ? inside(i.projectId) : inOrganizationScope(p, i.organizationId))).map(({ i }) => ({ id: i.id, projectId: i.projectId, level: i.level, slug: i.slug, title: i.title, body: i.body, status: i.status, proposedAt: i.proposal?.at ?? null, reason: i.proposal?.reason ?? null }))
   return { exportedAt: nowIso(), userId, preferences: prefs.instructions.map(exportable), proposals: prefs.proposals.map(exportable), adminReads: prefs.adminReads, proposed, feedback, threads }
 }
 

@@ -32,7 +32,7 @@ export function registerAiMemory(http: Http, app: App, h: Helpers) {
     nocache(c)
     c.header('Content-Disposition', 'attachment; filename="separe-ai-data.json"')
     app.activity.record({ action: 'user.ai_data_exported', actor: p, target: { type: 'user', id: p.user.id }, details: {} })
-    return c.json(accountAiData(app, p.user.id))
+    return c.json(accountAiData(app, p))
   })
 
   // TES-551 (design §7.2): an instance admin reads a person's preferences with a reason; the person sees the read in

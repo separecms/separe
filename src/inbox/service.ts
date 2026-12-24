@@ -298,10 +298,10 @@ export function setInboxState(app: App, access: Access, b: InboxStateInput): { c
       changed++
     }
   }
-  if (b.read === true) changed += markUpdatesRead(app, userId, access.projectId, { ids })
-  if (b.read === false) changed += markUpdatesUnread(app, userId, access.projectId, ids)
+  if (b.read === true) changed += markUpdatesRead(app, access, userId, { ids })
+  if (b.read === false) changed += markUpdatesUnread(app, access, userId, ids)
   // A done update is read too: it leaves Needs you (an ask) and the unread signal.
-  if (b.done === true && b.read === undefined) markUpdatesRead(app, userId, access.projectId, { ids })
+  if (b.done === true && b.read === undefined) markUpdatesRead(app, access, userId, { ids })
   inboxChanged(app, access.projectId, [userId]) // TES-843: the person's other tabs follow at once
   return { changed, ids }
 }

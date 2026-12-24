@@ -337,7 +337,7 @@ export function ssoView(app: App, org: Pick<Organization, 'id' | 'slug' | 'name'
   return {
     organization: { id: org.id, name: org.name }, configured: !!s, enabled: !!c?.enabled, required: !!c?.required,
     live: settingsView(c?.live ?? null), draft: settingsView(c?.draft ?? null),
-    redirectUri: redirectUri(app), startUrl: `${base}/v1/auth/sso/start?organization=${encodeURIComponent(org.slug)}`,
+    redirectUri: redirectUri(app, org.id), startUrl: `${base}/v1/auth/sso/start?organization=${encodeURIComponent(org.slug)}`,
     joining: c?.join.joining ?? 'invited', role: c?.join.role ?? 'member', projects: c?.join.projects ?? [], providerMfa: !!c?.providerMfa, reauthDays: c?.reauthDays ?? REAUTH_DAYS.default,
     reach: c?.reach ?? 'organization', emergency, domains: domains.map(domainView),
     test: c ? testView(app, c.lastTest, c) : null,

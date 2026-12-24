@@ -8,6 +8,7 @@ import { readFileSync } from 'node:fs'
 import type { App } from '../context.ts'
 import type { Access } from '../../auth/permissions.ts'
 import { can } from '../../auth/permissions.ts'
+import { reachesRow } from '../../auth/sso/reach.ts' // TES-582
 import { SepareError, forbidden, notFound, unauthorized } from '../../lib/errors.ts'
 import type { Obj } from '../../lib/json.ts'
 import type { User } from '../../store/types.ts'
@@ -69,7 +70,7 @@ export function registerProfiles(http: Http, app: App, h: Helpers) {
     // TES-528: an organization administrator who may change the basic fields gets the form's values too.
     if (viewer !== 'owner' && !svc.canEditAccount(p, user.id)) return c.json({ profile: svc.accountView(user, viewer) })
     // The person and instance admins also get what the form needs, and the projects where the profile has a project part.
-    const projects = app.identity.store.userProjects(user.id).filter((m) => moduleEnabled(app, 'profiles', m.id)).map((m) => {
+    const projects = app.identity.store.userProjects(user.id).filter((m) => reachesRow(app, p, m.id) && moduleEnabled(app, 'profiles', m.id)).map((m) => {
       const part = svc.store.project(m.id, user.id)
       return { id: m.id, name: m.name, public: part.public, slug: part.slug, customFields: svc.customFields(m.id).length }
     })

@@ -21,7 +21,7 @@
 import type { App } from '../server/context.ts'
 import type { Access } from '../auth/permissions.ts'
 import { can } from '../auth/permissions.ts'
-import { personalAccessFresh } from '../auth/sso/reach.ts' // TES-582
+import { personalAccessFresh, reachesRow } from '../auth/sso/reach.ts' // TES-582
 import type { Project, User } from '../store/types.ts'
 import type { Ctx } from '../content/types.ts'
 import { SepareError } from '../lib/errors.ts'
@@ -249,8 +249,12 @@ export class ChatService {
       .filter((c) => c.enabled && !this.adapter(c.platform).required(c).length && typeof this.#ctxOf(c, user) !== 'string')
       .map((c) => ({ connectionId: c.id, name: c.name, platform: c.platform, platformTitle: PLATFORM_TITLES[c.platform], project: { id: p.id, name: p.name } })))
   }
+  /** TES-582: a session is shown the links of the apps in organizations it opens (as with calendar addresses). */
+  #linksOf(user: User) {
+    return this.store.linksOf(user.id).filter((l) => reachesRow(this.app, { kind: 'user', user }, (l.connectionId && this.store.connection(l.connectionId)?.projectId) || null))
+  }
   links(user: User) {
-    return this.store.linksOf(user.id).map((l) => {
+    return this.#linksOf(user).map((l) => {
       // A link holds for one app: its name tells two of them apart.
       const conn = l.connectionId ? this.store.connection(l.connectionId) : null
       const project = conn ? this.app.admin.project(conn.projectId!) : null
@@ -258,8 +262,8 @@ export class ChatService {
     })
   }
   unlink(user: User, id: string) {
-    const l = this.store.link(id)
-    if (!l || l.userId !== user.id) throw new SepareError(404, 'not_found', `Chat account ${id} not found`, { hint: 'GET /v1/auth/chat-links lists your linked chat accounts' })
+    const l = this.#linksOf(user).find((x) => x.id === id)
+    if (!l) throw new SepareError(404, 'not_found', `Chat account ${id} not found`, { hint: 'GET /v1/auth/chat-links lists your linked chat accounts' })
     this.store.deleteLink(l.id)
     this.app.activity.record({ action: 'chat.account_unlinked', projectId: null, actor: { kind: 'user', user }, target: { type: 'user', id: user.id, label: user.name || user.email }, details: { platform: l.platform } })
     return { ok: true, unlinked: l.id }

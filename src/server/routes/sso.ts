@@ -2,7 +2,7 @@
 //
 //   POST   /v1/auth/sso/lookup { email }        does the domain have single sign-on? (never whether an account exists)
 //   GET    /v1/auth/sso/start                   ?connection=<id> or ?organization=<slug>: to the provider
-//   GET    /v1/auth/sso/callback                back from it: a session, a second factor, or a link to confirm
+//   GET    /v1/auth/sso/callback/:oid           back from it: a session, a second factor, or a link to confirm
 //   POST   /v1/auth/sso/link/check { ticket }   what waits for a confirmation
 //   POST   /v1/auth/sso/link { ticket }         the person, signed in the old way, connects the identity to the account
 //   GET    /v1/auth/sso/account                 the connections of the person's own account; DELETE …/:id
@@ -27,6 +27,7 @@ import { requireStepUp } from '../../auth/step-up.ts'
 import { signInContext, startSession, tooMany } from './auth.ts'
 import { domainOf } from '../../auth/sso/domains.ts'
 import { assertFullSession, startPath } from '../../auth/sso/reach.ts'
+import { reachOf, userReaches } from '../../auth/permissions.ts'
 import { settingsUrl } from '../../auth/sso/notices.ts'
 import { SsoRefusal, personCode, reasonText, type SsoReason } from '../../auth/sso/reasons.ts'
 import { START_LIMITS, asksSecondFactor, confirm, finish, newReference, pendingLink, safeReturn, start } from '../../auth/sso/sign-in.ts'
@@ -115,10 +116,10 @@ export function registerSso(http: Http, app: App, h: Helpers) {
     }
   })
 
-  http.get('/v1/auth/sso/callback', async (c) => {
+  http.get('/v1/auth/sso/callback/:oid', async (c) => {
     peopleOnly(c)
     const p = c.get('principal'), session = c.get('session')
-    const r = await finish(app, { params: new URL(c.req.url).searchParams, browser: browserOf(c), session: p.kind === 'user' && session && !p.seeAs ? { user: p.user, row: session } : null })
+    const r = await finish(app, { organizationId: c.req.param('oid'), params: new URL(c.req.url).searchParams, browser: browserOf(c), session: p.kind === 'user' && session && !p.seeAs ? { user: p.user, row: session } : null })
     if (r.kind === 'refused') return refuse(c, r)
     if (r.kind === 'test') return go(c, `${settingsUrl(app, r.connection.organizationId)}?tested=1`)
     if (r.kind === 'link') return go(c, page({ link: r.ticket }))
@@ -166,7 +167,8 @@ export function registerSso(http: Http, app: App, h: Helpers) {
     const { user } = person(c)
     return c.json({ connections: app.sso.identitiesOf(user.id).flatMap((i) => {
       const conn = app.sso.byId(i.connectionId)
-      return conn ? [{ id: conn.id, organization: organizationOf(conn), provider: conn.live?.provider ?? null, email: i.email, connectedAt: i.createdAt, lastSignInAt: i.lastSignInAt, enabled: conn.enabled, required: conn.required, start: startPath(conn) }] : []
+      // A session limited to one organization shows its own connection; the others are none of that provider's business.
+      return conn && (!reachOf(user)?.only || userReaches(user, conn.organizationId)) ? [{ id: conn.id, organization: organizationOf(conn), provider: conn.live?.provider ?? null, email: i.email, connectedAt: i.createdAt, lastSignInAt: i.lastSignInAt, enabled: conn.enabled, required: conn.required, start: startPath(conn) }] : []
     }), otherWayIn: settings.otherWayIn(app, user.id) })
   })
   http.delete('/v1/auth/sso/account/:id', async (c) => {

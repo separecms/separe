@@ -388,8 +388,8 @@ export function notesNotify(app: App): NotesNotify {
 const SOURCE: InboxSource = {
   id: 'notes', prefix: 'nnt_',
   list: (app, access, project, userId, o) => notesNotify(app).list(access, project, userId, o),
-  markRead: (app, userId, projectId, o) => notesNotify(app).markRead(userId, projectId, o),
-  markUnread: (app, userId, projectId, ids) => notesNotify(app).markUnread(userId, projectId, ids),
+  markRead: (app, { projectId }, userId, o) => notesNotify(app).markRead(userId, projectId, o),
+  markUnread: (app, { projectId }, userId, ids) => notesNotify(app).markUnread(userId, projectId, ids),
 }
 
 /** App start: the Inbox source, the comment listener, the commit listener (changes, deletes) and the forget hook. */

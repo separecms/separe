@@ -1512,13 +1512,13 @@ export function comments(app: App): CommentService {
 const COMMENT_SOURCE: InboxSource = {
   id: 'comments', prefix: 'cnt_',
   list: (app, access, project, userId, o) => comments(app).notices(access, project, userId, o),
-  markRead(app, userId, projectId, o) {
+  markRead(app, { projectId }, userId, o) {
     const now = nowIso()
     if (o.all) return n(stmt(app.admin.db, 'UPDATE comment_notifications SET read_at = ? WHERE user_id = ? AND project_id = ? AND read_at IS NULL').run(now, userId, projectId).changes)
     const ids = o.ids ?? []
     return n(stmt(app.admin.db, `UPDATE comment_notifications SET read_at = ? WHERE user_id = ? AND project_id = ? AND read_at IS NULL AND id IN (${ids.map(() => '?').join(',')})`).run(now, userId, projectId, ...ids).changes)
   },
-  markUnread: (app, userId, projectId, ids) =>
+  markUnread: (app, { projectId }, userId, ids) =>
     n(stmt(app.admin.db, `UPDATE comment_notifications SET read_at = NULL WHERE user_id = ? AND project_id = ? AND read_at IS NOT NULL AND id IN (${ids.map(() => '?').join(',')})`).run(userId, projectId, ...ids).changes),
 }
 

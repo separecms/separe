@@ -23,6 +23,8 @@ import { signInAlertEmail } from '../email/templates.ts'
 import { registerInboxSource, type InboxSource, type UpdateNotice } from '../inbox/sources.ts'
 import { outsideChanged } from '../inbox/live.ts'
 import { stmt } from '../store/sqlite/db.ts'
+import type { User } from '../store/types.ts'
+import type { Access } from '../auth/permissions.ts'
 import type { Failures, SecurityRow, SecurityStore } from './store.ts'
 import { securitySettings } from './settings.ts'
 
@@ -194,18 +196,21 @@ export function alertPath(a: SignInAlert): string {
 }
 
 // ---------------------------------------------------------------------------------------------- the Inbox
-/** The alerts a person was told about and may still see in this project's Inbox. */
-function alertsFor(app: App, projectId: string, userId: string): SignInAlert[] {
+/**
+ * The alerts a person was told about and may still see in this project's Inbox. Decided with the user of the request
+ * (TES-582): a session that left the instance admin's rights out has no alert of the whole server.
+ */
+function alertsFor(app: App, projectId: string, user: Pick<User, 'id' | 'isInstanceAdmin'>): SignInAlert[] {
+  const userId = user.id
   const recent = app.admin.settings.get<State>(KEY)?.recent
   if (!recent?.length) return []
   const mine = recent.filter((a) => a.to.includes(userId))
   if (!mine.length) return []
   const orgs = app.identity.orgs
   const oid = orgs.ofProject(projectId)
-  const instanceAdmin = !!app.admin.userById(userId)?.isInstanceAdmin
   const administrator = !!oid && orgs.role(oid, userId) === 'administrator'
   // The person who has left the organization is not its business any more.
-  return mine.filter((a) => (a.scope === 'organization' ? a.organizationId === oid && administrator && !!orgs.role(oid!, a.userId!) : instanceAdmin))
+  return mine.filter((a) => (a.scope === 'organization' ? a.organizationId === oid && administrator && !!orgs.role(oid!, a.userId!) : user.isInstanceAdmin))
 }
 
 const many = (n: number, one: string, more = `${one}s`) => `${n} ${n === 1 ? one : more}`
@@ -234,16 +239,24 @@ function mark(app: App, userId: string, ids: string[], at: string | null): numbe
   return done ? n : 0
 }
 
+/** The person behind a request, when they read their own Inbox themselves. */
+const reader = (access: Access, userId: string): User | null => { const p = access.principal; return p.kind === 'user' && !p.agent && !p.seeAs && p.user.id === userId ? p.user : null }
+/** Those of `ids` (null: all) that the request lists: what a session does not show, it does not mark either. */
+function listed(app: App, access: Access, userId: string, ids: string[] | null): string[] {
+  const user = reader(access, userId)
+  return user ? alertsFor(app, access.projectId, user).filter((a) => !ids || ids.includes(a.id)).map((a) => a.id) : []
+}
+
 /** The alerts as a source of the Inbox's Updates: only for the person themselves, not an agent or a "see as" session. */
 const SOURCE: InboxSource = {
   id: 'sign-in-alerts', prefix: 'sal_',
   list(app, access, project, userId, o) {
-    const p = access.principal
-    if (p.kind !== 'user' || p.agent || p.seeAs || p.user.id !== userId) return []
-    return alertsFor(app, project.id, userId).filter((a) => !o.unread || !a.read?.[userId]).slice(0, o.limit).map((a) => toNotice(app, a, userId))
+    const user = reader(access, userId)
+    if (!user) return []
+    return alertsFor(app, project.id, user).filter((a) => !o.unread || !a.read?.[userId]).slice(0, o.limit).map((a) => toNotice(app, a, userId))
   },
-  markRead: (app, userId, projectId, o) => mark(app, userId, o.all ? alertsFor(app, projectId, userId).map((a) => a.id) : o.ids ?? [], new Date().toISOString()),
-  markUnread: (app, userId, _projectId, ids) => mark(app, userId, ids, null),
+  markRead: (app, access, userId, o) => mark(app, userId, listed(app, access, userId, o.all ? null : o.ids ?? []), new Date().toISOString()),
+  markUnread: (app, access, userId, ids) => mark(app, userId, listed(app, access, userId, ids), null),
 }
 /** App start (src/inbox/jobs.ts): the alerts join the Inbox's Updates. */
 export function installSignInAlertNotices(): void { registerInboxSource(SOURCE) }

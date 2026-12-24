@@ -41,8 +41,9 @@ export interface InboxSource {
   /** The prefix of its ids; absent when its rows are another source's (that source marks them). */
   prefix?: string
   list(app: App, access: Access, project: Project, userId: string, o: { unread?: boolean; limit: number }): UpdateNotice[]
-  markRead?(app: App, userId: string, projectId: string, o: { ids?: string[]; all?: boolean }): number
-  markUnread?(app: App, userId: string, projectId: string, ids: string[]): number
+  /** `access` is the request's, as in list(): what it does not list, it does not mark. The project is access.projectId. */
+  markRead?(app: App, access: Access, userId: string, o: { ids?: string[]; all?: boolean }): number
+  markUnread?(app: App, access: Access, userId: string, ids: string[]): number
 }
 
 const sources: InboxSource[] = []
@@ -59,23 +60,23 @@ export function listUpdates(app: App, access: Access, project: Project, userId: 
 const owned = (s: InboxSource, ids: string[]) => (s.prefix ? ids.filter((x) => x.startsWith(s.prefix!)).slice(0, 500) : [])
 
 /** Mark a person's updates read: these ids (each by the source that owns it) or all of them in the project. */
-export function markUpdatesRead(app: App, userId: string, projectId: string, o: { ids?: string[]; all?: boolean }): number {
+export function markUpdatesRead(app: App, access: Access, userId: string, o: { ids?: string[]; all?: boolean }): number {
   let k = 0
   for (const s of sources) {
     if (!s.markRead || !s.prefix) continue
-    if (o.all) { k += s.markRead(app, userId, projectId, { all: true }); continue }
+    if (o.all) { k += s.markRead(app, access, userId, { all: true }); continue }
     const ids = owned(s, o.ids ?? [])
-    if (ids.length) k += s.markRead(app, userId, projectId, { ids })
+    if (ids.length) k += s.markRead(app, access, userId, { ids })
   }
   return k
 }
 
 /** Mark a person's updates unread again (each id by the source that owns it); someone else's ids change nothing. */
-export function markUpdatesUnread(app: App, userId: string, projectId: string, ids: string[]): number {
+export function markUpdatesUnread(app: App, access: Access, userId: string, ids: string[]): number {
   let k = 0
   for (const s of sources) {
     const own = owned(s, ids)
-    if (s.markUnread && own.length) k += s.markUnread(app, userId, projectId, own)
+    if (s.markUnread && own.length) k += s.markUnread(app, access, userId, own)
   }
   return k
 }

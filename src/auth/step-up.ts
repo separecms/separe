@@ -18,7 +18,9 @@
 //      It needs an email transport that can send, and is unavailable for a day after the server's email transport
 //      changed (src/email/instance.ts transportChangedWithin) and for changes of that transport itself (`noLink`);
 //   4. a sign-in of the last RECENT_SIGN_IN_MS, for an account that has neither a usable password nor two-factor
-//      authentication (`noRecent` routes, such as two-factor setup, take a link instead);
+//      authentication (`noRecent` routes, such as two-factor setup, take a link instead). TES-582: not an instance admin's
+//      sign-in with an organization's provider. That provider speaks for its organization; what they could do with one
+//      unconfirmed change (a password, a second factor, a token) is more than their session opens, so they get a link;
 //   5. TES-693: a remembered confirmation ("Don't ask again for 1 hour on this device", src/auth/step-up-remember.ts):
 //      after a password or two-factor code confirmation with the box ticked, the session itself stays confirmed for
 //      Server admin › Sign-in methods › Sessions › stepUpMinutes. Routes that pass `always` never count it (StateOptions.always).
@@ -31,6 +33,7 @@ import { getCookie } from 'hono/cookie'
 import type { App } from '../server/context.ts'
 import type { Env, Helpers } from '../server/routes/shared.ts'
 import type { User } from '../store/types.ts'
+import type { SessionRow } from '../store/sqlite/admin-store.ts'
 import { SepareError } from '../lib/errors.ts'
 import { newId, nowIso, randomSecret, sha256 } from '../lib/ids.ts'
 import { RECENT_SIGN_IN_MS } from '../identity/service.ts'
@@ -95,12 +98,18 @@ export interface StateOptions {
   always?: boolean
 }
 
-export function stepUpState(app: App, user: User, session: { idHash: string; createdAt: string } | undefined, nonce?: string, o: StateOptions = {}): StepUpState {
+/** What a confirmation needs to know of the session: who made it counts (TES-582), so every caller hands it over. */
+export type ConfirmSession = Pick<SessionRow, 'idHash' | 'createdAt' | 'sso'>
+/** May a recent sign-in confirm for this account and session (nothing else to confirm with, and not by a provider for an instance admin)? */
+const recentCounts = (app: App, user: User, session: ConfirmSession | undefined, methods: { password: boolean; code: boolean }, o: StateOptions) =>
+  !o.noRecent && !!session && !methods.password && !methods.code && !(session.sso && app.admin.userById(user.id)?.isInstanceAdmin)
+
+export function stepUpState(app: App, user: User, session: ConfirmSession | undefined, nonce?: string, o: StateOptions = {}): StepUpState {
   // TES-537 (second review): a stored password does not confirm while password sign-in is off.
   const methods = { password: !!app.admin.userByEmail(user.email)?.passwordHash && passwordSignInEnabled(app), code: app.identity.twoFactorEnabled(user.id), link: !o.noLink && !!session && stepUpLinkAvailable(app) }
   const linked = session && !o.noLink ? confirmedUntil(app, session.idHash, nonce) : null
   // A recent sign-in confirms an account that has nothing else to confirm with (no usable password, no two-factor code).
-  const recentUntil = !o.noRecent && !!session && !methods.password && !methods.code ? Date.parse(session.createdAt) + RECENT_SIGN_IN_MS : 0
+  const recentUntil = recentCounts(app, user, session, methods, o) ? Date.parse(session!.createdAt) + RECENT_SIGN_IN_MS : 0
   const recent = recentUntil > Date.now()
   // TES-693: a remembered confirmation of this session, unless the change always asks. Only a password or a code starts one.
   const remembered = session && !o.always ? rememberedUntil(app, session.idHash) : null
@@ -169,18 +178,19 @@ export async function requireStepUp(c: Context<Env>, app: App, h: Helpers, me: U
     return
   }
   if (password && state.methods.password && !state.methods.code) { await checkPassword(app, me, password, c); return }
+  const again = recentCounts(app, me, session, state.methods, o)
   const ways = [state.methods.code && 'send code (an authenticator or recovery code)', state.methods.password && !state.methods.code && 'send currentPassword',
     state.methods.link && 'or confirm by email (POST /v1/auth/step-up/link, then open the link in this browser)'].filter(Boolean)
-  throw new SepareError(403, 'reauth_required', state.methods.code ? 'Confirm this change with a two-factor code' : state.methods.password ? 'Confirm this change with your password' : state.methods.link ? 'Confirm this change with a link sent to your email address' : 'Confirm this change: sign in again first', {
-    details: { ...state.methods, recentSignIn: !o.noRecent && !state.methods.password && !state.methods.code, password: state.methods.password, twoFactor: state.methods.code, always: !!o.always },
-    hint: o.hint ?? `${ways.length ? `${ways.join(', ')}. ` : ''}${!o.noRecent && !state.methods.password && !state.methods.code ? 'Or sign in again: a sign-in of the last 10 minutes also confirms. ' : ''}${o.noLink ? 'A confirmation link does not confirm this change. ' : ''}${o.always ? 'This change always asks, also while "Don\'t ask again" is on for this session. ' : ''}Agents and the CLI on the server do not confirm` })
+  throw new SepareError(403, 'reauth_required', state.methods.code ? 'Confirm this change with a two-factor code' : state.methods.password ? 'Confirm this change with your password' : state.methods.link ? 'Confirm this change with a link sent to your email address' : again ? 'Confirm this change: sign in again first' : 'This change needs a confirmation that is not possible right now', {
+    details: { ...state.methods, recentSignIn: again, password: state.methods.password, twoFactor: state.methods.code, always: !!o.always },
+    hint: o.hint ?? `${ways.length ? `${ways.join(', ')}. ` : ''}${again ? 'Or sign in again: a sign-in of the last 10 minutes also confirms. ' : ''}${o.noLink ? 'A confirmation link does not confirm this change. ' : ''}${o.always ? 'This change always asks, also while "Don\'t ask again" is on for this session. ' : ''}Agents and the CLI on the server do not confirm` })
 }
 
 /**
  * TES-693: POST /v1/auth/step-up/remember. Confirm with the password or a two-factor code (never a link, a recent
  * sign-in or a running window, so a window never extends itself) and remember it for this session. Returns the state.
  */
-export async function rememberStepUp(c: Context<Env>, app: App, h: Helpers, me: User, session: { idHash: string; createdAt: string }, b: Record<string, unknown>): Promise<StepUpState> {
+export async function rememberStepUp(c: Context<Env>, app: App, h: Helpers, me: User, session: ConfirmSession, b: Record<string, unknown>): Promise<StepUpState> {
   const minutes = rememberMinutes(app)
   if (!minutes) throw new SepareError(409, 'step_up_remember_off', 'This server does not remember confirmations', { hint: 'Confirm each change. An instance admin turns the choice on in Server admin › Sign-in methods › Sessions (stepUpMinutes)' })
   const before = stepUpState(app, me, session, undefined, { always: true, noLink: true, noRecent: true })
@@ -226,7 +236,7 @@ export function requestStepUpLink(app: App, me: User, session: { idHash: string 
 }
 
 /** Use a confirmation link in this browser and session: the session is confirmed (in this browser) for STEP_UP_WINDOW_MS. */
-export function useStepUpLink(app: App, ticket: unknown, nonce: string | undefined, session: { idHash: string; createdAt: string }, me: User): StepUpState {
+export function useStepUpLink(app: App, ticket: unknown, nonce: string | undefined, session: ConfirmSession, me: User): StepUpState {
   const { row, user } = consumeLink(app, 'step_up', ticket, nonce, { sessionHash: session.idHash, invalid: invalidStepUp, other: otherSession })
   if (user.id !== me.id) throw otherSession()
   app.admin.db.prepare('UPDATE magic_links SET confirmed_at = ? WHERE id = ?').run(nowIso(), row.id)

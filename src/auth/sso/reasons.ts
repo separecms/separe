@@ -11,6 +11,7 @@ const R = {
   state_used: ['expired', 'The answer of the provider was used already'],
   state_expired: ['expired', 'The sign-in took longer than 10 minutes'],
   other_browser: ['other_browser', 'The sign-in was started in another browser'],
+  other_connection: ['expired', 'The answer of this organization\'s provider came with a sign-in that was started for another organization. Nothing was sent on. If it happens again, somebody may be trying to misuse sign-ins of your people'],
   settings_changed: ['expired', 'The provider settings changed while the person was signing in'],
   connection_off: ['unavailable', 'Single sign-on is off'],
   other_session: ['expired', 'The person who started the test is no longer signed in in this browser'],
