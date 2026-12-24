@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-23
+updated: 2026-12-24
 ---
 
 # Studio: lists and views
@@ -151,12 +151,9 @@ Lists load **50 documents at a time** from the server, with the total in the too
 
 **Filter** lists the fields of the open view under **Fields**: the view's columns first, then its other fields. Type in the menu to find one. Each has a short hint, such as *Documents it links to*.
 
-1. Pick a field, such as **Categories**.
-2. Pick **Is any of** or **Is none of**.
-3. Tick one or more values. Search finds them: the titles of the documents a reference links to, the tags people typed, a select's options, the sites, the people. **Not set** finds documents without a value.
-4. Click **Apply**, or press `Cmd+Enter` (`Ctrl+Enter`).
+A field offers **Is any of** and **Is none of** with one or more values, and **Not set**, which finds documents without a value. Search finds the values: the titles of the documents a reference links to, the tags people typed, a select's options, the sites, the people. A yes / no field offers **Yes**, **No** and **Not set**. `Cmd+Enter` (`Ctrl+Enter`) applies the filter.
 
-The filter shows as a chip, such as *Categories: News, Guides* or *Tags: not agents*. Click it to change it, or its × to remove it. A yes / no field offers **Yes**, **No** and **Not set**.
+The filter shows as a chip, such as *Categories: News, Guides* or *Tags: not agents*.
 
 The fields offered:
 
@@ -209,10 +206,7 @@ The demo's **By category** view of the blog posts shows it.
 
 #### Filter by date
 
-In **Filter**:
-
-1. Pick a date of the type: its published and updated dates (`options.dates`), **Created** or **Last edited**.
-2. Pick one range: **Any time**, **Today**, **Last 7 days**, **Last 30 days**, **This year** or **Custom range…**. A custom range has a from and a to day, both included, and applies with **Apply range**. Either day may be left open. The media library's **Uploaded** filter offers the same choices.
+**Date** in **Filter** takes a date of the type: its published and updated dates (`options.dates`), **Created** or **Last edited**. The ranges are **Any time**, **Today**, **Last 7 days**, **Last 30 days**, **This year** and **Custom range…**. A custom range includes both of its days, and either may be left open. The media library's **Uploaded** filter offers the same choices.
 
 Days follow your browser's time zone. The active filter shows as a chip under the toolbar. It is kept in the URL (`?date=publishedAt:7d`), so it survives a reload and can be shared. Opening a document keeps it. It combines with search and the language filter.
 
@@ -220,22 +214,20 @@ Days follow your browser's time zone. The active filter shows as a chip under th
 
 #### Bulk actions
 
-Act on many documents at once from the selection bar.
+Act on many documents at once from the selection bar: [Change several posts at once](../../manual/lists-and-filters.md#change-several-posts-at-once).
 
-1. Open **⋯ → Select documents…**. The rows (or gallery cards) turn into checkboxes. In the wide list, the table has a checkbox in each title cell and **select all** in the header; the list and gallery layouts have **Select** in the toolbar.
-2. Tick documents. `Shift`-click selects the range from the last one you ticked. **Select all** (or `⌘A` / `Ctrl+A` in the list) selects every loaded row. In the document list, `X` selects or unselects the focused row (`J` and `K` move the focus).
-3. Open **Actions** in the bar at the bottom, or press `⌘K`: the palette lists the same actions first, under "N selected". Pick one:
-   - **Publish** and **Unpublish**;
-   - **Add to release…**: an active release, or **New release…** with a title;
-   - **Set a field…**: a top-level text, number, yes/no, date, select, reference, person or byline field, and its new value (or **Clear the field instead**). It changes the drafts.
-     - In a person, byline or reference field, **Replace a person** (or **Replace one with another**) swaps one for another and keeps the rest. **Replace** lists who the selected documents name now, people who left included;
-   - **Run AI action…**: a [saved AI action](../ai-instructions.md#saved-ai-actions) of the type. It needs the AI module and AI access, runs one document at a time and spends the AI budget;
-   - **Export JSON** ([Export and import documents](#export-and-import-documents));
-   - **Move to Trash…**.
-4. Read the check. Before anything changes, the dialog says how many documents will change and lists the skipped ones, grouped by reason, each linking to its document.
-   - **Publish** of documents that are already published, of a type with a corrections log: an optional **What changed?** block adds one note for readers to each of them, and says how many get it ([A note with a schedule or a bulk publish](../drafts-and-publishing.md#a-note-with-a-schedule-or-a-bulk-publish)).
-5. Click the action's button (for example **Publish 12 documents**). A progress bar follows the run. **Stop** stops it before the next batch.
-6. Read the summary: how many changed, and the skipped ones with their reasons.
+- **Selecting**: the wide list's table has a checkbox in each title cell and **select all** in the header; the list and gallery layouts have **Select** in the toolbar. In the pane, **⋯ → Select documents…** turns the rows into checkboxes. **Select all** selects every loaded row, not the whole list.
+- **The actions** are in the bar at the bottom, and first in the command palette (`⌘K`) under "N selected":
+  - **Publish** and **Unpublish**;
+  - **Add to release…**: an active release, or **New release…** with a title;
+  - **Set a field…**: a top-level text, number, yes/no, date, select, reference, person or byline field, and its new value (or **Clear the field instead**). It changes the drafts.
+    - In a person, byline or reference field, **Replace a person** (or **Replace one with another**) swaps one for another and keeps the rest. **Replace** lists who the selected documents name now, people who left included;
+  - **Run AI action…**: a [saved AI action](../ai-instructions.md#saved-ai-actions) of the type. It needs the AI module and AI access, runs one document at a time and spends the AI budget;
+  - **Export JSON** ([Export and import documents](#export-and-import-documents));
+  - **Move to Trash…**.
+- **The check**: before anything changes, the dialog says how many documents will change and lists the skipped ones, grouped by reason, each linking to its document.
+  - **Publish** of documents that are already published, of a type with a corrections log, has an optional **What changed?** block. It adds one note for readers to each of them, and says how many get it ([A note with a schedule or a bulk publish](../drafts-and-publishing.md#a-note-with-a-schedule-or-a-bulk-publish)).
+- **The run**: a progress bar follows it. **Stop** stops it before the next batch. The summary has the skipped documents with their reasons.
 
 Reasons a document is skipped include:
 
@@ -289,7 +281,7 @@ Where the lock shows:
 
 - **Private types**: their items in the Content pane (a folder only when everything in it is private), the list, page sidebar and database headers, new-document menus and type pickers, the command palette's results and the Schema list.
 - **Documents of a private type**: a **Private** badge in the editor header.
-- **Private documents** of a type with per-document visibility: the **Private** badge in the editor header, the crossed-out eye on their row in document lists and in the command palette. These lists also have a **Visibility** filter (all, public or private). **Make private…** and **Make public…** are in the menu next to **Publish** ([Private documents](../access-control/private-content.md#private-documents)).
+- **Private documents** of a type with per-document visibility: the **Private** badge in the editor header, the crossed-out eye on their row in document lists and in the command palette. These lists also have a **Visibility** filter (all, public or private). **Make private…** and **Make public…** are in the editor's document menu (**⋯** in the header) ([Private documents](../access-control/private-content.md#private-documents)).
 - **Private datasets**: before the dataset name in the top bar, and in the dataset menu.
 
 Point at the mark, or focus it with `Tab`, to read what private means. The mark is the same everywhere: a small grey crossed-out eye, in light and dark mode. A padlock is something else: a [locked document type](../content-modeling/deploying.md#locked-types).

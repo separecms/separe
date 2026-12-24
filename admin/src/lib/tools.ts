@@ -153,7 +153,7 @@ export const TOOLS: ProjectTool[] = [
     routes: [{ path: 'discussions', screen: screen(() => import('@/screens/discussions/DiscussionsPage'), 'DiscussionsPage') }, { path: 'discussions/:id', screen: screen(() => import('@/screens/discussions/DiscussionPage'), 'DiscussionPage') }],
   }),
   defineTool({
-    id: 'automations', label: 'Automations', icon: Workflow, section: 'work', hint: 'Run steps when content changes', help: 'guides/automations.md',
+    id: 'automations', label: 'Automations', icon: Workflow, section: 'work', hint: 'Run steps when content changes', help: 'manual/automations.md',
     perm: 'automations:read', module: 'automations', searchOnly: true,
     routes: [{ path: 'automations/:id?/:tab?', screen: automations }, { path: 'automations/:id/runs/:runId', screen: automations }],
   }),
@@ -193,7 +193,8 @@ const PLACES: Record<string, string> = { settings: 'guides/studio/settings.md', 
 const SCREEN_HELP: Record<string, [RegExp, string][]> = {
   content: [[/[?&]history=/, 'manual/history.md'], [/[?&]comments=/, 'manual/comments.md'], [/^[^/?]+\/[^/?]/, 'manual/create-and-edit.md']],
   media: [[/^[^/?]/, 'manual/edit-an-image.md']],
-  settings: [[/^members\/approvals/, 'manual/review.md'], [/^members/, 'manual/invite-people.md'], [/^notifications/, 'manual/notifications.md']],
+  submissions: [[/^[^/?]+\/settings/, 'manual/make-a-form.md']],
+  settings: [[/^members\/approvals/, 'manual/review.md'], [/^members\/roles/, 'manual/custom-roles.md'], [/^members/, 'manual/invite-people.md'], [/^notifications/, 'manual/notifications.md']],
 }
 
 /** The built-in tool of a path segment under /p/:pid/:ds. */

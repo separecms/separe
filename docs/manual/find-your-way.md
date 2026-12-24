@@ -18,8 +18,9 @@ The Studio is where your team writes, checks and publishes. This page shows wher
 ## Make it yours
 
 - **Keep a tool in the sidebar:** open **More** and click the pin next to the tool. Click the pin again to take it out.
+- **Keep a post in the sidebar:** open it, then its **⋯** menu, and choose **Pin to the sidebar**. A view of a list has **Pin this view** in its **⋯** menu. You can pin seven places, and only you see them.
 - **Get more room:** click the button next to **Settings** to fold the sidebar.
-- **Light or dark:** click your picture, then **Appearance**.
+- **Light or dark:** click your picture, then **Appearance**. **Calm** there is a quieter look with fewer lines. Everything works the same.
 
 ## Find a setting
 
@@ -40,6 +41,8 @@ Nothing fits? **Search all** looks through the whole project.
 **I do not see a tool that a colleague has.** Your role decides what you see, and a project can switch some tools off. See [What each role can do and see](roles.md).
 
 **What is the word "production" in the top bar?** It is the set of content you work in, called a dataset. "production" is usually the one your website shows. Ask an admin before you switch to another one.
+
+**Can I see the tour again?** Yes. Click your picture, then **Help**, find **Welcome and tour** and click **Take the tour**.
 
 **Where is the help for this screen?** Click your picture, then **Help**. It opens the page about the screen you are on.
 

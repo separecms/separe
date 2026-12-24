@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-23
+updated: 2026-12-24
 ---
 
 # Ask for a review and approve
@@ -17,6 +17,8 @@ The button says **Request review** and not **Publish** when your project has a r
 A line above the bottom bar says that the post waits. **Withdraw** takes the request back.
 
 If you change the post while it waits, ask for the review again. The reviewer must see the last version.
+
+**Several posts at once:** tick them in the list and click **Publish**. The window lists those that need a review. Click **Request reviews**.
 
 ## Take a published post down
 

@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-22
+updated: 2026-12-24
 ---
 
 # Write an article with images, video and blocks
@@ -27,7 +27,7 @@ The list has what your team uses, for example:
 
 - **Inline image**: click **Upload** or **Choose from library**.
 - **Gallery**: several images together.
-- **Video**: click **Upload**, **Choose from library** or **Paste a link**.
+- **Video**: click **Upload**, **Choose from library** or **Paste a link**. See [Add video and audio](video-and-audio.md).
 - **Embed**: paste a link from YouTube, Spotify, X and others.
 - **Table**, **Callout**, **Quote**, **Divider** and **File**.
 

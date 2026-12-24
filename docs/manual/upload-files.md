@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-23
+updated: 2026-12-24
 ---
 
 # Upload and organize files
@@ -17,12 +17,12 @@ Everybody except viewers can do this.
 
 You can also upload right in a post. The file is then in the library too.
 
-**Import** next to **Upload** takes a file from a web address.
+**Import**, then **From a URL…**, takes a file from a web address.
 
 ## Keep order with folders and tags
 
-- **New folder** on the left makes a folder.
-- To move files, tick them and click **Move** in the bar at the bottom. Choose the folder.
+- **New folder** on the left makes a folder inside the one that is open. Its **⋯** menu has **Rename**, **Move to…** and **Delete**. When you delete a folder, its files stay: you choose where they go.
+- To move files, drag them onto a folder. Or tick them, click **Move to…** in the bar above the files and choose the folder.
 - Tags are for what a picture shows, for example "team" or "summer". Add them when you open the file. A file is in one folder, but it can have many tags.
 
 Moving a file is safe. The posts that use it do not change.
@@ -36,9 +36,9 @@ Everybody on the internet can open a public file. Close a contract or a draft:
 
 A lock marks a private file. Your team still sees it, the website does not.
 
-To close many files, tick them and click **Make private** in the bar. For a whole folder, open its **⋯** menu and choose **Make private**: every file in it is private, also the ones you add later.
+To close many files, tick them and click **Make private** in the bar above the files. For a whole folder, open its **⋯** menu and choose **Make private**: every file in it is private, also the ones you add later.
 
-To upload a private file, click the arrow next to **Upload**.
+To upload a private file, click the arrow next to **Upload** and choose **Upload as private files…**.
 
 An admin can make every new file private: **Settings › Media › New files are**. The arrow next to **Upload** then uploads public files.
 

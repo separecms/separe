@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-23
+updated: 2026-12-24
 ---
 
 # Drafts and publishing
@@ -156,7 +156,7 @@ The [publishing calendar](calendar.md#the-planned-date-of-a-draft) shows drafts 
 
 A typo fix should not move "Updated on". To keep the updated date:
 
-- In the Studio, tick **Minor change (keep the updated date)** in the publish menu.
+- In the Studio, choose **Minor change (keep the updated date)** in the document menu (**⋯** in the editor's header), then publish.
 - Over the API, publish with `minorChange: true` on `sanity.action.document.publish` or the MCP `publish` tool.
 
 ### Required published dates
@@ -245,18 +245,12 @@ To name the field yourself, use `options: { corrections: { field: 'changes' } }`
 
 ### In the Studio
 
-When you publish a document that is already published, the Studio asks **What changed?**:
-
-1. Pick the kind. It starts at **Update**.
-2. Write the note.
-3. Choose **Publish with note**. The note gets the time of the publish, and the note and the publish are one write.
-
-Choose **Minor change, no note** for a typo fix: nothing is added, and the publish counts as a [minor change](#minor-changes) (the updated date stays). **Cancel** publishes nothing.
+When you publish a document that is already published, the Studio asks **What changed?** ([Publish](../manual/publish.md#publish)). The kind starts at **Update**. **Publish with note** gives the note the time of the publish; the note and the publish are one write. **Minor change, no note** adds nothing, and the publish counts as a [minor change](#minor-changes) (the updated date stays). **Cancel** publishes nothing.
 
 The Studio does not ask:
 
 - on the first publish of a document;
-- when **Minor change (keep the updated date)** is ticked in the publish menu;
+- when **Minor change (keep the updated date)** is ticked in the document menu;
 - when the draft already adds a note by hand;
 - for a scheduled publish, a release or a bulk publish, which have no person to ask at that moment. The Schedule and bulk Publish dialogs offer the note instead (below).
 
@@ -488,19 +482,7 @@ How history works:
 - Draft edits by the same author within 60 seconds are merged into one revision, so autosave does not flood history. Longer editing sessions are [grouped](#grouped-history) when you read the history.
 - Writes made with tokens or by AI actions carry an `agent` object, shown in the Studio's history. It is `null` for people in the Studio.
 
-In the Studio, **History** in the editor's toolbar opens a full-width view of the editor:
-
-- the timeline of revisions on the left, with who made each one and when;
-- the selected revision next to the current version, field by field, with **Restore this version**; rich text shows block by block with the words that changed, and each changed field and block has its own **Restore** ([Restore one field or one block](#restore-one-field-or-one-block));
-- an **Activity** tab with the document's events from the [activity log](activity.md).
-
-The view is in the editor's address, so a reload keeps the selected revision:
-
-```text
-?history=revisions     the timeline
-?history=<rev>         that revision next to the current version
-?history=activity      the Activity tab
-```
+In the Studio, **History** in the editor's document menu shows all of this ([Studio: History](studio/editor.md#history)). Step by step: [See what changed and restore an older version](../manual/history.md).
 
 ### Compare two versions
 

@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-23
+updated: 2026-12-24
 ---
 
 # Invite people and change roles
@@ -14,7 +14,7 @@ Only admins and owners can do this.
 2. Click **Invite member**.
 3. Type the email address. For several people, paste the whole list.
 4. Choose the **Role**. The text under it says what the role can do. See [What each role can do and see](roles.md).
-5. Click **Invite**.
+5. Click **Invite**. With several addresses, click **Preview** first. It says who is new and who is already there. Then click **Send**.
 
 The person gets an email with a link. Somebody who already has an account on your server gets access at once.
 
@@ -27,6 +27,10 @@ If your server does not send emails, the Studio shows the link. Click **Copy** a
 3. Choose the new role and click **Save**.
 
 It works at once.
+
+For several people, tick them in the list and click **Change role…** in the bar. You see the old and the new role of each person before you confirm.
+
+No role fits? [Make your own role](custom-roles.md).
 
 ## Take access away
 
@@ -65,4 +69,4 @@ The tab **Invitations** shows who has not joined yet and until when the link wor
 
 **A colleague cannot sign in. Where do I see why?** An administrator of the organization opens **Organization settings**, then **Sign-ins**. Choose the person under **Person**. The column **Result** says what went wrong, for example **Wrong password** or **Locked out**. If nothing is there, the person probably types another email address.
 
-For developers and admins: [Access control](../guides/access-control.md), [Permissions reference](../reference/permissions.md).
+For developers and admins: [Access control](../guides/access-control.md), [Custom roles, members and invitations](../guides/access-control/members.md), [Permissions reference](../reference/permissions.md).

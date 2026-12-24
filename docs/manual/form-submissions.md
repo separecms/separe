@@ -1,12 +1,12 @@
 ---
-updated: 2026-12-22
+updated: 2026-12-24
 ---
 
 # Read and answer form submissions
 
 Read what visitors sent through the forms on your website, and keep track of who answers.
 
-Everybody except viewers can do this. The answers hold personal data, so treat them with care.
+Everybody except viewers can read the messages. Editors, developers, admins and owners can also set the status, choose who answers, write notes and delete. The answers hold personal data, so treat them with care.
 
 ## Read and answer
 
@@ -26,6 +26,12 @@ Everybody except viewers can do this. The answers hold personal data, so treat t
 
 **Assigned to me** on the left shows only yours.
 
+To change several messages at once, tick them. The bar above the list has **Assign…**, **Mark as…** and **Delete**.
+
+## Find a person
+
+Click **All forms** on the left and search for the name or the email address. The list shows messages from every form.
+
 ## Spam
 
 Set the status to **Spam**. The message moves to the tab **Spam**. If a real message is there, set it back to **New**.
@@ -35,7 +41,18 @@ Set the status to **Spam**. The message moves to the tab **Spam**. If a real mes
 1. Click the export button above the list.
 2. Choose **CSV (Excel, Sheets)**.
 
+To save only one message, open it and click **Export this submission** at its top.
+
 Delete the file when you no longer need it. It holds personal data.
+
+## Add a submission by hand
+
+Somebody booked by phone? Admins and owners can add it, when the form allows it.
+
+1. Open the form and click **+** at the top.
+2. Fill in the fields and click **Add submission** at the bottom.
+
+No **+** there? Ask a developer to switch it on for this form.
 
 ## Delete a message
 
@@ -47,6 +64,6 @@ Open the **⋯** menu of the message and choose **Delete permanently**. It does 
 
 **Old messages are gone.** Your project can delete them after some time, to protect personal data. An admin knows the rule.
 
-**I want an email for each new message.** The addresses are in the settings of the form. An admin or a developer can add yours.
+**I want an email for each new message.** An admin or a developer adds your address in the settings of the form. See [Make a form](make-a-form.md#change-a-form-later).
 
 For developers and admins: [Forms: Submissions](../guides/forms/submissions.md), [Forms](../guides/forms.md).

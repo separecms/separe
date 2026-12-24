@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-23
+updated: 2026-12-24
 ---
 
 # Publishing calendar
@@ -151,10 +151,7 @@ An entry you may not move says so when you open it.
 
 ## Plan a draft on a day
 
-1. Point at a day and press **+**, or use **Plan a draft**.
-2. Choose the type.
-3. Give it a working title.
-4. Press **Create draft**, or **Create and open** to start writing.
+In the Studio: [Plan a post that does not exist yet](../manual/schedule.md#plan-a-post-that-does-not-exist-yet).
 
 The draft is an ordinary draft with its planned date set. You can plan types that have a [planned date](#the-planned-date-of-a-draft) and that you may write.
 
@@ -170,12 +167,7 @@ Published content does not fill a day: an empty day is one with nothing going ou
 
 ## Subscribe in a calendar app
 
-Get the calendar in Google Calendar, Apple Calendar or Outlook.
-
-1. On the calendar press **Subscribe**.
-2. Name the feed. Tick **Only what the current filters show** to keep the filters.
-3. Press **Create feed address** and copy the address. It is shown once.
-4. In your calendar app choose **Add calendar from URL** and paste it.
+Get the calendar in Google Calendar, Apple Calendar or Outlook: [See the plan in your own calendar](../manual/schedule.md#see-the-plan-in-your-own-calendar). A feed can keep the calendar's filters (**Only what the current filters show**). Its address is shown once.
 
 The address looks like this:
 
@@ -194,13 +186,7 @@ What to know:
 
 ### Revoke a feed
 
-Revoke a feed you no longer use, or one that may have leaked.
-
-1. On the calendar press **Subscribe**.
-2. Under **Your feeds in this project**, find the feed. Each shows its dataset, when it was made and when an app last read it.
-3. Press the bin next to it, then **Revoke**.
-
-The address stops working at once. Account › Sessions does not list feeds.
+Revoke a feed you no longer use, or one that may have leaked: the bin next to it under **Your feeds in this project** in the **Subscribe** dialog. Each feed there shows its dataset, when it was made and when an app last read it. The address stops working at once. Account › Sessions does not list feeds.
 
 These routes of your Studio session list your feeds in every project and revoke one:
 

@@ -55,12 +55,14 @@ For the people who write, check and publish. Short pages, one task each, no code
 |---|---|
 | [Upload and organize files](manual/upload-files.md) | Put images, videos and documents into the media library, so the whole team can use them. |
 | [Edit an image, alt text and focus point](manual/edit-an-image.md) | Crop or turn an image, describe it for people who cannot see it, and choose the part that must always stay visible. |
+| [Add video and audio](manual/video-and-audio.md) | Put a video or a recording into a post, with a good first picture, subtitles and the spoken text. |
 
 ### Working together
 
 | Page | What it covers |
 |---|---|
 | [Comments and mentions](manual/comments.md) | Talk about a text right next to it. Visitors of your website never see comments. |
+| [Choose who can open or edit a document](manual/restrict-a-document.md) | Keep a post or a page for a few people, stop others from changing it, or keep it off the website. |
 | [The Inbox and tasks](manual/inbox.md) | One place for everything that waits for you: comments, reviews, and work that AI or colleagues prepared. |
 
 ### Languages and SEO
@@ -74,6 +76,7 @@ For the people who write, check and publish. Short pages, one task each, no code
 
 | Page | What it covers |
 |---|---|
+| [Make a form](manual/make-a-form.md) | Collect messages, sign-ups or orders from your website, without writing the form in code first. |
 | [Read and answer form submissions](manual/form-submissions.md) | Read what visitors sent through the forms on your website, and keep track of who answers. |
 
 ### AI
@@ -88,6 +91,9 @@ For the people who write, check and publish. Short pages, one task each, no code
 | Page | What it covers |
 |---|---|
 | [Invite people and change roles](manual/invite-people.md) | Give a colleague access to the project, change what they can do, or take the access away. |
+| [Make your own role](manual/custom-roles.md) | Make a role that fits a person's work, for example a translator, or a colleague who edits only one website. |
+| [Arrange the dashboard](manual/dashboard.md) | Choose what your team sees first when they open the project. |
+| [Automate a routine task](manual/automations.md) | Let the Studio do small jobs by itself, for example tell the team when a big order arrives. |
 | [Set up notifications](manual/notifications.md) | Tell your team by email or in a team chat when something happens in the project, for example when a post is published. |
 
 ## Getting started
