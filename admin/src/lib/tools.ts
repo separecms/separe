@@ -194,7 +194,7 @@ const SCREEN_HELP: Record<string, [RegExp, string][]> = {
   content: [[/[?&]history=/, 'manual/history.md'], [/[?&]comments=/, 'manual/comments.md'], [/^[^/?]+\/[^/?]/, 'manual/create-and-edit.md']],
   media: [[/^[^/?]/, 'manual/edit-an-image.md']],
   submissions: [[/^[^/?]+\/settings/, 'manual/make-a-form.md']],
-  settings: [[/^members\/approvals/, 'manual/review.md'], [/^members/, 'manual/invite-people.md'], [/^notifications/, 'manual/notifications.md']],
+  settings: [[/^members\/approvals/, 'manual/review.md'], [/^members\/roles/, 'manual/custom-roles.md'], [/^members/, 'manual/invite-people.md'], [/^notifications/, 'manual/notifications.md']],
 }
 
 /** The built-in tool of a path segment under /p/:pid/:ds. */

@@ -1,10 +1,12 @@
 ---
-updated: 2026-12-23
+updated: 2026-12-24
 ---
 
 # Access control: custom roles, members and invitations
 
 Define your own roles in a project or an organization, change members' roles one by one or in bulk, export the members, invite people, and see the Studio as another user.
+
+In the Studio: [Make your own role](../../manual/custom-roles.md), [Invite people and change roles](../../manual/invite-people.md).
 
 The concepts, the built-in roles and organization roles are on [Access control](../access-control.md). Who sees which members, emails and account details: [Who sees whom](../access-control.md#who-sees-whom).
 
@@ -31,11 +33,7 @@ A custom role is a named set of permissions with an optional **scope**:
 
 ### Create a role
 
-In the Studio:
-
-1. Open **Settings › Members › Roles › New role**. The page shows a permission matrix of all roles.
-2. Pick the permissions and the scope.
-3. Give a member the role under **Settings › Members** (**⋯ › Change role…**), or pick it when you invite someone.
+In the Studio, project admins make and assign them ([Make your own role](../../manual/custom-roles.md)). The **Roles** page shows a permission matrix of all roles.
 
 Over the API, this "Blog editor" writes and publishes posts and categories. It can see authors, so it can pick one in a reference field, but never sees anything else:
 
@@ -71,18 +69,16 @@ A role can write a type, but only some of its documents or some of its fields:
 - a broker who edits only their own listings;
 - an SEO specialist who changes the SEO fields and nothing else.
 
-In the Studio:
+In the Studio, **Limit on changes** in the form of a role sets it ([Make your own role](../../manual/custom-roles.md#limit-what-the-role-can-change)). The choices for documents:
 
-1. Open **Settings › Members › Roles** and create or edit a role.
-2. Under **Limit on changes**, choose **Only some documents**, **Only some fields**, or both.
-3. For documents, pick what they have in common:
-   - **A field has a value**: pick the field and the value, for example Office is North.
-   - **The person is named in a field**: pick a person field, for example Owner. Each member changes only the documents that name them.
-   - **They belong to one website**: pick the website. This is there when the project has websites.
-   - **Custom filter**: write the condition yourself ([The filter](../../reference/permissions.md#the-filter)).
-4. For fields, tick the ones they may change.
-5. Read the box below. It says in one sentence what the role can change, how many documents match now, and what new documents start with.
-6. Save the role.
+- **A field has a value**: the field and the value, for example Office is North.
+- **The person is named in a field**: a person field, for example Owner. Each member changes only the documents that name them.
+- **They belong to one website**: there when the project has websites.
+- **Custom filter**: a condition you write yourself ([The filter](../../reference/permissions.md#the-filter)).
+
+For fields, the form lists the ones they may change. A box says in one sentence what the role can change, how many documents match now, and what new documents start with.
+
+With a list of fields, the members cannot create, unpublish or delete documents. They publish a draft only when it changes nothing else.
 
 Permissions that could change or avoid the limit cannot go with it: `schema:write` and `automations:write`. The form says so and asks you to untick them.
 

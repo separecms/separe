@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-23
+updated: 2026-12-24
 ---
 
 # Access control: sharing and locking a document
@@ -7,6 +7,8 @@ updated: 2026-12-23
 Restrict one document to the people you choose, like a private page in Notion. Everyone else in the project, whatever their role, does not see it anywhere: not in lists, search, the page tree, references, history, activity, notifications or answers of the AI assistant.
 
 Or lock it: everyone still sees it by their role, but only the people you choose change it, like a Google Doc that others can only view. A finished policy, a page legal signed off, the guide one team owns.
+
+In the Studio: [Choose who can open or edit a document](../../manual/restrict-a-document.md).
 
 Roles and private types are on [Access control](../access-control.md) and [Private types, datasets and documents](private-content.md).
 
@@ -26,25 +28,22 @@ Roles and private types are on [Access control](../access-control.md) and [Priva
 
 ## Share a document
 
-1. Open the document.
-2. Choose **Share** in the editor's header (the people icon). The Share dialog opens.
-3. On its **People** tab (next to **Preview link**, [Preview links](../preview-links.md)), choose **Restrict to chosen people**. You get full access, and the document becomes private.
-4. Find people by name or email, pick their level, and choose **Add**.
+The **People** tab of the Share dialog (**Share** in the editor's header, next to **Preview link**, [Preview links](../preview-links.md)) holds the list. How to use it: [Choose who can open or edit a document](../../manual/restrict-a-document.md).
 
-The header shows **Restricted**, and the lists mark the document with the same icon.
-
-To change a level, pick another one next to the person. To take someone off, choose the cross. **Open to all members** lifts the restriction. The document stays private until someone makes it public.
+- **Restrict to chosen people** applies at once. You get full access, and the document becomes private.
+- **The header** shows **Restricted**, and the lists mark the document with the same icon.
+- **Open to all members** lifts the restriction. The document stays private until someone makes it public.
 
 Only documents that can be private can be restricted: documents of a private type, or of a type with per-document visibility (`perDocumentVisibility: true`). Files, notes, templates and form submissions have their own rules.
 
 ## Lock a document
 
-1. Open the document.
-2. Choose **⋯ › Lock editing** in the editor's header (or **Lock editing** in the command palette).
+**Lock editing…** is in the document menu (**⋯** in the editor's header), in the Share dialog and in the command palette.
 
-You get full access, and everyone else keeps reading it. The header shows **Locked** with who may edit, for example **Locked · Mira and 2 others can edit**, and the lists and the page tree mark the document with a lock.
-
-To let someone edit it, open **Share**, find them and add them with **Can edit**. To unlock it, choose **⋯ › Unlock**. The confirmation names who edits it again.
+- You get full access, and everyone else keeps reading it.
+- The header shows **Locked** with who may edit, for example **Locked · Mira and 2 others can edit**. The lists and the page tree mark the document with a lock.
+- People on the list with **Can edit** change it.
+- **Unlock…** in the same menu removes the lock. The confirmation names who edits it again.
 
 Any document can be locked, of any type, public or private. Files, notes, templates and form submissions cannot.
 

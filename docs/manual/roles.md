@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-23
+updated: 2026-12-24
 ---
 
 # What each role can do and see
@@ -19,7 +19,7 @@ Click your picture in the top right corner. The role is under your name, for exa
 - **Admin** does everything a developer does, and also invites people, changes roles and changes the project's settings.
 - **Owner** does everything, and can also delete the project.
 
-Your project can have its own roles too. For example, a **Translator** who writes only German texts, or a **Client editor** who sees only pages. An admin can tell you what such a role covers.
+Your project can have its own roles too. For example, a **Translator** who writes only German texts, or a **Client editor** who sees only pages. An admin can tell you what such a role covers, and can [make a new one](custom-roles.md).
 
 ## A role with a limit on changes
 

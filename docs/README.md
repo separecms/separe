@@ -62,6 +62,7 @@ For the people who write, check and publish. Short pages, one task each, no code
 | Page | What it covers |
 |---|---|
 | [Comments and mentions](manual/comments.md) | Talk about a text right next to it. Visitors of your website never see comments. |
+| [Choose who can open or edit a document](manual/restrict-a-document.md) | Keep a post or a page for a few people, stop others from changing it, or keep it off the website. |
 | [The Inbox and tasks](manual/inbox.md) | One place for everything that waits for you: comments, reviews, and work that AI or colleagues prepared. |
 
 ### Languages and SEO
@@ -90,6 +91,7 @@ For the people who write, check and publish. Short pages, one task each, no code
 | Page | What it covers |
 |---|---|
 | [Invite people and change roles](manual/invite-people.md) | Give a colleague access to the project, change what they can do, or take the access away. |
+| [Make your own role](manual/custom-roles.md) | Make a role that fits a person's work, for example a translator, or a colleague who edits only one website. |
 | [Arrange the dashboard](manual/dashboard.md) | Choose what your team sees first when they open the project. |
 | [Automate a routine task](manual/automations.md) | Let the Studio do small jobs by itself, for example tell the team when a big order arrives. |
 | [Set up notifications](manual/notifications.md) | Tell your team by email or in a team chat when something happens in the project, for example when a post is published. |
