@@ -226,10 +226,11 @@ test('links that share files: made, listed, extended and revoked only where the 
   // An agent the session makes is held to the same.
   const token = (await b.req('POST', '/v1/auth/agent-tokens', { label: 'links', permissions: ['content:read', 'preview:share'], currentPassword: PASSWORD })).json.secret as string
   assert.ok(token)
-  assert.ok((await mcp(token, 'list_preview_links', { project: pa })).text.includes(own.json.link.id), 'the same agent in the own organization')
+  const listed = (await mcp(token, 'list_preview_links', { project: pa })).text
+  assert.ok(/"isError":false/.test(listed) && !listed.includes(own.json.link.id), `it lists in the own organization, without the link of a private file it may not read: ${listed.slice(0, 300)}`)
   for (const [name, args] of [['create_preview_link', { files: [theirs] }], ['update_preview_link', { id, expiresInDays: 1 }], ['list_preview_links', {}]] as const) {
     const r = await mcp(token, name, { project: pb, ...args })
-    assert.ok(/"isError":true|"error"/.test(r.text) && !r.text.includes(id) && !r.text.includes('/preview/'), `${name} ${r.text.slice(0, 300)}`)
+    assert.ok(/project_not_allowed/.test(r.text) && !r.text.includes(id) && !r.text.includes('/preview/'), `${name} ${r.text.slice(0, 300)}`)
   }
 })
 
