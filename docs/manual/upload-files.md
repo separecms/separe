@@ -44,9 +44,15 @@ An admin can make every new file private: **Settings › Media › New files are
 
 **Make public** opens the file again. You need the permission to publish.
 
+## Send a file to someone outside
+
+Tick the files and click **Share**: see [Share a preview](share-a-preview.md#share-files).
+
 ## Find a file
 
 Search by name, title, alt text or tag. **Filter** shows, for example, only videos, only files without alt text, only private files, or only files that nothing uses.
+
+In a private post, a file without a lock is still public.
 
 ## Files from comments and forms
 

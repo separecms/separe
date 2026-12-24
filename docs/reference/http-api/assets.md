@@ -353,6 +353,7 @@ The detail of one asset has `traffic`:
     "createdAt": "2026-03-02T10:00:00Z"
   }],
   "unused": { "count": 37, "bytes": 21000000 },
+  "unusedPublic": { "count": 30, "bytes": 18000000, "files": [{ "_id": "image-…", "…": "…" }] },
   "missingAlt": { "count": 52, "images": 384 },
   "project": {
     "count": 430, "bytes": 880000000, "byKind": { "…": "…" },
@@ -370,6 +371,7 @@ The detail of one asset has `traffic`:
 - `largest`: sorted by size.
   - `usageCount` is the number of documents that reference the file: drafts and published, those you may read.
   - `optimizable` is `true` for an image the [Optimize](../../guides/images-and-media/delivery.md#in-the-studio) action (`POST …/:assetId/optimize`) can still shrink.
+- `unusedPublic`: the unused files that anyone can open by their address (`?usage=unused&visibility=public`), and the 10 biggest of them in the shape of `largest`. `null` in a private dataset.
 - `unused` matches `?usage=unused`, `missingAlt.count` matches `?alt=missing` (`images` is the number of image assets).
 - `project` covers every dataset of the project the caller may read (`content:read` on it). Dataset-scoped tokens see their datasets only.
   - Its totals count each file once, because datasets share files.

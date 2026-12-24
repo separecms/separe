@@ -147,9 +147,10 @@ What `separe demo` creates, the logins and how to reset the demo are on [The dem
   - *Services rewrite*: open, without a date, with new copy for *Web design*. Open it and choose **Add documents** to put more pages into it ([In the Studio](../../guides/releases.md#in-the-studio)).
   - *Year in review*: the Journal's look back at the year, planned for three weeks after the demo was created but not scheduled yet (it shows on the **Calendar** too).
   - *Clearer excerpts*: published, under the tab **Published**. It shows what the release changed, and its **⋯** menu can revert it.
-- **Preview links:** four [preview links](../../guides/preview-links.md), in **Settings › Preview links** (choose **All links** to see the ended ones):
+- **Preview links:** five [preview links](../../guides/preview-links.md), in **Settings › Preview links** (choose **All links** to see the ended ones):
   - the draft post *Edit in two passes*, shared by Mira with a freelance copy editor for a week;
   - the release *Services rewrite*, shared with a client for two weeks;
+  - three files, shared by Mira with the venue for 30 days: the signed contract, which is a private file, the programme and a picture of the hall;
   - a link to *Internal links that help readers* that expired, and one that was revoked.
 
   Open *Edit in two passes*, then **Share** in the header (its **Preview link** tab) to make one and open it. `separe demo` prints no link: a server with `SEPARE_SECRET_KEY` copies them again from the list.

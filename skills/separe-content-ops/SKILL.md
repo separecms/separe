@@ -119,14 +119,15 @@ Always available with `content:read` (see [Publishing calendar](../../docs/guide
 
 ## Preview links
 
-See [Preview links](../../docs/guides/preview-links.md): you can show a draft or a release to someone without an account. The link opens a read-only page on the CMS; no website is needed. The tools are in the toolset `content` and need `preview:share` (editors and up; contributors do not have it).
+See [Preview links](../../docs/guides/preview-links.md): you can show a draft, a release or files of the media library to someone without an account. The link opens a read-only page on the CMS; no website is needed. The tools are in the toolset `content` and need `preview:share` (editors and up; contributors do not have it).
 
 - `create_preview_link` `{ document, label, expiresInDays }` or `{ release, … }` returns `{ link, url, shownOnce }`. A document shows its draft, else the published version; a release shows its documents as they will be once published. Name the recipient in `label`, one link per person.
+- `{ files: [ids], label }` shares up to 100 library files, private ones too; `allowDownload: false` only shows them (say that this does not stop a copy). The list is fixed: a replaced file keeps its shared version, a deleted one disappears. With a private file the call waits for a person (`approval_required`, group `media.public`), also when an update extends the link or turns downloads on. Tell the user which files are private before you ask.
 - The link lets anyone who holds it read that content. Make one only when the user asks, give `url` only to the user, and never post it where others read. For AI agents the call is in the group `content.publish`: "Ask before publishing" queues it (`approval_required`).
 - `shownOnce: true`: the server cannot show `url` again, so hand it over in the same answer. Otherwise `list_preview_links` returns `url` for your own links (`urlState: "available"`).
 - The expiry is mandatory: `expiresInDays` or `expiresAt`, else the project's default. Beyond the project's maximum is `invalid_preview_link` (`details.maxExpiryDays`); do not ask for a longer one than the user needs.
-- `list_preview_links` `{ document }`, `{ release }` or `{ status: ["active", "expiring"] }` shows the label, the status, who made it, the expiry, `openCount` and `lastOpenedAt`. "Was it opened?" is answered here.
-- `update_preview_link` `{ id, expiresInDays }` extends or shortens a link, or revives an expired one at the same address. `revoke_preview_links` `{ ids }` turns links off for good, all or none; revoke when a review is over or a link went to the wrong person. Deleting the document or the release revokes its links.
+- `list_preview_links` `{ document }`, `{ release }`, `{ file }` or `{ status: ["active", "expiring"] }` shows the label, the status, who made it, the expiry, `openCount`, `downloadCount` and `lastOpenedAt`. "Was it opened?" is answered here.
+- `update_preview_link` `{ id, expiresInDays }` extends or shortens a link, or revives an expired one at the same address. `revoke_preview_links` `{ ids }` turns links off for good, all or none; revoke when a review is over or a link went to the wrong person. Deleting the document, the release or the last file revokes its links.
 - Without MCP, the same over HTTP ([Preview links over HTTP](../../docs/guides/preview-links.md#preview-links-over-http)):
 
   ```bash
@@ -134,7 +135,7 @@ See [Preview links](../../docs/guides/preview-links.md): you can show a draft or
   npx separe api GET preview-links --query document=<id>
   ```
 - Settings (who can share, default and longest expiry, whether releases can be shared, retention): `get_settings` and `update_settings` with `section: "previewLinks"` (project admins). `share` decides who makes links: `editors` (the default), `admins` or `nobody`.
-- Errors: `invalid_preview_link` (the hint names the field; documents of private types cannot be shared), `preview_link_not_found` (list again), `preview_link_revoked` (make a new link), `too_many_preview_links` (25 valid links per document or release: revoke one), `preview_releases_disabled` (share the documents one by one), `preview_sharing_not_allowed` (the project's Who can share leaves you out: tell the user; a project admin changes it in Settings › Preview links).
+- Errors: `invalid_preview_link` (the hint names the field; documents of private types cannot be shared), `preview_link_not_found` (list again), `preview_link_revoked` (make a new link), `too_many_preview_links` (25 valid links per document, release or selection of files: revoke one), `preview_releases_disabled` (share the documents one by one), `preview_sharing_not_allowed` (the project's Who can share leaves you out: tell the user; a project admin changes it in Settings › Preview links).
 
 ## Comments
 

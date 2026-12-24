@@ -209,7 +209,7 @@ Every tool in the table is read-only, except the two synced block tools. `geocod
   - Private files and other datasets are never listed. Flat graphics and gradients can look alike, so check before deleting or replacing.
 - **`get_media_stats`**: the [storage overview](../http-api/assets.md#storage-overview) of a dataset.
   - `months`: 1–60, default 12. `largest`: 1–100, default 20.
-  - Returns `totals`, `byKind`, `growth.series` (per month: `count`, `bytes`, `totalCount`, `totalBytes`), `unused` and `missingAlt` (`count`, `images`).
+  - Returns `totals`, `byKind`, `growth.series` (per month: `count`, `bytes`, `totalCount`, `totalBytes`), `unused`, `unusedPublic` (those anyone can open: `count`, `bytes` and the 10 biggest in `files`) and `missingAlt` (`count`, `images`).
   - `largest`: `_id`, `title`, `originalFilename`, `kind`, `mimeType`, `size`, `dimensions`, `usageCount`, `optimizable`, `url` and `createdAt`.
   - `project`: the readable datasets, each file once. `quota`: the organization storage, when set and you can upload. `transformCache`: for instance admins.
   - List the files behind `unused` and `missingAlt` with `list_assets` and `usage: "unused"` or `alt: "missing"`.
@@ -415,15 +415,16 @@ The translation workflow writes are in this group too: `start_translation_job`, 
 
 ## Preview links
 
-Links that show a draft or a release to someone without an account ([Preview links](../../guides/preview-links.md)). The tools are in the toolset `content` and need `preview:share`. The project's Who can share decides who makes links: `create_preview_link` answers `preview_sharing_not_allowed` to a caller it leaves out. They call the [HTTP routes](../http-api/documents.md#preview-links) as the agent, so the same checks and [errors](../http-api/error-codes/content-features.md#preview-link-error-codes) apply.
+Links that show a draft, a release or files to someone without an account ([Preview links](../../guides/preview-links.md)). The tools are in the toolset `content` and need `preview:share`. The project's Who can share decides who makes links: `create_preview_link` answers `preview_sharing_not_allowed` to a caller it leaves out. They call the [HTTP routes](../http-api/documents.md#preview-links) as the agent, so the same checks and [errors](../http-api/error-codes/content-features.md#preview-link-error-codes) apply.
 
-- **`create_preview_link`** `{ document | release, label?, expiresInDays? | expiresAt?, dataset? }`: returns `{ link, url, shownOnce }`. Group `content.publish`: the link shows unpublished content to someone outside the team.
+- **`create_preview_link`** `{ document | release | files, allowDownload?, label?, expiresInDays? | expiresAt?, dataset? }`: returns `{ link, url, shownOnce }`. Group `content.publish`: the link shows unpublished content to someone outside the team.
   - `document` shows its draft, else the published version. `release` shows its documents as they will be once published.
+  - `files`: up to 100 asset ids; `allowDownload: false` only shows them. A private file opens for everyone who has the link, so the call waits for a person (group `media.public`).
   - `shownOnce: true`: the server cannot show `url` again. Hand it over now.
-- **`list_preview_links`** `{ id?, document?, release?, status?, q?, sort?, order?, page?, pageSize?, dataset? }`: returns `{ links, page, pageSize, total, pages, canCopy }`, newest first. `id` returns `{ link }`. Group `content.read`.
+- **`list_preview_links`** `{ id?, document?, release?, file?, status?, q?, sort?, order?, page?, pageSize?, dataset? }`: returns `{ links, page, pageSize, total, pages, canCopy }`, newest first. `id` returns `{ link }`. Group `content.read`.
   - `status`: any of `active`, `expiring`, `expired`, `revoked`, `suspended`.
   - A link's `url` is set while its `urlState` is `available`.
-- **`update_preview_link`** `{ id, label?, expiresInDays? | expiresAt? }`: returns `{ link }`. Extends, shortens or revives an expired link, within the project's maximum counted from now. Group `content.publish`.
+- **`update_preview_link`** `{ id, label?, expiresInDays? | expiresAt?, allowDownload? }`: returns `{ link }`. For a link with private files, a later end and downloads turned on wait for a person. Extends, shortens or revives an expired link, within the project's maximum counted from now. Group `content.publish`.
 - **`revoke_preview_links`** `{ ids }`: returns `{ revoked, links }`. Up to 200 ids, all or none. A revoked link cannot be turned on again. Group `content.write`, marked destructive.
 
 The settings (default and longest expiry, releases, retention) are the section `previewLinks` of `get_settings` and `update_settings` ([Sections](settings.md#sections)).
