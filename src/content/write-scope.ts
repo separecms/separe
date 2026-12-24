@@ -260,6 +260,19 @@ export function assertFieldsInScope(svc: ContentService, ctx: Ctx, id: string, t
   }
 }
 
+/**
+ * May the caller write the translation of `source` into `lang`? Asked before the translation is made. `paths`: the
+ * texts it writes; `target`: the document that holds them when the type has one per language (null: it is created).
+ */
+export function assertTranslationInScope(svc: ContentService, ctx: Ctx, o: { source: Doc; lang: string; target?: string | null; paths: readonly string[] }): void {
+  if (!hasWriteScope(ctx.access)) return
+  const schema = svc.schemas.get(ctx.project.id), type = o.source._type, id = baseOf(o.source._id)
+  if (!isDocI18n(schema.get(type))) return assertFieldsInScope(svc, ctx, id, type, o.paths.map((p) => `${p}.${o.lang}`))
+  if (o.target) return assertFieldsInScope(svc, ctx, o.target, type, o.paths)
+  assertWholeDocument(schema, ctx, id, type, 'translate')
+  assertInWriteScope(schema, ctx, id, [{ ...o.source, _lang: o.lang }], { when: 'after', isNew: true })
+}
+
 // ---------------------------------------------------------------- versions in releases (they are stored outside the dataset)
 /** One version of a release: what publishing the release does to the document. */
 export interface PlannedVersion { documentId: string; type: string; action: 'upsert' | 'unpublish'; document: Obj | null }

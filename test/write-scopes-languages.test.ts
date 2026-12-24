@@ -5,6 +5,8 @@ import { test, after } from 'node:test'
 import assert from 'node:assert/strict'
 import { securityHarness, type Res } from './security-helpers.ts'
 import { MODULES, setInstanceModules } from '../src/modules.ts'
+import { agents } from '../src/agent/index.ts'
+import type { LlmRequest } from '../src/ai/provider.ts'
 
 const h = await securityHarness()
 const { app, call, pid } = h
@@ -228,6 +230,42 @@ test('schedules, bulk changes, imports and the Trash follow the languages', asyn
   ok(await mutate(null, [{ delete: { id: 'c4' } }]))
   await send(german, 'POST', `${A}/trash/production/restore`, { ids: ['c4'] })
   assert.equal(raw('c4') ?? raw('drafts.c4'), undefined)
+})
+
+test('AI and translation jobs: refused or left out before a model is paid for', async () => {
+  let calls = 0
+  agents(app).setProvider({ name: 'fake', model: 'fake-1', complete: async (req: LlmRequest) => { calls++; return { output: Object.fromEntries(Object.keys((req.jsonSchema as { properties?: object }).properties ?? {}).map((k) => [k, 'KI'])), usage: { inputTokens: 1, outputTokens: 1 }, model: 'fake-1' } } } as never)
+  app.admin.updateProject(pid, { settings: { ai: { enabled: true, roles: ['owner', 'admin', 'editor'] } } } as never)
+  const p = await person({ locales: ['de'] }, [...EDITOR, 'ai:use'])
+  await seed('ai1', { title: { en: 'House' } })
+  const ai = (body: Record<string, unknown>) => send(p, 'POST', `${A}/agent/action/production`, body)
+  refused(await ai({ action: 'translate', documentId: 'ai1', to: ['fr'] }), 'field_not_writable'); refused(await ai({ action: 'translate', documentId: 'ai1', to: ['de', 'fr'], dryRun: true }), 'field_not_writable')
+  refused(await ai({ action: 'transform', documentId: 'ai1', paths: ['title'], locale: 'en', instruction: 'x' }), 'field_not_writable'); refused(await ai({ action: 'translate', documentId: 's-en', to: ['it'] }), 'document_out_of_scope')
+  refused(await ai({ action: 'generate', type: 'story', instruction: 'x', locale: 'fr' }), 'document_out_of_scope')
+  assert.equal(calls, 0, 'no model call was paid for')
+  ok(await ai({ action: 'translate', documentId: 'ai1', to: ['de'], paths: ['title'] })); assert.deepEqual(raw('drafts.ai1')!.title, { en: 'House', de: 'KI' })
+  const made = JSON.stringify(ok(await ai({ action: 'generate', type: 'story', instruction: 'x' }))).match(/drafts\.([\w-]+)/)![1]
+  assert.equal(raw(`drafts.${made}`)!._lang, 'de', 'a new document starts in their first language')
+  agents(app).resetProvider()
+  await seed('ai2')
+  const job = (body: Record<string, unknown>) => send(p, 'POST', `${P}/translation/jobs`, { ids: ['ai2', 's-en'], provider: 'agent', ...body })
+  const plan = ok(await job({ dryRun: true, scope: 'all' }))
+  assert.deepEqual([...new Set(plan.preview.map((i: { targetLocale: string }) => i.targetLocale))], ['de'], JSON.stringify(plan))
+  assert.ok(plan.skipped.some((x: { reason: string; locale: string }) => x.reason === 'out_of_scope' && x.locale === 'fr'))
+  const none = await job({ targetLocales: ['fr'], scope: 'all' }); assert.equal(none.json.error.code, 'nothing_to_translate'); assert.match(none.json.error.hint, /out_of_scope/)
+})
+
+test('MCP: copying values between languages, and what an agent with a limited token reads about it', async () => {
+  await seed('m1', { title: { en: 'House' } })
+  const token = await h.token(EDITOR, { writeScope: { locales: ['de'] } })
+  const tool = async (name: string, args: Record<string, unknown>) => {
+    const r = (await call('POST', '/mcp?toolsets=all', { token, body: { jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name, arguments: args } } })).json.result
+    return { isError: !!r.isError, data: JSON.parse(r.content[0].text) }
+  }
+  const no = await tool('copy_locale_values', { id: 'm1', fromLang: 'en', toLang: 'fr', fields: ['title'] }); assert.equal(no.data.error.code, 'field_not_writable')
+  assert.equal((await tool('copy_locale_values', { id: 'm1', fromLang: 'en', toLang: 'de', fields: ['title'] })).isError, false)
+  assert.deepEqual((await tool('get_project_context', {})).data.scope.writeScopes, [{ filter: null, fields: null, locales: ['de'] }])
+  assert.match(JSON.stringify((await tool('whoami', {})).data), /"locales":\["de"\]/)
 })
 
 test('who sees what: whoami, the editor and the check before saving name the languages', async () => {
