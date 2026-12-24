@@ -59,7 +59,7 @@ import { memoryBody, memoryOptions, memoryText, saveMemory, undoMemory, type Mem
 import { DOCS_DATASET, type Citation, type MemoryCard } from '../../ai/assistant/store.ts'
 import { attachmentSupport } from '../../ai/provider.ts'
 import { recordingTooLarge, transcribeVoice, voiceLanguage, voiceStatus, VOICE_LIMITS, type VoicePlace } from '../../ai/assistant/voice.ts' // TES-1000
-import { attachmentUpload, readUpload } from './comments.ts'
+import { attachmentUpload } from './comments.ts'
 import { assetSecurityHeaders } from '../../media/media.ts'
 import { createReadStream, statSync } from 'node:fs'
 import { Readable } from 'node:stream'
@@ -569,7 +569,9 @@ export function registerAssistant(http: Http, app: App, h: Helpers) {
   // TES-1000: speaking to the assistant: the recording goes to the Transcription model and nowhere else. A part of the
   // assistant, not of Craft: the panel has it too. Only a person at the Studio speaks; an agent sends text.
   const speech = async (c: Context<Env>, place: VoicePlace, slot: Access | Principal) => {
-    const { bytes, form } = await readUpload(c, { max: VOICE_LIMITS.bytes, tooLarge: recordingTooLarge })
+    const { bytes } = await attachmentUpload(c, { max: VOICE_LIMITS.bytes, tooLarge: recordingTooLarge })
+    // The form was read once above; Hono keeps it. A recording sent as the body itself names its language in the query.
+    const form = (c.req.header('content-type') ?? '').startsWith('multipart/form-data') ? await c.req.formData() : null
     const language = voiceLanguage(form?.get('language') ?? c.req.query('language'))
     svc.takeSlot(slot)
     c.header('Cache-Control', 'private, no-store')
