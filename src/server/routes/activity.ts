@@ -37,7 +37,7 @@ import type { ActivityEvent } from '../../activity/types.ts'
 import { ACTIVITY_LIVE, type ActivitySubscriber } from '../../activity/live.ts'
 import { MONTH_RE, archiveFile, archiveTargets, archivesFor, runActivityArchive, scopeMatches, searchArchive } from '../../activity/archive.ts'
 import { ACTIVITY_DEFAULTS, INSTANCE_ACTIVITY_DEFAULTS, effectiveActivity, instanceActivitySettings, normalizeActivitySettings, setInstanceActivitySettings, storedInstanceActivitySettings } from '../../activity/settings.ts'
-import { LOGGING_LIMIT_DEFAULTS, loggingLimits, normalizeLoggingLimits, setLoggingLimits, storedLoggingLimits } from '../../activity/limits.ts' // TES-485
+import { LOGGING_LIMIT_DEFAULTS, loggingLimits, logSizeChosen, normalizeLoggingLimits, setLoggingLimits, storedLoggingLimits } from '../../activity/limits.ts' // TES-485
 import { analytics } from '../../analytics/index.ts'
 import type { Env, Http, Helpers } from './shared.ts'
 import { principalRecheck, sseStream } from '../sse.ts'
@@ -635,7 +635,7 @@ export function registerActivity(http: Http, app: App, h: Helpers) {
       const c = analytics(app)
       if (!(await c.engine.exists())) return null
       const { bytes, completeSince, limitedBy, deletesFrom } = await c.logReach(null, loggingLimits(app.admin.db).analytics.maxRetentionDays)
-      const waits = deletesFrom !== null && deletesFrom > Date.now() && storedLoggingLimits(app.admin.db).analytics?.maxLogGb === undefined
+      const waits = deletesFrom !== null && deletesFrom > Date.now() && !logSizeChosen(app.admin.db)
       return { bytes, limitBytes: loggingLimits(app.admin.db).analytics.maxLogGb * 1024 ** 3, ...(limitedBy === 'size' ? { completeSince, limitedBy } : {}), ...(waits ? { deletesFrom: new Date(deletesFrom).toISOString() } : {}) }
     } catch { return null /* the analytics database cannot be read */ }
   }

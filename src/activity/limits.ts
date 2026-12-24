@@ -111,6 +111,14 @@ export function storedLoggingLimits(db: DatabaseSync): LoggingLimitsInput {
   const { maxIp: _dropped, ...rest } = structuredClone(p) as LoggingLimitsInput & { maxIp?: unknown } // TES-823: a value stored before is ignored
   return rest
 }
+/**
+ * TES-994: did an admin choose the size of the request logs? The Limits page saves every field, so the default value among
+ * them is no choice: changing another limit must not end the day an upgraded server waits before it deletes.
+ */
+export function logSizeChosen(db: DatabaseSync): boolean {
+  const gb = storedLoggingLimits(db).analytics?.maxLogGb
+  return gb !== undefined && gb !== LOGGING_LIMIT_DEFAULTS.analytics.maxLogGb
+}
 export function setLoggingLimits(db: DatabaseSync, v: LoggingLimitsInput | null) {
   instanceSettings(db).set(KEY, v && Object.keys(v).length ? v : null)
 }

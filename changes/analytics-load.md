@@ -6,7 +6,7 @@ Summary:
 
 ### Upgrade notes
 - Look at **Server admin › Activity › Limits**, or at `requestLog` in `GET /v1/instance/logging`. When the request logs take less than 5 GB (about 5 million requests), there is nothing to do.
-- To keep a larger log, save a higher **Size of all request logs together** (1 to 1,000 GB) within 24 hours of the first start. The server log and the Limits page say from when on requests are deleted. A limit that you save applies at once.
+- To keep a larger log, save a higher **Size of all request logs together** (1 to 1,000 GB) within 24 hours of the first start. The server log and the Limits page say from when on requests are deleted. Any other size than 5 GB applies as soon as you save it.
 - `analytics.db` does not shrink by itself: deleted space is used for new rows. To give it back to the disk, run `separe-server database vacuum --database analytics` in a quiet hour.
 - A script that erases a project's analytics (`DELETE /v1/projects/:projectId/analytics`) has to accept `202` with `erasing: true`: an erase that takes longer than 15 seconds goes on in the background.
 

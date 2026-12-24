@@ -2,7 +2,7 @@
 // buffer about once per second (and on shutdown) into analytics.db in one transaction. Everything that costs more than
 // a property write (settings lookups, sampling, IP truncation/hashing, query fingerprints, rollup aggregation) happens
 // at flush time, off the request path. Nested in-process requests (MCP management tools) are not counted twice.
-import { loggingLimits, storedLoggingLimits } from '../activity/limits.ts' // TES-485
+import { loggingLimits, logSizeChosen } from '../activity/limits.ts' // TES-485
 import { maintenanceInProgress, writePause } from '../store/maintenance/pause.ts' // TES-460
 import { performance } from 'node:perf_hooks'
 import type { Context, MiddlewareHandler } from 'hono'
@@ -677,7 +677,7 @@ export class Collector {
   /** The size limit of the request log, and whether an admin chose it. */
   logLimit(): { maxBytes: number; chosen: boolean } {
     const db = this.app.admin.db
-    return { maxBytes: loggingLimits(db).analytics.maxLogGb * 1024 ** 3, chosen: storedLoggingLimits(db).analytics?.maxLogGb !== undefined }
+    return { maxBytes: loggingLimits(db).analytics.maxLogGb * 1024 ** 3, chosen: logSizeChosen(db) }
   }
   /** After a flush: a log well over its limit does not wait for the next retention run. */
   #checkLogSize(now: number) {

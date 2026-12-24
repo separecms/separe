@@ -146,6 +146,9 @@ test('people and agents see the limit: the server settings, the project settings
     for (const maxLogGb of [0, 1001, 1.5, '5']) assert.equal((await h.call('PUT', '/v1/instance/logging', { body: { analytics: { maxLogGb } } })).json.error.code, 'invalid_logging_limits')
     assert.equal(ok(await h.call('PUT', '/v1/instance/logging', { body: { analytics: { maxLogGb: 20 } } })).limits.analytics.maxLogGb, 20)
     assert.deepEqual(c.logLimit(), { maxBytes: 20 * 1024 ** 3, chosen: true })
+    // The Studio saves every field: another limit saved next to the default size is no choice of the size.
+    ok(await h.call('PUT', '/v1/instance/logging', { body: { analytics: { maxRetentionDays: 60, maxLogGb: 5 } } }))
+    assert.deepEqual(c.logLimit(), { maxBytes: 5 * 1024 ** 3, chosen: false })
     assert.equal((await h.call('GET', '/v1/instance/logging', { token })).status, 403)
     assert.equal((await h.call('PUT', '/v1/instance/logging', { token, body: { analytics: { maxLogGb: 1 } } })).status, 403)
     assert.equal((await h.call('GET', '/v1/instance/logging', { anonymous: true })).status, 401)

@@ -777,7 +777,7 @@ How far back the log reaches:
 
 To keep a longer log within the same size, turn off **reads** or lower the sample rate ([Settings](#settings)).
 
-**A server whose log is already larger than the default limit** keeps everything for 24 hours after it starts with the limit. The server log and the Limits page say from when on requests are deleted. Save a higher limit before then to keep them. A limit that you save applies at once.
+**A server whose log is already larger than the default limit** keeps everything for 24 hours after it starts with the limit. The server log and the Limits page say from when on requests are deleted. Save a higher limit before then to keep them. Any other size than the default applies as soon as you save it.
 
 **The file does not shrink by itself.** SQLite reuses the space of deleted rows for new ones, so `analytics.db` stays as large as it once was and stops growing. To give the space back to the disk, run a full vacuum of `analytics.db` in a quiet hour. Counting goes on in memory meanwhile, and is written when it is done:
 
