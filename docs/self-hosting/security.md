@@ -286,7 +286,7 @@ Every request resolves to a set of [permissions](../reference/permissions.md) fo
 
 - The set can be restricted to some datasets.
 - Through custom roles or token allow-lists, it can be restricted to some document types. Documents outside a read scope look missing.
-- Custom roles and project tokens can also limit which documents and fields their holder changes ([Write scope](../reference/permissions.md#write-scope)). It hides nothing.
+- Custom roles, tokens, connected apps and AI agents can also be limited in which documents, fields and languages they change ([Write scope](../reference/permissions.md#write-scope)). It hides nothing.
 - Each route and MCP tool checks the permission it needs. Without it, the answer is `403 forbidden` with `details.required`.
 
 The rules:

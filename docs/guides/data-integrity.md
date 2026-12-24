@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-08
+updated: 2026-12-24
 ---
 
 # Data integrity
@@ -249,7 +249,7 @@ Send the same body without `dryRun` to write. Every route (one document, documen
 - A type outside the caller's scope answers `404`, like a type that does not exist.
 - A caller that does not see every document gets no reference checks, and cannot clean up `missing_reference`. A hidden document must not look like a missing one.
 - Without `content:publish`, published versions are skipped with the reason code `forbidden`.
-- A type outside a token's write scope is skipped with the reason code `type_not_allowed`.
+- A type outside a token's type scope is skipped with the reason code `type_not_allowed`.
 - Anonymous requests get `401`. A dry run needs `content:write` too.
 
 ## Health and doctor

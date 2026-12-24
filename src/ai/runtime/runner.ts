@@ -27,6 +27,7 @@ import { runApprovedBy } from '../provenance.ts' // TES-560
 import type { App } from '../../server/context.ts'
 import type { Access } from '../../auth/permissions.ts'
 import type { Ctx } from '../../content/service.ts'
+import { writeLimitPrompt } from '../../content/write-scope.ts' // TES-583
 import type { AgentTag } from '../../store/types.ts'
 import type { ChatMessage, ChatResult, ChatToolCall, LlmProvider } from '../provider.ts'
 import type { Tool } from '../../mcp/registry.ts'
@@ -49,7 +50,7 @@ import { paidFor, projectConnection } from '../connection.ts' // TES-864
 import { budgetLimit, overBudget, periodBounds, periodLabel, type AiBudget } from '../budget.ts'
 import { agentOfProject, getAgent, type AgentProfile } from '../agents.ts'
 import { tasksView } from '../../inbox/paths.ts' // TES-879: a held call waits in the Inbox's All tasks
-import { agentAccess, beyond, ownerProblem, parseRef, pauseAgent, principalRef, refAccess, refKey, agentCredential } from '../custom-agents.ts'
+import { agentAccess, beyond, heldTo, ownerProblem, parseRef, pauseAgent, principalRef, refAccess, refKey, agentCredential } from '../custom-agents.ts'
 import { agentsStopped } from '../kill.ts'
 import { compile, compileLog, withContext } from '../compiler.ts'
 import { agentRunPlatform } from '../platform.ts'
@@ -303,7 +304,7 @@ export class AgentRunner {
     if (!agentAcc) throw credentialMissing(agent)
     const op = ownerProblem(app, agent, agentAcc)
     if (op) { pauseAgent(app, agent, op); throw agentDisabled({ ...agent, paused: { ...op, at: nowIso() } }) }
-    const more = beyond(app, pid, agentAcc, access)
+    const more = beyond(app, pid, heldTo(agentAcc, access), access) // its changes are held to the starter's write scopes, so those refuse nothing
     if (more.length) {
       throw new SepareError(403, 'ai_agent_exceeds_starter', `The ${agent.name} agent can do more than you: ${more.join('; ')}`, { details: { beyond: more },
         hint: 'Ask someone with that access to start it, or ask a project admin to narrow the agent (role, datasets, types)' })
@@ -561,6 +562,7 @@ export class AgentRunner {
       if (!capped) { this.#end(run, 'failed', { error: err('ai_agent_credential_missing', 'An agent above this run is gone or has no credential', 'Start the task again as a run of its own') }); return 'stop' }
       runAcc = capped
     }
+    runAcc = heldTo(runAcc, starterAcc) // TES-583: it changes nothing its starter could not
     const more = beyond(app, pid, runAcc, starterAcc)
     if (more.length) { this.#end(run, 'failed', { error: err('ai_agent_exceeds_starter', `The agent can now do more than whoever started the run: ${more.join('; ')}`, 'Start the run again as someone with that access') }); return 'stop' }
     if (run.activeMs >= agent.limits.maxRunMinutes * 60_000) {
@@ -1121,7 +1123,7 @@ export function agentDisabled(a: Pick<AgentProfile, 'name' | 'slug' | 'projectId
  */
 export function agentRunPrompt(app: App, agent: AgentProfile, ctx: Ctx, tools: Tool[], now: Date, o: { /** TES-772: a replay's instructions */ instructions?: string | null } = {}): { compiled: ReturnType<typeof compile>; offered: Tool[] } {
   const base = { app, ...(typeof o.instructions === 'string' ? { agentOverride: { slug: AGENT_INSTRUCTIONS_SLUG, body: o.instructions } } : {}), project: ctx.project, surface: 'agent_run' as const, dataset: ctx.ds.name, agent, catalog: true, task: { type: null, locale: ctx.project.settings.i18n.defaultLanguage },
-    model: { text: `Content model (compact):\n${schemaSummary(app, ctx)}`, version: String(app.schemas.get(ctx.project.id).version ?? '') }, now }
+    model: { text: `Content model (compact):\n${schemaSummary(app, ctx)}`, version: String(app.schemas.get(ctx.project.id).version ?? '') }, now, limit: writeLimitPrompt(app.content, ctx) }
   const probe = compile({ ...base, platform: { text: '' } })
   const hasCatalog = probe.segments.some((x) => x.id === 'catalog')
   const offered = tools.filter((t) => t.name !== 'read_instruction' || hasCatalog)

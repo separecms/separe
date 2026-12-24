@@ -25,13 +25,13 @@ export function SyncStructureDialog({ open, onOpenChange, type, tapi, lang, onDo
 }) {
   const p = useProject()
   const [from, setFrom] = useState(p.defaultLocale)
-  const others = p.locales.filter((l) => l.id !== from)
+  const others = p.locales.filter((l) => l.id !== from && p.canWriteLocale(l.id)) // TES-583
   const [to, setTo] = useState<string[]>([])
   const [busy, setBusy] = useState(false)
   useEffect(() => {
     if (!open) return
     setFrom(p.defaultLocale)
-    setTo(lang !== p.defaultLocale ? [lang] : p.locales.map((l) => l.id).filter((l) => l !== p.defaultLocale))
+    setTo((lang !== p.defaultLocale ? [lang] : p.locales.map((l) => l.id).filter((l) => l !== p.defaultLocale)).filter(p.canWriteLocale))
   }, [open]) // eslint-disable-line react-hooks/exhaustive-deps
   const targets = to.filter((l) => l !== from)
   const preview = useQuery({

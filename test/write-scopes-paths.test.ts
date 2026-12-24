@@ -80,7 +80,7 @@ test('MCP tools: an agent with a limited token', async () => {
   ok(await act(null, [{ actionType: 'sanity.action.document.discard', draftId: 'drafts.n1' }]))
   // The agent is told its limits before it tries.
   const seen = await tool(token, 'get_project_context', {})
-  assert.deepEqual(seen.data.scope.writeScopes, [{ filter: NORTH, fields: ['title', 'summary'] }])
+  assert.deepEqual(seen.data.scope.writeScopes, [{ filter: NORTH, fields: ['title', 'summary'], locales: null }])
   assert.ok(JSON.stringify((await tool(token, 'whoami', {})).data).includes('writeScopes'))
 })
 

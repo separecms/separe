@@ -1552,6 +1552,7 @@ export function seedAgents(app: App, projectId: string, owner: User) {
     description: 'Checks the SEO title and description of blog posts and fixes what is missing, in drafts.',
     instructions: 'You review blog posts for search engines. For each post the task names (or the posts changed this week): read it, then check its SEO title (at most 60 characters) and SEO description (120 to 158 characters). Fix what is missing or too long in the draft with edit_document. Never publish. Report which posts you changed and why.',
     tools: { toolsets: ['core'], deny: ['delete_document', 'publish', 'unpublish'] },
+    scope: { writeScope: { filter: null, fields: ['excerpt', 'seo'], locales: null } }, // TES-583: whatever it is asked, it changes nothing else
     budget: { limitUsd: 1, period: 'day' }, limits: { maxRunUsd: 0.2, runsPerDay: 5, maxWritesPerRun: 10 },
   })
   // TES-551 (M3): an external agent's token linked to it: it works as the SEO reviewer (its role, tools and switch), so

@@ -111,13 +111,14 @@ export interface PersonalToken {
   /** TES-446: every organization of the user (now and later), the chosen ones, or the instance (instance admins). */
   scope: CredentialScope; organizations: CredentialOrg[]
   datasets: string[] | null; /** WS-G (TES-206) */ projectDatasets?: Record<string, string[]> | null; /** C15 */ types: TypeScope; policy: AgentPolicy; policySummary: string; rateLimit: number | null
+  /** TES-583: the permissions as they were chosen; `permissions` leaves out what a write limit takes away. */ granted?: string[] | null; writeScope?: WriteScope | null
   createdAt: string; expiresAt: string | null; lastUsedAt: string | null; oauth: { client: string | null } | null
   /** TES-700: the client of the last use (client details) */ lastUsedClient?: ClientDetails | null
 }
 export interface UserGrant {
   id: string; client: { id: string; name: string; source: 'dcr' | 'metadata'; clientUri: string | null; logoUri: string | null }
   scope: { kind: 'project'; projectId: string; projectName: string; organizationId: string | null } | { kind: 'user' }
-  tokenId: string | null; personalTokenId: string | null; permissions: string[]; datasets: string[] | null; createdAt: string; lastUsedAt: string | null
+  tokenId: string | null; personalTokenId: string | null; permissions: string[]; datasets: string[] | null; createdAt: string; lastUsedAt: string | null; /** TES-583 */ writeScope?: WriteScope | null
   /** TES-700 */ lastUsedClient?: ClientDetails | null
 }
 export interface AgentAccessOrg { id: string; name: string; slug: string; role: string | null; personalAgentAccess: boolean }
@@ -128,7 +129,7 @@ export interface AgentAccess {
 /** TES-446: where a credential reaches: "*" (everything, now and later) or one part per organization. */
 export type OrganizationsInput = '*' | { id: string; projects?: string[] | null; permissions?: string[] | null }[]
 export interface PersonalTokenInput {
-  label?: string; permissions?: string[] | null; organizations?: OrganizationsInput; datasets?: Record<string, string[]> | null; projectDatasets?: Record<string, string[]> | null; types?: Partial<TypeScope>; policy?: AgentPolicy; rateLimit?: number | null; expiresInDays?: number | null
+  label?: string; permissions?: string[] | null; organizations?: OrganizationsInput; datasets?: Record<string, string[]> | null; projectDatasets?: Record<string, string[]> | null; types?: Partial<TypeScope>; writeScope?: WriteScope | null; policy?: AgentPolicy; rateLimit?: number | null; expiresInDays?: number | null
 }
 /** TES-446: an agent connection of a person that reaches an organization (Organization settings › API). */
 export interface OrgAgentConnection {
@@ -234,6 +235,8 @@ export const agentAccessApi = {
   create: (body: PersonalTokenInput) => api<PersonalTokenCreated>('/v1/auth/agent-tokens', { body }),
   update: (id: string, body: PersonalTokenInput) => api<{ token: PersonalToken }>(`/v1/auth/agent-tokens/${encodeURIComponent(id)}`, { method: 'PATCH', body }),
   revoke: (id: string) => api(`/v1/auth/agent-tokens/${encodeURIComponent(id)}`, { method: 'DELETE' }),
+  /** TES-583: a limit of its own on a connected app (null: none). */
+  limitApp: (id: string, writeScope: WriteScope | null, proof?: object) => api(`/v1/auth/agent-grants/${encodeURIComponent(id)}`, { method: 'PATCH', body: { writeScope, ...proof } }),
   disconnect: (id: string) => api(`/v1/auth/agent-grants/${encodeURIComponent(id)}`, { method: 'DELETE' }),
   groups: () => api<{ groups: ToolGroup[]; toolsets: Toolset[]; presets: Record<string, PolicyPreset> }>('/v1/agent/tool-groups'),
 }
@@ -291,6 +294,7 @@ export interface ConsentInfo {
     id: string; createdAt: string; lastUsedAt: string | null; permissions: string[]
     reach: { all: boolean; organizations: { id: string; projects: string[] | null }[] }
     datasets: string[] | null; projectDatasets: Record<string, string[]> | null; requireApproval: boolean; replaces: number
+    /** TES-583: the limit the person set on the app; a new connection keeps it. */ writeScope?: WriteScope | null
   } | null
   /** TES-899: the request asks for scopes the existing connection lacks: `added` (marked), `needed` (ticked). */
   stepUp: { added: string[]; needed: string[] } | null

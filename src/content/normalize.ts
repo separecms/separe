@@ -116,8 +116,8 @@ export function localizedSet<T extends { set?: unknown }>(patch: T, doc: Obj, ct
   let out: Obj | undefined
   for (const [path, v] of Object.entries(set)) {
     if (v === null || v === undefined) continue
-    const target = localizedTarget(type.fields, doc, path, ctx)
-    if (!target || isLocaleMap(target.field, v, ctx) || !isLocaleMap(target.field, target.current, ctx) || !Object.keys(target.current as Obj).length) continue
+    const target = localizedAt(type.fields, doc, path, ctx)
+    if (!target || target.rest.length || isLocaleMap(target.field, v, ctx) || !isLocaleMap(target.field, target.current, ctx) || !Object.keys(target.current as Obj).length) continue
     out ??= { ...set }
     delete out[path]
     out[`${path}.${ctx.defaultLocale}`] = v
@@ -125,8 +125,11 @@ export function localizedSet<T extends { set?: unknown }>(patch: T, doc: Obj, ct
   return out ? { ...patch, set: out } : patch
 }
 
-/** The localized field a patch path names, with its current value, or null when the path names no localized field. */
-function localizedTarget(fields: FieldDef[], doc: Obj, path: string, ctx: NormalizeCtx): { field: FieldDef; current: unknown } | null {
+/**
+ * The localized field a patch path names or goes into, with its current value and the rest of the path behind it
+ * (`title.en` → `[en]`), or null when the path meets no localized field.
+ */
+export function localizedAt(fields: FieldDef[], doc: Obj, path: string, ctx: NormalizeCtx): { field: FieldDef; current: unknown; rest: Seg[] } | null {
   let segs: Seg[]
   try { segs = parsePath(path) } catch { return null } // applyPatch reports the bad path
   let list: FieldDef[] | undefined = fields
@@ -137,8 +140,8 @@ function localizedTarget(fields: FieldDef[], doc: Obj, path: string, ctx: Normal
     const f: FieldDef | undefined = list.find((x) => x.name === seg.name)
     if (!f) return null
     cur = getPath(cur, [seg])
-    if (i === segs.length - 1) return f.localized ? { field: f, current: cur } : null
-    if (f.localized) return null // `title.en`: a path into the locale map
+    if (f.localized) return { field: f, current: cur, rest: segs.slice(i + 1) } // `title.en`: into the locale map
+    if (i === segs.length - 1) return null
     let def: FieldDef | MemberDef = f
     if (f.type === 'array') {
       // An array item (`items[0]`, `items[_key=="a"]`): its member by `_type`, or the only object member.
@@ -159,7 +162,7 @@ function localizedTarget(fields: FieldDef[], doc: Obj, path: string, ctx: Normal
 }
 
 /** The fields inside a value of this field or member: an inline object, a named object type, an asset with fields. */
-function subFields(f: FieldDef | MemberDef, ctx: NormalizeCtx): FieldDef[] | undefined {
+export function subFields(f: FieldDef | MemberDef, ctx: Pick<NormalizeCtx, 'schema'>): FieldDef[] | undefined {
   if (f.type === 'object') return f.fields
   const named = ctx.schema.get(f.type)
   if (named?.type === 'object') return named.fields

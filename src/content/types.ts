@@ -105,6 +105,11 @@ export interface WriteOptions { dryRun?: boolean; strict?: boolean; transactionI
    * an `unknown_field` warning otherwise. Set by server code only, never from a request.
    */
   refuseUnknownFields?: boolean
+  /**
+   * TES-583: translations (base ids) whose place in the page tree follows a page the caller moves (`translationSync`):
+   * like the fields that follow, not the caller's own change, so a write limit does not ask about them. Server code only.
+   */
+  follows?: ReadonlySet<string>
   /** TES-584: how this write stands to the review before publishing. Set by server code only, never from a request as it came. */
   review?: ReviewOptions }
 

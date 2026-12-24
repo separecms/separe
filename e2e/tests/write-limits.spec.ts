@@ -20,7 +20,8 @@ test('a role limited to one website: set in the form, then outside documents are
   await page.getByRole('button', { name: 'New role' }).click()
   await page.getByLabel('Name').first().fill(name)
   const limit = page.getByTestId('write-limit')
-  await limit.getByLabel('Only some documents').click()
+  await page.getByTestId('write-limit-more').click()
+  await limit.getByLabel('Only documents that match').click()
 
   // A wrong filter says so in the form.
   await page.getByTestId('write-limit-kind').click()
@@ -39,7 +40,7 @@ test('a role limited to one website: set in the form, then outside documents are
   await expect(page.locator(`[data-role="${name}"]`).getByTestId('role-limit')).toContainText('Separe Journal')
 
   const role = (await (await api.get(`/v1/projects/${PID}/roles`)).json()).roles.find((r: { name: string }) => r.name === name)
-  expect(role.writeScope).toEqual({ filter: '_sites[0] == "blog" && count(_sites) == 1', fields: null })
+  expect(role.writeScope).toEqual({ filter: '_sites[0] == "blog" && count(_sites) == 1', fields: null, locales: null })
   // The form starts a new role with some permissions; this member needs to write.
   expect((await api.patch(`/v1/projects/${PID}/roles/${role.id}`, { data: { permissions: EDITOR } })).status()).toBe(200)
 
@@ -67,6 +68,83 @@ test('a role limited to two fields: only they can be edited, and Publish says wh
   await expect(p.getByRole('button', { name: 'Publish', exact: true })).toBeDisabled()
   await ctx.close()
   await write({ delete: { id: `drafts.${id}` } })
+})
+
+test('a translator: the role is one tick and a language; the editor opens in it, English is read-only and says why', async ({ page, api, browser }) => {
+  const name = uid('German only '), id = uid('translated-')
+  const mutate = (body: unknown) => api.post(`/p/${PID}/v1/data/mutate/production`, { data: { mutations: [body] } })
+  expect((await mutate({ create: { _id: id, _type: 'author', name: 'Ada Example', slug: { current: id }, role: 'Writer', bio: { en: 'She writes.' } } })).status()).toBe(200)
+  await page.goto(studio('/settings/members/roles'))
+  await page.getByRole('button', { name: 'New role' }).click()
+  await page.getByLabel('Name').first().fill(name)
+  const limit = page.getByTestId('write-limit')
+  await limit.getByLabel('Only these languages').click()
+  await page.getByRole('button', { name: 'Create role' }).click()
+  await expect(page.getByText('Pick at least one language', { exact: false })).toBeVisible() // never saved as "no limit"
+  await limit.getByLabel('German').click()
+  await expect(page.getByTestId('write-limit-meaning')).toContainText('only content in German')
+  await page.getByRole('button', { name: 'Create role' }).click()
+  await expect(page.locator(`[data-role="${name}"]`).getByTestId('role-limit')).toContainText('German')
+  const role = (await (await api.get(`/v1/projects/${PID}/roles`)).json()).roles.find((r: { name: string }) => r.name === name)
+  expect(role.writeScope).toEqual({ filter: null, fields: null, locales: ['de'] })
+  expect((await api.patch(`/v1/projects/${PID}/roles/${role.id}`, { data: { permissions: EDITOR } })).status()).toBe(200)
+
+  const ctx = await member(api, browser, role.id)
+  const p = await ctx.newPage()
+  await p.goto(studio(`/content/author/${id}`))
+  await expect(p.getByTestId('editor-write-limit')).toContainText('You can change only content in German.')
+  await expect(p.getByRole('combobox', { name: 'Editing locale' })).toContainText('de')
+  const bio = p.locator('[data-path="bio"] textarea')
+  await expect(p.locator('[data-path="name"] input')).not.toBeEditable()
+  await expect(bio).toBeEditable()
+  await bio.fill('Sie schreibt.')
+  await expect.poll(async () => (await (await api.get(`/p/${PID}/v1/data/doc/production/drafts.${id}`)).json()).documents?.[0]?.bio).toEqual({ en: 'She writes.', de: 'Sie schreibt.' })
+
+  // English can be read, with a way back.
+  await p.getByRole('combobox', { name: 'Editing locale' }).click()
+  await p.getByRole('option', { name: /English.*read-only/ }).click()
+  await expect(bio).toHaveValue('She writes.')
+  await expect(bio).not.toBeEditable()
+  await expect(p.getByTestId('editor-write-limit')).toContainText('English is read-only.')
+  await p.getByRole('button', { name: 'Open German' }).click()
+  await expect(bio).toBeEditable()
+
+  // One document per language: the English post is somebody else's, a German translation is theirs to make.
+  await p.goto(studio('/content/post/how-we-review-posts'))
+  await expect(p.getByTestId('editor-read-only')).toContainText('You can change only content in German')
+  await ctx.close()
+  await mutate({ delete: { id } })
+  await mutate({ delete: { id: `drafts.${id}` } })
+})
+
+test('a person limits their own agent token, and an admin an AI agent, with the same form', async ({ page, api }) => {
+  const label = uid('Limited agent ')
+  await page.goto('/admin/account/connections')
+  await page.getByTestId('agent-token-new').click()
+  await page.getByLabel('Name', { exact: true }).fill(label)
+  const limit = page.getByTestId('write-limit')
+  await limit.getByLabel('Only these fields').click()
+  await expect(page.getByRole('button', { name: 'Create token' })).toBeDisabled()
+  await limit.getByLabel('Add a field by name').fill('excerpt')
+  await limit.getByLabel('Add a field by name').press('Enter')
+  await page.getByRole('button', { name: 'Create token' }).click()
+  await page.getByLabel('Your password').fill(seeded.admin!.password) // an instance admin confirms a token for every project
+  await page.getByRole('dialog', { name: 'Create this instance-wide agent token?' }).getByRole('button', { name: 'Create token' }).click()
+  await page.getByRole('button', { name: 'Done' }).click()
+  const row = page.getByTestId('personal-tokens').getByRole('listitem').filter({ hasText: label })
+  await expect(row.getByTestId('personal-token-limit')).toHaveText('Changes only the field excerpt')
+  const token = (await (await api.get('/v1/auth/agent-access')).json()).tokens.find((t: { label: string }) => t.label === label)
+  expect(token.writeScope).toEqual({ filter: null, fields: ['excerpt'], locales: null })
+  expect((await api.delete(`/v1/auth/agent-tokens/${token.id}`)).status()).toBeLessThan(300)
+
+  // The demo's SEO reviewer has a limit: the form shows it, and nobody is behind an agent, so "own documents" is not offered.
+  await page.goto(studio('/settings/ai/agents/seo-reviewer'))
+  await expect(page.getByTestId('agent-may-do')).toContainText('changes only the fields Excerpt and SEO')
+  await page.getByTestId('agent-advanced-toggle').click()
+  const agent = page.getByTestId('agent-write-limit')
+  await expect(agent.getByLabel('Only these fields')).toBeChecked()
+  await expect(agent.getByLabel('Only own documents')).toHaveCount(0)
+  await expect(agent.getByTestId('write-limit-meaning')).toContainText('It can change only the fields Excerpt and SEO.')
 })
 
 test('the Share image tab keeps to a limit: a picture only where the SEO field may be changed, no redraw outside', async ({ api, browser }) => {

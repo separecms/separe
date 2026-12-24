@@ -24,15 +24,17 @@ Then give the role to people. See [Change a role](invite-people.md#change-a-role
 People with such a role read everything their role allows, but change only a part of it.
 
 1. In the role, find **Limit on changes**.
-2. For documents, choose **Only some documents**. Then say which:
-   - **A field has a value**, for example the office is North.
-   - **The person is named in a field**. Each person changes only the documents with their name.
-   - **They belong to one website**.
-3. For fields, choose **Only some fields** and tick them, for example the SEO texts.
+2. Tick what applies:
+   - **Only these languages**: for a translator. Then tick the languages.
+   - **Only these fields**: for example the SEO texts. Then tick the fields.
+   - **Only own documents**: each person changes only the documents with their name. Then choose the field that holds the name.
+3. For anything else, open **More** and tick **Only documents that match**. For example, the office is North, or the documents belong to one website.
 4. Read the box below. It says in one sentence what the role can change, and how many documents that is now.
 5. Save the role.
 
-With **Only some fields**, people cannot make new documents, take them off the website or delete them.
+You can tick more than one. The role then changes only what fits all of them.
+
+With **Only these fields**, people cannot make new documents, take them off the website or delete them. The same goes for **Only these languages** when a document holds all its languages in one page.
 
 A limit hides nothing. To hide a document, see [Choose who can open or edit a document](restrict-a-document.md).
 

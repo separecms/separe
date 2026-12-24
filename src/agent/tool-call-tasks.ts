@@ -7,6 +7,7 @@ import type { Permission, User } from '../store/types.ts'
 import { SepareError, forbidden } from '../lib/errors.ts'
 import { redact, redactWhole } from '../lib/redact.ts'
 import { approvalGroups, runApprovedCall, toolPermission } from '../mcp/server.ts'
+import { credentialFromRef } from '../mcp/credential.ts' // TES-583
 import { callRuleFacts } from '../inbox/rules.ts'
 import { agents } from './index.ts'
 import type { ApprovalRequest } from './credentials.ts'
@@ -43,7 +44,7 @@ function personalNoteOwner(app: App, access: Access, r: ApprovalRequest): string
 const ownsNoteCall = (access: Access, owner: string | null) => !!owner && personOf(access) === owner && !(access.principal.kind === 'user' && access.principal.seeAs)
 
 /** TES-583: a limit on changes keeps a person from deciding the call; notes have rules of their own. */
-const limitedOn = (app: App, access: Access, r: ApprovalRequest): boolean => limitedApprover(access) && personalNoteOwner(app, access, r) === undefined
+const limitedOn = (app: App, access: Access, r: ApprovalRequest): boolean => limitedApprover(access, () => credentialFromRef(app, r.credential, r.projectId, r.organizationId)?.access(access.projectId)?.writeScopes) && personalNoteOwner(app, access, r) === undefined
 
 /** May the caller see this held call at all (the agent that asked; people who read its dataset)? */
 function callVisible(app: App, access: Access, r: ApprovalRequest): boolean {

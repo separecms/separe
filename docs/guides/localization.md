@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-22
+updated: 2026-12-24
 ---
 
 # Localization
@@ -703,6 +703,8 @@ With `llm`, the dry run's `estimate` also has the cost: `model`, `inputTokens`, 
 - **`scope`** (default: `missing`): `missing`, `outdated` (also translations whose source changed) or `all`.
 - **`provider`** (default: the project default): `llm` (the server's AI) or `agent`.
 - **`dryRun`** (default: `false`): Return the item count and an estimate of segments, characters and, with `llm`, the cost.
+
+Somebody whose [limit on changes](access-control/members.md#limit-a-role-to-some-documents-fields-or-languages) covers only some languages starts jobs for these. The others are in `skipped`, with the reason `out_of_scope` and the `locale`.
 
 A job moves through `queued` → `running` → `review` (or `waiting` with the agent provider) → `done`.
 

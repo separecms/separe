@@ -42,8 +42,9 @@ Credentials, errors, paging and the other conventions of every route are on the 
   - `writeScope` is there when the caller's role or token has a [write scope](../permissions.md#write-scope). It says what the caller may do with this document:
     - `canEdit` and `canPublish`;
     - `readOnlyFields`, and `frozenFields`, those of them the limit itself reads;
-    - `fieldsOnly`: the limit names the fields, so the document cannot be unpublished, deleted or shared;
-    - `publishBlockedBy`: `{ fields, hiddenFields? }`, changes in the draft that keep the caller from publishing;
+    - `locales`: the languages whose texts the caller may change, in a type with all languages in one document;
+    - `fieldsOnly`: the limit names fields, or languages inside the document, so the document cannot be unpublished, deleted or shared;
+    - `publishBlockedBy`: `{ fields, hiddenFields?, paths? }`, changes in the draft that keep the caller from publishing;
     - `limit`: the limit in words.
   - `referencedBy` lists the ids of the documents that reference this one. The backlinks route says how each one does.
   - **AI provenance:** a document an AI agent wrote or changed adds `ai`: `{ current, draft, published, writers, reviewedBy, requireHumanReview }` ([AI disclosure and human review](../../guides/ai-disclosure.md#agents-and-the-api)).

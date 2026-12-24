@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-23
+updated: 2026-12-24
 ---
 
 # Knowledge base
@@ -443,6 +443,7 @@ When the project has a page tree type, a Notion-style type or knowledge sources,
 - **`move_page`** takes `{ id, parent?, before? | after? | index?, dryRun?, dataset? }`. It moves or reorders a page of a tree type, and its child pages move with it. It moves a [taxonomy](taxonomies.md) term the same way. `parent` is a page id or `null` for the top level. It needs `content:write`.
   - A caller that may publish moves the published pages too. For the [agent policy](ai-agents.md#agent-policies) that is publishing, so "Ask before publishing" holds the move for a person.
   - A caller that cannot publish moves the drafts. The siblings it reorders get drafts too.
+  - For a caller with a [limit on changes](access-control/members.md#limit-a-role-to-some-documents-fields-or-languages), a move changes only the pages whose order must change. All of them, and every page below the moved one, must be inside the limit.
 - **`sync_page_structure`** takes `{ type, fromLang?, toLangs?, ids?, dryRun?, dataset? }`. It copies the structure of one language onto the translations in a [translatable tree](#translatable-page-trees). It returns `changes`, `skips` and the counts. Run it with `dryRun: true` first. It needs `content:write`.
 
 ### A typical session

@@ -129,7 +129,7 @@ type DatasetReport = DemoRefreshResult['datasets'][number]
 const DASHBOARD_WORDS: Record<DashboardRefresh, string> = { updated: 'deployed from the seed', unchanged: 'current', kept: 'arranged here, stays as it is' }
 
 /** The Demo site's people by email: their role in the project and the organization, as the first run gives them. */
-const PEOPLE = new Map<string, { name: string; role: Role | 'translator' | 'client editor' | 'Journal editor' | 'Search editor'; orgRole?: OrganizationRole; disabled?: boolean; names?: (typeof DEMO_TEAM)[number]['names'] }>([
+const PEOPLE = new Map<string, { name: string; role: Role | 'translator' | 'client editor' | 'Journal editor' | 'Search editor' | 'German translator'; orgRole?: OrganizationRole; disabled?: boolean; names?: (typeof DEMO_TEAM)[number]['names'] }>([
   ...DEMO_TEAM.map((p) => [p.email, { name: p.name, role: p.role, orgRole: p.orgRole, disabled: p.disabled, names: p.names }] as const),
   [DEMO_CLIENT_EDITOR.email, { name: DEMO_CLIENT_EDITOR.name, role: 'client editor' as const }],
   ...DEMO_LIMITED.map((p) => [p.email, { name: p.name, role: p.role.name }] as const), // TES-583

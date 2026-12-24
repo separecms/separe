@@ -3,11 +3,13 @@
 // the data directory (SEPARE_DATA_DIR).
 import { parseArgs } from '../../sdk/cli/args.ts'
 import type { App } from '../server/context.ts'
-import type { Permission } from '../store/types.ts'
+import type { Permission, WriteScope } from '../store/types.ts'
+import { assertWriteScopeAvailable, parseWriteScope } from '../auth/write-scope.ts' // TES-583
+import { writeScopeWarnings } from '../content/write-scope.ts'
 import { PERMISSIONS } from '../store/types.ts'
 import { agents } from '../agent/index.ts'
 import type { CredentialScope, PartInput } from '../agent/credentials.ts'
-import { CliError, printError, say, success, secretLine, printTable, labelRows, outWidth } from '../../sdk/cli/tty.ts'
+import { CliError, printError, say, sayErr, success, secretLine, sym, printTable, labelRows, outWidth } from '../../sdk/cli/tty.ts'
 import { str, list, numberFlag } from '../../sdk/cli/args.ts'
 import { organizationsOf, projectsForUser } from '../organizations/access.ts' // 0.18 (WS-O1)
 import { INSTANCE_TOKEN_DEFAULT_DAYS, INSTANCE_TOKEN_MAX_DAYS, instanceTokenStatus, parseInstanceTokenInput } from '../identity/instance-tokens.ts' // TES-475
@@ -23,6 +25,18 @@ function readTypesFlag(v: string | undefined): { types?: { read: string[] | null
   return { types: { read: list(v) ?? [] } }
 }
 
+/** TES-583: `--write-filter`, `--write-fields` and `--write-locales`: the writeScope of the HTTP API, undefined without them. */
+function writeScopeFlags(v: Record<string, unknown>): Record<string, unknown> | undefined {
+  const text = (k: string) => (typeof v[k] === 'string' ? v[k] as string : undefined)
+  const filter = text('write-filter'), fields = text('write-fields'), locales = text('write-locales')
+  if (filter === undefined && fields === undefined && locales === undefined) return undefined
+  // A flag without a value would read as no limit.
+  for (const [name, x] of [['--write-filter', filter], ['--write-fields', fields], ['--write-locales', locales]] as const) if (x !== undefined && !list(x)?.length) throw new CliError(`${name} needs a value`, { code: 'bad_flag', hint: 'Leave the flag out for no limit of that kind' })
+  return { filter, fields: list(fields), locales: list(locales) }
+}
+/** The limit as a row of the created token. */
+const limitRow = (s: WriteScope | null | undefined): [string, string][] => (s ? [['May change', [s.filter && `documents where ${s.filter}`, s.fields && `the fields ${s.fields.join(', ')}`, s.locales && `the languages ${s.locales.join(', ')}`].filter(Boolean).join('; ')]] : [])
+
 export async function tokensCli(argv: string[]): Promise<number> {
   let parsed
   try {
@@ -31,6 +45,8 @@ export async function tokensCli(argv: string[]): Promise<number> {
       personal: { type: 'boolean' }, email: { type: 'string' }, projects: { type: 'string' }, 'expires-days': { type: 'string' }, help: { type: 'boolean', short: 'h' },
       // TES-475: instance tokens
       instance: { type: 'boolean' }, scope: { type: 'string' }, organizations: { type: 'string' }, 'read-types': { type: 'string' }, json: { type: 'boolean' },
+      // TES-583: what the token may change
+      'write-filter': { type: 'string' }, 'write-fields': { type: 'string' }, 'write-locales': { type: 'string' },
     } })
   } catch (e) { printError(e, { json: argv.includes('--json') }); return 1 }
   const { values: v, positionals } = parsed
@@ -43,14 +59,16 @@ export async function tokensCli(argv: string[]): Promise<number> {
     const { loadConfig } = await import('../config.ts')
     const app = new AppClass(loadConfig())
     const datasetArgs = v.datasets ?? []
+    const writeScope = writeScopeFlags(v)
+    if (v.instance && writeScope) throw new CliError('An instance token changes no content, so it takes no write limit', { code: 'bad_flag', hint: 'Use --write-filter, --write-fields and --write-locales with --project or --personal' })
     if (v.instance) return instanceTokensCli(app, positionals[0], positionals[1], v, json) // TES-475
     if (v.personal) {
-      const { token, secret, mcp } = createPersonalToken(app, { email: str(v.email), label: str(v.label), projects: str(v.projects), datasets: datasetArgs, permissions: str(v.permissions), expiresDays: str(v['expires-days']), organizations: str(v.organizations) })
+      const { token, secret, mcp } = createPersonalToken(app, { email: str(v.email), label: str(v.label), projects: str(v.projects), datasets: datasetArgs, permissions: str(v.permissions), expiresDays: str(v['expires-days']), organizations: str(v.organizations), writeScope })
       const scope = token.projectDatasets ? Object.entries(token.projectDatasets).map(([p, d]) => `${p}: ${d.join(', ')}`).join('; ') + (token.datasets ? `; other projects: ${token.datasets.join(', ')}` : '') : token.datasets?.join(', ') ?? 'all'
       const reach = token.scope === 'instance' ? 'instance scope (every project)' : token.scope === 'all' ? 'all of the user\'s organizations, now and later'
         : token.organizations.map((o) => `${o.organizationId}${o.projects ? ` (${o.projects.join(', ')})` : ' (all projects)'}`).join('; ')
-      if (json) { console.log(JSON.stringify({ token: { id: token.id, label: token.label, kind: 'personal', secret, scope: token.scope, organizations: token.organizations, datasets: token.datasets, projectDatasets: token.projectDatasets, permissions: token.permissions, expiresAt: token.expiresAt ?? null }, mcp: { url: mcp.url, claudeCode: mcp.claudeCode } }, null, 2)); return 0 }
-      printCreated(`Created the personal agent token "${token.label}"`, [['Reaches', reach], ['Datasets', scope], ['Expires', token.expiresAt ?? 'never']], mcp.claudeCode, secret)
+      if (json) { console.log(JSON.stringify({ token: { id: token.id, label: token.label, kind: 'personal', secret, scope: token.scope, organizations: token.organizations, datasets: token.datasets, projectDatasets: token.projectDatasets, permissions: token.permissions, writeScope: token.writeScope, expiresAt: token.expiresAt ?? null }, mcp: { url: mcp.url, claudeCode: mcp.claudeCode } }, null, 2)); return 0 }
+      printCreated(`Created the personal agent token "${token.label}"`, [['Reaches', reach], ['Datasets', scope], ...limitRow(token.writeScope), ['Expires', token.expiresAt ?? 'never']], mcp.claudeCode, secret)
       return 0
     }
     const pid = str(v.project)
@@ -59,15 +77,16 @@ export async function tokensCli(argv: string[]): Promise<number> {
     // (src/auth/project-tokens.ts): a role or a permission list, existing datasets, no admin limited to datasets. Without
     // --role and --permissions the command keeps its own default: the draft-only agent token it prints the connect command for.
     const { checkProjectToken, assertAdminProjectWide, announceProjectToken } = await import('../auth/project-tokens.ts')
-    const { role, perms, datasets } = checkProjectToken(app, pid, { role: str(v.role), permissions: list(v.permissions) ?? (v.role === undefined ? ['content:read', 'content:write', 'assets:write'] : undefined), datasets: list(datasetArgs) })
+    const { role, perms, datasets, writeScope: limit } = checkProjectToken(app, pid, { role: str(v.role), permissions: list(v.permissions) ?? (v.role === undefined ? ['content:read', 'content:write', 'assets:write'] : undefined), datasets: list(datasetArgs), writeScope })
     assertAdminProjectWide(perms, datasets)
     const label = (str(v.label) ?? 'CLI token').slice(0, 200)
-    const { token, secret } = app.admin.createToken({ projectId: pid, label, permissions: perms, ...(role ? { role } : {}), datasets, createdBy: null })
+    const { token, secret } = app.admin.createToken({ projectId: pid, label, permissions: perms, ...(role ? { role } : {}), datasets, writeScope: limit, createdBy: null })
+    for (const w of writeScopeWarnings(app.schemas.get(pid), app.project(pid), limit)) sayErr(`${sym.warn()} ${w}`)
     const mcp = app.mcpSnippet(secret)
     const noticed = announceProjectToken(app, { projectId: pid, token: app.admin.tokens(pid).find((t) => t.id === token.id) ?? token, actor: { kind: 'system', id: 'cli', label: 'separe CLI' }, by: null })
     await Promise.race([noticed, new Promise<void>((r) => setTimeout(r, 10_000).unref())]) // the owners and admins hear about an admin token: at most 10 s, the process ends right after
-    if (json) { console.log(JSON.stringify({ token: { id: token.id, label, kind: 'project', project: pid, secret, role: role ?? null, permissions: perms, datasets: datasets ?? null, expiresAt: null }, mcp: { url: mcp.url, claudeCode: mcp.claudeCode } }, null, 2)); return 0 }
-    printCreated(`Created the API token "${label}" in project ${pid}`, [['Permissions', perms.join(', ')], ...(datasets ? [['Datasets', datasets.join(', ')] as [string, string]] : [])], mcp.claudeCode, secret)
+    if (json) { console.log(JSON.stringify({ token: { id: token.id, label, kind: 'project', project: pid, secret, role: role ?? null, permissions: perms, datasets: datasets ?? null, writeScope: limit, expiresAt: null }, mcp: { url: mcp.url, claudeCode: mcp.claudeCode } }, null, 2)); return 0 }
+    printCreated(`Created the API token "${label}" in project ${pid}`, [['Permissions', perms.join(', ')], ...(datasets ? [['Datasets', datasets.join(', ')] as [string, string]] : []), ...limitRow(limit)], mcp.claudeCode, secret)
     return 0
   } catch (e) { printError(e, { json }); return 1 }
 }
@@ -101,7 +120,7 @@ export function parseDatasetArgs(values: string[]): { datasets: string[] | null;
 }
 
 /** WS-G (TES-206): a personal agent token, the same as Account → Connections. */
-export function createPersonalToken(app: App, opts: { email?: string; label?: string; projects?: string; datasets: string[]; permissions?: string; expiresDays?: string; organizations?: string }) {
+export function createPersonalToken(app: App, opts: { email?: string; label?: string; projects?: string; datasets: string[]; permissions?: string; expiresDays?: string; organizations?: string; writeScope?: unknown }) {
   if (!opts.email) throw new CliError('Pass --email <user>', { code: 'bad_request', hint: 'separe tokens create --personal --email <user> [--organizations <id>[,<id>]] [--label] [--projects p1,p2] [--datasets production] [--datasets <projectId>=production,staging] [--permissions …] [--expires-days 90]' })
   const user = app.admin.userByEmail(opts.email)
   if (!user || user.status !== 'active') throw new CliError(`No active user ${opts.email}`, { code: 'not_found' })
@@ -124,6 +143,8 @@ export function createPersonalToken(app: App, opts: { email?: string; label?: st
   const scope: CredentialScope = parts.length ? 'organizations' : user.isInstanceAdmin ? 'instance' : 'all'
   const permissions = (list(opts.permissions) ?? null) as Permission[] | null
   for (const p of permissions ?? []) if (!PERMISSIONS.includes(p)) throw new CliError(`Unknown permission ${p}`, { code: 'bad_flag', hint: `One of: ${PERMISSIONS.join(', ')}` })
+  const writeScope = parseWriteScope(opts.writeScope) // TES-583
+  if (permissions) assertWriteScopeAvailable(writeScope, permissions)
   const { datasets, projectDatasets } = parseDatasetArgs(opts.datasets)
   for (const [pid, names] of Object.entries(projectDatasets ?? {})) {
     if (!mine.has(pid)) throw new CliError(`${opts.email} is not a member of project ${pid}`, { code: 'bad_flag' })
@@ -134,9 +155,9 @@ export function createPersonalToken(app: App, opts: { email?: string; label?: st
   const days = opts.expiresDays === 'never' ? null : numberFlag(opts.expiresDays, '--expires-days', { min: 1, max: 3650 }) ?? 90
   const { token, secret } = agents(app).credentials.createPersonal({
     userId: user.id, kind: 'pat', label: opts.label ?? 'CLI agent token', permissions: permissions ? [...new Set<Permission>(['content:read', ...permissions])] : null,
-    datasets, projectDatasets, expiresAt: days === null ? null : new Date(Date.now() + days * 864e5).toISOString(), scope, organizations: parts,
+    datasets, projectDatasets, writeScope, expiresAt: days === null ? null : new Date(Date.now() + days * 864e5).toISOString(), scope, organizations: parts,
   })
-  app.activity.record({ action: 'agent_token.created', actor: { kind: 'system', id: 'cli', label: 'separe CLI' }, target: { type: 'agent_token', id: token.id }, details: { label: token.label, user: user.email, scope, organizations: parts, datasets, projectDatasets } })
+  app.activity.record({ action: 'agent_token.created', actor: { kind: 'system', id: 'cli', label: 'separe CLI' }, target: { type: 'agent_token', id: token.id }, details: { label: token.label, user: user.email, scope, organizations: parts, datasets, projectDatasets, ...(writeScope ? { writeScope } : {}) } })
   return { token, secret, mcp: app.mcpSnippet(secret) }
 }
 

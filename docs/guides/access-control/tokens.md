@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-23
+updated: 2026-12-24
 ---
 
 # Access control: tokens and CORS
@@ -42,9 +42,9 @@ A token can never do more than the person who creates it. To revoke a token, del
 - **Where tokens live.** Keep tokens on the server. In Next.js use a variable without `NEXT_PUBLIC_`. In other frameworks use a server-only variable. Anyone can copy a token that reaches the browser. Server-side requests send no `Origin` and need no CORS entry.
 - **Datasets.** **Advanced › Restrict to datasets** limits a token to some datasets (`datasets` over the API). `admin` cannot be limited, because it is project-wide.
 - **Document types.** A token's [type scope](members.md#type-scopes) (`types`, under **Advanced › Document types** or **Settings › API › Connections › Agent permissions**) limits the document types it reads and writes. It works like a custom role's.
-- **Limit on changes.** A token can be limited to some documents and some fields (`writeScope`, under **Advanced › Limit on changes** or **Settings › API › Connections › Agent permissions**). It works like [a custom role's](members.md#limit-a-role-to-some-documents-or-fields) and hides nothing. A limit such as “the person is named in a field” matches nothing for a project token, because it belongs to nobody.
+- **Limit on changes.** A token can be limited to some documents, fields and languages (`writeScope`, under **Advanced › Limit on changes** or **Settings › API › Connections › Agent permissions**). It works like [a custom role's](members.md#limit-a-role-to-some-documents-fields-or-languages) and hides nothing. **Only own documents** is not offered for a project token, because it belongs to nobody.
 - **Rate limits and approvals** for agent tokens: [Agent policies, AI actions and Tasks](../ai-agents.md#rate-limits-and-type-scopes).
-- **Personal agent tokens** (`tsu_…`, **Account › Connections**) act as you in all or some of your projects. They only work on `/mcp` ([One agent for all your projects](../ai-agents.md#one-agent-for-all-your-projects)).
+- **Personal agent tokens** (`tsu_…`, **Account › Connections**) act as you in all or some of your projects. They only work on `/mcp` ([One agent for all your projects](../ai-agents.md#one-agent-for-all-your-projects)). They can have [a limit of their own](../ai-agents.md#limits-on-changes).
 
 ### Tokens over the API, MCP and CLI
 
@@ -54,7 +54,10 @@ A token can never do more than the person who creates it. To revoke a token, del
 
   ```bash
   npx separe-server tokens create --project <id>
+  npx separe-server tokens create --project <id> --role editor --write-locales de
   ```
+
+  The flags of a limit: [CLI: tokens](../../reference/cli/server.md#tokens).
 
 ### Organization tokens and account connections
 

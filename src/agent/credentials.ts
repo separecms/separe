@@ -1,8 +1,9 @@
 // WS-O (TES-201..203): user-level agent credentials (personal access tokens, multi-project OAuth grants), agent
 // policies of project tokens and approval requests. SQLite persistence (000_baseline.sql).
 import type { DatabaseSync } from 'node:sqlite'
-import type { AgentPolicy, Permission, TypeScope } from '../store/types.ts'
-import { typesFromJson, typesJson, TOKEN_TYPES } from '../auth/permissions.ts' // C15
+import type { AgentPolicy, Permission, TypeScope, WriteScope } from '../store/types.ts'
+import { writeScopeFromJson, writeScopeJson } from '../auth/write-scope.ts' // TES-583
+import { cappedPermissions, typesFromJson, typesJson, TOKEN_TYPES } from '../auth/permissions.ts' // C15
 import { newId, nowIso, randomSecret, sha256 } from '../lib/ids.ts'
 import { storedPolicy, isEmptyPolicy } from '../mcp/policy.ts'
 import { runDeferred } from '../store/sqlite/db.ts' // WS-X
@@ -44,6 +45,8 @@ export interface PersonalToken {
   label: string
   prefix: string
   permissions: Permission[] | null
+  /** TES-583: the permissions as they were granted. `permissions` leaves out what a write scope cannot go with (administration, the schema, automations). */
+  granted: Permission[] | null
   /** TES-446: which organizations it reaches (see CredentialScope) and its per-organization parts. */
   scope: CredentialScope
   organizations: OrganizationPart[]
@@ -56,6 +59,8 @@ export interface PersonalToken {
    * content; WS-S, TES-217 R-01). read null = everything the user reads, private content included.
    */
   types: TypeScope
+  /** TES-583: the documents, fields and languages it may change, within its user's own limits; null = no limit of its own. */
+  writeScope: WriteScope | null
   policy: AgentPolicy
   rateLimit: number | null
   createdAt: string
@@ -97,12 +102,12 @@ const resultJson = (v: unknown) => {
 const toPart = (r: Row): OrganizationPart => ({
   organizationId: r.organization_id, projects: parse(r.projects), permissions: parse(r.permissions), createdAt: r.created_at, revokedAt: r.revoked_at ?? null, revokedBy: r.revoked_by ?? null,
 })
-const toPersonal = (r: Row, parts: OrganizationPart[]): PersonalToken => ({
-  id: r.id, userId: r.user_id, kind: r.kind, label: r.label, prefix: r.token_prefix, permissions: parse(r.permissions),
+const toPersonal = (r: Row, parts: OrganizationPart[]): PersonalToken => { const granted = parse(r.permissions) as Permission[] | null, writeScope = writeScopeFromJson(r.write_scope); return {
+  id: r.id, userId: r.user_id, kind: r.kind, label: r.label, prefix: r.token_prefix, permissions: cappedPermissions(granted, writeScope), granted, writeScope,
   scope: (r.org_scope ?? 'organizations') as CredentialScope, organizations: parts, // TES-446
   datasets: parse(r.datasets), projectDatasets: parse(r.project_datasets), types: typesFromJson(r.types, TOKEN_TYPES), policy: storedPolicy(r.agent_policy),
   rateLimit: r.rate_limit ?? null, createdAt: r.created_at, expiresAt: r.expires_at ?? null, lastUsedAt: r.last_used_at ?? null,
-})
+} }
 const toApproval = (r: Row): ApprovalRequest => ({
   id: r.id, projectId: r.project_id ?? null, scope: (r.scope ?? 'project') as ApprovalScope, organizationId: r.organization_id ?? null, credential: { kind: r.credential_kind, id: r.credential_id, label: r.credential_label }, userId: r.user_id ?? null,
   tool: r.tool, args: JSON.parse(r.args), summary: r.summary, status: r.status, result: parse(r.result), decidedBy: r.decided_by ?? null,
@@ -136,17 +141,17 @@ export class CredentialStore {
   createPersonal(input: {
     userId: string; kind?: 'pat' | 'oauth'; label: string; permissions?: Permission[] | null; datasets?: string[] | null
     projectDatasets?: Record<string, string[]> | null
-    types?: TypeScope | null; policy?: AgentPolicy | null; rateLimit?: number | null; expiresAt?: string | null
+    types?: TypeScope | null; writeScope?: WriteScope | null; policy?: AgentPolicy | null; rateLimit?: number | null; expiresAt?: string | null
     /** TES-446 */ scope: CredentialScope; organizations?: PartInput[]
   }): { token: PersonalToken; secret: string } {
     const id = newId('pat')
     const kind = input.kind ?? 'pat'
     // OAuth-backed rows get an unguessable secret nobody ever sees (their access tokens are the tso_ ones).
     const secret = kind === 'pat' ? `tsu_${randomSecret(32)}` : `tsu_oauth_${randomSecret(32)}`
-    this.db.prepare(`INSERT INTO personal_tokens (id,user_id,kind,label,token_hash,token_prefix,permissions,org_scope,datasets,types,agent_policy,rate_limit,created_at,expires_at)
-      VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)`).run(id, input.userId, kind, input.label.slice(0, 120), sha256(secret), secret.slice(0, 12),
+    this.db.prepare(`INSERT INTO personal_tokens (id,user_id,kind,label,token_hash,token_prefix,permissions,org_scope,datasets,types,agent_policy,rate_limit,created_at,expires_at,write_scope)
+      VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`).run(id, input.userId, kind, input.label.slice(0, 120), sha256(secret), secret.slice(0, 12),
       json(input.permissions ?? null), input.scope, json(input.datasets?.length ? input.datasets : null), typesJson(input.types ?? TOKEN_TYPES),
-      isEmptyPolicy(input.policy) ? null : json(input.policy), input.rateLimit ?? null, nowIso(), input.expiresAt ?? null)
+      isEmptyPolicy(input.policy) ? null : json(input.policy), input.rateLimit ?? null, nowIso(), input.expiresAt ?? null, writeScopeJson(input.writeScope))
     if (input.projectDatasets) this.db.prepare('UPDATE personal_tokens SET project_datasets = ? WHERE id = ?').run(mapOrNull(input.projectDatasets), id) // WS-G (TES-206)
     this.setParts(id, input.organizations ?? []) // TES-446
     return { token: this.personal(id)!, secret }
@@ -212,14 +217,14 @@ export class CredentialStore {
     if (!last || Date.now() - Date.parse(last) > 60e3) runDeferred(this.db, 'UPDATE personal_tokens SET last_used_at = ? WHERE id = ?', nowIso(), id) // WS-X: write-behind
   }
 
-  updatePersonal(id: string, patch: Partial<Pick<PersonalToken, 'label' | 'permissions' | 'scope' | 'datasets' | 'projectDatasets' | 'types' | 'policy' | 'rateLimit' | 'expiresAt'>> & { organizations?: PartInput[] }) {
+  updatePersonal(id: string, patch: Partial<Pick<PersonalToken, 'label' | 'permissions' | 'scope' | 'datasets' | 'projectDatasets' | 'types' | 'writeScope' | 'policy' | 'rateLimit' | 'expiresAt'>> & { organizations?: PartInput[] }) {
     const cur = this.personal(id)
     if (!cur) return undefined
     const { organizations, ...rest } = patch
-    const n = { ...cur, ...rest }
-    this.db.prepare(`UPDATE personal_tokens SET label = ?, permissions = ?, org_scope = ?, datasets = ?, types = ?, agent_policy = ?, rate_limit = ?, expires_at = ? WHERE id = ?`)
+    const n = { ...cur, permissions: cur.granted, ...rest } // stored as granted, whatever the write scope leaves out now
+    this.db.prepare(`UPDATE personal_tokens SET label = ?, permissions = ?, org_scope = ?, datasets = ?, types = ?, agent_policy = ?, rate_limit = ?, expires_at = ?, write_scope = ? WHERE id = ?`)
       .run(n.label.slice(0, 120), json(n.permissions), n.scope, json(n.datasets?.length ? n.datasets : null), typesJson(n.types),
-        isEmptyPolicy(n.policy) ? null : json(n.policy), n.rateLimit ?? null, n.expiresAt ?? null, id)
+        isEmptyPolicy(n.policy) ? null : json(n.policy), n.rateLimit ?? null, n.expiresAt ?? null, writeScopeJson(n.writeScope), id)
     this.db.prepare('UPDATE personal_tokens SET project_datasets = ? WHERE id = ?').run(mapOrNull(n.projectDatasets), id) // WS-G (TES-206)
     if (organizations) this.setParts(id, organizations) // TES-446
     return this.personal(id)

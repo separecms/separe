@@ -21,7 +21,6 @@
 //     ends, and its spend counts in the parent's tree (treeSpend) and in its own agent's usage.
 import type { App } from '../../server/context.ts'
 import type { Access } from '../../auth/permissions.ts'
-import { joinWriteScopes } from '../../auth/write-scope.ts' // TES-583
 import type { Tool, ToolContext } from '../../mcp/registry.ts'
 import { ANN, registerToolProvider } from '../../mcp/registry.ts'
 import { inDatasetScope, intersectScope } from '../../auth/permissions.ts'
@@ -30,13 +29,13 @@ import { stopOf } from './turn-end.ts' // TES-932
 import { isObj } from '../../lib/json.ts'
 import { moduleEnabled } from '../../modules.ts'
 import { getAgent, listAgents, agentOfProject, type AgentProfile } from '../agents.ts'
-import { agentAccess, beyond, ownerProblem, pauseAgent } from '../custom-agents.ts'
+import { agentAccess, beyond, heldTo, ownerProblem, pauseAgent, refAccess } from '../custom-agents.ts'
 import { agentsStopped } from '../kill.ts'
 import { overBudget } from '../budget.ts'
 import { projectAiSettings } from '../access.ts'
 import { AUTONOMY_LEVELS, type Autonomy } from '../autonomy.ts'
 import { inheritTaint, stricter } from './taint.ts'
-import type { Run, StarterRef } from './store.ts'
+import type { Run, RunStore, StarterRef } from './store.ts'
 
 /** The tool's name (the runner runs it itself: the parent waits for the child). */
 export const DELEGATE_TOOL = 'delegate_to_agent'
@@ -89,11 +88,19 @@ export function capToAbove(app: App, pid: string, acc: Access, above: Pick<Run, 
     const a = r.agentId ? agentOfProject(app, pid, r.agentId) : null
     const outer = a ? agentAccess(app, a) : null
     if (!outer) return null
-    out = { ...out, perms: new Set([...out.perms].filter((p) => outer.perms.has(p))), datasets: intersectScope(out.datasets, outer.datasets),
-      extraTypes: [...(out.extraTypes ?? []), outer.types, ...(outer.userTypes ? [outer.userTypes] : []), ...(outer.extraTypes ?? [])],
-      writeScopes: joinWriteScopes(out.writeScopes, outer.writeScopes) } // TES-583
+    out = { ...heldTo(out, outer), perms: new Set([...out.perms].filter((p) => outer.perms.has(p))), datasets: intersectScope(out.datasets, outer.datasets),
+      extraTypes: [...(out.extraTypes ?? []), outer.types, ...(outer.userTypes ? [outer.userTypes] : []), ...(outer.extraTypes ?? [])] }
   }
   return out
+}
+
+/** TES-583: the write scopes a run's changes are held to: its agent's, of the agents above it and of whoever started it. null: someone in the chain is gone. */
+export function runWriteScopes(app: App, runs: RunStore, run: Run): Access['writeScopes'] | null {
+  const agent = run.agentId ? agentOfProject(app, run.projectId, run.agentId) : null
+  const own = agent ? agentAccess(app, agent) : null
+  const capped = own && capToAbove(app, run.projectId, own, run.parentRunId ? ancestorsOf(runs, run) : [])
+  const starter = run.starterAs ? refAccess(app, run.starterAs as StarterRef, run.projectId) : null
+  return capped && starter ? heldTo(capped, starter).writeScopes : null
 }
 
 /** The agents a run of `self` may hand work to now: the project's enabled custom agents, not itself. */
@@ -103,7 +110,7 @@ export function delegateTargets(app: App, projectId: string, self: Pick<AgentPro
 
 export interface DelegateArgs { agent: string; task: string; input?: unknown; dataset?: string; budgetUsd?: number }
 export interface DelegationHost {
-  runs: import('./store.ts').RunStore
+  runs: RunStore
   /** Checks the agent's runs per day and period budget, then creates the run, in one transaction (the runner's). */
   reserveAndCreate(agent: AgentProfile, reserve: number, create: () => Run): Run
   kick(): void
@@ -169,8 +176,9 @@ export function startChild(app: App, host: DelegationHost, o: {
   // Never more rights than the parent's run and the person (or credential) it works for: the child works capped to the
   // agents above it (a higher role works as the lower one), and that must stay within the starter's.
   const chainAbove = [parent, ...ancestorsOf(runs, parent)]
-  const capped = capToAbove(app, pid, childAcc, chainAbove)
-  if (!capped) throw new SepareError(409, 'ai_agent_credential_missing', 'An agent above this run has no credential', { hint: 'A project admin saves that agent again' })
+  const above = capToAbove(app, pid, childAcc, chainAbove)
+  if (!above) throw new SepareError(409, 'ai_agent_credential_missing', 'An agent above this run has no credential', { hint: 'A project admin saves that agent again' })
+  const capped = heldTo(above, o.starterAccess) // the starter's write scopes hold every run below theirs
   const narrowed = beyond(app, pid, childAcc, capped)
   const overStarter = beyond(app, pid, capped, o.starterAccess)
   if (overStarter.length) {
