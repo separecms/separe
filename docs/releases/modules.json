@@ -1,8 +1,8 @@
 {
   "format": 1,
   "kind": "modules",
-  "version": "0.300.0",
-  "date": "2026-12-24",
+  "version": "0.301.0",
+  "date": "2026-12-25",
   "categories": [
     {
       "id": "ai",
@@ -54,6 +54,29 @@
         "url": "https://separe.dev/docs/guides/ai"
       },
       "changelog": [
+        {
+          "version": "0.301.0",
+          "date": "2026-12-25",
+          "notes": "docs/releases/0.301.0.md",
+          "entries": [
+            {
+              "kind": "Fixed",
+              "text": "A server admin can run the assistant's waiting calls in a project that is not allowed to use the server's models, where they could already talk to it."
+            },
+            {
+              "kind": "Added",
+              "text": "**Craft.** A place where you build with AI: say what you need, and it plans, proposes the content types, the content and the settings, and checks the result. A module, off by default. Any agent can work the same way with the skill `separe-craft`."
+            },
+            {
+              "kind": "Added",
+              "text": "**Speak to the assistant.** The server turns a recording into text for the message box. It is never stored."
+            },
+            {
+              "kind": "Breaking",
+              "text": "A custom agent with the slug `craft` gets a new slug, because Craft's own agent has the name."
+            }
+          ]
+        },
         {
           "version": "0.250.0",
           "date": "2026-12-23",
@@ -177,6 +200,59 @@
             {
               "kind": "Changed",
               "text": "Separe makes the dry run itself before it asks, and its result is on the card: you decide once."
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "craft",
+      "title": "Craft",
+      "summary": "Build the content model, content and settings in a conversation with AI",
+      "description": "Craft, a full screen for building with AI, in a project and outside projects. You say what you want to have; Craft looks at what is there, asks what it cannot know, makes a plan you see step by step, and proposes content types, content and settings that you apply. It is the assistant with more room: the same access, budget, AI log, Ask and Do it, and the same changes that always wait for a person. The assistant's conversations open in Craft. Its built-in agent (Settings › AI › Agents) has its own switch. Needs the AI module.",
+      "whenOff": "The assistant's panel, AI actions and agents that connect over MCP keep working, and so does speaking to the assistant: they are part of the AI module. The Craft screen and its agent are hidden, its conversations are kept but not listed, and requests for Craft answer 404 module_disabled. What was built with it is ordinary content, schema and settings and stays.",
+      "offSummary": "The Craft screen is hidden and its conversations are not listed. They are kept, and turning it on again brings everything back.",
+      "category": "ai",
+      "requires": [
+        "ai"
+      ],
+      "defaultOn": false,
+      "instanceOnly": false,
+      "manage": null,
+      "docs": {
+        "page": "guides/craft",
+        "path": "docs/guides/craft.md",
+        "url": "https://separe.dev/docs/guides/craft"
+      },
+      "changelog": [
+        {
+          "version": "0.301.0",
+          "date": "2026-12-25",
+          "notes": "docs/releases/0.301.0.md",
+          "entries": [
+            {
+              "kind": "Added",
+              "text": "**Craft in the Studio.** A full screen for building with AI: your conversations, the plan step by step, every change with its state, and **Apply all** for the ones that wait."
+            },
+            {
+              "kind": "Added",
+              "text": "**A microphone in the message box** of Craft and of the assistant's window. Your words land in the text for you to read and send."
+            },
+            {
+              "kind": "Fixed",
+              "text": "A server admin can run the assistant's waiting calls in a project that is not allowed to use the server's models, where they could already talk to it."
+            },
+            {
+              "kind": "Added",
+              "text": "**Craft.** A place where you build with AI: say what you need, and it plans, proposes the content types, the content and the settings, and checks the result. A module, off by default. Any agent can work the same way with the skill `separe-craft`."
+            },
+            {
+              "kind": "Added",
+              "text": "**Speak to the assistant.** The server turns a recording into text for the message box. It is never stored."
+            },
+            {
+              "kind": "Breaking",
+              "text": "A custom agent with the slug `craft` gets a new slug, because Craft's own agent has the name."
             }
           ]
         }

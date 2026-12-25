@@ -6,6 +6,11 @@ Until plugins got their own versions, changes shipped with Separe releases witho
 
 ## [Unreleased]
 
+## [2.10.1] - 2026-12-25
+
+### Fixed
+- **Private datasets.** The hint of `ai_private_media` and the disabled edit actions name the screen that has the switch: Settings › AI › Advanced.
+
 ## [2.10.0] - 2026-12-23
 
 ### Changed

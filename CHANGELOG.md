@@ -4,6 +4,42 @@ All notable changes to Separe, a few lines per release for the people who use it
 
 ## [Unreleased]
 
+## [0.301.0] - 2026-12-25
+
+### Breaking
+- A custom agent with the slug `craft` gets a new slug, because Craft's own agent has the name.
+- `markdownRewrite` handles `/page.md` addresses only; add `seo.negotiateMarkdown` to `proxy.ts`.
+
+### Added
+- **Craft in the Studio.** A full screen for building with AI: your conversations, the plan step by step, every change with its state, and **Apply all** for the ones that wait.
+- **A microphone in the message box** of Craft and of the assistant's window. Your words land in the text for you to read and send.
+- **Craft.** A place where you build with AI: say what you need, and it plans, proposes the content types, the content and the settings, and checks the result. A module, off by default. Any agent can work the same way with the skill `separe-craft`.
+- **Speak to the assistant.** The server turns a recording into text for the message box. It is never stored.
+- **Markdown at the page's own URL** for agents that send `Accept: text/markdown`, and a link to it in the page's head.
+
+### Changed
+- Faster on large projects: organization usage and uploads with a storage quota, the calendar, translations, a document's history, the Getting started checklist and the Inbox of many open Studios.
+- The content list, the editor, notes and the Inbox no longer load the chart library, about 450 kB less code on the first visit.
+- **The selection bar of the media library fits one row.** Less used actions are in its **⋯** menu.
+- The unit tests on Postgres write nothing to the disk: each test file gets a copy of one migrated database, dropped when it ends.
+
+### Fixed
+- **Single sign-on.** Saved views, pins and saved filters work in the organization a session belongs to.
+- **Reads that send a body.** Rows of views, search, comment counts and integrity checks work in "See as", in archived projects and for tokens with an agent policy.
+- **Terms field.** A failed load is shown as an error and never leads to a duplicate term.
+- A server admin can run the assistant's waiting calls in a project that is not allowed to use the server's models, where they could already talk to it.
+- **Analytics alerts are sent once** when several servers share the analytics database, also when one stops in the middle of sending.
+- The file picker of a link and of a database cover says that files without a lock are public when the document or type is private.
+
+### Security
+- **Markdown pages, llms.txt, JSON-LD and page metadata** never hold private fields or private authors, also when the website's token reads them.
+
+### Plugins
+- **AI Assets** (`ai-assets`) 2.10.0 → 2.10.1 ([changelog](https://github.com/separecms/separe/blob/v0.301.0/plugins/ai-assets/CHANGELOG.md))
+- **SEO** (`seo`) 3.33.0 → 3.34.0 ([changelog](https://github.com/separecms/separe/blob/v0.301.0/plugins/seo/CHANGELOG.md))
+
+[Detailed notes for 0.301.0](docs/releases/0.301.0.md)
+
 ## [0.300.0] - 2026-12-24
 
 ### Breaking

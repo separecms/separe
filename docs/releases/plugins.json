@@ -1,14 +1,14 @@
 {
   "format": 1,
   "kind": "plugins",
-  "version": "0.300.0",
-  "date": "2026-12-24",
+  "version": "0.301.0",
+  "date": "2026-12-25",
   "plugins": [
     {
       "name": "ai-assets",
       "title": "AI Assets",
       "description": "Generate images from a prompt and edit them (variations, background removal, a larger canvas), from the Studio and for agents over MCP.",
-      "version": "2.10.0",
+      "version": "2.10.1",
       "icon": "./icon.svg",
       "iconUrl": "data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHdpZHRoPSIyNCIgaGVpZ2h0PSIyNCIgdmlld0JveD0iMCAwIDI0IDI0IiBmaWxsPSJub25lIiBzdHJva2U9ImN1cnJlbnRDb2xvciIgc3Ryb2tlLXdpZHRoPSIyIiBzdHJva2UtbGluZWNhcD0icm91bmQiIHN0cm9rZS1saW5lam9pbj0icm91bmQiPgogIDxwYXRoIGQ9Ik0yMSAxMnY3YTIgMiAwIDAgMS0yIDJINWEyIDIgMCAwIDEtMi0yVjVhMiAyIDAgMCAxIDItMmg3Ii8+CiAgPHBhdGggZD0ibTIxIDE2LTMuNi0zLjZhMiAyIDAgMCAwLTIuOCAwTDYgMjEiLz4KICA8Y2lyY2xlIGN4PSI4LjUiIGN5PSI5LjUiIHI9IjEuNSIvPgogIDxwYXRoIGQ9Ik0xOCAyLjVRMTggNiAyMS41IDZRMTggNiAxOCA5LjVRMTggNiAxNC41IDZRMTggNiAxOCAyLjVaIi8+Cjwvc3ZnPg==",
       "category": "ai",
@@ -215,6 +215,11 @@
       "source": "plugins/ai-assets",
       "readme": true,
       "changelog": [
+        {
+          "version": "2.10.1",
+          "date": "2026-12-25",
+          "markdown": "### Fixed\n- **Private datasets.** The hint of `ai_private_media` and the disabled edit actions name the screen that has the switch: Settings › AI › Advanced."
+        },
         {
           "version": "2.10.0",
           "date": "2026-12-23",
@@ -481,7 +486,7 @@
       "name": "seo",
       "title": "SEO",
       "description": "Search, AI visibility and share images for websites: meta fields and content analysis, sitemap and robots.txt, llms.txt and Markdown pages for AI assistants, structured data, and generated share cards.",
-      "version": "3.33.0",
+      "version": "3.34.0",
       "icon": "./icon.svg",
       "iconUrl": "data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHdpZHRoPSIyNCIgaGVpZ2h0PSIyNCIgdmlld0JveD0iMCAwIDI0IDI0IiBmaWxsPSJub25lIiBzdHJva2U9ImN1cnJlbnRDb2xvciIgc3Ryb2tlLXdpZHRoPSIyIiBzdHJva2UtbGluZWNhcD0icm91bmQiIHN0cm9rZS1saW5lam9pbj0icm91bmQiPgogIDxjaXJjbGUgY3g9IjEwLjUiIGN5PSIxMC41IiByPSI3LjUiLz4KICA8cGF0aCBkPSJtMjEgMjEtNS4yLTUuMiIvPgogIDxwYXRoIGQ9Ik03LjUgMTMuNXYtMSIvPgogIDxwYXRoIGQ9Ik0xMC41IDEzLjV2LTMiLz4KICA8cGF0aCBkPSJNMTMuNSAxMy41di01Ii8+Cjwvc3ZnPg==",
       "category": "seo",
@@ -954,6 +959,11 @@
       "source": "plugins/seo",
       "readme": true,
       "changelog": [
+        {
+          "version": "3.34.0",
+          "date": "2026-12-25",
+          "markdown": "### Added\n- **Markdown at the page's own URL.** `seo.negotiateMarkdown(request)` (`separe/next/seo`) answers clients that prefer `text/markdown` to HTML, such as coding agents. A page without Markdown answers with its HTML.\n- **`<link rel=\"alternate\" type=\"text/markdown\">`** in the metadata of a page that has a Markdown version (`alternates.markdown` in `GET /plugins/seo/:projectId/meta`).\n\n### Changed\n- `markdownRewrite` handles `/page.md` addresses only. `Accept: text/markdown` is `seo.negotiateMarkdown`.\n- Markdown of a paid article (`isAccessibleForFree` off) has the title, the summary and the byline only.\n\n### Fixed\n- Switches and numbers of a document are no body text in its Markdown.\n- The Markdown of a translation asked for by its id names the URL of its own language.\n\n### Security\n- **Private fields and private authors** stay out of Markdown pages, `llms.txt`, `llms-full.txt`, JSON-LD and page metadata, also when the website reads with a token that sees them."
+        },
         {
           "version": "3.33.0",
           "date": "2026-12-24",

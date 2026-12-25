@@ -1,6 +1,6 @@
 {
   "name": "separe-plugin-ai-assets",
-  "version": "2.10.0",
+  "version": "2.10.1",
   "description": "AI image generation and editing for Separe.",
   "type": "module",
   "private": true,
