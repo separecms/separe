@@ -172,6 +172,17 @@ describe('building blocks', () => {
       assert.equal(e.code, code, stderr)
       if (code !== 'target_error') assert.ok(e.hint, code)
     }
+    // An address in stderr loses its user name and password, in named errors and in the general one.
+    for (const [stderr, code] of [
+      ['Failed to copyto: Put "https://backup:s3cret@dav.example.test/separe/a.tar": 401 Unauthorized', 'target_auth_failed'],
+      ['Failed to create file system for "x:": parse "https://backup:s3@cret@dav.example.test": odd', 'target_error'],
+    ]) {
+      const e = rcloneFailure('rclone', 'copyto', stderr)
+      assert.equal(e.code, code)
+      const all = JSON.stringify([e.message, e.hint, e.details])
+      assert.ok(!/s3|cret|backup:/.test(all), all)
+      assert.match(e.message, /https:\/\/\*\*\*@dav\.example\.test/)
+    }
     assert.equal(remoteFolder('sftp', '~/backups/x/'), 'backups/x')
     assert.equal(remoteFolder('sftp', '/srv/backups'), '/srv/backups')
     assert.equal(remoteFolder('ftp', '/backups'), 'backups')

@@ -11,12 +11,20 @@ import type { SentLocation } from './assistant-context'
 import { useOptionalProject } from './project'
 import { helpHref } from './docs'
 import type { AssistantPause } from './assistant-errors'
+import type { CraftPlan } from './craft'
+
+/** TES-1000: which screen a conversation belongs to: the side panel, or Craft (the full screen for longer work). */
+export type AssistantSurface = 'assistant' | 'craft'
+/** TES-1000: may a person speak a message here: the server's transcription model, or why there is none. */
+export type VoiceStatus = { available: true; maxSeconds: number } | { available: false; reason: { code: string; message: string; hint?: string } }
 
 export interface AssistantStatus {
   available: boolean
   name: string
   /** TES-781: outside projects, "instance", with the person's role there (it decides the tools). */
   scope?: 'project' | 'instance'
+  surface?: AssistantSurface
+  voice?: VoiceStatus
   role?: 'instance_admin' | 'organization_admin' | 'member' | null
   model?: string
   canPropose: boolean
@@ -163,6 +171,9 @@ export interface Conversation extends Totals {
   tainted?: boolean
   /** TES-945: whether the assistant asks before each change. */
   mode?: AssistantMode
+  /** TES-1000: the screen it belongs to, and the plan Craft keeps for it. */
+  surface?: AssistantSurface
+  plan?: CraftPlan | null
 }
 export interface Message extends Totals {
   id: string; seq: number; role: 'user' | 'assistant'; content: string; steps: Step[]; proposals: Proposal[]; citations: Citation[]
@@ -185,6 +196,8 @@ export type AssistantEvent =
   | { type: 'call'; stepId: string; call: HeldCall }
   | { type: 'proposal'; proposal: Proposal }
   | { type: 'context'; context: ContextNote }
+  /** TES-1000: Craft wrote or changed its plan (the whole plan each time). */
+  | { type: 'plan'; plan: CraftPlan }
   /** TES-815: a better title after the third turn (the header and the history pick it up when the turn ends). */
   | { type: 'title'; id: string; title: string }
   | { type: 'done'; messageId: string; runId?: string; runSummary?: RunSummary | null; usage: Totals; conversation: Totals & { messageCount: number }; citations: Citation[]; model: string | null; steps: number; /** TES-770 */ tainted?: boolean }
@@ -211,6 +224,13 @@ export interface AssistantPanelState {
 export const ASSISTANT_CLOSED: AssistantPanelState = { open: false, minimized: false, maximized: false, conversationId: null, docked: false, unread: 0, running: false }
 export const assistantStore = create<AssistantPanelState>(ASSISTANT_CLOSED)
 export const assistantDocStore = create<DocContext | null>(null)
+/**
+ * TES-1000: Craft. `open` while its screen is on: the side panel, its pill and its buttons are away then, and what would
+ * open the panel (Ask, ⌘J, ⌘K) goes to Craft's composer: `draft` is text for it (`scope`: only for Craft there), `focus` counts the requests to focus it.
+ */
+export const craftStore = create<{ open: boolean; draft?: { text: string; scope?: string }; focus: number }>({ open: false, focus: 0 })
+/** Text for the next message in Craft, on this screen or on the one that opens next. Nothing is sent. */
+export const draftInCraft = (text?: string, scope?: string) => craftStore.set((s) => ({ ...s, focus: s.focus + 1, ...(text ? { draft: { text, scope } } : {}) }))
 /** 2026-12-10: the editor bottom bars on screen (desk panes can show several). A docked assistant sits in the last one;
  *  the floating pill never covers any of them. */
 export const assistantDockStore = create<HTMLElement[]>([])
@@ -220,7 +240,7 @@ export const chatInView = (s: AssistantPanelState) => s.open && !s.minimized
 export interface AssistantRunRef { kind: 'agent' | 'automation'; id: string; label: string }
 /** Open the chat; with `run` (TES-770, "Continue in chat") a new conversation about that run starts. */
 export const openAssistant = (o: { draft?: string; conversationId?: string | null; run?: AssistantRunRef } = {}) =>
-  assistantStore.set((s) => ({ ...s, open: true, minimized: false, docked: false, ...(o.draft !== undefined ? { draft: o.draft } : {}), ...(o.conversationId !== undefined ? { conversationId: o.conversationId } : {}),
+  craftStore.get().open ? draftInCraft(o.draft) : assistantStore.set((s) => ({ ...s, open: true, minimized: false, docked: false, ...(o.draft !== undefined ? { draft: o.draft } : {}), ...(o.conversationId !== undefined ? { conversationId: o.conversationId } : {}),
     ...(o.run ? { run: o.run, conversationId: null } : {}) }))
 /** The accessible name of a button that opens the chat: "Ask Ada, 2 unread replies". */
 export const assistantLabel = (label: string, unread: number, running = false) =>
@@ -239,7 +259,7 @@ const base = (s: AssistantScope) => (s.kind === 'project' ? `/p/${encodeURICompo
 /** Where a turn goes: the project's dataset, or the instance route. */
 const turnPath = (s: AssistantScope) => (s.kind === 'project' ? `${base(s)}/${encodeURIComponent(s.ds)}` : base(s))
 export const assistantKeys = {
-  status: (id: string, ds: string) => ['assistant-status', id, ds] as const,
+  status: (id: string, ds: string, surface: AssistantSurface = 'assistant') => ['assistant-status', id, ds, surface] as const,
   list: (id: string) => ['assistant-conversations', id] as const,
   one: (id: string, convId: string) => ['assistant-conversation', id, convId] as const,
 }
@@ -257,22 +277,26 @@ export function useAssistantScope(): AssistantScope {
  */
 export const assistantShown = (st: AssistantStatus | undefined): st is AssistantStatus => !!st && (st.available || !!st.paused)
 
-export function useAssistantStatus(scope: AssistantScope, enabled = true) {
+export function useAssistantStatus(scope: AssistantScope, enabled = true, surface: AssistantSurface = 'assistant') {
   const aiOn = useOptionalProject()?.moduleOn('ai') ?? true // 0.54: no assistant (and no request) while the AI module is off
   const on = scope.kind === 'instance' || aiOn // outside projects the server says whether the module is on
   const ds = scope.kind === 'project' ? scope.ds : ''
-  const q = useQuery({ queryKey: assistantKeys.status(scopeId(scope), ds), queryFn: () => api<AssistantStatus>(`${base(scope)}/status`, scope.kind === 'project' ? { query: { dataset: ds } } : {}),
+  const q = useQuery({ queryKey: assistantKeys.status(scopeId(scope), ds, surface), queryFn: () => api<AssistantStatus>(`${base(scope)}/status`, { query: { ...(scope.kind === 'project' ? { dataset: ds } : {}), ...(surface === 'craft' ? { surface } : {}) } }),
     staleTime: 60_000, retry: false, enabled: enabled && on,
     refetchInterval: (r) => (r.state.data?.paused ? 60_000 : false) }) // a raised budget or a new period brings the composer back
   return on ? q : { ...q, data: undefined } // a status cached before the module went off must not show the assistant
 }
 
-export const assistantApi = (scope: AssistantScope) => ({
+export const assistantApi = (scope: AssistantScope, surface: AssistantSurface = 'assistant') => ({
   /** TES-770: q searches the titles and the messages of your conversations here. */
-  conversations: (q = '') => api<{ conversations: Conversation[]; total: number }>(`${base(scope)}/conversations`, { query: { pageSize: 100, ...(q.trim() ? { q: q.trim() } : {}) } }),
+  conversations: (q = '') => api<{ conversations: Conversation[]; total: number }>(`${base(scope)}/conversations`, { query: { pageSize: 100, ...(surface === 'craft' ? { surface } : {}), ...(q.trim() ? { q: q.trim() } : {}) } }),
   conversation: (id: string) => api<{ conversation: Conversation; readOnly: boolean; messages: Message[] }>(`${base(scope)}/conversations/${encodeURIComponent(id)}`),
   rename: (id: string, title: string) => api(`${base(scope)}/conversations/${encodeURIComponent(id)}`, { method: 'PATCH', body: { title } }),
   setMode: (id: string, mode: AssistantMode) => api(`${base(scope)}/conversations/${encodeURIComponent(id)}`, { method: 'PATCH', body: { mode } }),
+  /** TES-1000: "Open in Craft": your conversation moves there, with everything in it (one way). */
+  moveToCraft: (id: string) => api(`${base(scope)}/conversations/${encodeURIComponent(id)}`, { method: 'PATCH', body: { surface: 'craft' } }),
+  /** TES-1000: a recording as text, for the composer. The server does not keep the recording. */
+  transcribe: (audio: Blob, signal?: AbortSignal) => transcribeAudio(`${turnPath(scope)}/transcribe`, audio, signal),
   remove: (id: string) => api(`${base(scope)}/conversations/${encodeURIComponent(id)}`, { method: 'DELETE' }),
   /** TES-456: send a schema change you cannot apply to Tasks, for people with schema:write. */
   request: (ds: string, conversationId: string, proposalId: string) =>
@@ -297,18 +321,26 @@ export const assistantApi = (scope: AssistantScope) => ({
   attachmentUrl: (id: string) => `${turnPath(scope)}/attachments/${encodeURIComponent(id)}`,
 })
 
-async function uploadAttachment(path: string, file: File, signal?: AbortSignal): Promise<Attachment> {
-  const url = `${path}?filename=${encodeURIComponent(file.name || 'pasted')}`
-  const res = await fetch(url, { method: 'POST', credentials: 'same-origin', signal, body: file,
-    headers: { ...studioHeaders(url, 'studio.assistant.attach'), 'content-type': 'application/octet-stream', ...(getCsrf() ? { 'x-csrf-token': getCsrf() } : {}) } })
+/** A file or a form to the assistant; `source` names the action in the request's headers. */
+async function postBody<T>(url: string, source: string, body: BodyInit, headers: Record<string, string>, signal?: AbortSignal): Promise<T> {
+  const res = await fetch(url, { method: 'POST', credentials: 'same-origin', signal, body, headers: { ...studioHeaders(url, source), ...headers, ...(getCsrf() ? { 'x-csrf-token': getCsrf() } : {}) } })
   let data: any = null
   try { data = await res.json() } catch { /* not JSON */ }
   if (!res.ok) throw new ApiError(res.status, data?.error ?? { message: res.statusText })
-  return data.attachment as Attachment
+  return data as T
+}
+const uploadAttachment = async (path: string, file: File, signal?: AbortSignal) =>
+  (await postBody<{ attachment: Attachment }>(`${path}?filename=${encodeURIComponent(file.name || 'pasted')}`, 'studio.assistant.attach', file, { 'content-type': 'application/octet-stream' }, signal)).attachment
+/** What a recording is called: the server reads its kind from the bytes, some models from the name. */
+const audioName = (type: string) => `voice.${/mp4|m4a/.test(type) ? 'm4a' : /ogg/.test(type) ? 'ogg' : /wav/.test(type) ? 'wav' : 'webm'}`
+function transcribeAudio(path: string, audio: Blob, signal?: AbortSignal) {
+  const form = new FormData()
+  form.append('file', audio, audioName(audio.type))
+  return postBody<{ text: string; language: string | null; seconds: number | null }>(path, 'studio.assistant.transcribe', form, {}, signal)
 }
 
 /** Sends one message and calls `onEvent` for each streamed event. Resolves when the stream ends. */
-export async function streamTurn(scope: AssistantScope, body: { message: string; conversationId?: string | null; documentId?: string | null; /** TES-776: where the person is; TES-770: only the context chips that are left */ location?: SentLocation; /** 2026-11-24: continue after this decided call; TES-945: or this applied schema change */ continueAfter?: string; /** TES-945 */ mode?: AssistantMode; /** TES-777: answer as this persona from this message on */ persona?: string; /** TES-770: uploaded attachment ids */ attachments?: string[]; /** TES-770: the run this message is about */ run?: { kind: 'agent' | 'automation'; id: string } }, onEvent: (e: AssistantEvent) => void, signal?: AbortSignal): Promise<void> {
+export async function streamTurn(scope: AssistantScope, body: { message: string; conversationId?: string | null; documentId?: string | null; /** TES-776: where the person is; TES-770: only the context chips that are left */ location?: SentLocation; /** 2026-11-24: continue after this decided call; TES-945: or this applied schema change */ continueAfter?: string; /** TES-945 */ mode?: AssistantMode; /** TES-777: answer as this persona from this message on */ persona?: string; /** TES-770: uploaded attachment ids */ attachments?: string[]; /** TES-770: the run this message is about */ run?: { kind: 'agent' | 'automation'; id: string }; /** TES-1000 */ surface?: 'craft' }, onEvent: (e: AssistantEvent) => void, signal?: AbortSignal): Promise<void> {
   const path = turnPath(scope)
   let res: Response
   try {

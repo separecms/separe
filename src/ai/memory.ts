@@ -332,8 +332,8 @@ export function accountAiData(app: App, p: Extract<Principal, { kind: 'user' }>)
   const feedback = (stmt(db, 'SELECT project_id, target, rating, comment, created_at, updated_at FROM ai_feedback WHERE user_id = ? ORDER BY created_at').all(userId) as Record<string, unknown>[])
     .filter((r) => inside(r.project_id))
     .map((r) => ({ projectId: r.project_id, target: r.target, rating: r.rating, comment: r.comment ?? null, createdAt: r.created_at, updatedAt: r.updated_at }))
-  const threads = (stmt(db, 'SELECT id, project_id, dataset, title, created_at, updated_at FROM ai_threads WHERE user_id = ? ORDER BY created_at').all(userId) as Record<string, unknown>[]).filter((t) => inside(t.project_id)).map((t) => ({
-    id: t.id, projectId: t.project_id, dataset: t.dataset, title: t.title, createdAt: t.created_at, updatedAt: t.updated_at,
+  const threads = (stmt(db, 'SELECT id, project_id, dataset, title, surface, plan, created_at, updated_at FROM ai_threads WHERE user_id = ? ORDER BY created_at').all(userId) as Record<string, unknown>[]).filter((t) => inside(t.project_id)).map((t) => ({
+    id: t.id, projectId: t.project_id, dataset: t.dataset, title: t.title, surface: t.surface, ...(t.plan ? { plan: parseJsonColumn(t.plan, null) } : {}), createdAt: t.created_at, updatedAt: t.updated_at,
     // TES-776: where the person asked each question, when the Studio sent it.
     messages: (stmt(db, 'SELECT role, content, location, created_at FROM ai_messages WHERE conversation_id = ? ORDER BY seq').all(String(t.id)) as Record<string, unknown>[])
       .map((m) => ({ role: m.role, content: m.content, ...(m.location ? { location: parseJsonColumn(m.location, null) } : {}), createdAt: m.created_at })),

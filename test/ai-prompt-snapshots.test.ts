@@ -15,6 +15,7 @@ import { translation } from '../src/i18n/translation/index.ts'
 import type { ChatEvent, ChatRequest, LlmProvider, LlmRequest } from '../src/ai/provider.ts'
 import { automations } from '../src/automations/service.ts'
 import { guidance, systemOf } from './ai-prompt-fixtures.ts'
+import { setInstanceModules } from '../src/modules.ts'
 
 const DIR = resolve(import.meta.dirname, 'snapshots', 'ai-prompts')
 const UPDATE = process.env.UPDATE_SNAPSHOTS === '1'
@@ -114,6 +115,18 @@ test('assistant: the system prompt of a conversation that says Do it (TES-945)',
   const r = await call('POST', `/p/${pid}/v1/ai/assistant/production`, { body: { message: 'Add a taxonomy.', mode: 'do' } })
   assert.equal(r.status, 200, r.text)
   snapshot('assistant-do-it', `--- system\n${systemOf(fake.chats.at(-1)!)}`)
+})
+
+test('craft: the system prompt in a project and outside projects, and the plan tool (TES-1000)', async () => {
+  setInstanceModules(app, { craft: true })
+  const r = await call('POST', `/p/${pid}/v1/ai/assistant/production`, { body: { message: 'We need a blog.', surface: 'craft' } })
+  assert.equal(r.status, 200, r.text)
+  const req = fake.chats.at(-1)!
+  snapshot('craft', [`--- system\n${systemOf(req)}`, `--- set_craft_plan\n${JSON.stringify(req.tools?.find((t) => t.name === 'set_craft_plan'), null, 1)}`].join('\n'))
+  const out = await call('POST', '/v1/ai/assistant', { body: { message: 'We need a new project.', surface: 'craft' } })
+  assert.equal(out.status, 200, out.text)
+  // The guide is the same text in both: only what comes before it is stored twice.
+  snapshot('craft-instance', `--- system\n${systemOf(fake.chats.at(-1)!).split('# How to build in Separe')[0]}`)
 })
 
 test('action: a built-in AI action (generate one field)', async () => {

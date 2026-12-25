@@ -18,6 +18,7 @@ import { useForm, issuesUnder, type WidgetProps } from '@/fields/context'
 import { IssueList } from '@/fields/Field'
 import { indexTree, invalidateTerms, termLabel, useTermTree, type TermNode } from './api'
 import { toastError } from '@/lib/toast'
+import { ErrorState } from '@/components/app/StateScreen'
 
 type Ref = { _type: 'reference'; _ref: string; _key?: string; _weak?: boolean }
 
@@ -28,7 +29,7 @@ export function TermsInput({ field, value, onChange, id, readOnly, path }: Widge
   const multiple = field.type === 'array'
   const taxonomy: string = field.taxonomy
   const leafOnly = !!(field.leafOnly ?? field.of?.[0]?.leafOnly)
-  const allowCreate = !!field.allowCreate
+  const canCreate = !!field.allowCreate && !readOnly && !!project?.can('content:write') && project.canCreateType(taxonomy)
   const max = typeof field.max === 'number' ? field.max : undefined
   const isParentField = f.typeDef?.name === taxonomy && field.name === 'parent'
   const taxType = f.schema.types.find((t) => t.name === taxonomy)
@@ -96,11 +97,15 @@ export function TermsInput({ field, value, onChange, id, readOnly, path }: Widge
     : options.filter((t) => `${termLabel(t, f.locale)} ${t.code ?? ''} ${t.slug ?? ''} ${idx.crumbs(t.id, f.locale).join(' ')}`.toLowerCase().includes(q))
   // Inline create checks names against every term the client knows (partial trees: loaded levels and search results).
   const pool = partial ? [...treeQ.byId.values()].filter((t) => !t.mergedInto && !excluded.has(t.id)) : options
+  const error = treeQ.error ?? treeQ.searchError
+  const searching = treeQ.searching || (partial && !!q && q !== debounced.trim().toLowerCase())
+  // Whether a name is taken is known only with the terms (of a large taxonomy: the server's answer) at hand.
+  const loaded = !!treeQ.data && !error && !searching
   const visible = q ? matches : options.filter((t) => t.path.every((a) => isOpen(a)))
 
   // Inline create: "Parent / Child" creates Child under an existing Parent.
   const createPlan = useMemo(() => {
-    if (!allowCreate || !q) return null
+    if (!canCreate || !loaded || !q) return null
     const parts = search.split('/').map((s) => s.trim()).filter(Boolean)
     const title = parts.pop() ?? ''
     if (!title) return null
@@ -113,7 +118,7 @@ export function TermsInput({ field, value, onChange, id, readOnly, path }: Widge
     }
     const exists = pool.some((t) => termLabel(t, f.locale).toLowerCase() === title.toLowerCase() && (t.parent ?? null) === (parent?.id ?? null))
     return exists ? null : { title, parent }
-  }, [allowCreate, q, search, pool, idx, f.locale])
+  }, [canCreate, loaded, q, search, pool, idx, f.locale])
 
   const create = async () => {
     if (!createPlan) return
@@ -150,7 +155,7 @@ export function TermsInput({ field, value, onChange, id, readOnly, path }: Widge
   const chip = (r: Ref) => {
     const t = idx.byId.get(r._ref) ?? treeQ.byId.get(r._ref)
     const crumbs = t ? idx.crumbs(t.id, f.locale) : []
-    const missing = !t && !treeQ.isLoading && !treeQ.lookingUp
+    const missing = !t && !treeQ.isLoading && !treeQ.lookingUp && !!treeQ.data
     return (
       <span key={r._key ?? r._ref} className={cn('inline-flex h-7 max-w-full min-w-0 items-center gap-1 rounded-md border bg-background pr-1 pl-2 text-sm shadow-xs',
         missing && 'border-destructive/50 bg-destructive/5 text-destructive')}>
@@ -228,10 +233,11 @@ export function TermsInput({ field, value, onChange, id, readOnly, path }: Widge
         </PopoverAnchor>
         <PopoverContent className="w-(--radix-popover-trigger-width) min-w-80 p-0" align="start">
           <Command shouldFilter={false} loop onKeyDown={onKeyDown}>
-            <CommandInput value={search} onValueChange={setSearch} placeholder={treeQ.data?.taxonomy.hierarchical && allowCreate ? `Search or create (Parent / New)…` : `Search ${labels}…`} />
+            <CommandInput value={search} onValueChange={setSearch} placeholder={treeQ.data?.taxonomy.hierarchical && canCreate ? `Search or create (Parent / New)…` : `Search ${labels}…`} />
             <CommandList ref={listRef} className="max-h-80">
               {treeQ.isLoading ? <div className="flex justify-center p-4"><Loader2 className="size-4 animate-spin text-muted-foreground" /></div>
-                : !createPlan && <CommandEmpty>{treeQ.searching ? 'Searching…' : terms.length ? 'No matching terms.' : `No ${labels} yet.`}</CommandEmpty>}
+                : error ? <ErrorState size="compact" framed={false} className="p-3" title={`Could not load the ${labels}`} error={error} onRetry={() => treeQ.refetch()} />
+                : !createPlan && <CommandEmpty>{searching ? 'Searching…' : terms.length ? 'No matching terms.' : `No ${labels} yet.`}</CommandEmpty>}
               {visible.length > 0 && <CommandGroup>{visible.map((t) => row(t, !!q))}</CommandGroup>}
               {createPlan && <>
                 {visible.length > 0 && <CommandSeparator />}

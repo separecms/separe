@@ -185,6 +185,10 @@ const LIMITED: readonly [RegExp, RegExp][] = [
   [/^.*$/, /^\/mcp$/],
   // Lists that hold what the session reaches.
   [/^(GET|POST)$/, /^\/v1\/(projects|organizations|search)$/],
+  // Saved views, pins and filters name their place in `scope` (query or body), not in the path: the route itself refuses
+  // the places the session does not open (assertScopeOpen, on the one scope it then uses).
+  [/^(GET|POST)$/, /^\/v1\/views\/[^/]+$/],
+  [/^(GET|PUT|DELETE)$/, /^\/v1\/views\/[^/]+\/[^/]+$/],
   [/^GET$/, /^\/v1\/inbox\/tasks(\/[^/]+)?$/],
   [/^POST$/, /^\/v1\/inbox\/tasks\/[^/]+\/decide$/],
   [/^GET$/, /^\/v1\/calendar\/feeds$/],
@@ -220,6 +224,18 @@ export function sessionGate(app: App, p: Principal, method: string, path: string
   const m = method === 'HEAD' ? 'GET' : method
   if (m === 'OPTIONS' || LIMITED.some(([verb, re]) => verb.test(m) && re.test(path))) return
   throw ssoSessionLimited(app, reach.only)
+}
+
+/**
+ * The gate for a route that names its place in `scope` instead of the path: project:<id>, organization:<id> or instance.
+ * A limited session gets the answer of a closed address for everything outside its organization, a missing or unknown
+ * scope included. Call it with the scope the route goes on with, never with the query or the body alone.
+ */
+export function assertScopeOpen(app: App, p: Principal, scope: string | undefined): void {
+  const only = p.kind === 'user' && !p.agent ? reachOf(p.user)?.only : null
+  if (!only) return
+  const [, level, id] = /^(project|organization):(.+)$/.exec(scope ?? '') ?? []
+  if ((level === 'project' ? app.identity.orgs.ofProject(id) : id) !== only) throw ssoSessionLimited(app, only)
 }
 
 /** A refusal of the content API because of the session's limit, said as such to people of the organization; else null. */

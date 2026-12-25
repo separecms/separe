@@ -145,7 +145,31 @@ function probeMatroska(b: Buffer): MediaProbe {
   }
   walk(0, b.byteLength, 0)
   if (rawDuration !== undefined) out.duration = (rawDuration * scale) / 1e9
+  else { const last = lastBlockTime(b); if (last > 0) out.duration = (last * scale) / 1e9 }
   return out
+}
+
+/**
+ * TES-1000: the time of the last block, in timecode units: a browser's recording (MediaRecorder) has no Duration and
+ * clusters of unknown size. Segment, clusters and block groups are entered, everything else is skipped by its size.
+ */
+function lastBlockTime(b: Buffer): number {
+  const ENTER = new Set([0x18538067, 0x1f43b675, 0xa0])
+  let p = 0, cluster = 0, last = 0
+  while (p < b.byteLength) {
+    const id = vint(b, p, true); if (!id) break
+    const size = vint(b, p + id.len, false); if (!size) break
+    const body = p + id.len + size.len
+    if (ENTER.has(id.value)) { p = body; continue }
+    if (size.unknown || body + size.value > b.byteLength) break // cut off: what was read so far counts
+    if (id.value === 0xe7 && size.value >= 1 && size.value <= 6) cluster = b.readUIntBE(body, size.value)
+    else if (id.value === 0xa3 || id.value === 0xa1) {
+      const track = vint(b, body, false)
+      if (track && body + track.len + 2 <= b.byteLength) last = Math.max(last, cluster + b.readInt16BE(body + track.len))
+    }
+    p = body + size.value
+  }
+  return last
 }
 
 // ---------------------------------------------------------------- WAV

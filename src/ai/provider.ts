@@ -115,7 +115,7 @@ export function transcriptionCost(model: string, usage: { input_tokens?: unknown
 }
 
 /** The hint every "cannot transcribe" answer carries. */
-export const TRANSCRIPTION_HINT = 'Transcription needs an OpenAI or OpenAI-compatible connection with /audio/transcriptions (Whisper); Anthropic and OpenRouter cannot transcribe. An instance admin adds one in Server admin › AI and picks it under Use for › Transcription (for example OpenAI whisper-1)'
+export const TRANSCRIPTION_HINT = 'Transcription needs an OpenAI, OpenRouter or OpenAI-compatible connection with /audio/transcriptions (Whisper); Anthropic cannot transcribe. An instance admin adds one in Server admin › AI and picks it under Use for › Transcription (for example OpenAI whisper-1)'
 
 export function transcriptionUnavailable(models: { provider: string; model: string }[]): SepareError {
   return new SepareError(409, 'transcription_unavailable', 'None of the models this project uses can transcribe audio', { details: { models }, hint: TRANSCRIPTION_HINT })
@@ -430,8 +430,8 @@ interface OpenAiCompatibleOptions {
   /** 0.22: OpenAI's current models take max_completion_tokens and refuse max_tokens; other endpoints take max_tokens. */
   maxTokensParam?: 'max_tokens' | 'max_completion_tokens'
   /**
-   * TES-457: the model /audio/transcriptions is called with; null or unset: the endpoint cannot transcribe (OpenRouter,
-   * a chat-only server). Server admin › AI › Use for › Transcription names it; an OpenAI connection otherwise uses whisper-1.
+   * TES-457: the model /audio/transcriptions is called with; null or unset: the endpoint cannot transcribe (a
+   * chat-only server). Server admin › AI › Use for › Transcription names it; an OpenAI or OpenRouter connection otherwise uses whisper-1.
    */
   transcriptionModel?: string | null
   /**
@@ -462,12 +462,13 @@ export class OpenAiCompatibleProvider implements LlmProvider {
 
   /**
    * TES-457: POST /audio/transcriptions (multipart). Whisper models and most OpenAI-compatible servers answer
-   * verbose_json with timed segments; OpenAI's gpt-4o transcribe models only take json (text without segments).
+   * verbose_json with timed segments; OpenAI's gpt-4o transcribe models only take json (text without segments),
+   * and so do most of the other models OpenRouter offers. OpenRouter says what the call cost and how long the audio was.
    */
   async transcribe(req: TranscribeRequest): Promise<TranscribeResult> {
     const model = this.#o.transcriptionModel
     if (!model) throw transcriptionUnavailable([{ provider: this.name, model: this.model }])
-    const verbose = !/(^|\/)gpt-[^/]*transcribe/i.test(model)
+    const verbose = this.name === 'openrouter' ? /whisper/i.test(model) : !/(^|\/)gpt-[^/]*transcribe/i.test(model)
     const form = new FormData()
     form.set('file', new Blob([req.bytes as BlobPart], { type: req.mimeType }), req.filename)
     form.set('model', model)
@@ -485,11 +486,11 @@ export class OpenAiCompatibleProvider implements LlmProvider {
     const segments: TranscriptSegment[] = Array.isArray(json.segments) ? json.segments
       .filter((s: any) => s && typeof s.text === 'string' && Number.isFinite(Number(s.start)) && Number.isFinite(Number(s.end)))
       .map((s: any) => ({ start: Number(s.start), end: Math.max(Number(s.start), Number(s.end)), text: s.text.trim() })) : []
-    const duration = Number.isFinite(Number(json.duration)) ? Number(json.duration) : json.usage?.type === 'duration' && Number.isFinite(Number(json.usage.seconds)) ? Number(json.usage.seconds) : undefined
+    const duration = Number.isFinite(Number(json.duration)) ? Number(json.duration) : (json.usage?.type === 'duration' || typeof json.usage?.seconds === 'number') && Number.isFinite(Number(json.usage.seconds)) ? Number(json.usage.seconds) : undefined
     const usage: LlmUsage = {}
     if (typeof json.usage?.input_tokens === 'number') usage.inputTokens = json.usage.input_tokens
     if (typeof json.usage?.output_tokens === 'number') usage.outputTokens = json.usage.output_tokens
-    const cost = transcriptionCost(model, json.usage, duration ?? req.durationHint)
+    const cost = typeof json.usage?.cost === 'number' && Number.isFinite(json.usage.cost) ? json.usage.cost : transcriptionCost(model, json.usage, duration ?? req.durationHint)
     if (cost !== undefined) usage.costUsd = cost
     return { text: json.text.trim(), language: typeof json.language === 'string' ? json.language : undefined, duration, segments, model, provider: this.name, usage }
   }

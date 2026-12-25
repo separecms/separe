@@ -39,7 +39,7 @@ const HARNESS = /^(?:e2e\/(?:support\/|playwright\.config\.ts|global-(?:setup|te
 const SEED = /^(?:src\/cli\/seed(?:\.ts|\/)|test\/demo-seed)/
 const ROUTE = /^src\/server\/routes\/[^/]+\.ts$/
 const SERVER_CODE = /^(?:src|plugins|sdk)\/.*\.(?:[cm]?[jt]sx?)$/
-const ENGINE = /^(?:src\/store\/|src\/config\.ts$|test\/engines\.ts$|test\/[^/]+\.postgres\.test\.ts$|scripts\/throwaway-postgres\.mjs$)/
+const ENGINE = /^(?:src\/store\/|src\/config\.ts$|test\/engines\.ts$|test\/[^/]+\.postgres\.test\.ts$|scripts\/(?:throwaway|test)-postgres\.mjs$)/
 const DOCKER = /^(?:Dockerfile|\.dockerignore|docker-compose\.yml|package-lock\.json|admin\/package-lock\.json|plugins\/og\/package-lock\.json|admin\/vite\.config\.ts|scripts\/pack\.mjs)$/
 
 const git = (...a) => { try { return execFileSync('git', ['-C', ROOT, ...a], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'], maxBuffer: 64 << 20 }).trim() } catch { return null } }

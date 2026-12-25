@@ -174,7 +174,7 @@ export interface TranslationGroup {
   outdated: string[]
 }
 
-const CONTENT_KINDS = new Set(['edit', 'restore', 'translate'])
+const CONTENT_KINDS = ['edit', 'restore', 'translate']
 
 /**
  * Translation groups of one document type, computed over the draft-overlay view (current content).
@@ -186,17 +186,6 @@ export function translationStatus(opts: {
 }): { type: string; locales: string[]; groups: TranslationGroup[]; summary: Record<string, { source: number; upToDate: number; outdated: number; missing: number }> } {
   const { store, ds, type, settings, overlay, raw } = opts
   const locales = settings.i18n.languages.map((l) => l.id)
-  const editedCache = new Map<string, string>()
-  const editedAt = (d: Doc): string => {
-    const base = String(d._id)
-    const hit = editedCache.get(base)
-    if (hit) return hit
-    let at = String(d._updatedAt ?? '')
-    const rev = store.history(ds, base, 50).find((r) => CONTENT_KINDS.has(r.kind) && !r.deleted)
-    if (rev) at = rev.createdAt
-    editedCache.set(base, at)
-    return at
-  }
   const status = (base: string) => (raw.has(base) && raw.has(`drafts.${base}`) ? 'changed' : raw.has(base) ? 'published' : 'draft') as TranslationCell['status']
   const docs = overlay.filter((d) => d._type === type.name)
   const byId = new Map(docs.map((d) => [String(d._id), d]))
@@ -207,6 +196,10 @@ export function translationStatus(opts: {
     if (src && byId.has(src)) { let l = members.get(src); if (!l) members.set(src, (l = [])); l.push(d) }
     else roots.push(d) // sources, plus orphaned translations (shown as their own group)
   }
+  // Every cell answers when it was edited, so the documents of the answer are read together, not one query each.
+  const shown = opts.onlyGroup ? roots.filter((d) => d._id === opts.onlyGroup).flatMap((d) => [d, ...(members.get(d._id) ?? [])]) : docs
+  const edited = store.lastRevisionOf(ds, shown.map((d) => String(d._id)), CONTENT_KINDS, 50)
+  const editedAt = (d: Doc): string => edited.get(String(d._id)) ?? String(d._updatedAt ?? '')
   const cell = (d: Doc, state: TranslationState): TranslationCell => ({
     id: String(d._id), lang: String(d._lang ?? settings.i18n.defaultLanguage), state, status: status(String(d._id)), title: documentTitle(type, d, d._lang as string | undefined),
     updatedAt: String(d._updatedAt ?? ''), editedAt: editedAt(d),

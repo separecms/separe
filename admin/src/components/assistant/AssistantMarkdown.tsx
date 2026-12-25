@@ -62,7 +62,7 @@ function components(pid: string, ds: string, citations: Citation[]): Components 
 
 export const AssistantMarkdown = memo(function AssistantMarkdown({ text, pid, ds, citations }: { text: string; pid: string; ds: string; citations: Citation[] }) {
   return (
-    <div className="text-sm leading-relaxed break-words">
+    <div className="text-sm leading-relaxed break-words in-data-[chat-page]:text-[15px] in-data-[chat-page]:leading-7">
       <Markdown remarkPlugins={[remarkGfm]} urlTransform={urlTransform} components={components(pid, ds, citations)} skipHtml>{text}</Markdown>
     </div>
   )

@@ -1,6 +1,6 @@
 // Users, sessions, projects, memberships, datasets, tokens, CORS, schema versions, webhooks (SQLite).
 import { AsyncLocalStorage } from 'node:async_hooks'
-import { parseNameParts, type NameParts } from '../../identity/names.ts'
+import type { NameParts } from '../../identity/names.ts'
 import { DurableQueue, seconds } from '../../lib/queue.ts' // C16
 import type { DatabaseSync } from 'node:sqlite'
 import { env } from '../../config.ts'
@@ -8,6 +8,7 @@ import { writeScopeFromJson, writeScopeJson, type WriteScope } from '../../auth/
 import { tokenRolePermissions, roleForPermissions, typesFromJson, typesJson, TOKEN_TYPES } from '../../auth/permissions.ts' // 0.17 (WS-C); C15
 import { newId, newProjectId, randomSecret, sha256, nowIso } from '../../lib/ids.ts'
 import { tx, stmt, runDeferred } from './db.ts'
+import { toUser } from './user-row.ts'
 import { SepareError } from '../../lib/errors.ts'
 import type { ApiToken, CredentialOrigin, TypeScope, Dataset, DatasetFreeze, Permission, Project, ProjectSettings, Role, TokenRole, User, Webhook } from '../types.ts'
 import type { SchemaDefinition } from '../../schema/types.ts'
@@ -41,11 +42,6 @@ export const WEBHOOK_LEASE_MS = 5 * 60_000
 export type DeliverySort = typeof DELIVERY_SORTS[number]
 const DELIVERY_SORT_SQL: Record<DeliverySort, string> = { time: 'created_at', status: 'status', attempts: 'attempts', document: 'document_id' }
 
-const namesOf = (r: Row) => { const n = parseNameParts(r.name_parts); return n ? { names: n } : {} } // 2026-12-04: only accounts with parts
-const toUser = (r: Row): User => ({
-  id: r.id, email: r.email, name: r.name, isInstanceAdmin: !!r.is_instance_admin, status: r.status,
-  createdAt: r.created_at, lastLoginAt: r.last_login_at ?? null, emailVerifiedAt: r.email_verified_at ?? null, ...namesOf(r),
-})
 /** Stored settings; `delivery` (replaced by `cache`) may still be in older rows and is left out. */
 const storedSettings = (json: string) => { const { delivery: _old, ...s } = JSON.parse(json); return s }
 const toProject = (r: Row): Project => ({

@@ -303,7 +303,7 @@ export class SqliteContentStore implements ContentStore {
     // `rowid`: writes of the same millisecond, in the order they were made. The wrong one here is a lost revision.
     type Last = { document_id: string; rev: string; author: string; kind: string; created_at: string; agent: string | null }
     const rows: Last[] = []
-    if (ids.length === 1) rows.push(...(stmt(this.db, 'SELECT document_id, rev, author, kind, created_at, agent FROM revisions WHERE dataset_id = ? AND document_id = ? ORDER BY created_at DESC, rowid DESC LIMIT 1').all(ds.id, ids[0]) as Last[]))
+    if (ids.length === 1) rows.push(...(stmt(this.db, `SELECT document_id, rev, author, kind, created_at, agent FROM ${this.#revisionsByDocument} WHERE dataset_id = ? AND document_id = ? ORDER BY created_at DESC, rowid DESC LIMIT 1`).all(ds.id, ids[0]) as Last[]))
     else {
       // TES-509: in parts. One IN list with every id failed a commit of more than 32,766 edits on SQLite ("too many SQL variables").
       for (let i = 0; i < ids.length; i += STORE_LIMITS.coalesceIds) {
@@ -351,12 +351,19 @@ export class SqliteContentStore implements ContentStore {
     return !!this.db.prepare('SELECT 1 FROM transactions WHERE dataset_id = ? AND id = ?').get(ds.id, id)
   }
 
+  /**
+   * The revisions of one document, newest first, by their index. Without statistics (the default) SQLite otherwise reads
+   * the dataset's revisions backwards in time until it has enough of the document's, because that order needs no sort:
+   * all of them for an old document. Postgres keeps statistics and has no such clause.
+   */
+  get #revisionsByDocument(): string { return this.#pg ? 'revisions' : 'revisions INDEXED BY revisions_doc_time' }
+
   history(ds: Dataset, id: string, limit: number): RevisionMeta[] {
     // One index range per id (revisions_doc_time: dataset, document, newest first), merged. `document_id IN (?, ?)
     // ORDER BY created_at` made SQLite walk every revision of the dataset by time instead (it keeps no statistics):
     // 70 ms per call at 200,000 revisions, growing with the dataset. At the same time: the published document before its
     // draft (a publish writes both), then the later write first.
-    const one = 'SELECT rev, transaction_id, author, kind, created_at, snapshot IS NULL AS deleted, agent, document_id, rowid AS seq FROM revisions WHERE dataset_id = ? AND document_id = ? ORDER BY created_at DESC, rowid DESC LIMIT ?'
+    const one = `SELECT rev, transaction_id, author, kind, created_at, snapshot IS NULL AS deleted, agent, document_id, rowid AS seq FROM ${this.#revisionsByDocument} WHERE dataset_id = ? AND document_id = ? ORDER BY created_at DESC, rowid DESC LIMIT ?`
     const draft = `drafts.${id.replace(/^drafts\./, '')}`
     const rows = (id === draft
       ? stmt(this.db, one).all(ds.id, id, limit)
@@ -364,6 +371,28 @@ export class SqliteContentStore implements ContentStore {
         .all(ds.id, id, limit, ds.id, draft, limit, limit)) as any[]
     return rows.map((r) => ({ rev: r.rev, transactionId: r.transaction_id, author: r.author, kind: r.kind, createdAt: r.created_at, deleted: !!r.deleted, agent: r.agent ? JSON.parse(r.agent) : null,
       version: String(r.document_id).startsWith('drafts.') ? 'draft' as const : 'published' as const }))
+  }
+
+  lastRevisionOf(ds: Dataset, ids: readonly string[], kinds: readonly string[], limit: number): Map<string, string> {
+    const out = new Map<string, string>()
+    const bases = [...new Set(ids)]
+    for (let i = 0; i < bases.length; i += 500) {
+      const part = bases.slice(i, i + 500)
+      const found = new Map<string, { n: number; at: string | null }>()
+      const rows = stmt(this.db, `SELECT document_id, COUNT(*) AS n, MAX(CASE WHEN snapshot IS NOT NULL AND kind IN (${kinds.map(() => '?').join(',')}) THEN created_at END) AS at
+        FROM revisions WHERE dataset_id = ? AND ${inJson(this.db, 'document_id')} GROUP BY document_id`)
+        .all(...kinds, ds.id, JSON.stringify(part.flatMap((id) => [id, `drafts.${id}`]))) as { document_id: string; n: number; at: string | null }[]
+      for (const r of rows) {
+        const base = baseOf(r.document_id), f = found.get(base)
+        found.set(base, { n: (f?.n ?? 0) + Number(r.n), at: f?.at && (!r.at || f.at > r.at) ? f.at : r.at })
+      }
+      for (const [id, f] of found) {
+        // With more revisions than the limit, the newest of these kinds may be older than the ones that count.
+        const at = f.n <= limit ? f.at : this.history(ds, id, limit).find((r) => kinds.includes(r.kind) && !r.deleted)?.createdAt
+        if (at) out.set(id, at)
+      }
+    }
+    return out
   }
 
   writesTo(ds: Dataset, ids: readonly string[], from: string): Map<string, WriteLogEntry[]> | null {

@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-23
+updated: 2026-12-24
 ---
 
 # Error codes: agents, AI and MCP
@@ -73,6 +73,8 @@ AI actions (`POST /p/:projectId/v1/agent/action/:dataset`, the `run_agent_action
 | 404 | `document_not_found` | A run's `documents` names one that does not exist or that you cannot read (`details.id`). Nothing starts. |
 | 422 | `too_many_documents` | A run's `documents` has more than 50 ids. |
 | 422 | `conversation_empty` | `POST …/ai/actions/draft` (MCP `draft_ai_action`) with a conversation that has no messages yet. |
+| 409 | `conversation_surface` | An assistant turn names another `surface` than its conversation has, or a [Craft](../ai.md#craft) conversation should move back to the panel. |
+| 400 | `invalid_plan` | The plan Craft's model sent has a wrong shape: no title, no steps, more than 20, an id used twice or an unknown status. |
 | 400 | `invalid_run` | An assistant turn's `run` is not `{ kind: "agent" \| "automation", id }`, or it was sent to the assistant outside projects. |
 | 422 | `ai_delegation_limit` | `delegate_to_agent`: a delegation limit stops it (`details.limit`: `depth`, `children` or `tree`; `details.max`). |
 | 404 | `ai_agent_template_not_found` | No agent template with that id or slug in the organization (or the copy's template was deleted). |
@@ -129,6 +131,8 @@ AI actions (`POST /p/:projectId/v1/agent/action/:dataset`, the `run_agent_action
 | 410 | `call_expired` | Running an assistant call older than 30 minutes. It did not run; ask the assistant to make the call again. |
 | 404 | `call_not_found` | A held call that is not part of this conversation (another conversation, dataset or person). Ask the assistant again. |
 | 413 | `ai_attachment_too_large` | An assistant attachment over its limit: 5 MB for an image, 10 MB for a PDF, 200 KB for a text file (`details.maxBytes`). |
+| 415 | `unsupported_audio` | A [spoken message](../ai.md#a-spoken-message) that is not webm, ogg, mp4 (m4a), mp3 or wav, that has a picture, is empty, or whose length cannot be read. |
+| 413 | `audio_too_long` | A spoken message over 5 minutes (`details.seconds`, `details.maxSeconds`). |
 | 415 | `ai_attachment_type` | An assistant attachment that is not a PNG, JPEG, WebP or GIF image, a PDF, or UTF-8 text (plain, Markdown, CSV, JSON). The kind is read from the bytes, not the name. |
 | 404 | `ai_attachment_not_found` | An attachment id that is not yours, not in this project (or outside projects), or no longer kept (unsent uploads are removed after 24 hours). |
 | 409 | `ai_attachment_sent` | An attachment id sent with a message already. Upload the file again to send it once more. |
@@ -205,6 +209,9 @@ AI actions (`POST /p/:projectId/v1/agent/action/:dataset`, the `run_agent_action
 - **`ai_agent_exceeds_starter`**: Ask someone with that access to start the run, or narrow the agent (a lower role, fewer datasets or types).
 - **`document_not_found`**, **`too_many_documents`**: Hand the run only documents you can read, at most 50. For more, start several runs, or name a query in the task.
 - **`conversation_empty`**: Ask the assistant first, then save the conversation as an action.
+- **`conversation_surface`**: Leave `surface` out to go on with a conversation, or start a new one. `details.surface` is the one it has.
+- **`invalid_plan`**: The model reads it and sends the plan again. People do not see it.
+- **`unsupported_audio`**, **`audio_too_long`**: Record again, in shorter parts. `details.formats` lists what is read.
 - **`invalid_run`**: Send `run` as `{ "kind": "agent", "id": "<run>" }` (an AI run) or `{ "kind": "automation", "id": "<run>" }`, in a project's assistant.
 - **`ai_delegation_limit`**, **`ai_delegation_cycle`**: the agent's model reads them as the result of `delegate_to_agent` and does the task itself or reports what is left. A project admin changes `limits.maxDelegations` (0 to 3) ([Delegation](../../../guides/custom-agents.md#delegation)).
 - **`ai_budget_exceeded`** of a run: `details.scope` is `project`, `organization` (the cap of its connection), `agent` (its period budget cannot cover the run's reservation; `details.spentUsd`, `reservedUsd`, `runUsd`) or `run` (the run spent its own budget).
@@ -259,4 +266,4 @@ The OAuth endpoints (`/oauth/register`, `/oauth/authorize`, `/oauth/token`, `/oa
 | 403 | `access_denied` | Registration is disabled (`SEPARE_OAUTH_DCR=0`), the person denied consent, or the approver lacks the project or permission. |
 | 403 | `agent_policy_requires_mcp` | An HTTP API call with a login (`separe login`) whose grant has an agent policy, or a write with an API token (project or organization) that carries an agent policy: approvals exist only on MCP. |
 
-- **`agent_policy_requires_mcp`**: Make the change over MCP, where the policy applies (`call_api` reaches the same routes). Or remove the policy: from the grant under **Account › Connections**, from a token under **Settings › API › Tokens**. Tokens with a policy can still read over HTTP (`GET` and the query and validation `POST`s).
+- **`agent_policy_requires_mcp`**: Make the change over MCP, where the policy applies (`call_api` reaches the same routes). Or remove the policy: from the grant under **Account › Connections**, from a token under **Settings › API › Tokens**. Tokens with a policy can still read over HTTP (`GET` and the [`POST` requests that only read](../../http-api.md#post-requests-that-only-read)).

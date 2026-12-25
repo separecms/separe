@@ -7,6 +7,7 @@ import { ANN, registerToolProvider, type Tool, type ToolContext } from '../regis
 import { RUN_SORTS, RUN_STATUSES, RUN_TRIGGERS } from '../../ai/runtime/store.ts'
 import { apiTool, enc, str, bool, strs, pagingProps, pagingQuery } from './_api.ts'
 import { CONVERSATION_SORTS } from '../../ai/assistant/store.ts' // TES-539
+import { SURFACES } from '../../ai/assistant/craft.ts' // TES-1000
 import { assertCan } from '../../auth/permissions.ts'
 import { callApi } from '../dispatch.ts'
 import { instanceAs, organizationAs } from './_scope.ts'
@@ -55,18 +56,18 @@ export const registerAiAgentTools = () => registerToolProvider((tc: ToolContext)
       // 0.121: id reads one run or conversation.
       name: 'list_ai_runs', toolset: 'ai', untrustedOutput: true, title: 'List AI runs', group: 'ai.runs', module: 'ai', perm: 'content:read', ann: 'read',
       description: 'AI runs, newest first: your own, or every run of the project for project admins. Each assistant turn is a run; custom agents run in the background (kind background). ' +
-        'Filters: agent (id or slug), status, trigger (studio, mcp, api, automation, schedule), kind (background or assistant), thread (the runs of one conversation), parent (the runs a run delegated to), tree (a top-level run and every run below it), q (words), from/to (start); sort time (default) or cost, order asc or desc. Each run has its status, stopped (the limit it hit: limit, max, setting, left), waiting (a held call, or child_run: a run it delegated to), parentRunId, rootRunId, depth, steps, tokens, cost, reserved budget and writes. ' +
-        'kind "conversation": the Studio assistant\'s conversations instead (audit, project admins; paged, newest activity first); filters user, model, from/to (last active), q; instance: true for every project (instance admins); mine: true your own instead. ' +
-        'id: one run in full: its report (outcome, line; changed, waiting, failed), its steps (model calls with their AI log callId and costUsd, tool calls with argument and result summaries, target (a document by its title, its id in targetId), read, childRunId; held calls of a background run are task ids aicall:<id>; those of an assistant turn wait on their card in its conversation, as waiting items with conversationId), its result, the documents it wrote, the runs it delegated to (children) and its tree (rootRunId, depth, treeCostUsd); ' +
+        'Filters: agent (id or slug), status, trigger, kind (background or assistant), thread (the runs of one conversation), parent (the runs a run delegated to), tree (a top-level run and every run below it), q (words), from/to (start); sort time (default) or cost, order asc or desc. Each run has its status, stopped (the limit it hit: limit, max, setting, left), waiting (a held call, or child_run: a run it delegated to), parentRunId, rootRunId, depth, steps, tokens, cost, reserved budget and writes. ' +
+        'kind "conversation": the Studio assistant\'s conversations instead (audit, project admins; newest activity first); filters user, model, surface, from/to (last active), q; instance: true for every project (instance admins); mine: true your own instead. ' +
+        'id: one run in full: its report (outcome, line; changed, waiting, failed), its steps (model calls with their AI log callId and costUsd, tool calls with argument and result summaries, target (a document\'s title), targetId, read, childRunId; held calls of a background run are task ids aicall:<id>; an assistant turn\'s wait on their cards in its conversation: waiting items with conversationId), result, documents it wrote, children (runs it delegated to), rootRunId, depth, treeCostUsd; ' +
         'a conversation id (conv_…) returns that conversation read-only (project admins): messages, tool steps, proposals, citations, tokens, cost. Reading another person\'s run or conversation is recorded.',
       props: {
         id: str('One run (run_…) or conversation (conv_…)'),
         agent: str('An agent id or slug'), status: { type: 'string', enum: [...RUN_STATUSES] }, trigger: { type: 'string', enum: [...RUN_TRIGGERS] },
-        kind: str('background or assistant (runs), or conversation (the assistant\'s conversations)', { enum: ['background', 'assistant', 'conversation'] }), thread: str('A conversation id: its runs'),
+        kind: str('Runs: background or assistant. Or conversation', { enum: ['background', 'assistant', 'conversation'] }), thread: str('A conversation id: its runs'),
         parent: str('A run id: the runs it delegated to'), tree: str('A top-level run id: it and every run below it'),
         document: str('A document id: the runs handed it (start_ai_run documents)'), active: bool('Only queued, running or waiting runs'), report: bool('Add report lines'),
         instance: bool('Conversations of every project (instance admins)'), mine: bool('Only your own'), projectId: str('With instance: only this project'), user: str('A user id'),
-        model: str('The last model'), from: str('From, ISO 8601'), to: str('Until, ISO 8601'),
+        model: str('The last model'), surface: str('Default: both; mine: assistant', { enum: [...SURFACES] }), from: str('From, ISO 8601'), to: str('Until, ISO 8601'),
         ...pagingProps(CONVERSATION_SORTS, 20, 200),
         q: str('Words (runs: id, task, error; conversations: title, messages)'),
         sort: str('Runs: time (default, newest first) or cost. Conversations: updated (default), created, messages, tokens or cost', { enum: [...new Set([...RUN_SORTS, ...CONVERSATION_SORTS])] }),
@@ -80,7 +81,7 @@ export const registerAiAgentTools = () => registerToolProvider((tc: ToolContext)
           return { method: 'GET', path: a.instance ? `/v1/instance/ai/conversations/${enc(a.id)}` : `/p/${pid}/v1/ai/assistant/conversations/${enc(a.id)}` }
         }
         if (a.kind !== 'conversation') return { method: 'GET', path: `/v1/projects/${pid}/ai/runs`, query: { agent: a.agent, status: a.status, trigger: a.trigger, kind: a.kind, thread: a.thread, parent: a.parent, tree: a.tree, document: a.document, active: a.active ? '1' : undefined, report: a.report ? '1' : undefined, q: a.q, from: a.from, to: a.to, sort: a.sort, order: a.order } }
-        const query = { user: a.user, model: a.model, from: a.from, to: a.to, q: a.q, ...pagingQuery(a), pageSize: a.pageSize ?? 20 }
+        const query = { user: a.user, model: a.model, surface: a.surface, from: a.from, to: a.to, q: a.q, ...pagingQuery(a), pageSize: a.pageSize ?? 20 }
         // TES-770: a person's own conversations (their personal or OAuth connection); a token without a person gets 403.
         if (a.mine) return { method: 'GET', path: `/p/${pid}/v1/ai/assistant/conversations`, query: { ...query, user: undefined } }
         auditor(tc)
@@ -91,15 +92,15 @@ export const registerAiAgentTools = () => registerToolProvider((tc: ToolContext)
     // TES-815: the Studio assistant over MCP, for a person's own connection: the same turn, one JSON answer.
     apiTool(tc, {
       name: 'ask_assistant', toolset: 'ai', title: 'Ask the project\'s AI assistant', group: 'ai.runs', module: 'ai', perm: 'content:read', ann: { ...ANN.write, openWorldHint: true },
-      description: 'One chat turn with the Studio assistant, as yourself (a personal or OAuth connection; project tokens 403). It is in your conversations (list_ai_runs { kind: "conversation", mine: true }); conversationId continues one. ' +
+      description: 'One chat turn with the Studio assistant, as yourself (a personal or OAuth connection; project tokens 403). It is in your conversations (list_ai_runs { kind: "conversation", mine: true }); conversationId continues one. surface "craft": Craft, which builds projects. ' +
         'run: a run to ask about. attachments: media asset ids (max 4) with the upload\'s checks; private files are never sent. ' +
         'Returns answer, citations, proposals, waiting (calls that wait for your click in the Studio), title, usage, error. Spends the AI budget.',
       props: { message: str('At most 8,000 characters', { maxLength: 8000 }), conversationId: str('conv_… of yours'), documentId: str('The open document'), dataset: str('Default: the project default'),
         run: { type: 'object', properties: { kind: { type: 'string', enum: ['agent', 'automation'] }, id: { type: 'string' } }, required: ['kind', 'id'] },
-        attachments: strs('Media asset ids'), persona: str('Persona id') },
+        attachments: strs('Media asset ids'), persona: str('Persona id'), surface: { type: 'string', enum: [...SURFACES] } },
       required: ['message'],
       call: (a) => ({ method: 'POST', path: `/p/${pid}/v1/ai/assistant/${enc(a.dataset || tc.project.settings.defaultDataset)}`, query: { format: 'json' },
-        body: { message: a.message, conversationId: a.conversationId, documentId: a.documentId, run: a.run, persona: a.persona, assets: a.attachments } }),
+        body: { message: a.message, conversationId: a.conversationId, documentId: a.documentId, run: a.run, persona: a.persona, assets: a.attachments, surface: a.surface } }),
     }),
     apiTool(tc, {
       name: 'start_ai_run', toolset: 'ai', title: 'Start an AI agent run', group: 'ai.runs', module: 'agents', perm: 'content:read', ann: 'write',

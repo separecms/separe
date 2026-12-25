@@ -29,6 +29,8 @@ const TOOL_LABEL: Record<string, string> = {
 }
 /** A step's label: the assistant's own wording, else the tool's title, else its name. */
 export const stepLabel = (s: Pick<Step, 'tool' | 'title'>) => TOOL_LABEL[s.tool] ?? s.title ?? s.tool
+/** A step's time is shown when it says something: under a tenth of a second it does not. */
+const worthTelling = (ms: number | undefined): ms is number => ms !== undefined && ms >= 100
 export const duration = (ms: number) => (ms < 1000 ? `${Math.max(0, ms)} ms` : `${(ms / 1000).toFixed(ms < 10_000 ? 1 : 0)} s`)
 
 /** Steps in display order: runs of two or more finished reads fold into a group. */
@@ -68,7 +70,7 @@ function StepGroup<S extends Step>({ steps, testId, extra }: { steps: S[]; testI
         <span className="shrink-0 font-medium">{steps.length} reads</span>
         <span className="min-w-0 truncate text-muted-foreground">{titles.join(', ')}</span>
         <StatusMark status="ok" />
-        {ms > 0 && <span className="shrink-0 text-[10px] text-muted-foreground tabular-nums">{duration(ms)}</span>}
+        {worthTelling(ms) && <span className="shrink-0 text-[10px] text-muted-foreground tabular-nums">{duration(ms)}</span>}
       </button>
       {open && <ol className="mt-1 ml-3 space-y-1 border-l pl-2">{steps.map((s) => <li key={s.id}><StepCard s={s} testId={testId} extra={extra} /></li>)}</ol>}
     </div>
@@ -96,7 +98,7 @@ export function StepCard<S extends Step>({ s, testId = 'assistant-step-card', ex
         <span className="shrink-0 font-medium">{stepLabel(s)}{s.status === 'running' ? '…' : ''}</span>
         {s.target && <span className="min-w-0 truncate text-muted-foreground" data-testid="assistant-step-target">{s.target}</span>}
         <StatusMark status={s.status} />
-        {s.ms !== undefined && s.status !== 'running' && <span className="shrink-0 text-[10px] text-muted-foreground tabular-nums">{duration(s.ms)}</span>}
+        {worthTelling(s.ms) && s.status !== 'running' && <span className="shrink-0 text-[10px] text-muted-foreground tabular-nums">{duration(s.ms)}</span>}
       </button>
       {extra?.(s)}
       {open && (

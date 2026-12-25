@@ -135,6 +135,38 @@ test('applyOps: a single term, and errors that name the change instead of leavin
   bad([{ op: 'add_type', type: 'a', title: 'A', fields: [field('X', 'x')], terms: ['B'] }], /taxonomy/)
 })
 
+test('TES-1000: a new type takes the options of the Studio\'s wizard; reusable groups and a page builder of them; the card says what an option means', async () => {
+  const hero = { op: 'add_group', type: 'hero', title: 'Hero', translation: 'field', fields: [field('Heading', 'heading'), field('Picture', 'picture', 'image')] }
+  const quote = { op: 'add_group', type: 'quoteSection', title: 'Quote', fields: [field('Quote', 'quote', 'longText')] }
+  const landing = { op: 'add_type', type: 'landingPage', title: 'Landing pages', translation: 'field', dates: true, featuredImage: true,
+    fields: [field('Title', 'title', 'text', { required: true }), field('Style', 'style', 'select', { options: ['Light', 'Dark'] }), field('Cover', 'cover', 'image'), field('SEO', 'seo', 'object', { fields: [field('Title', 'title')] }), field('Sections', 'sections', 'sections', { to: ['hero', 'quoteSection'] })] }
+  const r = applyOps(SCHEMA.types as never, [landing, hero, quote, { op: 'add_type', type: 'story', title: 'Stories', translation: 'document', private: true, fields: [field('Title', 'title')] }] as never)
+  const by = (n: string) => r.types.find((t) => t.name === n) as any
+  const f = (n: string) => by('landingPage').fields.find((x: any) => x.name === n)
+  assert.deepEqual([by('hero').type, by('hero').fields[0].localized, by('quoteSection').fields[0].localized], ['object', true, undefined])
+  assert.deepEqual([f('title').localized, f('style').localized, f('seo').fields[0].localized, by('landingPage').featuredImage], [true, undefined, true, 'cover'])
+  assert.deepEqual([f('sections').of, f('sections').options], [[{ type: 'hero' }, { type: 'quoteSection' }], { visibility: true }])
+  assert.deepEqual([by('landingPage').options.dates, f('publishedAt').type], [{ published: 'publishedAt', updated: 'updatedAt' }, 'datetime'])
+  assert.deepEqual([by('story').i18n, by('story').visibility], ['document', 'private'])
+  const bad = (ops: unknown[], re: RegExp) => assert.throws(() => applyOps(SCHEMA.types as never, ops as never), (e: any) => { assert.equal(e.code, 'schema_change_invalid'); assert.match(e.message, re); return true })
+  bad([{ ...landing, fields: [field('Sections', 'sections', 'sections', { to: ['nope'] })] }], /no reusable group named nope/)
+  bad([{ op: 'add_type', type: 'a', title: 'A', translation: 'both', fields: [field('X', 'x')] }], /translation/)
+  bad([{ op: 'add_type', type: 'a', title: 'A', kind: 'singleton', translation: 'document', fields: [field('X', 'x')] }], /single document/)
+  bad([{ op: 'add_group', type: 'g', title: 'G' }], /at least one field/)
+
+  await reset()
+  const t = await turn(admin, [change([landing, hero, quote, { op: 'add_type', type: 'story', title: 'Stories', translation: 'document', private: true, fields: [field('Title', 'title')] }])])
+  const [p] = t.proposals
+  assert.deepEqual(p.schema.problems, [])
+  const words = p.schema.words.join('\n')
+  assert.match(words, /Makes the group of fields “Hero”/)
+  assert.match(words, /“Stories” with 1 field: Title\. It is private: the website never gets its documents\. Each language has a document of its own\./)
+  assert.equal((await act(admin, t.conv, p.id, 'apply')).status, 200)
+  assert.equal(typeOf('landingPage').fields.find((x: any) => x.name === 'sections').of.length, 2)
+  assert.equal((await act(admin, t.conv, p.id, 'undo')).status, 200)
+  assert.equal(typeOf('hero'), undefined)
+})
+
 test('first terms: slugs of their own, in any script; parents by name; loops and too many are refused', () => {
   const rows = (t: unknown, deep = true) => { const r = termRows(t, deep); assert.ok('rows' in r, JSON.stringify(r)); return r.rows }
   assert.deepEqual(rows([{ title: 'Europe', children: ['Other'] }, { title: 'Asia', children: ['Other'] }]).map((r) => r.slug), ['europe', 'other', 'asia', 'asia-other'])

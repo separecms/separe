@@ -27,6 +27,7 @@ import { showOrgSwitcher, useCurrentOrg } from '@/lib/organizations'
 import { cn } from '@/lib/utils'
 import { PageTrail, pageColumn, type Crumb } from '@/components/app/layout'
 import { OutsideInboxButton } from '@/components/inbox/InboxButton'
+import { CraftButton } from '@/components/assistant/CraftButton' // TES-1000
 import { AssistantButton, AssistantHost } from '@/components/assistant/AssistantHost' // TES-781
 import { SsoNotice } from '@/components/identity/SsoNotice' // TES-582
 import { TwoFactorNotice } from '@/components/identity/TwoFactorPolicy' // TES-835
@@ -71,6 +72,7 @@ export function InstanceShell({ children, bare, wide, orgId, sidebar, sheetNav, 
         <div className="flex shrink-0 items-center gap-1">
           <TopbarSearch />{/* TES-881: the same box and icon as in a project */}
           <OutsideInboxButton />{/* TES-890: the agent calls that wait outside projects */}
+          <CraftButton />{/* TES-1000: Craft for the server, organizations and new projects */}
           <AssistantButton />{/* TES-781: the assistant outside projects (help with the server, organizations and Separe) */}
           <TwoFactorNotice />{/* TES-835: a policy asks for two-factor authentication (the days left, the prompt) */}
           <UserMenu />

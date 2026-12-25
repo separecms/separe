@@ -155,7 +155,7 @@ export function registerForms(http: Http, app: App, h: Helpers) {
   })
 
   // ------------------------------------------------------------------ forms defined by the website (WS-C, 0.12)
-  http.post('/v1/projects/:pid/forms/from-html', async (c) => {
+  http.post('/v1/projects/:pid/forms/from-html', { reads: true }, async (c) => {
     const a = access(c, c.req.param('pid')); need(a, 'content:read')
     const b = await body(c)
     if (typeof b.html !== 'string' || !b.html.trim()) throw badRequest('Send { html: "<form>…</form>" } (the markup or JSX of the website form)')

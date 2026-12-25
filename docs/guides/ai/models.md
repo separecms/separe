@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-23
+updated: 2026-12-24
 ---
 
 # Server AI: providers and models
@@ -168,23 +168,24 @@ curl -X PATCH "$SEPARE/v1/instance/ai" \
 
 ### Transcription
 
-[Transcripts](../images-and-media/video-and-audio.md#transcripts) need a speech-to-text endpoint: OpenAI or OpenAI-compatible `/audio/transcriptions`. Chat models cannot transcribe, so this purpose works differently from the others.
+[Transcripts](../images-and-media/video-and-audio.md#transcripts) and [speaking to the assistant](../ai-assistant.md#speak-instead-of-typing) need a speech-to-text endpoint: `/audio/transcriptions` of OpenAI, OpenRouter or an OpenAI-compatible server. Chat models cannot transcribe, so this purpose works differently from the others.
 
-- **Its own chain** names a connection and a transcription model, for example OpenAI `whisper-1` or `gpt-4o-transcribe`, or the model of a Whisper server on your network (a custom connection). The model is used as you type it.
+- **Its own chain** names a connection and a transcription model, for example OpenAI `whisper-1` or `gpt-4o-transcribe`, OpenRouter `openai/whisper-1`, or the model of a Whisper server on your network (a custom connection). The model is used as you type it.
 
   ```json
   { "purposes": { "transcription": [{ "provider": "openai", "model": "whisper-1" }] } }
   ```
 
-- **Without one**, the default chain (or the project's own models) is used: an OpenAI connection transcribes with `whisper-1`, and a custom connection only when its model's name says so (`whisper`, `transcribe`).
-- **Anthropic and OpenRouter cannot transcribe.** A project whose models are all on them gets `409 transcription_unavailable`, with a hint to add an OpenAI connection here.
+- **Without one**, the default chain (or the project's own models) is used: an OpenAI connection transcribes with `whisper-1`, an OpenRouter connection with `openai/whisper-1`, and a custom connection only when its model's name says so (`whisper`, `transcribe`).
+- **Anthropic cannot transcribe.** A project whose models are all on it gets `409 transcription_unavailable`, with a hint to add another connection here.
 - **Test connection** sends one second of silence to each model of the Transcription chain.
 - **Costs** (OpenAI's list prices):
   - `whisper-1`: 0.006 USD a minute, from the duration it reports.
   - `gpt-4o-transcribe` and `gpt-4o-mini-transcribe`: by the tokens they report (audio input 6 and 3 USD, text input 2.50 and 1.25 USD, output 10 and 5 USD per million). Without token usage, 0.006 and 0.003 USD a minute of the file's header duration.
+  - OpenRouter: what it reports for the call.
   - Any other model: counted at 0.006 USD a minute, marked `costEstimated` in the log. A model without a price is never free for the budget; that is the safe side for a self-hosted server too.
 - **Budget check before sending:** the estimated cost of the whole file must fit what is left of the budget, or the call is refused with `402 ai_budget_exceeded`, the estimate in `details.estimatedCostUsd`, and nothing is sent.
-- **Response formats:** Whisper models and most compatible servers answer with timed segments (`verbose_json`). OpenAI's `gpt-4o` transcribe models return text only; Separe makes timed lines from its sentences, spread over the duration.
+- **Response formats:** Whisper models and most compatible servers answer with timed segments (`verbose_json`). OpenAI's `gpt-4o` transcribe models, and the models on OpenRouter that are not Whisper, return text only; Separe makes timed lines from its sentences, spread over the duration.
 
 ## Images (vision)
 

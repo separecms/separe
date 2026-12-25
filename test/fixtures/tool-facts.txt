@@ -234,6 +234,7 @@ seo_settings_check  tier=agent group=plugins.tools perm=content:read toolset=seo
 seo_sitemap_check  tier=agent group=plugins.tools perm=content:read toolset=seo read
 set_ai_agents_paused  module=agents tier=agent|studio:ai-resume group=admin.agents perm=admin toolset=ai
 set_automation_enabled  module=automations tier=agent group=automations.manage perm=automations:write toolset=automations destructive
+set_craft_plan  surfaces=assistant module=craft tier=agent group=context perm=content:read toolset=content read
 set_dictionary_entries  tier=agent group=content.publish perm=content:publish toolset=i18n dry
 set_email_suppression  tier=agent group=email.manage perm=admin toolset=email destructive
 set_note_reminder  module=workspace.notes tier=agent group=content.write perm=content:write toolset=collaboration dry

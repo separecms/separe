@@ -16,7 +16,7 @@
 // Routes: src/server/routes/inbox.ts. MCP: list_inbox and update_inbox (src/mcp/tools/inbox.ts). Studio: Inbox.
 import type { App } from '../server/context.ts'
 import type { Access } from '../auth/permissions.ts'
-import { can, personOf, principalKey } from '../auth/permissions.ts'
+import { can, personOf, principalKey, reachOf } from '../auth/permissions.ts'
 import type { Project } from '../store/types.ts'
 import { SepareError, badRequest } from '../lib/errors.ts'
 import { stmt } from '../store/sqlite/db.ts'
@@ -233,11 +233,28 @@ export function inboxCounts(app: App, access: Access): InboxCounts {
 }
 export interface InboxCounts { needs: number; tasks: number; threads: number; asks: number; outside: number; updates: number; snoozed: number }
 
+export interface InboxPulse { counts: InboxCounts; sig: string }
+
+/**
+ * inboxPulse for the open streams of one person, computed once for those that reach the same. `shared` lives for one
+ * synchronous pass (./live.ts), so nothing changes between two of its answers. The key is the whole access: two
+ * sessions of one person can reach different organizations (single sign-on) or be another user's view (See as), and a
+ * limit added to Access later keeps them apart without a change here. The session's limit hangs on the user object by a
+ * symbol, which JSON leaves out, so it is named; the CSRF token is the session's own and decides nothing.
+ */
+export function sharedPulse(app: App, access: Access, shared: Map<string, InboxPulse>): InboxPulse {
+  const p = access.principal
+  const key = JSON.stringify([access, 'user' in p ? reachOf(p.user) : null], (k, v) => (k === 'csrf' ? undefined : v instanceof Set ? [...v].sort() : v instanceof Map ? [...v] : v))
+  let pulse = shared.get(key)
+  if (!pulse) shared.set(key, (pulse = inboxPulse(app, access)))
+  return pulse
+}
+
 /**
  * TES-843: the counts and a signature of the person's Inbox (Needs you and the unread updates with their snooze and
  * done state, what a task waits for, and every state row). The live stream (./live.ts) sends the counts when it changes.
  */
-export function inboxPulse(app: App, access: Access): { counts: InboxCounts; sig: string } {
+export function inboxPulse(app: App, access: Access): InboxPulse {
   const userId = inboxPerson(access)
   const project = app.project(access.projectId)
   const state = stateOf(app, userId, project.id)

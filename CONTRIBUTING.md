@@ -136,7 +136,7 @@ npm run test:pg -- test/trash-store.test.ts      # one file on Postgres
 
 Separe runs on SQLite and on Postgres, and the tests are organized by engine.
 
-- **Most tests do not care about the engine.** They build an `App` with `loadConfig()` and run on the engine the run selects: `SEPARE_TEST_DB=sqlite` (the default, `npm test`) or `SEPARE_TEST_DB=postgres` (`npm run test:pg`). Each data directory is its own database: a SQLite file, or a Postgres schema named after the directory (`SEPARE_DATABASE_SCHEMA='t_*'`). So test files, and several servers inside one file, never share tables.
+- **Most tests do not care about the engine.** They build an `App` with `loadConfig()` and run on the engine the run selects: `SEPARE_TEST_DB=sqlite` (the default, `npm test`) or `SEPARE_TEST_DB=postgres` (`npm run test:pg`). Each data directory is its own database: a SQLite file, or a Postgres schema named after the directory (`SEPARE_DATABASE_SCHEMA='t_*'`) in the test file's own Postgres database. So test files, and several servers inside one file, never share tables.
 - **Store contract tests run on both engines in one file.** Loop over `engines()` from `test/engines.ts`:
 
   ```ts
@@ -152,7 +152,16 @@ Separe runs on SQLite and on Postgres, and the tests are organized by engine.
   The Postgres half needs a database. On an `npm test` run without one it is skipped, with the message "needs Postgres: run `npm run test:pg`".
 - **Tests of one engine** live in files named `*.sqlite.test.ts` or `*.postgres.test.ts`. The runner picks them by engine. A single engine-specific test inside a shared file is marked with `{ skip: SQLITE_ONLY('why') }` or `{ skip: POSTGRES_ONLY }` from `test/engines.ts`. Skip only what is really specific to one engine (a test that opens the SQLite file, a Postgres lock), and say why.
 
-`npm run test:pg` needs Docker. It starts Postgres 17 on a free loopback port with a random password (`scripts/throwaway-postgres.mjs`) and removes the container when the run ends. To use a scratch database you run yourself, set `SEPARE_TEST_PG_URL`; the tests create schemas (and one test creates roles) in it. `SEPARE_TEST_PG_IMAGE=postgres:14` checks the oldest supported version.
+`npm run test:pg` needs Docker. It starts Postgres 17 on a free loopback port with a random password (`scripts/throwaway-postgres.mjs`) and removes the container when the run ends. Its data is in memory (at most 1 GB), so a run writes nothing to the disk.
+
+Each test file has a Postgres database of its own (`scripts/test-postgres.mjs`):
+
+- The runner migrates one template database per run. A file's database is a copy of it, made by the file's first connection. The first data directory of the file takes the migrated schema over; a second one runs the migrations.
+- The runner drops a file's database within a second or two of the end of its process, also when the file crashed or was killed.
+- Tests about migrations and schemas start from an empty database, and so do the processes they start. The runner recognizes them by the names they use (`openPostgres`, `_migrations_applied`; the full list is `REAL_SCHEMA` in that file).
+- `SEPARE_TEST_PG_URL` and `SEPARE_DATABASE_URL` name the file's database. A test that needs another connection uses `PG_URL` from `test/engines.ts`.
+
+To use a Postgres server you run yourself, set `SEPARE_TEST_PG_URL` to a database on it. The role must be allowed to create databases (some tests create roles too). The run's databases are named `separe_t_…` and are dropped at the end. `SEPARE_TEST_PG_IMAGE=postgres:14` checks the oldest supported version.
 
 To test media against an S3 server you run yourself, start one on loopback with fixed test credentials (never for data you keep), then run the storage tests against it:
 
@@ -163,7 +172,7 @@ SEPARE_TEST_S3_URL=http://separe:separe-secret@127.0.0.1:9461/separe-test npm te
 
 `npm test` never touches a development database: it pins `SEPARE_DATABASE_URL` to SQLite, whatever your shell or a `.env` in the checkout says. Other variables of a `.env` in the checkout still reach the CLIs that tests start there, so keep development settings outside the checkout ([Development on Postgres](#development-on-postgres)). A test that starts a CLI gives it a temporary working directory or `SEPARE_ENV_FILE=none`.
 
-**The Postgres gate.** `scripts/gates.sh --postgres [--e2e <spec> …]` runs the unit tests and the chosen e2e specs on a throwaway Postgres (one container for the run; each e2e server gets its own schema). Run it next to the normal gates when a change touches a store, the schema, SQL in any module, or `src/store/postgres/`. It is part of every release that changes the schema or touches the stores ([Release process](#release-process)).
+**The Postgres gate.** `scripts/gates.sh --postgres [--e2e <spec> …]` runs the unit tests and the chosen e2e specs on throwaway Postgres servers (the unit tests on theirs, in memory; the e2e servers on a second one, each in its own schema). Run it next to the normal gates when a change touches a store, the schema, SQL in any module, or `src/store/postgres/`. It is part of every release that changes the schema or touches the stores ([Release process](#release-process)).
 
 Tests drive the Hono app in-process, without opening a port:
 
@@ -181,7 +190,7 @@ See `test/http.test.ts` for login, CSRF and token helpers. Put new tests in `tes
 
 What keeps the suite fast:
 
-- **The demo:** a test that runs against the seeded demo calls `seededDemo()` from `test/demo-seed.ts` instead of `seed()`. `npm test` seeds each variant (public URL, second organization) once per run and gives every file its own copy: the data directory's files and, on Postgres, the template schema's rows. A test about the seed itself (what it fetches, what it prints) still calls `seed()`.
+- **The demo:** a test that runs against the seeded demo calls `seededDemo()` from `test/demo-seed.ts` instead of `seed()`. `npm test` seeds each variant (public URL, second organization) once per run and gives every file its own copy: the data directory's files and, on Postgres, a copy of the template's database. A test about the seed itself (what it fetches, what it prints) still calls `seed()`.
 - **The CLI:** a test of a refusal, a help text or an exit code calls the command's entry function with `inProcess()` from `test/cli-helpers.ts` instead of spawning `separe-server` (about a second per process). Keep one spawned run per command group for the wiring, and spawn where the behaviour is about processes: locks, recovery, a second process on the same data.
 
 - **The database:** on SQLite, `npm test` migrates one empty database per run, and every new data directory starts from a copy of it (`scripts/test-database.mjs`). Tests about migrations or the database file itself run the real migrations, and so do the processes they start. The runner recognizes them by the names they use (`openDatabase`, `DatabaseSync`, `_migrations_applied`; the full list is `REAL_DATABASE` in that file).
@@ -225,7 +234,7 @@ A single suite run with `node --test` directly (above) leaves its data behind.
   A pass is recorded only when the file's own summary is clean (no failed, cancelled or failing todo test); a crash, a timeout or an early exit is never a pass. Fallbacks that force a run:
   - a test-side file imports a module by a computed name (`import(variable)`): the key covers all of `src/`, `sdk/` and `plugins/`;
   - a file whose test-side code (`test/`, `scripts/`, `bench/`) runs `git` is keyed on the release tags, and unless it only lists tags, on `HEAD`, the index and `git status` too. Git that server code runs is traced instead: the pass then holds while that git state is unchanged (the doctor's version check reads the tags, and is in the closure of nearly every test file, but only the files that run it depend on a new tag);
-  - a change to `package.json`, a lockfile, the runner or the migrations re-runs every file (on Postgres, `scripts/throwaway-postgres.mjs` too), and so does a new Node version. The version that `scripts/release.mjs` stamps into `package.json`, the lockfiles, `packages/*/package.json` and `sdk/internal/version.js` does not count, so a release commit re-runs only the files that run `git`.
+  - a change to `package.json`, a lockfile, the runner or the migrations re-runs every file (on Postgres, `scripts/throwaway-postgres.mjs` and `scripts/test-postgres.mjs` too), and so does a new Node version. The version that `scripts/release.mjs` stamps into `package.json`, the lockfiles, `packages/*/package.json` and `sdk/internal/version.js` does not count, so a release commit re-runs only the files that run `git`.
 
   On `--postgres` (TES-663) the SQLite gate of the same tree already checks the logic, so a Postgres pass is keyed on what can change how the database answers:
   - the stores (`src/store/`), `src/config.ts` and the global inputs, whole;
@@ -412,7 +421,7 @@ A node says who may open it (`perm`, `use`, `module`, `when`) and lists its tabs
 
 **The same page on several levels** (server, organization, project, account): each level keeps its screen, with its data, texts and rules, and takes the parts from shared components. Tokens use `components/access/TokenParts.tsx`; people, invitations and roles use `components/identity/`; email uses the cards in `screens/email/`; client details use one form. Extend these before you write a second dialog or table.
 
-Screens outside these lists are lazy routes: add a `lazy()` import and wrap the element in `page()` in `admin/src/App.tsx` (the comment above the routes shows the pattern). Lazy-load editor-only or chart code inside a screen the same way, with a skeleton as the `Suspense` fallback. Vendor chunks are configured in `admin/vite.config.ts`; never import a lazy screen statically from the shell. Lists of documents go through `lib/doclist.ts` (server-side paging, search and count), never `*[_type == $t]` without a slice.
+Screens outside these lists are lazy routes: add a `lazy()` import and wrap the element in `page()` in `admin/src/App.tsx` (the comment above the routes shows the pattern). Lazy-load editor-only or chart code inside a screen the same way, with a skeleton as the `Suspense` fallback (`test/studio-chart-chunks.test.ts` fails when the content list, the editor, notes or the Inbox load the chart library). Vendor chunks are configured in `admin/vite.config.ts`; never import a lazy screen statically from the shell. Lists of documents go through `lib/doclist.ts` (server-side paging, search and count), never `*[_type == $t]` without a slice.
 
 ### Hands-on test of a Studio change
 
@@ -662,8 +671,9 @@ r.delete('/notes/:dataset/:id', { dryRun: true }, (c) => …)       // the route
 - **`module`:** the optional module the route belongs to, or `'core'`. It comes from the scope the area is registered in. While the module is off the route answers `404 module_disabled`.
 - **`moduleCheck: 'route'`:** the route asks for the module itself, after its permission check (`h.levelCaller` at an organization's level).
 - **`dryRun`:** the route takes `dryRun: true`. `call_api` and `describe_api` offer it, and it needs no approval.
-- **`whilePaused`:** a write method that still answers while saving is paused for database maintenance: a read that takes a body.
-- **`whileReadOnly`:** a write method that is served for an archived project or in a suspended organization: a read that takes a body, or a request that only takes access or work away. It never creates, switches on, extends, widens or moves anything. An organization route also passes `write: 'removes'` to `orgCaller`.
+- **`reads`:** a write method whose handler only reads, with the question in the body (a query, a list of ids, an unsaved definition). It is served like a `GET` where writes are refused: "See as" without changes, a token with an agent policy, an archived project, a database pause. `call_api` treats it as a read. It implies `whilePaused` and `whileReadOnly`. Declare it only after reading the handler: a count, a log entry or a cache is fine. Storing or minting anything, spending AI money and reaching an address outside Separe are not. The review is the list in `test/read-routes.sqlite.test.ts`.
+- **`whilePaused`:** a write method that still answers while saving is paused for database maintenance, because it handles the pause itself.
+- **`whileReadOnly`:** a write method that is served for an archived project or in a suspended organization: a request that only takes access or work away. It never creates, switches on, extends, widens or moves anything. An organization route also passes `write: 'removes'` to `orgCaller`.
 
 The server does not start with a route that has no module, a route registered past `Routes`, or a write route without an agent tier. The tiers stay in one table, `ROUTE_RULES` in `src/auth/agent-boundaries.ts`, so that a reviewer reads all boundaries in one place.
 

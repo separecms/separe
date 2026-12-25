@@ -198,7 +198,7 @@ A cursor stays only where a list cannot count:
 | `GET /p/:projectId/v1/profiles/:dataset` | `profiles` | `name` | public profiles |
 | `GET /p/:projectId/v1/profiles/:dataset/:user/content` | `documents` | `date` | `type` |
 | `GET /p/:projectId/v1/assets/:dataset` | `assets` | `created` (upload time), `name` (`asc` by default), `size` | the [library filters](http-api/assets.md#media-library) and `facets` |
-| `GET /p/:projectId/v1/ai/assistant/conversations` | `conversations` | `updated`, `created`, `messages`, `tokens`, `cost` | `all`, `user`, `model`, `from`, `to`, `q` |
+| `GET /p/:projectId/v1/ai/assistant/conversations` | `conversations` | `updated`, `created`, `messages`, `tokens`, `cost` | `surface`, `all`, `user`, `model`, `from`, `to`, `q` |
 | `GET /v1/instance/ai/conversations` | `conversations` | the same | the same and `project` |
 | `GET /v1/instance/backups/history` | `items` | `started`, `status`, `size`, `duration` | `kind`, `project`, `status`, `source`, `from`, `to` |
 
@@ -212,6 +212,16 @@ curl -s "$SEPARE/v1/projects/$PROJECT/members?page=2&pageSize=25&sort=email&orde
 ```
 
 The MCP list tools that map onto these routes take the same arguments ([MCP tools](mcp-tools.md#paging)).
+
+### POST requests that only read
+
+Some reads send their question in the body, because it is too long for an address. They change nothing, so they answer wherever a `GET` does: in "See as another user" without changes, for a token with an agent policy, in an archived project and while saving is paused for database maintenance. With the session cookie they still need `X-CSRF-Token`; only queries, GraphQL and validation go without it.
+
+- **Documents:** `/p/:projectId/v1/data/query/:dataset`, `…/data/graphql/:dataset`, `…/data/validate/:dataset`, `…/data/doc/:dataset`, `…/data/integrity/:dataset/check`.
+- **Views and search:** `/v1/projects/:projectId/datasets/:dataset/views/:id/rows` and `…/export`, `/p/:projectId/v1/search/:dataset`, `/v1/search`.
+- **Comments, structure and addresses:** `/p/:projectId/v1/comments/:dataset/counts`, `…/structure/:dataset/resolve`, `…/routes/:dataset/urls`.
+- **Downloads as ZIP:** `/p/:projectId/v1/assets/:dataset/zip`, `/v1/projects/:projectId/files/zip`.
+- **Previews and checks of something unsaved:** `/v1/projects/:projectId/schema/types/:name/computed-preview`, `…/schema/typescript/queries`, `…/forms/from-html`, `…/automations/validate`, `…/roles/check`, `…/firewall/test`, `/v1/instance/firewall/test`, `/v1/instance/backups/settings/preview`.
 
 ## Authentication
 

@@ -237,7 +237,7 @@ A policy with any other field is refused (`400 bad_request`, "Unknown policy fie
 
 A token that carries an agent policy can read through the HTTP API, but it cannot write there. Approvals exist only on MCP, so the HTTP API would skip them.
 
-- **Allowed over HTTP:** `GET`, `HEAD`, `OPTIONS`, and the read-only `POST …/data/query/:dataset` and `POST …/data/validate/:dataset`.
+- **Allowed over HTTP:** `GET`, `HEAD`, `OPTIONS`, and the [`POST` requests that only read](../reference/http-api.md#post-requests-that-only-read), such as queries, search and the rows of a view.
 - **Refused over HTTP:** every other request, with `403 agent_policy_requires_mcp`. This covers project tokens and organization tokens.
 - **What to do:** write over MCP. `call_api` reaches the same routes, and the policy applies there. Or remove the policy from the token.
 

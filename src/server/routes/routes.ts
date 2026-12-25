@@ -190,7 +190,7 @@ export function registerRoutes(http: Http, app: App, h: Helpers) {
     const r = reader(c)
     return cache(c, r) ?? c.json(docUrls(r.index, c.req.param('id'), c.req.query('site')))
   })
-  p.post('/routes/:dataset/urls', async (c) => {
+  p.post('/routes/:dataset/urls', { reads: true }, async (c) => {
     const r = reader(c)
     c.header('Cache-Control', 'private, no-store')
     const b = await body(c)

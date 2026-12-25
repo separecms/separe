@@ -8,7 +8,7 @@
 // `module`; `perm` guards the entry and the routes alike. `inUse` keeps a tool out of the sidebar until the project has
 // something for it (⌘K always lists what the person may open).
 import type { ComponentType } from 'react'
-import { BarChart3, Bell, CalendarDays, FileStack, History, Image, Inbox, Languages, Layers, Layers2, LayoutDashboard, MailSearch, MessagesSquare, MonitorPlay,
+import { BarChart3, Bell, CalendarDays, FileStack, Hammer, History, Image, Inbox, Languages, Layers, Layers2, LayoutDashboard, MailSearch, MessagesSquare, MonitorPlay,
   NotebookPen, SquareTerminal, Trash2, Waypoints, Workflow } from 'lucide-react'
 import { named } from './lazy'
 import type { ProjectCtxValue } from './project'
@@ -126,6 +126,12 @@ export const TOOLS: ProjectTool[] = [
     id: 'trash', label: 'Trash', icon: Trash2, section: 'content', hint: 'Deleted documents, media files, comments, notes and discussions: restore them or delete them permanently', help: 'manual/trash.md',
     perm: 'content:read',
     routes: [{ path: 'trash', screen: screen(() => import('@/screens/trash/TrashPage'), 'TrashPage') }, { path: 'trash/:id', screen: screen(() => import('@/screens/trash/TrashDetailPage'), 'TrashDetailPage') }],
+  }),
+  // TES-1000: the full screen for longer work with the AI.
+  defineTool({
+    id: 'craft', label: 'Craft', icon: Hammer, section: 'work', hint: 'Build and change the project in a conversation with the AI: content model, content and settings', keywords: 'ai chat assistant build voice', help: 'manual/craft.md',
+    perm: 'content:read', module: 'craft', sidebar: ['admin', 'developer', 'editor'],
+    routes: [{ path: 'craft/:conversationId?', screen: screen(() => import('@/screens/craft/CraftScreen'), 'CraftPage') }],
   }),
   defineTool({
     id: 'submissions', label: 'Submissions', icon: Inbox, section: 'work', hint: 'Submissions from your website\'s forms, private to your team', help: 'manual/form-submissions.md',

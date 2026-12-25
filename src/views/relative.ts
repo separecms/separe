@@ -22,9 +22,28 @@ export const isPeriod = (v: unknown): v is string => typeof v === 'string' && ((
 /** Is this a relative day ("@today", "@today-30d")? */
 export const isRelativeDay = (v: unknown): v is string => typeof v === 'string' && RELATIVE_DAY.test(v)
 
+/**
+ * One formatter per time zone: making one costs far more than using it, and the calendar formats a date per document.
+ * Zone names come from requests too (any upper or lower case), so the number kept is limited.
+ */
+function zoneFormatters(make: (tz: string) => Intl.DateTimeFormat): (tz: string) => Intl.DateTimeFormat {
+  const kept = new Map<string, Intl.DateTimeFormat>()
+  return (tz) => {
+    let f = kept.get(tz)
+    if (!f) {
+      f = make(tz) // throws for an unknown zone: nothing is kept
+      if (kept.size >= 200) kept.clear()
+      kept.set(tz, f)
+    }
+    return f
+  }
+}
+const dayFormat = zoneFormatters((tz) => new Intl.DateTimeFormat('en-CA', { timeZone: tz, year: 'numeric', month: '2-digit', day: '2-digit' }))
+const clockFormat = zoneFormatters((tz) => new Intl.DateTimeFormat('en-US', { timeZone: tz, hourCycle: 'h23', year: 'numeric', month: 'numeric', day: 'numeric', hour: 'numeric', minute: 'numeric', second: 'numeric' }))
+
 /** Today's date (YYYY-MM-DD) in a time zone. */
 export function localToday(now: number, tz: string): string {
-  try { return new Intl.DateTimeFormat('en-CA', { timeZone: tz, year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date(now)) }
+  try { return dayFormat(tz).format(new Date(now)) }
   catch { return new Date(now).toISOString().slice(0, 10) }
 }
 
@@ -73,8 +92,7 @@ export function dayStart(date: string, tz: string): string {
   // The zone's offset at that moment, from its wall clock (twice, for days that change the offset).
   const offset = (t: number) => {
     try {
-      const p = Object.fromEntries(new Intl.DateTimeFormat('en-US', { timeZone: tz, hourCycle: 'h23', year: 'numeric', month: 'numeric', day: 'numeric', hour: 'numeric', minute: 'numeric', second: 'numeric' })
-        .formatToParts(new Date(t)).map((x) => [x.type, x.value]))
+      const p = Object.fromEntries(clockFormat(tz).formatToParts(new Date(t)).map((x) => [x.type, x.value]))
       return Date.UTC(Number(p.year), Number(p.month) - 1, Number(p.day), Number(p.hour) % 24, Number(p.minute), Number(p.second)) - t
     } catch { return 0 }
   }

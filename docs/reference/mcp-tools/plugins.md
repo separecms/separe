@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-23
+updated: 2026-12-24
 ---
 
 # MCP: plugin tools
@@ -66,7 +66,7 @@ It returns:
 
 Errors, each with a hint:
 
-- `409 transcription_unavailable`: the project's models cannot transcribe (Anthropic, OpenRouter). Add an OpenAI or OpenAI-compatible model under Server admin › AI › Use for › Transcription.
+- `409 transcription_unavailable`: the project's models cannot transcribe (Anthropic). Add an OpenAI, OpenRouter or OpenAI-compatible model under Server admin › AI › Use for › Transcription.
 - `403 ai_private_media`: the file is in a private dataset and the project does not allow AI to send its files (`settings.ai.privateMedia`). `422 ai_private_media`: a private file (form upload), never sent.
 - `413 transcription_too_large`: an M4A, Ogg, WebM, FLAC or video file over 24 MB, or any file over 200 MB.
 - `422 transcription_unsupported_asset` (not an audio or video file), `422 transcription_unsupported_field` (`path` is not an audio or video field), `422 transcription_no_file` (the field has no uploaded file), `422 unsupported_path`.

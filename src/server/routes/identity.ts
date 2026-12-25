@@ -793,7 +793,7 @@ export function registerIdentity(http: Http, app: App, h: Helpers) {
     return c.json({ role, warnings: roleWarnings(app, a.projectId, v) }, 201)
   })
   // TES-583: what a write scope would allow, before a role or a token gets it: the documents it matches, in words, and advice.
-  http.post('/v1/projects/:pid/roles/check', async (c) => {
+  http.post('/v1/projects/:pid/roles/check', { reads: true }, async (c) => {
     const a = access(c, c.req.param('pid')); need(a, 'admin')
     const b = await body(c)
     const project = app.project(a.projectId)

@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-23
+updated: 2026-12-24
 ---
 
 # Ecosystem
@@ -157,7 +157,7 @@ Third-party plugins are npm packages with the `separe-plugin` keyword ([Publishi
 |---|---|
 | **Agent quickstart** | A page written for coding agents |
 | **MCP server** | Core tools, toolsets, `call_api`, resources, agent instructions |
-| **Server skills** | `separe-content-ops`, `separe-admin`, `separe-i18n`, `separe-media`, `separe-automations` |
+| **Server skills** | `separe-craft`, `separe-content-ops`, `separe-admin`, `separe-i18n`, `separe-media`, `separe-automations` |
 | **Client skills** | `separe-best-practices`, `separe-content-modeling`, `separe-migration` |
 | **Plugin skills** | `seo`, `menus`, `seo-insights`, `ai-assets` |
 | **`/llms.txt`** | An index of every docs page and skill |
@@ -238,6 +238,7 @@ npx separe agents mcp --url <server>
 - **Writing a server plugin**: client skill `separe-best-practices` (the `plugins` reference). Installed the same way, in the plugin's repository.
 - **Moving content from WordPress, Sanity or Markdown**: client skill `separe-migration`. Installed the same way.
 - **Upgrading a site to a new Separe version**: the [upgrade guide](../self-hosting/deployment.md#upgrading). An agent reads it; there is no separate skill.
+- **Setting up a whole project from a description** (content model, content, settings): server skill `separe-craft`. Connect over MCP, or open Craft in the Studio, which works by the same skill.
 - **Editing, translating or publishing content**: server skills `separe-content-ops`, `separe-i18n` and `separe-media`. Connect over MCP ([Connect an agent](connect-an-agent.md)).
 - **Administering projects, tokens, webhooks, plugins, or a schema without a repository**: server skill `separe-admin`. Connect over MCP with an admin role and an agent policy.
 - **Building automations**: server skill `separe-automations`. Connect over MCP.

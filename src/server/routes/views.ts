@@ -37,7 +37,7 @@ export function registerViews(http: Http, app: App, h: Helpers) {
   const nostore = (c: Context<Env>) => c.header('Cache-Control', 'private, no-store')
 
   // TES-489: what the view shows, as CSV (the caller's access applies as to the rows; at most 50,000 rows).
-  http.post(`${P}/:id/export`, async (c) => {
+  http.post(`${P}/:id/export`, { reads: true }, async (c) => {
     const ctx = ctxFor(c, 'content:read')
     const raw = await body(c).catch(() => ({}))
     const b = isObj(raw) ? raw : {}
@@ -70,7 +70,7 @@ export function registerViews(http: Http, app: App, h: Helpers) {
     if (!dryRun && r.changed) app.activity.record({ action: 'view.header_saved', projectId: ctx.project.id, dataset: ctx.ds.name, actor: ctx.access, target: { type: 'type', id: r.type, label: r.type } })
     return c.json(r)
   })
-  http.post(`${P}/:id/rows`, async (c) => {
+  http.post(`${P}/:id/rows`, { reads: true }, async (c) => {
     const ctx = ctxFor(c, 'content:read')
     const raw = await body(c).catch(() => ({}))
     const b = isObj(raw) ? raw : {}

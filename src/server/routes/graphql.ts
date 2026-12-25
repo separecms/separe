@@ -38,7 +38,7 @@ export function registerGraphql(http: Http, app: App, h: Helpers) {
     if (q.variables) { try { variables = JSON.parse(q.variables) } catch { throw badRequest('variables must be JSON', undefined, 'Encode the variables as JSON in the address, or send the operation with POST') } }
     return run(c, { query: q.query, variables, operationName: q.operationName || undefined, ...fromUrl(c) })
   })
-  p.post('/data/graphql/:dataset', { whilePaused: true, whileReadOnly: true }, async (c) => {
+  p.post('/data/graphql/:dataset', { reads: true }, async (c) => {
     const b = await body(c)
     if (Array.isArray(b)) throw badRequest('One operation per request', undefined, 'Send { "query": "…", "variables": {} }; one operation can read several lists')
     const url = fromUrl(c)

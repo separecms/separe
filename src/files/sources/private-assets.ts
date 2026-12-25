@@ -20,7 +20,7 @@ import type { Ctx } from '../../content/types.ts'
 import type { Dataset, Project } from '../../store/types.ts'
 import type { Doc } from '../../query/index.ts'
 import { registerFileSource, type FileSource, type SourceFile, type FileState, type FileUse, type DeleteOutcome, type SourceStorageRow } from '../registry.ts'
-import { privateAssetHolders, type Holder } from '../holders.ts'
+import { assetsHeldByTypes, privateAssetHolders, type Holder } from '../holders.ts'
 import { ASSET_TYPES } from '../../schema/builtins.ts'
 import { privateFileOfAssetId, privateBlobKey } from '../../forms/signed.ts'
 import { blobLocalPath, blobDelete } from '../../media/media.ts'
@@ -41,6 +41,27 @@ interface Info { doc: Doc; file: string; owner: Owner; state: FileState; uses: U
 // the dataset has not changed. Deletes always scan fresh.
 const scans = new WeakMap<object, Map<string, { gen: number; at: number; data: Map<string, Info> }>>()
 
+const formTypesOf = (app: App, project: Project) => new Set(app.schemas.get(project.id).documentTypes().filter((t) => t.form?.enabled).map((t) => t.name))
+
+/** Files a submission lists in its metadata (its upload), whether or not a field still holds them, with the submissions. */
+function listedFiles(raw: ReadonlyMap<string, Doc>, formTypes: ReadonlySet<string>): Map<string, Doc[]> {
+  const listed = new Map<string, Doc[]>()
+  if (!formTypes.size) return listed
+  for (const d of raw.values()) {
+    if (!formTypes.has(d._type)) continue
+    const files = (d._submission as { files?: unknown } | undefined)?.files
+    if (Array.isArray(files)) for (const f of files) if (typeof f === 'string') { const l = listed.get(f) ?? []; l.push(d); listed.set(f, l) }
+  }
+  return listed
+}
+
+/** The stored file of a private asset document; undefined for every other document. */
+function privateAssetFile(id: string, doc: Doc) {
+  if (!id.startsWith('private-') || doc.private !== true || !ASSET_TYPES.has(doc._type)) return undefined
+  const own = privateFileOfAssetId(id)
+  return own?.type === doc._type ? own : undefined
+}
+
 /**
  * The private assets of a dataset, each with its owner (forms or private documents), its state and where it is used:
  * live documents, a submission's own upload list, and every holder outside the live store (src/files/holders.ts:
@@ -54,21 +75,13 @@ export function scanPrivateAssets(app: App, project: Project, ds: Dataset, o: { 
   const hit = byDs.get(ds.id)
   if (!o.fresh && hit && hit.gen === gen && Date.now() - hit.at < 5000) return hit.data
   const raw = app.store.load(ds)
-  const schema = app.schemas.get(project.id)
-  const formTypes = new Set(schema.documentTypes().filter((t) => t.form?.enabled).map((t) => t.name))
-  // Files a submission lists in its metadata (its upload), whether or not a field still holds them.
-  const listed = new Map<string, Doc[]>()
-  for (const d of raw.values()) {
-    if (!formTypes.has(d._type)) continue
-    const files = (d._submission as { files?: unknown } | undefined)?.files
-    if (Array.isArray(files)) for (const f of files) if (typeof f === 'string') { const l = listed.get(f) ?? []; l.push(d); listed.set(f, l) }
-  }
+  const formTypes = formTypesOf(app, project)
+  const listed = listedFiles(raw, formTypes)
   const held = privateAssetHolders(app, project.id, ds.id)
   const out = new Map<string, Info>()
   for (const [id, doc] of raw) {
-    if (!id.startsWith('private-') || doc.private !== true || !ASSET_TYPES.has(doc._type)) continue
-    const own = privateFileOfAssetId(id)
-    if (!own || own.type !== doc._type) continue
+    const own = privateAssetFile(id, doc)
+    if (!own) continue
     const uses: Use[] = []
     const seen = new Set<string>()
     for (const s of app.content.referrers(ds, id)) {
@@ -272,25 +285,50 @@ function makeSource(owner: Owner): FileSource {
 }
 
 /**
- * The storage rows of every private asset of an organization: fresh from the database (the quota total), each tagged
- * with its owner (forms or private documents) from the in-memory scan of its dataset.
+ * Which of these assets are the forms' (`owner` in scanPrivateAssets, the same rule): a submission uses or lists the
+ * file, or holds it outside the live store. Most are settled in memory; only the rest are looked up in the history.
  */
-function privateAssetStorage(app: App, organizationId: string): (SourceStorageRow & { source: Owner })[] {
-  const rows = app.identity.orgs.assetRows(organizationId).filter((r) => r.private)
-  const scans = new Map<string, Map<string, Info> | null>()
-  const out: (SourceStorageRow & { source: Owner })[] = []
-  for (const r of rows) {
-    let scan = scans.get(r.datasetId)
-    if (scan === undefined) {
-      const project = app.admin.project(r.projectId)
-      const ds = project ? app.admin.datasets(r.projectId).find((d) => d.id === r.datasetId) : undefined
-      try { scan = project && ds ? scanPrivateAssets(app, project, ds) : null } catch { scan = null }
-      scans.set(r.datasetId, scan)
-    }
-    const file = privateFileOfAssetId(r.id)?.file ?? r.assetId ?? r.id
-    out.push({ projectId: r.projectId, key: file, size: r.size, datasetId: r.datasetId, docId: r.id, source: scan?.get(r.id)?.owner ?? 'private' })
+function formOwned(app: App, project: Project, ds: Dataset, ids: string[]): Set<string> {
+  const out = new Set<string>()
+  const formTypes = formTypesOf(app, project)
+  if (!formTypes.size) return out
+  const raw = app.store.load(ds)
+  const listed = listedFiles(raw, formTypes)
+  const open = new Set<string>()
+  for (const id of ids) {
+    const doc = raw.get(id)
+    if (!doc || !privateAssetFile(id, doc)) continue
+    const used = listed.has(id) || app.content.referrers(ds, id).some((s) => { const b = baseOf(s); return b !== id && formTypes.has((raw.get(`drafts.${b}`) ?? raw.get(b))?._type ?? '') })
+    if (used) out.add(id); else open.add(id)
   }
+  for (const id of assetsHeldByTypes(app, project.id, ds, formTypes, open)) out.add(id)
   return out
+}
+
+/**
+ * The storage rows of every private asset of an organization: fresh from the database, each tagged with its owner
+ * (forms or private documents). A total counts a file once per project and owner, so with `totalOnly` the owner matters
+ * only for a file that several datasets of a project have, and only those are looked up; the others say `private`.
+ */
+function privateAssetStorage(app: App, organizationId: string, o: { totalOnly?: boolean } = {}): (SourceStorageRow & { source: Owner })[] {
+  const rows = app.identity.orgs.assetRows(organizationId).filter((r) => r.private)
+    .map((r) => ({ projectId: r.projectId, key: privateFileOfAssetId(r.id)?.file ?? r.assetId ?? r.id, size: r.size, datasetId: r.datasetId, docId: r.id }))
+  const copies = new Map<string, number>()
+  const fileOf = (r: SourceStorageRow) => `${r.projectId}\0${r.key}`
+  if (o.totalOnly) for (const r of rows) copies.set(fileOf(r), (copies.get(fileOf(r)) ?? 0) + 1)
+  const ask = new Map<string, { projectId: string; ids: string[] }>()
+  for (const r of rows) {
+    if (o.totalOnly && copies.get(fileOf(r)) === 1) continue
+    const d = ask.get(r.datasetId)
+    if (d) d.ids.push(r.docId); else ask.set(r.datasetId, { projectId: r.projectId, ids: [r.docId] })
+  }
+  const forms = new Map<string, Set<string>>()
+  for (const [datasetId, { projectId, ids }] of ask) {
+    const project = app.admin.project(projectId)
+    const ds = project ? app.admin.datasets(projectId).find((d) => d.id === datasetId) : undefined
+    try { if (project && ds) forms.set(datasetId, formOwned(app, project, ds, ids)) } catch { /* a dataset that cannot be loaded: its files count as private */ }
+  }
+  return rows.map((r) => ({ ...r, source: forms.get(r.datasetId)?.has(r.docId) ? 'forms' : 'private' }))
 }
 
 export const formsFileSource = makeSource('forms')

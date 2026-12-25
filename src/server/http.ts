@@ -175,20 +175,20 @@ function apiGrantPrincipal(app: App, secret: string, path: string): Principal {
 }
 const safeDecode = (s: string) => { try { return decodeURIComponent(s) } catch { return s } }
 
-/** Read-only POSTs (long GROQ and GraphQL queries and validation): a token with an agent policy may still send them. */
-const READ_POST_PATH = /^\/p\/[^/]+\/[^/]+\/data\/(query|graphql|validate)\//
+/** Does the route of this request only read, whatever its method? (A request no route answers does not.) */
+const onlyReads = (c: Context<Env>) => !!routeOf(c)?.facts.reads
 /**
  * TES-528 (TES-465): a token that carries an agent policy (approvals) writes over MCP only, where the policy applies.
- * On the HTTP API it may read (GET, HEAD, OPTIONS and the read-only query and validation POSTs); every other request
- * is refused, so the API cannot be used to skip an approval. MCP's call_api runs in-process and never reaches this.
+ * On the HTTP API it may read (GET, HEAD, OPTIONS, and routes that only read whatever their method: `reads`, the fact of
+ * src/server/route-facts.ts); every other request is refused, so the API cannot be used to skip an approval. MCP's call_api runs in-process and never reaches this.
  */
-export function policyWriteGuard(p: Principal, method: string, path: string): void {
+export function policyWriteGuard(p: Principal, method: string, path: string, reads: boolean): void {
   // TES-450 (R3): an organization token on organization routes (create projects, members, tokens, modules) too.
   // TES-551 (M3, security review): a token linked to a custom agent carries the agent's approvals and tool list, which
   // apply on MCP only: it writes over MCP too, whatever its own policy says.
   const linked = p.kind === 'token' && !!p.token.actsAsAgentId
   if ((p.kind !== 'token' && p.kind !== 'organization') || (!addsApprovals(p.token.agentPolicy) && !linked)) return
-  if (method === 'GET' || method === 'HEAD' || method === 'OPTIONS' || path === '/mcp' || (method === 'POST' && READ_POST_PATH.test(path))) return
+  if (method === 'GET' || method === 'HEAD' || method === 'OPTIONS' || path === '/mcp' || reads) return
   if (linked) {
     throw new SepareError(403, 'agent_policy_requires_mcp', 'This token acts as an AI agent, whose approvals and tools apply only on MCP; the HTTP API refuses its writes', {
       hint: 'Write over MCP, where the agent\'s ask-first list and tools apply, or remove the agent link from the token (PATCH /v1/projects/<project>/tokens/<token> { "agentId": null })' })
@@ -544,7 +544,7 @@ export function createHttpApp(app: App) {
     const internal = internalPrincipal(c.env)
     if (internal) {
       sessionGate(app, internal, c.req.method, c.req.path) // TES-582: a limited session stays limited in process
-      seeAsGuard(app, internal, c.req.method, c.req.path, clientIp(c)) // TES-493: the limits of the mode hold for in-process dispatch too
+      seeAsGuard(app, internal, c.req.method, c.req.path, onlyReads(c), clientIp(c)) // TES-493: the limits of the mode hold for in-process dispatch too
       await boundaryGuard(app, c, internal, true) // TES-856: the agent boundaries hold for in-process dispatch too
       c.set('principal', internal)
       c.set('internal', true)
@@ -630,15 +630,15 @@ export function createHttpApp(app: App) {
       }
       // Cookie-authenticated writes must carry the CSRF token from /v1/auth/me.
       if (principal.kind === 'user' && !['GET', 'HEAD', 'OPTIONS'].includes(c.req.method) && !c.req.path.startsWith('/v1/auth/login') && !c.req.path.startsWith('/v1/auth/setup') && !c.req.path.startsWith('/oauth/') && !/^\/p\/[^/]+\/[^/]+\/data\/(query|graphql|validate)\//.test(c.req.path) && !FORM_INTAKE_PATH.test(c.req.path) /* WS-I: forms ignore cookies */ && !c.req.path.startsWith(UNSUBSCRIBE_PATH) /* TES-530: the signed link is the authority */) {
-        // (read-only POSTs for long queries/validation are exempt)
+        // (Read-only POSTs for long queries and validation are exempt: this list only. The `reads` fact opens nothing here.)
         if (!safeEqual(c.req.header('x-csrf-token'), principal.csrf)) throw new SepareError(403, 'csrf', 'Missing or invalid X-CSRF-Token header')
       }
     }
-    seeAsGuard(app, principal, c.req.method, c.req.path, clientIp(c)) // TES-493: read-only unless allowed; the account and credentials never
+    seeAsGuard(app, principal, c.req.method, c.req.path, onlyReads(c), clientIp(c)) // TES-493: read-only unless allowed; the account and credentials never
     c.set('principal', principal)
     const held = await boundaryGuard(app, c, principal, false) // TES-856: before the policy guard (a held call waits for a person, not for MCP)
     if (held) { c.res = held; finish(c, ph !== null ? 'project' : null); return c.res }
-    policyWriteGuard(principal, c.req.method, c.req.path) // TES-528: approvals exist only on MCP
+    policyWriteGuard(principal, c.req.method, c.req.path, onlyReads(c)) // TES-528: approvals exist only on MCP
     // TES-700: the client of a token's use (client details); never for in-process dispatch (returned above).
     if (principal.kind === 'token' || principal.kind === 'personal') noteTokenUse(app, principal, { ip: clientIp(c), userAgent: c.req.header('user-agent') ?? null, country: geoCountry(c) })
     phase(c, 'auth', authStart)
@@ -857,7 +857,7 @@ export function createHttpApp(app: App) {
   // TES-460: heavy maintenance of the main SQLite file (full vacuum, rebuild indexes) holds its write lock: changes are
   // refused at once with 503 maintenance_in_progress, reads go on (src/store/maintenance/pause.ts). Here, after CORS,
   // analytics and authentication, so a refused cross-origin request is readable and logged. Routes declared with
-  // `whilePaused` (src/server/route-facts.ts: reads that take a body, MCP, the maintenance route, Stay signed in) pass.
+  // `whilePaused` (src/server/route-facts.ts: reads, MCP, the maintenance route, Stay signed in) pass.
   http.use('*', async (c, next) => {
     const m = c.req.method
     if (m === 'GET' || m === 'HEAD' || m === 'OPTIONS') return next()

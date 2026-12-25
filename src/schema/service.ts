@@ -14,6 +14,22 @@ import { checkStructure, errorsOf } from '../structure/validate.ts' // TES-343
 import type { Structure } from '../structure/types.ts'
 import type { IntegrityImpact } from '../content/integrity.ts' // TES-514
 
+/**
+ * The forms part of get()'s cache key. canRead asks for the schema of every document, so the string is kept with the
+ * settings object it was made from. Only for a frozen one: the read cache hands out one deep-frozen project until a write
+ * drops it (src/store/read-cache.ts). A project read in a transaction that changed it, or one still being made, is a
+ * new object every time that nobody else holds and may be changed, so its string is made each time.
+ */
+const formKeys = new WeakMap<object, string>()
+function formKeyOf(forms: object): string {
+  const hit = formKeys.get(forms)
+  if (hit !== undefined) return hit
+  const key = stableStringify(forms)
+  if (Object.isFrozen(forms)) formKeys.set(forms, key)
+  return key
+}
+const NO_FORMS = Object.freeze({})
+
 /** WS-H: does a document type have a field (at any depth) that picks terms from `taxonomy`? */
 const pointsAt = (t: TypeDef, taxonomy: string) => JSON.stringify(t.fields).includes(`"taxonomy":${JSON.stringify(taxonomy)}`)
 
@@ -112,9 +128,9 @@ export class SchemaService {
     const settings = this.admin.project(projectId)?.settings
     const multiLocale = (settings?.i18n.languages?.length ?? 1) > 1
     // 0.17: operational form settings (settings.forms) are merged into the form types on read.
-    const formSettings = settings?.forms ?? {}
+    const formSettings = settings?.forms ?? NO_FORMS
     // TES-191: compare the version first; parse the stored definition only when it changed.
-    const formKey = stableStringify(formSettings)
+    const formKey = formKeyOf(formSettings)
     if (hit && hit.version === this.admin.latestSchemaVersion(projectId) && this.#cacheGen.get(projectId) === gen && hit.multiLocale === multiLocale && this.#formKey.get(projectId) === formKey) return hit
     const cur = this.admin.schema(projectId)
     const idx = new SchemaIndex(this.#withPluginTypes(projectId, cur.definition), cur.version, { multiLocale, formSettings })

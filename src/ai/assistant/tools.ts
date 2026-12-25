@@ -21,8 +21,7 @@ import { ToolOutput } from '../runtime/output.ts'
 import { cleanDoc, displayValue, schemaSummary } from './prompt.ts'
 import { DOCS_DATASET, type Citation, type ProposalView } from './store.ts'
 import { buildSchemaProposal, MAX_SCHEMA_OPS, SCHEMA_OPS, withoutImpact, type SchemaCard, type SchemaOp } from '../schema-change.ts'
-import { BUILD_KINDS } from '../schema-build.ts'
-import { PROPOSAL_KINDS } from '../../schema/type-editor.ts'
+import { BUILD_FIELD_KINDS, BUILD_KINDS } from '../schema-build.ts'
 import { RunStore } from '../runtime/store.ts'
 import { proposalStore, type StoredProposal } from '../proposals.ts' // TES-931
 import { continuesFrom } from '../runtime/continue.ts' // TES-932
@@ -226,7 +225,7 @@ export function assistantTools(tc: ToolContext): Tool[] {
       inputSchema: obj({ documentId: str('The document id'), set: { type: 'object', description: 'Field path → new value' }, unset: { type: 'array', items: { type: 'string' } }, summary: str('One sentence: what this proposal changes and why') }, ['documentId', 'summary']),
       run: (a, ctx, e) => propose(tc, ctx, envOf(e), 'propose_edit', a) },
     { ...base, surfaces: ['assistant', 'agent_run'], name: 'propose_create', toolset: 'content', title: 'Propose a document', group: 'content.write', perm: 'content:write', annotations: PROPOSE, proposes: true,
-      description: 'Propose a new draft document. The person reviews it and creates the draft or discards it. attributes follow the type\'s fields (Portable Text accepts Markdown; references accept a plain id). To correct a proposal that still waits, pass replaces with all fields again.',
+      description: 'Propose a new draft document. The person reviews it and creates the draft or discards it. attributes follow the type\'s fields (Portable Text accepts Markdown; references accept a plain id, also the documentId of a document you proposed before). To correct a proposal that still waits, pass replaces with all fields again.',
       inputSchema: obj({ type: str('Document type'), attributes: { type: 'object', description: 'Field values' }, summary: str('One sentence: what this document is'), replaces: str('The proposalId this one corrects') }, ['type', 'attributes', 'summary']),
       run: (a, ctx, e) => propose(tc, ctx, envOf(e), 'propose_create', a) },
     // TES-456: a schema change as a proposal. Whoever may propose edits may propose one (the card says who can apply
@@ -234,20 +233,22 @@ export function assistantTools(tc: ToolContext): Tool[] {
     { ...base, surfaces: ['assistant', 'agent_run'], modelOnly: true, name: 'propose_schema_change', toolset: 'schema', title: 'Propose a schema change', group: 'schema', perm: 'content:write', annotations: PROPOSE, proposes: true,
       description: 'Propose a change to the content model: new types and taxonomies, their fields, and changes to stored ones. Everything one task needs goes into one proposal: a field may point at a type the same proposal makes, in any order. The server builds it on the schema as stored and shows the person a card: what changes in plain words, the documents it affects and the server\'s check. ' +
         'Nothing changes until a person with schema:write applies it (on a schema managed in code they copy the code and deploy), unless the status says it is applied already. Read a stored type with get_schema first. ' +
-        'changes: add_type { type, title, description?, kind?, maxDepth?, fields: [field] } (kind: standard, a collection; singleton, one document; tree, pages that nest; notion, pages with an icon, a cover and a document body) · ' +
+        'changes: add_type { type, title, description?, kind?, maxDepth?, private?, translation?, dates?, featuredImage?, fields: [field] } (kind: standard, a collection; singleton, one document; tree, pages that nest; notion, pages with an icon, a cover and a document body. private: true, never given to the website. translation: field, a value per language in its texts; document, a document per language. dates: true, publishing dates. featuredImage: true, one image that stands for the document) · ' +
+        'add_group { type, title, description?, translation?, fields } (a reusable group of fields: a part several types share, or a section of a page builder) · ' +
         'add_taxonomy { type, title, description?, hierarchical?, maxDepth?, fields?, terms? } (a term has a title, slug, code, description, parent and order already; each of terms: { title, slug?, children?: terms below it }; connect it with an add_field of kind taxonomy) · update_type { type, title?, description? } · add_field { type, path?: parent ("" for the type, "seo" for a group, "steps[]" for list items), field } · ' +
         'update_field { type, path, title?, description?, required?, options?: the full new list of choices, validation?: { min, max, length, regex, unique, integer } (null removes one), kind?: a new kind (changes stored values), targets?: reference types } · ' +
         'remove_field { type, path } · rename_field { type, path, to } (values move to the new name; never remove + add). ' +
-        `field: { title, name (camelCase), kind (${PROPOSAL_KINDS.join(', ')}), description, required, options (select, multiSelect), to (reference, references: type names; taxonomy, group: one name), fields (object, list) }.`,
+        `field: { title, name (camelCase), kind (${BUILD_FIELD_KINDS.join(', ')}), description, required, options (select, multiSelect), to (reference, references: type names; taxonomy, group: one name, or seo for the SEO plugin's fields; sections, a page builder: the names of its groups), fields (object, list) }.`,
       inputSchema: obj({
         summary: str('One sentence: what the change does and why'),
         changes: { type: 'array', minItems: 1, maxItems: MAX_SCHEMA_OPS, description: 'The operations, applied in order', items: { type: 'object', required: ['op', 'type'], properties: {
           op: { type: 'string', enum: [...SCHEMA_OPS] }, type: str('The type name'), path: str('The field path, or for add_field the parent path'),
           field: { type: 'object', description: 'add_field: { title, name, kind, description, required, options, to, fields }' },
-          fields: { type: 'array', items: { type: 'object' }, description: 'add_type, add_taxonomy: its fields' },
+          fields: { type: 'array', items: { type: 'object' }, description: 'add_type, add_group, add_taxonomy: its fields' },
           hierarchical: { type: 'boolean', description: 'add_taxonomy: terms nest' }, maxDepth: { type: 'integer', minimum: 1, maximum: 20, description: 'How deep terms or pages nest' },
+          private: { type: 'boolean' }, translation: { type: 'string', enum: ['none', 'field', 'document'] }, dates: { type: 'boolean' }, featuredImage: { type: 'boolean' },
           terms: { type: 'array', items: { type: 'object' }, description: 'add_taxonomy: the first terms, written when the change is applied' },
-          title: str('add_type, add_taxonomy, update_type, update_field: the title'), description: str('The description ("" removes it)'), required: { type: 'boolean' },
+          title: str('add_type, add_group, add_taxonomy, update_type, update_field: the title'), description: str('The description ("" removes it)'), required: { type: 'boolean' },
           options: { type: 'array', items: { type: 'string' }, description: 'update_field: every choice of a select or multi-select' },
           validation: { type: 'object', description: 'update_field: plain rules to set (null removes one)' },
           kind: str(`add_type: ${BUILD_KINDS.join(', ')}; update_field: a new kind`), targets: { type: 'array', items: { type: 'string' }, description: 'update_field: the types a reference points at' }, to: str('rename_field: the new name'),

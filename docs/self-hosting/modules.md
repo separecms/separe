@@ -25,7 +25,7 @@ Modules ship with the server and follow its version. Nothing is installed: you s
 
 ## The modules
 
-There are 12 modules. **AI**, **Forms and submissions** and **Workspace** (with its part Discussions) are on until an admin turns them off. Every other module is off until an instance admin turns it on.
+There are 13 modules. **AI**, **Forms and submissions** and **Workspace** (with its part Discussions) are on until an admin turns them off. Every other module is off until an instance admin turns it on.
 
 ### AI (`ai`), on by default
 
@@ -77,7 +77,29 @@ When off:
 - custom agents and their runs are kept, but hidden, and no run works: queued and running ones end before their next step (`module_disabled`);
 - their routes answer `404 module_disabled` and their tools are not listed; the `ai.agent` step is not offered.
 
-These keep working, because they are part of the AI module: the Studio assistant, AI actions, saved actions, instructions, the built-in agents (`assistant`, `actions`, and `digest` while digests are on), the assistant's runs and agents that connect over MCP.
+These keep working, because they are part of the AI module: the Studio assistant, AI actions, saved actions, instructions, the built-in agents (`assistant`, `actions`, `craft` while [Craft](#craft-craft) is on, and `digest` while digests are on), the assistant's runs and agents that connect over MCP.
+
+### Craft (`craft`)
+
+A full screen for building with AI: content types, content and settings, in a conversation. Off by default. Guide: [Craft](../guides/craft.md).
+
+It needs the AI module. While AI is off, Craft is off too, whatever its own switch says. Its routes answer `404 module_disabled` with `details.requires: "ai"`, and the module lists show `missing: "ai"`.
+
+It adds:
+
+- the **Craft** screen in a project and outside projects, with its own list of conversations;
+- the built-in agent `craft`, with its own switch in Settings › AI › Agents and [higher limits per message](../guides/ai-assistant.md#limits) than the assistant;
+- the plan: Craft writes down its steps and keeps them current (the tool `set_craft_plan`, only inside Craft);
+- `surface: "craft"` for `ask_assistant`, so a person's own agent can talk to Craft;
+- **Open in Craft**, which moves a conversation of the assistant there.
+
+Craft gives nobody more access. It uses the AI models, the budget, the AI log and the approval rules of the AI module.
+
+When off:
+
+- Craft's conversations are kept, but not listed or opened. Turning it on brings them back. Admins still find them in the list of AI conversations.
+- A turn, a list and a move with `surface: "craft"` answer `404 module_disabled`.
+- The assistant's panel keeps working, and so does [speaking to it](../guides/ai-assistant.md#speak-instead-of-typing). The skill `separe-craft` stays available to agents.
 
 ### Forms and submissions (`forms`), on by default
 
@@ -271,7 +293,7 @@ A switch write that names one of them (`comments`, `discussions`, `notes`, `dige
 
 Every module has a `category`. The Studio groups the Modules tab by it, and `get_instance_status` (`modules`) and `GET /v1/instance/modules` return it with the list of categories in display order (`categories`). The set is small and stable: a new module joins one of these groups.
 
-- **AI** (`ai`): AI, AI agents.
+- **AI** (`ai`): AI, AI agents, Craft.
 - **Content and workflow** (`content`): Automations, Translation workflow.
 - **Collaboration** (`collaboration`): Notifications, Workspace.
 - **Website and forms** (`website`): Forms and submissions, User profiles, Feeds, GraphQL API.
@@ -293,14 +315,14 @@ The screen looks the same at every level: **Server admin › Modules & plugins**
 Each row is one line: the icon, the name, a one-line summary, the badges that matter and the switch.
 
 - **Parts**: Comments, Discussions and Notes are listed under Workspace, each with its switch and details. Search and the status filter find a part too, under its module.
-- **Badges**: **On by default** on the server's screen (AI, Forms and submissions, Workspace, Discussions), **Needs AI** (AI agents, and plugins that need a language model), **Off on this server** or **Off for the organization** when a level above decides, how many parts of Workspace are on (**1 of 3 on**), **Off with Workspace** on a part while the module is off, a plugin's version, **Dashboard widgets** for a plugin that adds widgets, and its recent errors.
+- **Badges**: **On by default** on the server's screen (AI, Forms and submissions, Workspace, Discussions), **Needs AI** (AI agents, Craft, and plugins that need a language model), **Off on this server** or **Off for the organization** when a level above decides, how many parts of Workspace are on (**1 of 3 on**), **Off with Workspace** on a part while the module is off, a plugin's version, **Dashboard widgets** for a plugin that adds widgets, and its recent errors.
 - **Settings** or **Configure** next to the switch opens the settings of a module or plugin that has some.
 - **Details** (the arrow at the end of the row) opens the full description, what happens while it is off, what it needs, who decides, **Learn more** (its guide) and **On separe.dev** (its page on the website, in a new tab; for modules and first-party plugins). A plugin's name opens its page.
 
 **Turning off asks first.** At every level, switching a module or a plugin off opens a confirmation.
 
 - It names the module or plugin and the level, and says what stops while it is off (the module's `offSummary`).
-- It lists what stops with it: turning AI off also stops AI agents and the plugins that need a language model, and turning Workspace off stops the parts that are on.
+- It lists what stops with it: turning AI off also stops AI agents, Craft and the plugins that need a language model, and turning Workspace off stops the parts that are on.
 - **Turn off** turns it off. **Cancel** or Escape leaves it on. Turning on asks nothing.
 
 An agent's switch always waits for a person: `update_settings` and the routes hold the change in All tasks (or the organization's or the server's **Approvals**) until a person approves it ([Agent boundaries](../reference/permissions.md#agent-boundaries)). Tell the person what `offSummary` says when you ask to turn something off.
@@ -361,7 +383,7 @@ To read the instance state, use `GET /v1/instance/modules` (any signed-in user) 
 - `enabled` and `source` (`default` or `instance`), `missing` when a module it requires, or the module it is a part of, is off, and `partOf` for a part (`workspace.notes`: `workspace`);
 - `title`, `summary` (one line for lists) and `description` (the full text);
 - `whenOff` (what keeps working while it is off) and `offSummary` (one or two sentences on what stops, the text the Studio's confirmation shows);
-- `category` (one of `categories`, [Categories](#categories)), `requires` (the modules it needs to do anything: `agents` needs `ai`) and `docs` (its guide, a path under `/help/`);
+- `category` (one of `categories`, [Categories](#categories)), `requires` (the modules it needs to do anything: `agents` and `craft` need `ai`) and `docs` (its guide, a path under `/help/`);
 - `defaultOn`: `true` for `ai`, `forms`, `workspace` and `workspace.discussions`.
 
 The answer also has `categories`: `[{ id, title, description }]`, in the order the Studio shows them.
