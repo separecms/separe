@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-24
+updated: 2026-12-25
 ---
 
 # Edit an image, alt text and focus point
@@ -56,7 +56,7 @@ Some images can carry points: numbered marks that lead to a page, for example th
 You see this when your project uses AI and your role may use it.
 
 - **One image:** open it in **Media**, click **AI** next to **Details** and choose **Fill missing metadata**. Tick what is right, accept it and click **Save changes**.
-- **Many images:** in **Media**, choose the filter **Alt text**, **Missing alt text**. Tick the images, click **AI** in the bar above them, tick what to fill and click **Fill in**. It fills only what is empty and saves it at once.
+- **Many images:** in **Media**, choose the filter **Alt text**, **Missing alt text**. Tick the images, open the **⋯** menu in the bar above them and choose **Fill metadata with AI…**. Tick what to fill and click **Fill in**. It fills only what is empty and saves it at once.
 
 Read the texts. AI does not know the names of people and places.
 

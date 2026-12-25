@@ -11,7 +11,7 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type DragEvent, type KeyboardEvent, type MouseEvent, type ReactNode } from 'react'
 import { useNavigate } from 'react-router'
 import { useSearchParams } from '@/lib/search-params'
-import { ChevronDown, Download, FileArchive, FolderInput, FolderOpen, FolderPlus, FolderTree as FolderTreeIcon, Image as ImageIcon, Link2, Loader2, Lock, LockOpen, Paperclip, Share2, Tag, Trash2, Upload, UploadCloud } from 'lucide-react'
+import { BadgeCheck, ChevronDown, Download, FileArchive, FolderInput, FolderOpen, FolderPlus, FolderTree as FolderTreeIcon, Image as ImageIcon, Link2, Loader2, Lock, LockOpen, MoreHorizontal, Paperclip, Share2, Sparkles, Tag, Trash2, Upload, UploadCloud } from 'lucide-react'
 import { toast } from 'sonner'
 import { useProject } from '@/lib/project'
 import { useMediaQuery, useStoredState } from '@/lib/hooks'
@@ -34,7 +34,7 @@ import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from '
 import { Switch } from '@/components/ui/switch'
 import { FolderBreadcrumb, FolderTree, MoveToDialog, SubfolderTiles, isAssetDrag, startAssetDrag, useFolderActions, useFolderIndex } from '@/components/media/folders' // TES-546
 import { EMPTY_FILTERS, NO_FILTERS, ROOT_FOLDER, activeFilterCount, downloadZip, filtersFromParams, filtersToParams, mediaApi, needsTraffic, useInvalidateMedia, useMediaList, type LibraryAsset, type MediaFilters, type TrafficCover, type Visibility } from '@/components/media/api'
-import { NEEDS_PUBLISH, PrivateLock, useVisibility } from '@/components/media/visibility' // TES-982
+import { MakePublicItem, PrivateLock, useVisibility } from '@/components/media/visibility' // TES-982
 import { ViewToggle, type MediaView } from '@/components/media/MediaToolbar'
 import { MediaListHeader } from '@/components/media/MediaListHeader' // TES-779
 import { useListDisplay, type ListDisplay } from '@/components/app/list-header'
@@ -42,13 +42,13 @@ import { groupRows, type ListDisplaySpec } from '@/lib/list-view'
 import { StorageView } from '@/components/media/StorageView'
 import { libraryState, rememberOrder, rememberScroll } from '@/components/media/library-nav' // TES-837
 import { DeleteAssetsDialog } from '@/components/media/dialogs'
-import { BulkAi } from '@/components/media/BulkAi'
+import { BulkAiDialog } from '@/components/media/BulkAi'
 import { FileMenu, useShareFiles, type ShareFiles } from '@/components/media/ShareFiles' // TES-979
-import { BulkCredits } from '@/components/media/BulkCredits' // TES-542
-import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
+import { BulkCreditsDialog } from '@/components/media/BulkCredits' // TES-542
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import { openItemsExport, openItemsImport } from '@/components/items/store' // TT
 import { AssetTile, AssetVisual, KIND_LABELS, animationFacts, animationLabel, assetFacts, assetName, checker, formatDuration, isAnimatedAsset, useUploader } from '@/components/media/shared'
-import { PluginMediaActions } from '@/components/plugins/MediaSlots' // 0.30
+import { PluginMediaToolbar, usePluginSelectionActions } from '@/components/plugins/MediaSlots' // 0.30
 import { toastError } from '@/lib/toast'
 import { PageTabs } from '@/components/app/PageTabs'
 import { OtherFilesView } from '@/components/media/other-files/OtherFiles' // TES-587
@@ -286,7 +286,7 @@ export function MediaPage() {
       {/* TES-885: one short description for both tabs (it fits on one line next to the buttons) and room for the buttons only the library has, so the tabs and the list header stay where they are. */}
       <PageHeader title="Media" className="sm:min-h-13" description="Every file of this dataset."
         actions={other ? undefined : <>
-          <PluginMediaActions placement="toolbar" />{/* 0.30: plugin buttons next to Import and Upload */}
+          <PluginMediaToolbar />{/* 0.30: plugin buttons next to Import and Upload */}
           {canWrite && <>
           <DropdownMenu>
             <DropdownMenuTrigger asChild><Button variant="outline" data-testid="media-import-menu"><Link2 />Import<ChevronDown className="opacity-60" /></Button></DropdownMenuTrigger>
@@ -470,25 +470,18 @@ function MediaTable({ assets, display, selected, focusIdx, onSelect, onClick, on
   )
 }
 
-/** TES-982: Make private / Make public for the selection: each shows while it would change something. */
-function BulkVisibility({ selected }: { selected: LibraryAsset[] }) {
-  const access = useVisibility()
-  const [busy, setBusy] = useState(false)
-  const ids = selected.map((a) => a._id)
-  const set = async (to: Visibility) => { setBusy(true); await access.setFiles(ids, to); setBusy(false) }
-  const open = selected.some((a) => a.ownVisibility !== 'private'), closed = selected.some((a) => a.ownVisibility === 'private')
-  return <>
-    {open && <Button size="sm" variant="ghost" disabled={busy} onClick={() => void set('private')} aria-label="Make private" data-testid="bulk-make-private"><Lock /><span className="hidden sm:inline">Make private</span></Button>}
-    {closed && <Button size="sm" variant="ghost" disabled={busy || !access.canOpen} title={access.canOpen ? undefined : NEEDS_PUBLISH} onClick={() => void set('public')} aria-label="Make public" data-testid="bulk-make-public"><LockOpen /><span className="hidden sm:inline">Make public</span></Button>}
-  </>
-}
-
-/** The bulk actions of the selected files: the list header's bulk bar holds them (TES-779). */
+/**
+ * The bulk actions of the selected files: the list header's bulk bar holds them (TES-779). The everyday ones are buttons,
+ * the rest is in the ⋯ menu (TES-998), plugin actions included: with the folder tree open at 1280 px one row has no room for more.
+ */
 function BulkActions({ selected, canWrite, sharing, onDelete, onMove }: { selected: LibraryAsset[]; canWrite: boolean; sharing: ShareFiles; onDelete: () => void; onMove: () => void }) {
   const p = useProject()
   const invalidate = useInvalidateMedia()
+  const access = useVisibility()
+  const plugins = usePluginSelectionActions(selected) // 0.30
   const [tags, setTags] = useState('')
   const [busy, setBusy] = useState<string | null>(null)
+  const [dialog, setDialog] = useState<'credits' | 'ai' | null>(null)
   const ids = selected.map((a) => a._id)
   const tag = async (action: 'tag' | 'untag') => {
     const list = tags.split(',').map((t) => t.trim()).filter(Boolean)
@@ -504,10 +497,14 @@ function BulkActions({ selected, canWrite, sharing, onDelete, onMove }: { select
     setBusy('zip')
     try { await downloadZip(p.papi.base, p.ds, ids) } catch (e) { toastError(e) } finally { setBusy(null) }
   }
+  // TES-982: each shows while it would change something.
+  const setAccess = async (to: Visibility) => { setBusy('access'); await access.setFiles(ids, to); setBusy(null) }
+  const open = selected.some((a) => a.ownVisibility !== 'private'), closed = selected.some((a) => a.ownVisibility === 'private')
+  const images = selected.filter((a) => a.kind === 'image')
   const size = selected.reduce((n, a) => n + a.size, 0)
+  const working = busy === 'zip' || busy === 'access' || plugins.running
   return (
     <>
-        <span className="text-xs text-muted-foreground tabular-nums">{formatBytes(size)}</span>
         {canWrite && (
           <Popover>
             <PopoverTrigger asChild><Button size="sm" variant="ghost"><Tag />Tags</Button></PopoverTrigger>
@@ -521,14 +518,27 @@ function BulkActions({ selected, canWrite, sharing, onDelete, onMove }: { select
           </Popover>
         )}
         {canWrite && <Button size="sm" variant="ghost" onClick={onMove} aria-label="Move to…" data-testid="bulk-move"><FolderInput /><span className="hidden sm:inline">Move to…</span></Button>}{/* TES-546 */}
-        {canWrite && <BulkVisibility selected={selected} />}
-        {canWrite && <BulkCredits ids={ids} />}{/* TES-542 */}
-        {canWrite && <BulkAi assets={selected} />}
         {sharing.can && <Button size="sm" variant="ghost" disabled={selected.length > sharing.max} title={selected.length > sharing.max ? `A link shares at most ${sharing.max} files` : undefined} onClick={() => sharing.share(selected)} aria-label="Share" data-testid="bulk-share"><Share2 /><span className="hidden sm:inline">Share</span></Button>}{/* TES-979 */}
-        <PluginMediaActions placement="selection" assets={selected} />{/* 0.30 */}
-        <Button size="sm" variant="ghost" onClick={download} disabled={!!busy}>{busy === 'zip' ? <Loader2 className="animate-spin" /> : <Download />}<span className="hidden sm:inline">Download</span></Button>
-        <Button size="sm" variant="ghost" onClick={() => openItemsExport(ids, { label: `${ids.length} file${ids.length === 1 ? '' : 's'}`, documents: false })} aria-label="Export" data-testid="bulk-export-archive"><FileArchive /><span className="hidden sm:inline">Export</span></Button>
         {canWrite && <Button size="sm" variant="ghost" className="text-destructive hover:text-destructive" onClick={onDelete}><Trash2 /><span className="hidden sm:inline">Delete</span></Button>}
+        <DropdownMenu>
+          <DropdownMenuTrigger asChild><Button size="icon-sm" variant="ghost" aria-label="More actions" aria-busy={working || undefined} data-testid="bulk-more">{working ? <Loader2 className="animate-spin" /> : <MoreHorizontal />}</Button></DropdownMenuTrigger>
+          <DropdownMenuContent align="end" className="w-60">
+            {canWrite && <>
+              {open && <DropdownMenuItem disabled={!!busy} onSelect={() => void setAccess('private')} data-testid="bulk-make-private"><Lock />Make private</DropdownMenuItem>}
+              {closed && <MakePublicItem disabled={!!busy} onSelect={() => void setAccess('public')} data-testid="bulk-make-public" />}
+              <DropdownMenuSeparator />
+              <DropdownMenuItem onSelect={() => setDialog('credits')} data-testid="bulk-credits"><BadgeCheck />Credits…</DropdownMenuItem>{/* TES-542 */}
+              {p.moduleOn('ai') && images.length > 0 && <DropdownMenuItem onSelect={() => setDialog('ai')} data-testid="bulk-ai"><Sparkles />Fill metadata with AI…</DropdownMenuItem>}{/* TES-892 */}
+            </>}
+            {plugins.items}
+            {(canWrite || plugins.items) && <DropdownMenuSeparator />}
+            <DropdownMenuItem disabled={!!busy} onSelect={() => void download()} data-testid="bulk-download"><Download />Download<span className="ml-auto pl-2 text-xs text-muted-foreground tabular-nums">{formatBytes(size)}</span></DropdownMenuItem>
+            <DropdownMenuItem onSelect={() => openItemsExport(ids, { label: `${ids.length} file${ids.length === 1 ? '' : 's'}`, documents: false })} data-testid="bulk-export-archive"><FileArchive />Export…</DropdownMenuItem>
+          </DropdownMenuContent>
+        </DropdownMenu>
+        {plugins.dialog}
+        {dialog === 'credits' && <BulkCreditsDialog ids={ids} onClose={() => setDialog(null)} />}
+        {dialog === 'ai' && images.length > 0 && <BulkAiDialog images={images} skipped={selected.length - images.length} onClose={() => setDialog(null)} />}
     </>
   )
 }

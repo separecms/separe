@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-24
+updated: 2026-12-25
 ---
 
 # Analytics
@@ -582,6 +582,7 @@ Each project has up to 20 rules. A rule watches one value over a window of the p
 - `minRequests` (default 20) makes `error_rate` and `p95` ignore quiet windows. So one failed request at night is not an alert.
 - `group` and `dataset` narrow a rule to one route group (for example `query`), or one dataset.
 - A firing rule notifies once. It is not repeated while it keeps firing.
+- Servers that share the analytics database, such as the old and the new one during a restart, send an alert once: the first to record the change sends it. If it stops before the notification is queued, another server, or the same one after its restart, sends it 5 minutes later. An alert that waited for more than an hour stays in the history without a notification.
 - `cooldownMinutes` (0–10080, default 60) is the least time between two notifications of the same rule. A rule that resolves and fires again within the cooldown is recorded in the history, but sends nothing, and resolves quietly.
 
 Rules are evaluated in the background, never on the request path, about every 30 seconds. Their state and history are stored with the analytics.

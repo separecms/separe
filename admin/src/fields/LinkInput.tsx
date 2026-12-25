@@ -15,6 +15,7 @@ import { useForm, type WidgetProps } from './context'
 import { ReferenceInput } from './ReferenceInput'
 import { useAssetDoc, useUpload } from './assets'
 import { safeHref } from '@/lib/urls'
+import { isPrivateDocument } from '@/lib/forms'
 
 export interface LinkValue { _type: 'link'; kind: LinkKind; reference?: { _type: 'reference'; _ref: string }; href?: string; text?: string; newTab?: boolean; anchor?: string }
 
@@ -117,6 +118,7 @@ export function LinkInput({ field, value, onChange, path, id, readOnly }: Widget
 }
 
 function FileLink({ value, readOnly, onChange }: { value?: LinkValue; readOnly?: boolean; onChange: (ref?: string, url?: string) => void }) {
+  const f = useForm()
   const ref = value?.reference?._ref
   const asset = useAssetDoc(ref)
   const [picker, setPicker] = useState(false)
@@ -135,7 +137,7 @@ function FileLink({ value, readOnly, onChange }: { value?: LinkValue; readOnly?:
         <Button type="button" size="sm" variant="outline" onClick={() => setPicker(true)}><Library />Library</Button>
         <Button type="button" size="sm" variant="outline" disabled={busy} onClick={() => input.current?.click()}>{busy ? <Loader2 className="animate-spin" /> : <Upload />}Upload</Button>
         <input ref={input} type="file" hidden onChange={(e) => { upload(e.target.files?.[0]); e.target.value = '' }} />
-        <AssetPickerDialog open={picker} onOpenChange={setPicker} kind="file" onSelect={(a) => onChange(a._id, a.url)} />
+        <AssetPickerDialog private={isPrivateDocument(f.typeDef, f.doc)} open={picker} onOpenChange={setPicker} kind="file" onSelect={(a) => onChange(a._id, a.url)} />
       </>}
     </div>
   )

@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-24
+updated: 2026-12-25
 ---
 
 # Plugin API: Studio plugins
@@ -53,7 +53,7 @@ The keys of `defineStudioPlugin`:
 - **`assistActions`**: Items in the editor's ✨ AI assist menus on fields and documents (see [Assist actions](#assist-actions))
 - **`portableTextBlocks`**: Previews and insert-menu entries for block types in rich text (see [Portable Text blocks](#portable-text-blocks))
 - **`arrayItemPreviews`**: Previews of items in lists of objects, such as page-builder section cards (see [Array item previews](#array-item-previews))
-- **`mediaActions`**: Buttons next to **Upload** in Media and in its selection bar (see [Media actions](#media-actions))
+- **`mediaActions`**: Buttons next to **Upload** in Media and items in the **⋯** menu of its selection bar (see [Media actions](#media-actions))
 - **`assetPanels`**: Sections of a media file's page and quick look, as tabs or in the side column (see [Asset panels](#asset-panels))
 - **`assetAiActions`**: AI actions in the ✨ menus of a media file's details (see [Asset AI actions](#asset-ai-actions))
 - **`assetSources`**: Tabs in the image and file picker of fields, next to the media library (see [Asset sources](#asset-sources))
@@ -453,7 +453,7 @@ Every entry is shown only in projects where its plugin is enabled. A crashing co
 mediaActions: [
   // toolbar: a button next to Upload; `dialog` is rendered (open) until it calls onClose()
   { name: 'generate', title: 'Generate image', icon: 'Sparkles', placement: 'toolbar', dialog: GenerateDialog },
-  // selection: a button in the bar shown while assets are selected; only for the selected assets of its `kinds`
+  // selection: an item in the ⋯ menu of the bar shown while assets are selected; only for the selected assets of its `kinds`
   { name: 'tag', title: 'Tag as checked', icon: 'Tag', placement: 'selection', kinds: ['image'], async run({ assets, projectId, dataset, reload }) {
     for (const a of assets) await api(`/p/${projectId}/v1/assets/${dataset}/${a._id}`, { method: 'PATCH', body: { tags: [...(a.tags ?? []), 'checked'] } })
     await reload()
@@ -461,11 +461,11 @@ mediaActions: [
 ],
 ```
 
-- **`name`, `title`, `icon`**: identity, and the button's label and icon.
-- **`placement`**: `toolbar` (next to **Upload** in Media) or `selection` (the bar shown while assets are selected).
+- **`name`, `title`, `icon`**: identity, and the action's label and icon.
+- **`placement`**: `toolbar` (a button next to **Upload** in Media) or `selection` (an item in the **⋯** menu of the bar shown while assets are selected).
 - **`kinds`**: for selection actions, the asset kinds it applies to: `image`, `vector`, `pdf`, `document`, `video`, `audio`, `archive`, `other`. The default is all. The action is hidden when no selected asset matches. When fewer assets match than are selected, its label counts the matching ones.
-- **`disabled(ctx)`**: synchronous. `true` disables the button.
-- **`run(ctx)`**: does the work. The button shows a spinner while it runs. A rejected promise shows an error toast naming the plugin.
+- **`disabled(ctx)`**: synchronous. `true` disables the action.
+- **`run(ctx)`**: does the work. The button, or the **⋯** button of the selection bar, shows a spinner while it runs. A rejected promise shows an error toast naming the plugin.
 - **`dialog`**: instead of `run`, a component rendered with the context and `onClose()`. Render an open `Dialog` from `@separecms/studio`.
 
 The context:

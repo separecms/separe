@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-24
+updated: 2026-12-25
 ---
 
 # Media library: the library and uploads
@@ -55,7 +55,9 @@ The library has the Studio's [list header](../studio/lists-and-views.md#the-list
 - **Shareable views.** Filters, sort and view live in the URL, such as `/media?kind=pdf&date=30d&sort=size`.
 - **Paging.** Filtering and paging run on the server. More files load as you scroll.
 - **Select** with the checkbox on a tile, Ctrl/⌘-click or Space. Shift-click or Shift+arrow selects a range. Ctrl/⌘+A selects everything loaded. Esc clears.
-- **The selection bar** takes the place of the header while files are selected. It adds or removes tags, sets the credit and licence (**Credits**), makes files [private or public](private-files.md), fills empty metadata with [AI](#for-a-selection), downloads the originals as one ZIP, and deletes. Files still in use are listed and kept unless you choose **Delete anyway**. See [Bulk edits](#bulk-edits).
+- **The selection bar** takes the place of the header while files are selected. Files still in use are listed and kept on **Delete**, unless you choose **Delete anyway**. See [Bulk edits](#bulk-edits).
+  - **In the bar:** **Tags**, **Move to…**, **Share** and **Delete**.
+  - **In its ⋯ menu:** [**Make private** and **Make public**](private-files.md), **Credits…** (credit and licence), [**Fill metadata with AI…**](#for-a-selection), the actions of plugins, **Download** (the originals as one ZIP, with their size) and **Export…**.
 - **Keyboard and drop.** Arrow keys move between tiles, and Enter opens the detail. Drag files anywhere on the page to upload them.
 - **Live.** Files that another tab, another person or an agent uploads, edits or deletes appear without a reload: in the library, the file page, the pickers and image fields.
   - Unsaved edits in the open detail are kept, and a note says the asset changed elsewhere.
@@ -241,7 +243,7 @@ If someone else changes the file while you edit, a note says so. Your unsaved ed
 - **History:** upload and metadata edits, with author and time.
 - **Similar** (raster images): files of the library that look like this one (see [Near-duplicates](#near-duplicates)).
 - **Plugin sections:** enabled plugins add tabs or sections of the right column. AI Assets adds the **AI** tab (origin, **Edit with AI**).
-  - Plugins can also add buttons next to **Upload** and in the selection bar.
+  - Plugins can also add buttons next to **Upload** and actions in the **⋯** menu of the selection bar.
   - They can add tabs in the image and file picker next to **Media library**. AI Assets adds **Generate**.
   - See [Media library and document points](../../reference/plugin-api/studio.md#media-library-and-document-points).
 
@@ -277,7 +279,7 @@ Plugins add actions to the same menus ([Asset AI actions](../../reference/plugin
 
 ### For a selection
 
-**AI** in the selection bar fills alt text (in every language), title, description, tags and the focal point of the selected images ([Let AI describe your images](../../manual/edit-an-image.md#let-ai-describe-your-images)).
+**Fill metadata with AI…** in the **⋯** menu of the selection bar fills alt text (in every language), title, description, tags and the focal point of the selected images ([Let AI describe your images](../../manual/edit-an-image.md#let-ai-describe-your-images)).
 
 It works through the images one by one, with progress and a **Stop** button. It fills only what is empty and saves it at once. One failing image does not stop the run; AI that is off or over its budget does.
 
@@ -546,7 +548,7 @@ Values are trimmed and checked. They must be strings, with at most 50 tags of 64
 
 Set the same credit, licence, source or tags on up to 500 files at once, for example a whole photo shoot.
 
-- **Studio:** select the files, then **Tags** or **Credits** in the selection bar.
+- **Studio:** select the files, then **Tags** in the selection bar, or **Credits…** in its **⋯** menu.
 - **MCP:** `update_assets`.
 - **HTTP:** the bulk route with `action: "update"`.
 

@@ -6,6 +6,7 @@ import { Link as RouterLink } from 'react-router'
 import { Lock, LockOpen } from 'lucide-react'
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
+import { DropdownMenuItem } from '@/components/ui/dropdown-menu'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { choiceDialog, confirmDialog } from '@/components/app/confirm'
 import { useProject } from '@/lib/project'
@@ -91,6 +92,18 @@ export function EffectSummary({ effect: e, asked, project: p }: { effect: Effect
 /** The server's limit of files per bulk action (src/media/library.ts): larger selections go in batches, with progress. */
 const BATCH = 500
 export const NEEDS_PUBLISH = 'Making a file public is publishing it: it needs the permission to publish.'
+
+/** "Make public" in a menu (a folder's, a selection's): without the permission to publish it stays there and says so. */
+export function MakePublicItem({ disabled, onSelect, 'data-testid': testId }: { disabled?: boolean; onSelect: () => void; 'data-testid'?: string }) {
+  const p = useProject()
+  if (p.can('content:publish')) return <DropdownMenuItem disabled={disabled} onSelect={onSelect} data-testid={testId}><LockOpen />Make public</DropdownMenuItem>
+  return (
+    <DropdownMenuItem disabled className="flex-col items-start gap-0.5" data-testid={testId}>
+      <span className="flex items-center gap-2"><LockOpen />Make public</span>
+      <span className="pl-6 text-xs text-muted-foreground">Needs the permission to publish.</span>
+    </DropdownMenuItem>
+  )
+}
 
 /** The changes that decide who may open files. Each resolves to whether it was done. */
 export function useVisibility() {

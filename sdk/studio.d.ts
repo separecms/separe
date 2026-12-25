@@ -230,7 +230,7 @@ export interface MediaActionContext {
   reload(): Promise<void>
 }
 export interface MediaActionDialogProps extends MediaActionContext { onClose(): void }
-/** 0.30: a button in Media: next to Upload (`toolbar`) or in the bar shown while assets are selected (`selection`). */
+/** 0.30: an action in Media: a button next to Upload (`toolbar`) or an item in the ⋯ menu of the bar shown while assets are selected (`selection`). */
 export interface MediaAction {
   name: string
   title: string
@@ -402,7 +402,7 @@ export interface StudioPluginDefinition {
   portableTextBlocks?: OfPart<PortableTextBlock>[]
   /** 2026-11-22: previews of array items outside rich text (page-builder section cards). */
   arrayItemPreviews?: OfPart<ArrayItemPreview>[]
-  /** 0.30: buttons in the media library's toolbar and selection bar. */
+  /** 0.30: buttons in the media library's toolbar and items in the ⋯ menu of its selection bar. */
   mediaActions?: OfPart<MediaAction>[]
   /** 0.30: sections of the asset detail (TES-837: tabs or side cards). */
   assetPanels?: OfPart<AssetPanel>[]

@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-24
+updated: 2026-12-25
 ---
 
 # Upload and organize files
@@ -36,7 +36,7 @@ Everybody on the internet can open a public file. Close a contract or a draft:
 
 A lock marks a private file. Your team still sees it, the website does not.
 
-To close many files, tick them and click **Make private** in the bar above the files. For a whole folder, open its **⋯** menu and choose **Make private**: every file in it is private, also the ones you add later.
+To close many files, tick them, open the **⋯** menu in the bar above the files and choose **Make private**. For a whole folder, open its **⋯** menu and choose **Make private**: every file in it is private, also the ones you add later.
 
 To upload a private file, click the arrow next to **Upload** and choose **Upload as private files…**.
 

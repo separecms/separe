@@ -630,6 +630,8 @@ export class AdminStore {
     this.#run('INSERT INTO webhook_deliveries (id,webhook_id,transaction_id,document_id,operation,body,status,next_attempt_at,created_at) VALUES (?,?,?,?,?,?,?,?,?)',
       newId('dlv'), d.webhookId, d.transactionId, d.documentId, d.operation, d.body, 'pending', at, now)
   }
+  /** Was a delivery of this transaction queued for the webhook since then? For a sender that takes over from one that died. */
+  hasDelivery(webhookId: string, transactionId: string, since: string): boolean { return !!this.#get('SELECT 1 AS found FROM webhook_deliveries WHERE webhook_id = ? AND transaction_id = ? AND created_at >= ? LIMIT 1', webhookId, transactionId, since) }
   /**
    * TES-544: a delivery held back until `until`, for an asset event group that is still running (src/webhooks/assets.ts).
    * It is stored inside the write's transaction, so a crash cannot lose it: an unreleased hold simply runs out and the

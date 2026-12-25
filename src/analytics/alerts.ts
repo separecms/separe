@@ -4,6 +4,18 @@
 // threshold "fires" (one notification, then nothing until it resolves; a new firing within the cooldown is recorded
 // but not sent again) and "resolves" when the value drops below the threshold. Notifications go through the project's
 // email pipeline (WS-N) and the project's webhooks (signed and retried by the webhook outbox, operation alert.fired / alert.resolved).
+//
+// TES-996: several servers can evaluate the same rule at once (analytics on Postgres; also the old and the new server
+// during a restart). The database decides who sends:
+//   fired, resolved   a server claims the change first (engine.claimAlert): the state moves on only from the state the
+//                     server read, together with the event. One server gets the event and sends it; the others go on.
+//   cooldown          is part of the claimed state (`notified`), so every server counts it from the same notification. A
+//                     change within it is claimed and recorded too, and sent by nobody.
+//   a server that     the event says { sending: <time> } from the claim until the notification is in the outboxes. After
+//   dies in between   SEND_LEASE_MS another server (or this one, started again) takes the event over the same way and sends
+//                     it. The outboxes know the event, so what the first server handed over is not sent again. An event
+//                     older than TAKE_OVER_MS is no news any more: it stays in the history, unsent. A short alert can
+//                     then arrive after its resolution; both carry their time.
 import type { Collector } from './collector.ts'
 import type { Project } from '../store/types.ts'
 import { ALERT_DEFAULTS, effectiveAnalytics, type AlertMetric, type AlertRule, type AlertSettings } from './settings.ts'
@@ -24,7 +36,7 @@ export interface AlertStatus {
 export interface AlertEvent {
   id: number; time: string; project: string; projectName?: string | null; rule: string; label: string; metric: AlertMetric; kind: 'fired' | 'resolved'
   value: number | null; threshold: number; windowMinutes: number
-  /** Where the notification went: { email, emailFailed, webhooks } or { suppressed: "cooldown" }; null when there was nothing to send. */
+  /** Where the notification went: { email, emailFailed, webhooks } or { suppressed: "cooldown" }; null when there was nothing to send, or it is not sent yet. */
   notified: Record<string, unknown> | null
 }
 interface NotifyResult { email: { to: string; ok: boolean; error?: string }[]; webhooks: { id: string; queued: boolean; reason?: string }[] }
@@ -38,6 +50,12 @@ function formatValue(metric: AlertMetric, v: number | null): string {
   return String(Math.round(v))
 }
 const withDefaults = (r: AlertRule) => ({ windowMinutes: r.windowMinutes ?? ALERT_DEFAULTS.windowMinutes, minRequests: r.minRequests ?? ALERT_DEFAULTS.minRequests, cooldownMinutes: r.cooldownMinutes ?? ALERT_DEFAULTS.cooldownMinutes })
+/** How long a server may take to hand a claimed notification to the outboxes: up to 10 addresses, each with a first try at the mail server. */
+const SEND_LEASE_MS = 5 * 60_000
+const TAKE_OVER_MS = 60 * 60_000
+const sending = (now: number) => JSON.stringify({ sending: now })
+/** Since when a server is sending this event; null: none is. */
+const sendingSince = (notified: string | null): number | null => { const m = /^\{"sending":(\d+)\}$/.exec(notified ?? ''); return m ? Number(m[1]) : null }
 const iso = (t: number | null | undefined) => (t ? new Date(t).toISOString() : null)
 
 export class Alerts {
@@ -80,6 +98,7 @@ export class Alerts {
       const rules = s.alerts.rules
       const states = new Map((await engine.read('alertStates', { project: project.id })).map((r) => [r.rule, r]))
       if (!rules.length) { if (states.size) await engine.keepAlertStates(project.id, []); continue }
+      for (const ev of await this.#takeOver(project.id, now)) sends.push(this.#send(project, s.alerts, ev, true))
       for (const rule of rules) {
         if (rule.enabled === false) continue
         const { windowMinutes, cooldownMinutes } = withDefaults(rule)
@@ -90,21 +109,24 @@ export class Alerts {
         const base = { ts: now, project: project.id, rule: rule.id, label: ruleLabel(rule), metric: rule.metric, value, threshold: rule.threshold, window: windowMinutes }
         if (breached && !firing) {
           const send = !prev?.notified || now - prev.notified >= cooldownMinutes * 60_000
-          const id = await engine.addAlertEvent({ ...base, kind: 'fired', notified: send ? null : JSON.stringify({ suppressed: 'cooldown' }) })
-          await engine.setAlertState({ project: project.id, rule: rule.id, state: 'firing', since: now, value, checked: now, notified: send ? now : prev?.notified ?? null })
+          const id = await engine.claimAlert(prev ?? null, { project: project.id, rule: rule.id, state: 'firing', since: now, value, checked: now, notified: send ? now : prev?.notified ?? null },
+            { ...base, kind: 'fired', notified: send ? sending(now) : JSON.stringify({ suppressed: 'cooldown' }) })
+          if (id === null) continue // another server was first
           const ev = toEvent({ id, ...base, kind: 'fired', notified: null })
           events.push(ev)
           if (send) sends.push(this.#send(project, s.alerts, ev))
         } else if (!breached && firing) {
           // A resolution is sent when the firing was (cooldown-suppressed firings resolve quietly).
           const send = !!prev!.notified && prev!.notified >= prev!.since
-          const id = await engine.addAlertEvent({ ...base, kind: 'resolved', notified: null })
-          await engine.setAlertState({ project: project.id, rule: rule.id, state: 'ok', since: now, value, checked: now, notified: prev!.notified })
+          const id = await engine.claimAlert(prev!, { project: project.id, rule: rule.id, state: 'ok', since: now, value, checked: now, notified: prev!.notified },
+            { ...base, kind: 'resolved', notified: send ? sending(now) : null })
+          if (id === null) continue
           const ev = toEvent({ id, ...base, kind: 'resolved', notified: null })
           events.push(ev)
           if (send) sends.push(this.#send(project, s.alerts, ev))
         } else {
-          await engine.setAlertState({ project: project.id, rule: rule.id, state: firing ? 'firing' : 'ok', since: prev?.since ?? now, value, checked: now, notified: prev?.notified ?? null })
+          // The value of the last look. Also only from the state that was read: a late server must not undo another one's claim.
+          await engine.claimAlert(prev ?? null, { project: project.id, rule: rule.id, state: firing ? 'firing' : 'ok', since: prev?.since ?? now, value, checked: now, notified: prev?.notified ?? null }, null)
         }
       }
       if ([...states.keys()].some((k) => !rules.some((r) => r.id === k))) await engine.keepAlertStates(project.id, rules.map((r) => r.id))
@@ -139,46 +161,60 @@ export class Alerts {
   async test(project: Project): Promise<NotifyResult> {
     const s = effectiveAnalytics(project.settings.analytics)
     const ev: AlertEvent = { id: 0, time: new Date().toISOString(), project: project.id, rule: 'test', label: 'Test alert', metric: 'error_rate', kind: 'fired', value: null, threshold: 0, windowMinutes: 0, notified: null }
-    return this.#notify(project, s.alerts, ev, true)
+    return this.#notify(project, s.alerts, ev, { test: true })
   }
 
-  async #send(project: Project, channels: AlertSettings, ev: AlertEvent) {
-    const r = await this.#notify(project, channels, ev)
+  /** Events whose server did not finish sending them, claimed for this one; the oldest first. */
+  async #takeOver(project: string, now: number): Promise<AlertEvent[]> {
+    const mine: AlertEvent[] = []
+    for (const r of (await this.#c.engine.read('alertEvents', { project, since: now - TAKE_OVER_MS, limit: 500 })).reverse()) {
+      const since = sendingSince(r.notified)
+      if (since !== null && now - since >= SEND_LEASE_MS && await this.#c.engine.setAlertNotified(r.id, sending(now), r.notified!)) mine.push(toEvent(r))
+    }
+    return mine
+  }
+
+  /** `again`: another server may have handed over a part of it. */
+  async #send(project: Project, channels: AlertSettings, ev: AlertEvent, again = false) {
+    const r = await this.#notify(project, channels, ev, { again })
     const notified = { email: r.email.filter((x) => x.ok).length, emailFailed: r.email.filter((x) => !x.ok).length, webhooks: r.webhooks.filter((x) => x.queued).length }
     // TES-460: during heavy maintenance of analytics.db the note waits for the end of the run (checked every 5 s, up to an hour).
-    const write = (tries: number) => {
-      if (this.#c.writesPaused() && tries < 720) { setTimeout(() => write(tries + 1), 5000).unref(); return }
-      if (!this.#c.closed) void (async () => this.#c.engine.setAlertNotified(ev.id, JSON.stringify(notified)))().catch(() => { /* closed meanwhile */ })
+    const write = async (tries: number): Promise<void> => {
+      if (this.#c.writesPaused() && tries < 720) { setTimeout(() => void write(tries + 1), 5000).unref(); return }
+      if (!this.#c.closed) try { await this.#c.engine.setAlertNotified(ev.id, JSON.stringify(notified)) } catch { /* closed meanwhile, or the database is away */ }
     }
-    write(0)
+    await write(0)
   }
 
-  async #notify(project: Project, channels: AlertSettings, ev: AlertEvent, test = false): Promise<NotifyResult> {
+  async #notify(project: Project, channels: AlertSettings, ev: AlertEvent, { test = false, again = false }: { test?: boolean; again?: boolean } = {}): Promise<NotifyResult> {
     const app = this.#c.app
     const studio = `${app.config.publicUrl.replace(/\/$/, '')}/admin/p/${project.id}/${project.settings.defaultDataset}/analytics/settings/alerts`
     // TES-450: the built-in layout (HTML and text) like every other email.
     const message = (to: string) => analyticsAlertEmail({ to, project: project.name, projectId: project.id, kind: test ? 'test' : ev.kind as 'fired' | 'resolved', label: ev.label, rule: ev.rule,
       measure: `${METRIC_LABEL[ev.metric]} over the last ${ev.windowMinutes} min: ${formatValue(ev.metric, ev.value)} (threshold ${formatValue(ev.metric, ev.threshold)})`, time: ev.time, url: studio, brand: app.email.brand(project.id) })
-    // WS-N: the project's email pipeline (settings, log, retries).
-    const out: NotifyResult = { webhooks: [], email: await emailEach(app.email, channels.email ?? [], { projectId: project.id, source: 'analytics', ref: { rule: ev.rule, alertId: ev.id }, message,
-      ...(test ? {} : { key: (to: string) => `analytics:${ev.id}:${ev.kind}:${to.toLowerCase()}` }) }) }
+    const webhooks: NotifyResult['webhooks'] = []
     const body = JSON.stringify({ _operation: test ? 'alert.test' : `alert.${ev.kind}`, alert: { project: project.id, projectName: project.name, rule: ev.rule, label: ev.label, metric: ev.metric, value: ev.value, threshold: ev.threshold, windowMinutes: ev.windowMinutes, kind: test ? 'test' : ev.kind, time: ev.time, url: studio } })
+    // The webhooks first: queueing them takes no time, a mail server can.
     for (const id of channels.webhooks ?? []) {
       const hook = app.admin.hook(project.id, id)
-      if (!hook) { out.webhooks.push({ id, queued: false, reason: 'not_found' }); continue }
-      if (!hook.enabled) { out.webhooks.push({ id, queued: false, reason: 'disabled' }); continue }
+      if (!hook) { webhooks.push({ id, queued: false, reason: 'not_found' }); continue }
+      if (!hook.enabled) { webhooks.push({ id, queued: false, reason: 'disabled' }); continue }
       try {
-        app.admin.enqueueDelivery({ webhookId: id, transactionId: test ? `alert_test_${Date.now()}` : `alert_${ev.id}`, documentId: '', operation: test ? 'alert.test' : `alert.${ev.kind}`, body })
-        out.webhooks.push({ id, queued: true })
-      } catch (e) { out.webhooks.push({ id, queued: false, reason: (e as Error).message }) }
+        const transactionId = test ? `alert_test_${Date.now()}` : `alert_${ev.id}`
+        if (!again || !app.admin.hasDelivery(id, transactionId, ev.time)) app.admin.enqueueDelivery({ webhookId: id, transactionId, documentId: '', operation: test ? 'alert.test' : `alert.${ev.kind}`, body })
+        webhooks.push({ id, queued: true })
+      } catch (e) { webhooks.push({ id, queued: false, reason: (e as Error).message }) }
     }
-    return out
+    // WS-N: the project's email pipeline (settings, log, retries). The time is in the key: the ids start again when the analytics are erased.
+    const email = await emailEach(app.email, channels.email ?? [], { projectId: project.id, source: 'analytics', ref: { rule: ev.rule, alertId: ev.id }, message,
+      ...(test ? {} : { key: (to: string) => `analytics:${ev.id}:${ev.kind}:${Date.parse(ev.time)}:${to.toLowerCase()}` }) })
+    return { email, webhooks }
   }
 }
 
 function toEvent(r: AlertEventRow): AlertEvent {
   let notified: Record<string, unknown> | null = null
-  if (r.notified) { try { notified = JSON.parse(r.notified) } catch { /* keep null */ } }
+  if (r.notified && sendingSince(r.notified) === null) { try { notified = JSON.parse(r.notified) } catch { /* keep null */ } }
   return { id: r.id, time: new Date(r.ts).toISOString(), project: r.project, rule: r.rule, label: r.label ?? r.rule, metric: r.metric as AlertMetric, kind: r.kind as 'fired' | 'resolved', value: r.value, threshold: r.threshold, windowMinutes: r.window, notified }
 }
 

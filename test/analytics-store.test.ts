@@ -115,8 +115,7 @@ test('sizes() counts every row purge() erases, in every table with project rows 
   store.write(b)
   store.rollUp(Date.now() + 2 * HOUR * 1000, 24 * 60) // the day and month rows too
   for (const project of ['p1', 'p2']) {
-    store.setAlertState({ project, rule: 'r1', state: 'ok', since: 1, value: null, checked: 1, notified: null })
-    store.addAlertEvent({ ts: Date.now(), project, rule: 'r1', label: null, metric: 'errorRate', kind: 'fired', value: 1, threshold: 0.5, window: 300, notified: null })
+    store.claimAlert(null, { project, rule: 'r1', state: 'ok', since: 1, value: null, checked: 1, notified: null }, { ts: Date.now(), project, rule: 'r1', label: null, metric: 'errorRate', kind: 'fired', value: 1, threshold: 0.5, window: 300, notified: null })
     store.setContentDay(project, '2026-11-22', [{ dataset: 'production', documents: 1, assets: 0, assetBytes: 0 }])
   }
   // Every table with a project column, read from the file itself (not from the store's own list).

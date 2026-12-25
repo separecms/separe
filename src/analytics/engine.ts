@@ -75,11 +75,16 @@ export interface AnalyticsEngine {
    * log that are stored (the live stream sends them).
    */
   write(b: Batch): Awaitable<void>
-  setAlertState(r: AlertStateRow): Awaitable<void>
+  /**
+   * TES-996: store the state of a rule, if it is still the one the caller read (`from`; null: the rule had none), and with
+   * it the event of the change: both, or nothing. Of several servers that evaluate a rule at once, one gets the id of the
+   * event (0: a state without an event), the others null.
+   */
+  claimAlert(from: Pick<AlertStateRow, 'state' | 'since'> | null, to: AlertStateRow, event: Omit<AlertEventRow, 'id'> | null): Awaitable<number | null>
   /** Forget the state of the rules of a project that are not in `keep`. */
   keepAlertStates(project: string, keep: string[]): Awaitable<void>
-  addAlertEvent(e: Omit<AlertEventRow, 'id'>): Awaitable<number>
-  setAlertNotified(id: number, notified: string): Awaitable<void>
+  /** Note what became of an event's notification. With `was`, only while that is still what is stored: false otherwise. */
+  setAlertNotified(id: number, notified: string, was?: string): Awaitable<boolean>
   /** The content of a project on a day (YYYY-MM-DD), for the usage by month. */
   setContentDay(project: string, day: string, rows: ContentDay[], now: number): Awaitable<void>
   /** A note the server keeps next to the numbers (the demo marks the projects it generated a history for). */

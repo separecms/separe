@@ -103,16 +103,22 @@ export class AnalyticsStore extends ReportStore {
   }
 
   // ---------------------------------------------------------------------------------------------- alerts (WS-A)
-  setAlertState(r: AlertStateRow) {
-    this.#stmt(upsertSql('alert_state', `VALUES (${marks(7)})`, () => '')).run(r.project, r.rule, r.state, r.since, r.value, r.checked, r.notified)
+  claimAlert(from: Pick<AlertStateRow, 'state' | 'since'> | null, r: AlertStateRow, e: Omit<AlertEventRow, 'id'> | null): number | null {
+    return this.#tx(() => {
+      const { changes } = from
+        ? this.#stmt('UPDATE alert_state SET state = ?, since = ?, value = ?, checked = ?, notified = ? WHERE project = ? AND rule = ? AND state = ? AND since = ?').run(r.state, r.since, r.value, r.checked, r.notified, r.project, r.rule, from.state, from.since)
+        : this.#stmt('INSERT INTO alert_state (project, rule, state, since, value, checked, notified) VALUES (?,?,?,?,?,?,?) ON CONFLICT (project, rule) DO NOTHING').run(r.project, r.rule, r.state, r.since, r.value, r.checked, r.notified)
+      if (!Number(changes)) return null
+      if (!e) return 0
+      return Number(this.#stmt('INSERT INTO alert_events (ts, project, rule, label, metric, kind, value, threshold, window, notified) VALUES (?,?,?,?,?,?,?,?,?,?)')
+        .run(e.ts, e.project, e.rule, e.label, e.metric, e.kind, e.value, e.threshold, e.window, e.notified).lastInsertRowid)
+    })
   }
   /** Drop the state of rules that no longer exist. */
   pruneAlertStates(project: string, keep: string[]) { this.#stmt(`DELETE FROM alert_state WHERE project = ? AND rule NOT IN (${marks(keep.length)})`).run(project, ...keep) }
-  addAlertEvent(e: Omit<AlertEventRow, 'id'>): number {
-    return Number(this.#stmt('INSERT INTO alert_events (ts, project, rule, label, metric, kind, value, threshold, window, notified) VALUES (?,?,?,?,?,?,?,?,?,?)')
-      .run(e.ts, e.project, e.rule, e.label, e.metric, e.kind, e.value, e.threshold, e.window, e.notified).lastInsertRowid)
+  setAlertNotified(id: number, notified: string, was?: string): boolean {
+    return Number((was === undefined ? this.#stmt('UPDATE alert_events SET notified = ? WHERE id = ?').run(notified, id) : this.#stmt('UPDATE alert_events SET notified = ? WHERE id = ? AND notified = ?').run(notified, id, was)).changes) > 0
   }
-  setAlertNotified(id: number, notified: string) { this.#stmt('UPDATE alert_events SET notified = ? WHERE id = ?').run(notified, id) }
 
   // ---------------------------------------------------------------------------------------------- maintenance (TES-994)
   compact(opts: CompactOptions) { drain(this.retention.compact(opts)) }

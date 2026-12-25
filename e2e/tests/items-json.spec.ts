@@ -90,9 +90,10 @@ test('Export from a document list selection and the media library, Import from �
   await page.keyboard.press('Escape')
   await expect(exportDialog).toBeHidden()
 
-  // Media library: select the file → Export in the selection bar.
+  // Media library: select the file → Export in the ⋯ menu of the selection bar.
   await page.goto(`/admin/p/${pid}/production/media`)
   await page.getByRole('checkbox', { name: 'Select tile.png' }).click()
+  await page.getByTestId('bulk-more').click()
   await page.getByTestId('bulk-export-archive').click()
   await expect(exportDialog.getByRole('heading')).toHaveText('Export 1 file')
   await page.keyboard.press('Escape')
