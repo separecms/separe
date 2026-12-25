@@ -407,6 +407,14 @@ test('sitemap, robots.txt, llms.txt, Markdown pages and redirects', async () => 
   expect(await (await api.get('/robots.txt')).text()).toMatch(/Sitemap: /i)
   expect(await (await api.get('/llms.txt')).text()).toContain('# Separe Demo')
   expect(await (await api.get('/blog/hello-world.md')).text()).toContain('Hello world')
+  // An agent gets the Markdown at the page's own URL, and the HTML where there is none; a browser always the HTML.
+  const agent = { headers: { accept: 'text/markdown, text/html, */*' } }
+  const md = await api.get('/blog/hello-world', agent)
+  expect([md.status(), md.headers()['content-type'], md.headers()['cache-control']]).toEqual([200, 'text/markdown; charset=utf-8', 'private, no-store'])
+  expect((await api.get('/contact', agent)).headers()['content-type']).toContain('text/html')
+  const html = await api.get('/blog/hello-world', { headers: { accept: 'text/html,*/*;q=0.8' } })
+  expect(html.headers()['content-type']).toContain('text/html')
+  expect(await html.text()).toMatch(/<link rel="alternate" type="text\/markdown" href="[^"]+\/blog\/hello-world\.md"/)
   const news = await api.get('/news')
   expect([news.status(), news.headers().location]).toEqual([301, '/blog'])
   const old = await api.get('/blog/launch-checklist-2025')
@@ -435,6 +443,8 @@ test('a private post (visibility per document) is not on the website: 404, and n
   expect((await api.get('/blog/internal-roadmap')).status()).toBe(404)
   expect(await (await api.get('/feed.xml')).text()).not.toContain('Internal roadmap')
   expect((await api.get('/blog/internal-roadmap.md')).status()).toBe(404)
+  const asked = await api.get('/blog/internal-roadmap', { headers: { accept: 'text/markdown' } })
+  expect([asked.status(), (await asked.text()).includes('What the team works on next')]).toEqual([404, false])
   expect(await (await api.get('/sitemap.xml')).text()).not.toContain('internal-roadmap')
   expect(await (await api.get('/llms.txt')).text()).not.toContain('Internal roadmap')
   await page.goto(base + '/blog')

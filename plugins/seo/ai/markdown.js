@@ -123,8 +123,8 @@ export function documentToMarkdown(doc, opts) {
   for (const k of keys) {
     const raw = k.split('.').reduce((v, p) => (isObj(v) ? loc(v, opts)?.[p] : undefined), doc)
     const v = loc(raw, opts)
-    // Without an explicit field list, short strings are metadata (labels, slugs, colours), not body text.
-    if (!opts.fields?.length && typeof v === 'string') continue
+    // Without an explicit field list, short strings, numbers and switches are metadata (labels, colours), not body text.
+    if (!opts.fields?.length && ['string', 'number', 'boolean'].includes(typeof v)) continue
     const md = valueToMarkdown(v, opts)
     if (md) parts.push(md)
   }

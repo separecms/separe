@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-23
+updated: 2026-12-25
 ---
 
 # SDK reference
@@ -100,7 +100,7 @@ Each export has one entry point, listed here. The Next.js entries hold only what
 - **`separe/next/live`** (`sdk/next/live.js`, server-only): `defineLive` (the one entry for `separeFetch`, `getDictionary`, the route helpers and `SepareLive`), `SepareLiveClient` (client component), `revalidateSepareTags` (server action), `verifiedLiveTags` ([Verified revalidation](../guides/live-content.md#verified-revalidation)).
 - **`separe/next/visual-editing`** (`sdk/next/visual-editing.js`): `VisualEditing` (client component).
 - **`separe/next/menus`** (`plugins/menus/next.js`): `createMenus` (a location's menu of the Menus plugin with resolved URLs), `flattenMenu`, `isActive` ([Menus: On the website](../guides/menus.md#on-the-website)). Its reads carry the cache tags `separe:<projectId>`, `separe:<projectId>:type:menu` and `separe:<projectId>:routes`, and revalidate every 300 seconds unless a call sets `next` or `cache`.
-- **`separe/next/seo`** (`plugins/seo/next.js`): `createSeo` (metadata, robots and sitemap helpers of the SEO plugin, and the route handlers `llmsTxt`, `llmsFullTxt` and `markdown` with `reportHit`), `markdownRewrite`, `jsonLdScript`, `classifyUserAgent`, `toNextMetadata`, `toNextSiteMetadata`, `toNextVerification`, `jsonLd` ([SEO: Metadata and Next.js](../guides/seo/nextjs.md#metadata-and-nextjs), [AI visibility](../guides/geo.md#nextjs-setup)). Its reads carry the cache tags `separe:<projectId>` and `separe:<projectId>:seo`, and revalidate every 300 seconds unless a call sets `next` or `cache`.
+- **`separe/next/seo`** (`plugins/seo/next.js`): `createSeo` (metadata, robots and sitemap helpers of the SEO plugin, and the route handlers `llmsTxt`, `llmsFullTxt` and `markdown` with `reportHit` and `negotiateMarkdown`), `markdownRewrite`, `prefersMarkdown`, `jsonLdScript`, `classifyUserAgent`, `toNextMetadata`, `toNextSiteMetadata`, `toNextVerification`, `jsonLd` ([SEO: Metadata and Next.js](../guides/seo/nextjs.md#metadata-and-nextjs), [AI visibility](../guides/geo.md#nextjs-setup)). Its reads carry the cache tags `separe:<projectId>` and `separe:<projectId>:seo`, and revalidate every 300 seconds unless a call sets `next` or `cache`.
 - **`separe/next/revalidate`** (`sdk/next/revalidate.js`, server-only): `createRevalidateHandler`, `POST`.
 
 ### Schema, Studio and migrations

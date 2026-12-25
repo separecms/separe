@@ -12,6 +12,7 @@
 //   app/news-sitemap.xml/route.ts: GET = async () => new Response(await seo.newsSitemap(), …)   (TES-558: Google News)
 //   app/llms.txt/route.ts:       export const GET = seo.llmsTxt        (AI visibility; app/llms-full.txt: seo.llmsFullTxt)
 //   app/page-md/route.ts:        export const GET = seo.markdown       (proxy.ts rewrites /page.md here: markdownRewrite)
+//   proxy.ts:                    const md = await seo.negotiateMarkdown(request); if (md) return md   (Accept: text/markdown)
 // This file ships in the MIT separe package (LICENSING.md#file-headers) as `separe/next/seo`, so it imports nothing from
 // the plugin (AGPL): only the SDK's retry helper and bot catalogue. scripts/pack.mjs fails when it reaches another file.
 import { classifyAiBot } from '../../sdk/ai-bots.js'
@@ -59,7 +60,9 @@ export function toNextMetadata(meta) {
   return {
     title: meta.title ? { absolute: meta.title } : undefined,
     description: meta.description || undefined,
-    alternates: { ...(meta.canonical ? { canonical: meta.canonical } : {}), ...(Object.keys(meta.alternates?.languages ?? {}).length ? { languages: meta.alternates.languages } : {}) },
+    alternates: { ...(meta.canonical ? { canonical: meta.canonical } : {}), ...(Object.keys(meta.alternates?.languages ?? {}).length ? { languages: meta.alternates.languages } : {}),
+      // <link rel="alternate" type="text/markdown">: how an agent that reads the HTML finds the page as Markdown.
+      ...(meta.alternates?.markdown ? { types: { 'text/markdown': meta.alternates.markdown } } : {}) },
     robots: robotsOf(meta.robots ?? {}),
     // TES-569: every author of the byline: <meta name="author"> and <link rel="author"> per person.
     ...(meta.authors?.length ? { authors: meta.authors.map((a) => ({ name: a.name, ...(a.url ? { url: a.url } : {}) })) } : {}),
@@ -191,6 +194,23 @@ export function createSeo(source, defaults = {}) {
     /** `app/page-md/route.ts`: the Markdown version of a page (`?path=`, set by markdownRewrite(), or the request path). */
     markdown: (request) => { const u = new URL(request.url); return relay('/md', request, { path: u.searchParams.get('path') || u.pathname }) },
     /**
+     * For proxy.ts: the page as Markdown for a client that prefers it (`Accept: text/markdown`, alone or ranked before
+     * HTML, as coding agents send), at the page's own URL. Null for everybody else, and when the page has no Markdown
+     * (an app route, an archive) or Separe does not answer: carry on, and the client gets the HTML.
+     * No shared cache may keep the answer: one that ignores `Vary` would hand Markdown to the next person.
+     * Call it after your own access checks: it answers instead of the page.
+     */
+    async negotiateMarkdown(request) {
+      if (!['GET', 'HEAD'].includes(request.method) || !prefersMarkdown(request.headers?.get?.('accept'))) return null
+      const { pathname } = new URL(request.url)
+      let res
+      try { res = await relay('/md', request, { path: pathname }) } catch { return null }
+      if (res.status !== 200) return null
+      res.headers.set('vary', 'Accept')
+      res.headers.set('cache-control', 'private, no-store')
+      return request.method === 'HEAD' ? new Response(null, { headers: res.headers }) : res
+    },
+    /**
      * Count an AI crawler visit to an HTML page (call it from proxy.ts / middleware.ts). Hits are batched and posted
      * every few seconds; other visitors are ignored. Returns the bot, or null.
      */
@@ -209,16 +229,30 @@ export function createSeo(source, defaults = {}) {
 const FORWARD = ['content-type', 'link', 'x-robots-tag', 'etag']
 
 /**
- * For proxy.ts / middleware.ts: the URL to rewrite a Markdown request to, or null. Matches `/page.md`, `/index.md`
- * and `Accept: text/markdown` (without text/html), and never `/llms.txt` or `/llms-full.txt`.
+ * Does a client want Markdown rather than HTML? It must name `text/markdown` (a wildcard is no wish for it) and not rank
+ * HTML higher: by the q-values, and by the order when they are equal. Browsers never name it.
+ */
+export function prefersMarkdown(accept) {
+  const list = String(accept ?? '').toLowerCase().split(',').map((x) => {
+    const [type, ...params] = x.split(';').map((p) => p.trim())
+    const q = params.find((p) => /^q\s*=/.test(p))
+    const n = q === undefined ? 1 : Number(q.split('=')[1])
+    return { type, q: Number.isFinite(n) ? n : 0 }
+  })
+  const md = list.findIndex((x) => x.type === 'text/markdown' && x.q > 0)
+  if (md < 0) return false
+  return list.every((x, i) => (x.type !== 'text/html' && x.type !== 'application/xhtml+xml') || x.q < list[md].q || (x.q === list[md].q && i > md))
+}
+
+/**
+ * For proxy.ts / middleware.ts: the URL to rewrite the Markdown address of a page to (`/page.md`, `/index.md`), or null.
+ * `Accept: text/markdown` at the page's own address is seo.negotiateMarkdown().
  *   const md = markdownRewrite(request); if (md) return NextResponse.rewrite(md)
  */
 export function markdownRewrite(request, { route = '/page-md' } = {}) {
   const url = new URL(request.url)
   if (url.pathname === route) return null
-  const accept = request.headers?.get?.('accept') ?? ''
-  const wantsMd = /\.md$/i.test(url.pathname) || (/text\/markdown/i.test(accept) && !/text\/html/i.test(accept))
-  if (!wantsMd) return null
+  if (!/\.md$/i.test(url.pathname)) return null
   const target = new URL(route, url)
   target.searchParams.set('path', url.pathname)
   for (const k of ['lang', 'site']) { const v = url.searchParams.get(k); if (v) target.searchParams.set(k, v) }

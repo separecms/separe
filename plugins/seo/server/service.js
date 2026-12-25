@@ -11,6 +11,7 @@ import { HOME_TEMPLATE, applyTemplate, checkSite, pageOf, siteImageRefs, sourceL
 import { NEWS_LIMIT, NEWS_WINDOW_MS, applySitemap, exclusionReason, extractMemo, newsEntries, newsSitemapUrlsFor, publishedOf, robotsFor, sitemapUrlOf, sitemapUrlsFor } from '../studio/lib/sitemap.js'
 import { coreRows, currentDoc, answerJsonLd, keyphrases, loadAssets, loadDocs, noPicture, originOf, pageCard, shareCard, sitesOf, typeCards } from './data.js'
 import { sharePictures } from './picture.js'
+import { markdownUrl } from '../ai/engine.js'
 import { langsFor, loadSiteDefaults, settingsDocId, settingsTypeOf } from './site.js'
 
 const isObj = (v) => !!v && typeof v === 'object' && !Array.isArray(v)
@@ -529,7 +530,9 @@ export async function pageMeta(ctx, args) {
   const selectors = resolveSettings(ctx.options, meta.site ?? undefined).paywallSelectors
   // TES-567: the corrections log (options.corrections): CorrectionComment nodes, and dateModified when the type keeps no updated date.
   const fix = (list, types) => withAccess(withCorrections(list, typeDef, published, types), published, selectors, types)
-  return { ...meta, jsonLd: withAiSource([...fix(own, OWN_ARTICLES), ...fix(rest, ARTICLE_TYPES)], ai) }
+  // Where agents find the page as Markdown (rel="alternate" in the page's head).
+  const markdown = ctx.parts.ai && ctx.options?.markdown !== false && published && meta.url ? markdownUrl(meta.url) : null
+  return { ...meta, ...(markdown ? { alternates: { ...meta.alternates, markdown } } : {}), jsonLd: withAiSource([...fix(own, OWN_ARTICLES), ...fix(rest, ARTICLE_TYPES)], ai) }
 }
 
 /**

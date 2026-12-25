@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-23
+updated: 2026-12-25
 ---
 
 # Plugin API: the plugin context, jobs and widgets
@@ -49,7 +49,8 @@ Storage and logging:
 
 Content and schema:
 
-- **`content`**: `query(groq, params?, perspective?)`, `getDocument(id)`, [`memo(key, compute, opts?)`](#ctxcontentmemo), `actions(actions, opts?)`, `mutate(mutations, opts?)`. `null` without a dataset.
+- **`content`**: `query(groq, params?, perspective?, opts?)`, `getDocument(id)`, [`memo(key, compute, opts?)`](#ctxcontentmemo), `actions(actions, opts?)`, `mutate(mutations, opts?)`. `null` without a dataset.
+  - `query(…, 'published', { visibility: 'public' })` reads only what an anonymous visitor may see of what the caller reads: no private types, documents or fields. Use it for everything a website publishes, because the website calls with its own token.
 - **`schema`**: [the project schema](#ctxschema) as the caller may see it.
 - **`routes`**: [the route index](#ctxroutes). `null` without a dataset.
 - **`assets`**: [the media pipeline](#ctxassets). `null` without a dataset.

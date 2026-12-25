@@ -860,7 +860,11 @@ export class PluginRuntime implements PluginStepHost {
       return this.#asPlugin(lp.name, fn)
     }
     return {
-      query: (q, params = {}, perspective = 'drafts') => this.app.content.query(ctx, q, params, perspective).result as never,
+      query: (q, params = {}, perspective = 'drafts', opts = {}) => {
+        if (opts.visibility !== undefined && opts.visibility !== 'public') throw new TypeError('ctx.content.query: visibility is "public" or left out')
+        if (opts.visibility && perspective !== 'published') throw new TypeError('ctx.content.query: visibility "public" reads published content: pass the perspective "published"')
+        return this.app.content.query(ctx, q, params, perspective, opts.visibility ? { visibility: opts.visibility } : {}).result as never
+      },
       getDocument: (id) => this.app.content.documentsFor(ctx, [id])[0] ?? null, // TES-217: with the caller's read rules
       // TES-757: a value derived from what the caller reads, kept with the caller's view (per plugin and key).
       memo: (key, compute, opts = {}) => {

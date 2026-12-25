@@ -606,3 +606,11 @@ test('MCP: config, update (dry run, admin only, a person approves the save), tes
   const prev = await rpc(readToken, 'seo_llms_txt', { detail: true })
   assert.ok(prev.json.result.structuredContent.sections.some((s: any) => Array.isArray(s.items)))
 })
+
+test('the Markdown of a translation asked for by its id has the URL and language of the translation', async () => {
+  const byId = await call('GET', g('/md?id=water--de'), { token: readToken })
+  const byPath = await call('GET', g('/md?path=/de/blog/giessen'), { token: readToken })
+  assert.equal(byId.status, 200, byId.text)
+  assert.match(byId.text, /^url: "https:\/\/cactus\.test\/de\/blog\/giessen"$/m)
+  assert.equal(byId.text, byPath.text)
+})

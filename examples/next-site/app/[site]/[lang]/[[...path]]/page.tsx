@@ -76,7 +76,7 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const { route, page } = stegaClean(await load(p))
   const [seo, feeds] = await Promise.all([pageMetadata(p.site, route.path), feedAlternates(p.site, route.path)])
   // Feed autodiscovery (lib/feeds.ts): the site's feed, the blog's on posts and the archive, a topic's or author's own.
-  const meta: Metadata = { ...seo, alternates: { ...seo.alternates, ...feeds } }
+  const meta: Metadata = { ...seo, alternates: { ...seo.alternates, ...feeds, types: { ...seo.alternates?.types, ...feeds.types } } }
   if (page === 1) return meta
   const c = await getCopy(route.lang)
   const { total } = await loadPosts(p.site, route.lang, 1)

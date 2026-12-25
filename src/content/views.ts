@@ -608,6 +608,22 @@ export class ContentViews {
     return c.publicView.view
   }
 
+  /**
+   * What an anonymous visitor may read of what this caller may read: published documents without private types, documents,
+   * fields and person ids, also in a private dataset and for a caller who reads all of them. For what a website publishes
+   * of an answer it gets with its own token (query's `visibility: "public"`).
+   */
+  publicViewFor(ctx: Ctx): DatasetView {
+    const v = this.viewFor(ctx, 'published')
+    if (!canReadPrivate(ctx.access, ctx.ds.name)) return v // the public view already
+    const schema = this.schemas.get(ctx.project.id)
+    const hit = publicOf.get(v)
+    if (hit?.schema === schema) return hit.view
+    const view = publicView(v, schema, this.templateTypes(ctx.ds))
+    publicOf.set(v, { schema, view })
+    return view
+  }
+
   /** WS-I: documents by id as visible to this principal (`/data/doc`, SDK getDocuments). */
   documentsFor(ctx: Ctx, ids: string[]): (Doc | null)[] {
     if (canReadPrivate(ctx.access, ctx.ds.name)) return this.getDocuments(ctx, ids)
@@ -766,13 +782,14 @@ export class ContentViews {
   }
 
   /** `opts.maxLength`: a longer query text for the server's own queries (database views with computed columns). */
-  query(ctx: Ctx, query: string, params: Obj, perspective: Perspective, opts: { maxLength?: number } = {}) {
+  query(ctx: Ctx, query: string, params: Obj, perspective: Perspective, opts: { maxLength?: number; visibility?: 'public' } = {}) {
     const t0 = performance.now()
     let result: unknown
     checkParams(params)
     try {
-      result = runQuery(query, this.viewFor(ctx, perspective), params, { defaultLocale: ctx.project.settings.i18n.defaultLanguage, fallbacks: ctx.project.settings.i18n.fallbacks,
-        urlOf: this.routes?.urlOf(ctx.project, ctx.ds, perspective, ctx.access), identity: identityOf(ctx.access), userProfile: this.#profileResolver(ctx), maxLength: opts.maxLength, timeZone: ctx.project.settings.timeZone }) // WS-K: separe::url; TES-021: $identity
+      const open = opts.visibility === 'public'
+      result = runQuery(query, open ? this.publicViewFor(ctx) : this.viewFor(ctx, perspective), params, { defaultLocale: ctx.project.settings.i18n.defaultLanguage, fallbacks: ctx.project.settings.i18n.fallbacks,
+        urlOf: this.routes?.urlOf(ctx.project, ctx.ds, perspective, ctx.access), identity: open ? null : identityOf(ctx.access), userProfile: this.#profileResolver(ctx), maxLength: opts.maxLength, timeZone: ctx.project.settings.timeZone }) // WS-K: separe::url; TES-021: $identity
     } catch (e) {
       throw queryError(e, query)
     }
@@ -1094,6 +1111,8 @@ function byName(c: Record<string, number>): Record<string, number> {
  * a write an entry moves to the next view with the ids that changed in it, and the next read updates it from them.
  */
 interface Memo { value: unknown; changed?: Set<string> }
+/** publicViewFor: the public view of a caller's view. */
+const publicOf = new WeakMap<DatasetView, { schema: SchemaIndex; view: DatasetView }>()
 const memos = new WeakMap<DatasetView, Map<string, Memo>>()
 /** Past this many changed ids an entry is computed again from scratch. */
 const MEMO_CHANGES = 2_000

@@ -544,7 +544,12 @@ export interface PluginLogger {
 
 /** Content access with the permissions of the acting principal. Writes made here do not re-trigger this plugin's hooks. */
 export interface PluginContentApi {
-  query<T = unknown>(query: string, params?: Record<string, unknown>, perspective?: Perspective): T
+  /**
+   * `perspective`: default "drafts". `visibility: "public"` (with the perspective "published") reads only what an
+   * anonymous visitor may see, whatever the caller may: no private types, documents or fields. Use it for everything a
+   * website publishes, because a website calls with a token of its own.
+   */
+  query<T = unknown>(query: string, params?: Record<string, unknown>, perspective?: Perspective, opts?: { visibility?: 'public' }): T
   getDocument(id: string): Doc | null
   /**
    * A value computed from the documents the caller reads in `perspective` (default "drafts"), kept with the caller's
