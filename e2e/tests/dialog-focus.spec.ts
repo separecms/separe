@@ -63,6 +63,7 @@ test('a picker in a dialog gives the focus back to its button, not to the menu b
     await page.getByTestId('note-card-menu').click()
     await page.getByTestId('note-copy').click()
     const parent = page.getByTestId('note-copy-parent')
+    await expect(parent).toBeEnabled() // off while the pages load, and press() does not wait for that
     await parent.press('Enter')
     const find = page.getByRole('combobox', { name: 'Find a page' })
     await expect(find).toBeFocused()
