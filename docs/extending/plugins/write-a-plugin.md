@@ -635,7 +635,7 @@ export default defineStudioPlugin({
     name: 'minutes', types: ['post'],
     useBadge: ({ document }) => ({ label: `${minutes(document)} min read`, title: 'Estimated reading time' }),
   }],
-  // A button in Media's selection bar for the selected images.
+  // An item in the ⋯ menu of Media's selection bar, for the selected images.
   mediaActions: [{
     name: 'reviewed', title: 'Mark as reviewed', icon: 'Check', placement: 'selection', kinds: ['image'],
     async run({ assets, projectId, dataset, reload }) {

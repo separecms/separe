@@ -25,6 +25,7 @@ test('a selection: Make private with the page that loses it, the lock, the filte
   await page.goto(studio(`/media?q=${tag}`))
   await expect(tileOf(page, a._id).getByTestId('media-private')).toHaveCount(0)
   for (const n of ['va', 'vb']) await page.getByRole('checkbox', { name: `Select ${n}-${tag}.svg` }).click()
+  await page.getByTestId('bulk-more').click()
   await page.getByTestId('bulk-make-private').click()
   const dialog = page.getByTestId('visibility-dialog')
   await expect(dialog).toContainText('2 files become private.')
@@ -152,4 +153,74 @@ test('publishing a post with a private image asks, and makes it public', async (
   await expect.poll(() => stateOf(api, f._id)).toBe('public')
   await expect.poll(() => groq(api, '*[_id == $id][0]._id', 'published', { id: id })).toBeTruthy()
   expect(await asVisitor(f.url)).toBe(200)
+})
+
+test('the selection bar is one row at 1280 px with the folder tree open; its menu works from the keyboard', async ({ page, api }) => {
+  const tag = uid()
+  const a = await upload(api, `ba-${tag}.svg`), b = await upload(api, `bb-${tag}.svg`, '&visibility=private')
+  await page.goto(studio(`/media?q=${tag.slice(0, 5)}`))
+  await expect(page.getByRole('tree')).toBeVisible()
+  // A public and a private file: every action has something to do.
+  for (const n of ['ba', 'bb']) await page.getByRole('checkbox', { name: `Select ${n}-${tag}.svg` }).click()
+  const bar = page.getByTestId('bulk-bar')
+  const tops = await bar.getByRole('button').evaluateAll((els) => els.map((e) => { const r = e.getBoundingClientRect(); return Math.round(r.top + r.height / 2) }))
+  expect(tops.length).toBeGreaterThanOrEqual(6)
+  expect(Math.max(...tops) - Math.min(...tops)).toBeLessThanOrEqual(1)
+
+  await bar.getByTestId('bulk-more').focus()
+  await page.keyboard.press('Enter')
+  const menu = page.getByRole('menu')
+  for (const name of ['Make private', 'Make public', 'Credits…', 'Export…']) await expect(menu.getByRole('menuitem', { name })).toBeVisible()
+  await menu.getByRole('menuitem', { name: 'Credits…' }).focus()
+  await page.keyboard.press('Enter')
+  const dialog = page.getByTestId('bulk-credits-dialog')
+  await expect(dialog.getByLabel('Credit', { exact: true })).toBeFocused()
+  await page.keyboard.type('Photo: Jane Doe')
+  await page.keyboard.press('Enter')
+  await expect(page.getByText('Updated 2 files')).toBeVisible()
+  await expect(dialog).toHaveCount(0)
+  for (const id of [a._id, b._id]) expect((await (await api.get(`/p/${PID}/v1/assets/production/${id}`)).json()).asset.creditLine).toBe('Photo: Jane Doe')
+})
+
+test('the pickers of a link and of a database cover say that files without a lock are public, only where that matters', async ({ page, api }) => {
+  const made = await api.post('/v1/projects', { data: { name: uid('Pickers ') } })
+  expect(made.status(), await made.text()).toBe(201)
+  const pid = (await made.json()).project.id as string
+  const fields = [{ name: 'title', type: 'string' }, { name: 'more', type: 'link', options: { kinds: ['file'] } }]
+  const deploy = await api.post(`/v1/projects/${pid}/schema/deploy`, { data: { schema: { types: [{ name: 'memo', type: 'document', visibility: 'private', fields }, { name: 'post', type: 'document', fields }] } } })
+  expect(deploy.status(), await deploy.text()).toBe(200)
+  const up = await api.post(`/p/${pid}/v1/assets/images/production?filename=open.svg`, { data: Buffer.from(svg('#0f766e')), headers: { 'content-type': 'image/svg+xml' } })
+  expect(up.ok(), await up.text()).toBeTruthy()
+  for (const type of ['memo', 'post']) {
+    const res = await api.post(`/p/${pid}/v1/data/actions/production`, { data: { actions: [{ actionType: 'sanity.action.document.create', publishedId: `${type}-1`, attributes: { _type: type, title: 'One' } }] } })
+    expect(res.ok(), await res.text()).toBeTruthy()
+  }
+  const notice = page.getByTestId('picker-public-files')
+  const picker = page.getByRole('dialog', { name: /^Select (a file|an image)$/ })
+  const link = async (type: string) => {
+    await page.goto(`/admin/p/${pid}/production/content/${type}/${type}-1`)
+    await page.getByRole('button', { name: 'Library', exact: true }).click()
+    await expect(picker.getByRole('button', { name: /^open\.svg/ })).toBeVisible()
+  }
+  const cover = async (type: string) => {
+    await page.goto(`/admin/p/${pid}/production/content/${type}`)
+    await page.getByTestId('database-header').hover()
+    await page.getByTestId('database-cover-menu').click()
+    await page.getByTestId('database-cover-library').click()
+    await expect(picker.getByRole('button', { name: /^open\.svg/ })).toBeVisible()
+  }
+  await link('post')
+  await expect(notice).toHaveCount(0)
+  await cover('post')
+  await expect(notice).toHaveCount(0)
+  await cover('memo')
+  await expect(notice).toContainText('This type is private, but a public file stays public on its cover')
+  await link('memo')
+  await expect(notice).toContainText('This document is private, but a public file stays public in it')
+  // "Upload new" stores a private file, which is not in the library, as the field's own Upload does.
+  await picker.locator('input[type="file"]').setInputFiles({ name: 'contract.svg', mimeType: 'image/svg+xml', buffer: Buffer.from(svg('#be123c')) })
+  await expect(picker).toHaveCount(0)
+  await expect(page.getByText('contract.svg', { exact: true })).toBeVisible()
+  const list = (await (await api.get(`/p/${pid}/v1/assets/production`)).json()).assets as { originalFilename: string }[]
+  expect(list.map((x) => x.originalFilename)).toEqual(['open.svg'])
 })

@@ -52,8 +52,17 @@ before(async () => {
       await generateDemoHistory(e, { projectId: p, now, days: 3, historyDays: 40, tokens: { read: { id: 'tok_r', label: 'Website' }, agent: { id: 'tok_a', label: 'Agent' } },
         content: [{ dataset: 'production', documents: 9, assets: 2, assetBytes: 100 }], files: files.map((hash) => ({ hash, dataset: 'production', kind: 'image', used: true, size: 90_000 })) })
     }
-    await e.addAlertEvent({ ts: now, project: 'demo', rule: 'r', label: 'R', metric: 'p95', kind: 'fired', value: 1.5, threshold: 1, window: 5, notified: null })
-    for (const rule of ['r', 'gone']) await e.setAlertState({ project: 'demo', rule, state: 'firing', since: now, value: 0.25, checked: now, notified: null })
+    // TES-996: a change is claimed from the state that was read, once, and its event comes with it.
+    const event = { ts: now, project: 'demo', rule: 'r', label: 'R', metric: 'p95', kind: 'fired', value: 1.5, threshold: 1, window: 5, notified: 'a' }
+    const state = (rule: string, o: object = {}) => ({ project: 'demo', rule, state: 'ok' as const, since: now - 5, value: null, checked: now, notified: null, ...o })
+    for (const rule of ['r', 'gone']) assert.equal(await e.claimAlert(null, state(rule), null), 0)
+    assert.equal(await e.claimAlert(null, state('r', { state: 'firing' }), event), null, 'the rule has a state already')
+    assert.equal(await e.claimAlert({ state: 'ok', since: now - 6 }, state('r', { state: 'firing' }), event), null, 'another "ok" than the one that was read')
+    const id = await e.claimAlert({ state: 'ok', since: now - 5 }, state('r', { state: 'firing', since: now, value: 0.25 }), event)
+    assert.ok(id)
+    assert.equal(await e.claimAlert({ state: 'ok', since: now - 5 }, state('r', { state: 'firing', since: now + 1 }), event), null, 'claimed already')
+    assert.deepEqual([await e.setAlertNotified(id, 'c', 'b'), await e.setAlertNotified(id, 'c', 'a'), await e.setAlertNotified(id, 'd', 'a'), await e.setAlertNotified(id, 'e')], [false, true, false, true])
+    assert.deepEqual((await e.read('alertEvents', { project: 'demo' })).map((x) => [x.id, x.notified]), [[id, 'e']])
     await e.keepAlertStates('demo', ['r'])
   })
 })

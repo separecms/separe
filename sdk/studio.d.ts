@@ -402,7 +402,7 @@ export interface StudioPluginDefinition {
   portableTextBlocks?: OfPart<PortableTextBlock>[]
   /** 2026-11-22: previews of array items outside rich text (page-builder section cards). */
   arrayItemPreviews?: OfPart<ArrayItemPreview>[]
-  /** 0.30: buttons in the media library's toolbar and selection bar. */
+  /** 0.30: buttons in the media library's toolbar and items in the ⋯ menu of its selection bar. */
   mediaActions?: OfPart<MediaAction>[]
   /** 0.30: sections of the asset detail (TES-837: tabs or side cards). */
   assetPanels?: OfPart<AssetPanel>[]

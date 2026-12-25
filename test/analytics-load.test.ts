@@ -53,8 +53,8 @@ test('every read: the worker gives what the same read gives in process, with the
   for (const p of [h.pid, other]) await generateDemoHistory(c.store(), { projectId: p, now, days: 3, historyDays: 40, tokens: { read: { id: 'tok_r', label: 'Website' } }, content: [{ dataset: 'production', documents: 9, assets: 2, assetBytes: 100 }], files })
   await c.compact()
   const store = c.store(), engine = c.engine as SqliteEngine
-  store.addAlertEvent({ ts: now, project: h.pid, rule: 'r', label: 'R', metric: 'p95', kind: 'fired', value: 1, threshold: 1, window: 5, notified: null })
-  store.setAlertState({ project: h.pid, rule: 'r', state: 'firing', since: now, value: 1, checked: now, notified: null })
+  store.claimAlert(null, { project: h.pid, rule: 'r', state: 'firing', since: now, value: 1, checked: now, notified: null },
+    { ts: now, project: h.pid, rule: 'r', label: 'R', metric: 'p95', kind: 'fired', value: 1, threshold: 1, window: 5, notified: null })
   const inputs = await readInputs({ project: h.pid, other, now, files: files.map((x) => x.hash), requests: (f, limit) => store.requests(f, { limit }) })
   let compared = 0, notes = 0
   for (const name of Object.keys(inputs) as ReadName[]) for (const input of inputs[name] as ReadInput<typeof name>[]) {
@@ -273,8 +273,8 @@ function late(o: EngineOptions, calls: string[]): AnalyticsEngine {
   const wait = <A extends unknown[], T>(name: string, f: (...a: A) => T | Promise<T>) => async (...a: A): Promise<T> => { calls.push(name); await sleep(5); const v = await f(...a); calls.push(`/${name}`); return v }
   return {
     name: 'postgres', location: 'late', health: () => e.health(), active: () => e.active(), erasing: (p) => e.erasing(p), exists: wait('exists', () => e.exists()), known: wait('known', (n) => e.known(n)), write: wait('write', (b) => e.write(b)),
-    setAlertState: wait('setAlertState', (r) => e.setAlertState(r)), keepAlertStates: wait('keepAlertStates', (p, k) => e.keepAlertStates(p, k)), addAlertEvent: wait('addAlertEvent', (x) => e.addAlertEvent(x)),
-    setAlertNotified: wait('setAlertNotified', (i, n) => e.setAlertNotified(i, n)), setContentDay: wait('setContentDay', (p, d, r, n) => e.setContentDay(p, d, r, n)), mark: wait('mark', (k) => e.mark(k)), setMark: wait('setMark', (k, v) => e.setMark(k, v)),
+    claimAlert: wait('claimAlert', (f, t, x) => e.claimAlert(f, t, x)), keepAlertStates: wait('keepAlertStates', (p, k) => e.keepAlertStates(p, k)),
+    setAlertNotified: wait('setAlertNotified', (i, n, w) => e.setAlertNotified(i, n, w)), setContentDay: wait('setContentDay', (p, d, r, n) => e.setContentDay(p, d, r, n)), mark: wait('mark', (k) => e.mark(k)), setMark: wait('setMark', (k, v) => e.setMark(k, v)),
     read: (name, input, approx) => e.read(name, input, approx), retain: wait('retain', (p) => e.retain(p)), erase: wait('erase', (p) => e.erase(p)), close: wait('close', () => e.close()),
   }
 }

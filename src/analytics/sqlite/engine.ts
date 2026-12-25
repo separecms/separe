@@ -75,10 +75,9 @@ export class SqliteEngine implements AnalyticsEngine {
     return { hours: need.hours.map((x) => store.cubeValues(x.project, x.hour) as HourNames), days: need.days.map((x) => mediaNames(store.q, x.project, x.day) as DayNames), secret: need.secret ? store.secret() : null }
   }
   write(b: Batch): void { this.store().write(b); this.reader.changed() }
-  setAlertState(r: AlertStateRow): void { this.store().setAlertState(r) }
+  claimAlert(from: Pick<AlertStateRow, 'state' | 'since'> | null, to: AlertStateRow, event: Omit<AlertEventRow, 'id'> | null): number | null { return this.store().claimAlert(from, to, event) }
   keepAlertStates(project: string, keep: string[]): void { this.store().pruneAlertStates(project, keep) }
-  addAlertEvent(e: Omit<AlertEventRow, 'id'>): number { return this.store().addAlertEvent(e) }
-  setAlertNotified(id: number, notified: string): void { this.store().setAlertNotified(id, notified) }
+  setAlertNotified(id: number, notified: string, was?: string): boolean { return this.store().setAlertNotified(id, notified, was) }
   setContentDay(project: string, day: string, rows: ContentDay[], now: number): void { this.store().setContentDay(project, day, rows, now); this.reader.changed() }
   mark(key: string): string | null { return this.exists() ? this.store().mark(key) : null }
   setMark(key: string, value: string): void { this.store().setMark(key, value) }

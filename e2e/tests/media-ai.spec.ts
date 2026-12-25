@@ -246,6 +246,7 @@ test('AI for a selection: fills only what is empty and saves it', async ({ brows
     expect(kept.ok(), await kept.text()).toBe(true)
     await page.goto(`/admin/p/${PID}/production/media`)
     for (const n of names) await page.getByRole('checkbox', { name: `Select ${n}.png` }).click()
+    await page.getByTestId('bulk-more').click()
     await page.getByTestId('bulk-ai').click()
     const dialog = page.getByTestId('bulk-ai-dialog')
     if (await dialog.getByTestId('bulk-ai-altText').getAttribute('aria-checked') !== 'true') await dialog.getByTestId('bulk-ai-altText').click()

@@ -2,7 +2,7 @@
 // create / rename / delete dialogs, "Move to…" (one file or a selection) and the folder menu of asset pickers. Files
 // are moved by dragging them onto a folder (ASSET_DRAG) or with "Move to…"; both call the bulk update with `folder`.
 import { useEffect, useId, useMemo, useRef, useState, type DragEvent, type KeyboardEvent, type ReactNode } from 'react'
-import { ChevronRight, Folder, FolderInput, FolderOpen, FolderPlus, Inbox, Library, Loader2, Lock, LockOpen, MoreHorizontal, Pencil, Trash2 } from 'lucide-react'
+import { ChevronRight, Folder, FolderInput, FolderOpen, FolderPlus, Inbox, Library, Loader2, Lock, MoreHorizontal, Pencil, Trash2 } from 'lucide-react'
 import { toast } from 'sonner'
 import { useQuery } from '@tanstack/react-query'
 import { qk } from '@/lib/queries'
@@ -22,7 +22,7 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import { Breadcrumb, BreadcrumbItem, BreadcrumbLink, BreadcrumbList, BreadcrumbPage, BreadcrumbSeparator } from '@/components/ui/breadcrumb'
 import { Checkbox } from '@/components/ui/checkbox'
-import { EffectSummary, NEEDS_PUBLISH, PrivateLock, changesAccess, files, useVisibility } from './visibility' // TES-982
+import { EffectSummary, MakePublicItem, NEEDS_PUBLISH, PrivateLock, changesAccess, files, useVisibility } from './visibility' // TES-982
 import { ROOT_FOLDER, mediaApi, useFolders, useInvalidateMedia, type AssetFolder, type FolderList, type Visibility } from './api'
 
 // ---------------------------------------------------------------- drag and drop
@@ -250,15 +250,8 @@ function FolderMenu({ folder, actions, index, trigger, align = 'end', open, onOp
 
 /** TES-982: Make private or Make public, by the folder's own state (a folder above can keep it private all the same). */
 function VisibilityItem({ folder, actions }: { folder: AssetFolder; actions: FolderActions }) {
-  const p = useProject()
   if (folder.ownVisibility !== 'private') return <DropdownMenuItem onSelect={() => actions.setVisibility(folder, 'private')} data-testid="folder-make-private"><Lock />Make private</DropdownMenuItem>
-  if (p.can('content:publish')) return <DropdownMenuItem onSelect={() => actions.setVisibility(folder, 'public')} data-testid="folder-make-public"><LockOpen />Make public</DropdownMenuItem>
-  return (
-    <DropdownMenuItem disabled className="flex-col items-start gap-0.5">
-      <span className="flex items-center gap-2"><LockOpen />Make public</span>
-      <span className="pl-6 text-xs text-muted-foreground">Needs the permission to publish.</span>
-    </DropdownMenuItem>
-  )
+  return <MakePublicItem onSelect={() => actions.setVisibility(folder, 'public')} data-testid="folder-make-public" />
 }
 
 // ---------------------------------------------------------------- breadcrumb

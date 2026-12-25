@@ -46,10 +46,11 @@ test('media: a toolbar action with a dialog, a selection action, and an asset pa
   await page.keyboard.press('Escape')
   await expect(dialog).toHaveCount(0)
 
-  // Selection: the action shows in the bar for images and runs against the asset API.
+  // Selection: the action shows in the bar's ⋯ menu for images and runs against the asset API.
   await page.getByRole('checkbox', { name: `Select ${name}` }).click()
   const bar = page.getByTestId('bulk-bar')
-  await bar.getByRole('button', { name: 'Tag as checked' }).click()
+  await bar.getByTestId('bulk-more').click()
+  await page.getByRole('menuitem', { name: 'Tag as checked' }).click()
   await expect(page.getByText('Tagged 1 image')).toBeVisible()
   await expect.poll(async () => ((await (await api.get(`/p/${pid}/v1/assets/production/${asset._id}`)).json()).asset?.tags ?? [])).toContain('checked')
   await bar.getByRole('button', { name: 'Clear selection' }).click()

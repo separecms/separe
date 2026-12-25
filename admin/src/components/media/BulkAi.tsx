@@ -21,20 +21,8 @@ const stops = (e: unknown) => e instanceof ApiError && [401, 402, 403, 409].incl
 
 interface Progressing { done: number; filled: number; failed: { asset: LibraryAsset; reason: ReactNode }[]; running: boolean; stopped?: ReactNode }
 
-export function BulkAi({ assets }: { assets: LibraryAsset[] }) {
-  const p = useProject()
-  const images = assets.filter((a) => a.kind === 'image')
-  const [open, setOpen] = useState(false)
-  if (!p.moduleOn('ai') || !images.length) return null
-  return (
-    <>
-      <Button size="sm" variant="ghost" onClick={() => setOpen(true)} aria-label="Fill metadata with AI" data-testid="bulk-ai"><Sparkles /><span className="hidden sm:inline">AI</span></Button>
-      {open && <BulkAiDialog images={images} skipped={assets.length - images.length} onClose={() => setOpen(false)} />}
-    </>
-  )
-}
-
-function BulkAiDialog({ images, skipped, onClose }: { images: LibraryAsset[]; skipped: number; onClose: () => void }) {
+/** Fill the empty fields of the selected images. `skipped`: files of the selection that are no images. */
+export function BulkAiDialog({ images, skipped, onClose }: { images: LibraryAsset[]; skipped: number; onClose: () => void }) {
   const p = useProject()
   const invalidate = useInvalidateMedia()
   const { actions, off } = useAssetAiActions('image', true)

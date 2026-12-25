@@ -8,8 +8,9 @@ import type { TypeDef } from '@/lib/types'
 import { Button } from '@/components/ui/button'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import { AssetPickerDialog } from '@/components/media/AssetPickerDialog'
-import { FormCtx, type FormContextValue } from '@/fields/context'
+import { FormCtx, useForm, type FormContextValue } from '@/fields/context'
 import { useUpload } from '@/fields/assets'
+import { isPrivateDocument } from '@/lib/forms'
 
 export interface CoverMenuProps {
   typeDef: TypeDef
@@ -30,6 +31,7 @@ export default function DatabaseCoverMenu(props: CoverMenuProps) {
 }
 
 function Menu({ cover, onPick, className }: CoverMenuProps) {
+  const f = useForm()
   const file = useRef<HTMLInputElement>(null)
   const [picker, setPicker] = useState(false)
   const [saving, setSaving] = useState(false)
@@ -51,7 +53,7 @@ function Menu({ cover, onPick, className }: CoverMenuProps) {
         </DropdownMenuContent>
       </DropdownMenu>
       <input ref={file} type="file" accept="image/*" hidden data-testid="database-cover-file" onChange={(e) => { upload(e.target.files?.[0]); e.target.value = '' }} />
-      <AssetPickerDialog open={picker} onOpenChange={setPicker} kind="image" accept="image/*" onSelect={(a) => { setPicker(false); void pick(a._id) }} />
+      <AssetPickerDialog private={isPrivateDocument(f.typeDef, f.doc) && 'type'} open={picker} onOpenChange={setPicker} kind="image" accept="image/*" onSelect={(a) => { setPicker(false); void pick(a._id) }} />
     </>
   )
 }

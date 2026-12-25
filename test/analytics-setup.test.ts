@@ -42,7 +42,7 @@ async function recorded(): Promise<string> {
   e.write(requestBatch('own', 3))
   await generateDemoHistory(e, { projectId: 'demo', now, days: 2, historyDays: 35, tokens: { read: { id: 'tok_r', label: 'Website' }, agent: { id: 'tok_a', label: 'Agent' } },
     content: [{ dataset: 'production', documents: 9, assets: 2, assetBytes: 100 }], files: [{ hash: 'a'.repeat(40), dataset: 'production', kind: 'image', used: true, size: 90_000 }] })
-  await e.addAlertEvent({ ts: now, project: 'demo', rule: 'r', label: 'R', metric: 'p95', kind: 'fired', value: 1.5, threshold: 1, window: 5, notified: null })
+  await e.claimAlert(null, { project: 'demo', rule: 'r', state: 'firing', since: now, value: 1.5, checked: now, notified: null }, { ts: now, project: 'demo', rule: 'r', label: 'R', metric: 'p95', kind: 'fired', value: 1.5, threshold: 1, window: 5, notified: null })
   await e.known({ hours: [], days: [], secret: true })
   await e.retain(policy())
   await e.close()

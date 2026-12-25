@@ -17,7 +17,7 @@ import { Outbox, type OutboxLimits } from '../outbox.ts'
 import type { AlertEventRow, AlertStateRow, ReadInput, ReadName, ReadOutput } from '../reads.ts'
 import { analyticsClosed, type ReadLimits } from '../reading.ts'
 import { ReportStore } from '../store.ts'
-import { columnType, columnsOf, rowsOf, upsertSql } from '../tables.ts'
+import { rowsOf } from '../tables.ts'
 import { AnalyticsDb, describeFailure, isBadData, isContention, sqlState, type PgTarget, type Tx } from './db.ts'
 import { pgQuery, readTiers } from './query.ts'
 import { PgReader } from './reader.ts'
@@ -203,18 +203,23 @@ export class PostgresEngine implements AnalyticsEngine {
     }
   }
 
-  setAlertState(r: AlertStateRow): Promise<void> {
-    const cols = columnsOf('alert_state')
-    const cast = { text: 'text', int: 'bigint', real: 'double precision', hist: 'numeric' }
-    const sql = upsertSql('alert_state', `VALUES (${cols.map((c, i) => `$${i + 1}::${cast[columnType('alert_state', c)]}`).join(', ')})`, () => '')
-    return this.#with(async () => { await this.db.query(sql, [r.project, r.rule, r.state, r.since, r.value, r.checked, r.notified]) })
+  /** The row decides: a second server waits for the first one's transaction, and then finds another state or a row. */
+  claimAlert(from: Pick<AlertStateRow, 'state' | 'since'> | null, r: AlertStateRow, e: Omit<AlertEventRow, 'id'> | null): Promise<number | null> {
+    const row = [r.project, r.rule, r.state, r.since, r.value, r.checked, r.notified]
+    return this.#with(() => this.db.tx(async (c: Tx) => {
+      const { rowCount } = from
+        ? await c.query('UPDATE alert_state SET state = $3, since = $4, value = $5, checked = $6, notified = $7 WHERE project = $1 AND rule = $2 AND state = $8 AND since = $9', [...row, from.state, from.since])
+        : await c.query('INSERT INTO alert_state (project, rule, state, since, value, checked, notified) VALUES ($1,$2,$3,$4,$5,$6,$7) ON CONFLICT (project, rule) DO NOTHING', row)
+      if (!rowCount) return null
+      if (!e) return 0
+      return (await c.query('INSERT INTO alert_events (ts, project, rule, label, metric, kind, value, threshold, "window", notified) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10) RETURNING id',
+        [e.ts, e.project, e.rule, e.label, e.metric, e.kind, e.value, e.threshold, e.window, e.notified])).rows[0].id as number
+    }).catch((x) => { if (isContention(x)) return null; throw x }))
   }
   keepAlertStates(project: string, keep: string[]): Promise<void> { return this.#with(async () => { await this.db.query('DELETE FROM alert_state WHERE project = $1 AND rule <> ALL($2::text[])', [project, keep]) }) }
-  addAlertEvent(e: Omit<AlertEventRow, 'id'>): Promise<number> {
-    return this.#with(async () => (await this.db.query('INSERT INTO alert_events (ts, project, rule, label, metric, kind, value, threshold, "window", notified) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10) RETURNING id',
-      [e.ts, e.project, e.rule, e.label, e.metric, e.kind, e.value, e.threshold, e.window, e.notified])).rows[0].id as number)
+  setAlertNotified(id: number, notified: string, was?: string): Promise<boolean> {
+    return this.#with(async () => (await this.db.query(`UPDATE alert_events SET notified = $2 WHERE id = $1${was === undefined ? '' : ' AND notified = $3'}`, was === undefined ? [id, notified] : [id, notified, was])).rowCount > 0)
   }
-  setAlertNotified(id: number, notified: string): Promise<void> { return this.#with(async () => { await this.db.query('UPDATE alert_events SET notified = $2 WHERE id = $1', [id, notified]) }) }
   setContentDay(project: string, day: string, rows: ContentDay[], now: number): Promise<void> {
     return this.#with(async () => {
       await this.db.tx(async (c: Tx) => {

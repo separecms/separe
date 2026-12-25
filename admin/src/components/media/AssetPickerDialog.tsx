@@ -35,8 +35,12 @@ export interface AssetPickerDialogProps {
   /** WS-P: pick several (galleries); onSelectMany receives them in click order. */
   multiple?: boolean
   onSelectMany?: (assets: AssetDoc[]) => void
-  /** TES-722: "Upload new" stores private files (the field is in a private document: signed URLs only, never on the CDN). */
-  private?: boolean
+  /**
+   * What the file is for is private: "Upload new" stores private files (TES-722: signed URLs only, never on the CDN), and
+   * a notice says that the library's public files stay public. `type`: it belongs to a private type (a database cover),
+   * not to one document.
+   */
+  private?: boolean | 'type'
 }
 
 const IMAGE_KINDS: AssetKind[] = ['image', 'vector']
@@ -69,7 +73,7 @@ export function AssetPickerDialog({ open, onOpenChange, kind, accept, onSelect, 
   }
   const done = () => { if (onSelectMany) onSelectMany(picked); else picked.forEach(onSelect); onOpenChange(false) }
   const fileInput = useRef<HTMLInputElement>(null)
-  const { upload, pending } = useUploader((a) => (multiple ? setPicked((cur) => [...cur, a]) : choose(a)), { accept: effectiveAccept, maxSize, folder: uploadFolder, private: isPrivate })
+  const { upload, pending } = useUploader((a) => (multiple ? setPicked((cur) => [...cur, a]) : choose(a)), { accept: effectiveAccept, maxSize, folder: uploadFolder, private: !!isPrivate })
   const sentinel = useRef<HTMLDivElement>(null)
   useEffect(() => {
     const el = sentinel.current
@@ -144,7 +148,7 @@ export function AssetPickerDialog({ open, onOpenChange, kind, accept, onSelect, 
         </div>
         {isPrivate && p.dataset?.visibility !== 'private' && assets.some((a) => a.visibility !== 'private') && (
           <Notice tone="info" size="sm" data-testid="picker-public-files" title="Files without a lock are public">
-            This document is private, but a public file stays public in it: anyone with its address can open it.{p.can('assets:write') && ' “Upload new” keeps the file private.'}
+            {isPrivate === 'type' ? 'This type is private, but a public file stays public on its cover' : 'This document is private, but a public file stays public in it'}: anyone with its address can open it.{p.can('assets:write') && ' “Upload new” keeps the file private.'}
           </Notice>
         )}
         <div className="-mx-1 min-h-0 flex-1 overflow-y-auto px-1 pb-1">
