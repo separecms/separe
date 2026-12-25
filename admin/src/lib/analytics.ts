@@ -41,7 +41,7 @@ export interface AlertStatus {
   state: 'ok' | 'firing' | 'disabled' | 'unknown'; value: number | null; since: string | null; checkedAt: string | null; notifiedAt: string | null
   project?: string; projectName?: string
 }
-export interface AlertEvent { id: number; time: string; project: string; projectName?: string | null; rule: string; label: string; metric: AlertMetric; kind: 'fired' | 'resolved'; value: number | null; threshold: number; windowMinutes: number; notified: Record<string, unknown> | null }
+export interface AlertEvent { id: number; time: string; project: string; projectName?: string | null; rule: string; label: string; metric: AlertMetric; kind: 'fired' | 'resolved'; value: number | null; threshold: number; windowMinutes: number; notified: { email?: number; emailFailed?: number; webhooks?: number; suppressed?: string } | null }
 export interface AlertsReport { range: RangeInfo; rules?: AlertStatus[]; firing: AlertStatus[]; items: AlertEvent[]; channels?: { email: string[]; webhooks: { id: string; name: string | null; enabled: boolean; missing?: boolean }[] } | null; evaluatedEveryMs?: number }
 export interface ProjectBreakdown extends Breakdown { name: string | null }
 export interface Overview {

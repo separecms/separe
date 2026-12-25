@@ -10,3 +10,4 @@ Summary:
 ### Fixed
 - **Analytics alerts with several servers.** A server claims a fired or resolved alert in the database before it sends it. One that stopped before sending is replaced after 5 minutes ([Rules](docs/self-hosting/analytics.md#rules)).
 - **Link fields and database covers.** In a private document or for a private type, the picker says that files without a lock are public, and **Upload new** stores a private file.
+- **Analytics › Alerts:** the column **Notified** of the history says how many emails and webhooks went out, how many emails failed, or that the cooldown held the alert back.

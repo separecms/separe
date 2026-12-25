@@ -54,12 +54,11 @@ export function AlertSettings() {
   )
 }
 
-const notified = (n: Record<string, unknown> | null) => {
-  if (!n) return '–'
-  const parts: string[] = []
-  if (Array.isArray(n.email) && n.email.length) parts.push(`${n.email.length} email${n.email.length === 1 ? '' : 's'}`)
-  if (Array.isArray(n.webhooks) && n.webhooks.length) parts.push(`${n.webhooks.length} webhook${n.webhooks.length === 1 ? '' : 's'}`)
-  return parts.join(', ') || '–'
+/** What the server noted after sending (src/analytics/alerts.ts): counts, or why nothing was sent. */
+const notified = (n: AlertEvent['notified']) => {
+  if (n?.suppressed) return 'Not sent: cooldown'
+  const count = (x: number | undefined, one: string) => (x ? [`${x} ${one}${x === 1 ? '' : 's'}`] : [])
+  return [...count(n?.email, 'email'), ...count(n?.webhooks, 'webhook'), ...(n?.emailFailed ? [`${n.emailFailed} failed`] : [])].join(', ') || '–'
 }
 
 /** The project's rules and channels: edited here, saved with PATCH …/analytics/settings ({ alerts }). */
