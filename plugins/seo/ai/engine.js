@@ -5,6 +5,8 @@
 // separe::url(), and the route index never indexes private types, so leads, form submissions and other private
 // documents cannot reach llms.txt or a Markdown page, whatever a section filter says. Referenced documents contribute
 // only their URL, except the author, which must be one of the `authorTypes` and contributes only its entity fields.
+// The website asks with its own token, which may read more than a visitor: published content is always read as the
+// public sees it (query(), `visibility: 'public'`), without private documents and private fields, for every caller.
 import { SeoError } from '../server/error.js'
 import { siteMeta } from '../server/service.js'
 import { correctionsMarkdown, documentToMarkdown, escapeMarkdown } from './markdown.js'
@@ -80,7 +82,7 @@ export function normalizePath(p) {
 
 function query(ctx, q, params, perspective = 'published') {
   if (!ctx.content) throw new SeoError(400, 'seo_no_dataset', 'This call needs a dataset', 'Pass ?dataset= or use the project default dataset')
-  return ctx.content.query(q, params, perspective)
+  return perspective === 'published' ? ctx.content.query(q, params, perspective, { visibility: 'public' }) : ctx.content.query(q, params, perspective)
 }
 
 const excludedFlag = (doc) => pick(doc, 'geo.exclude') === true
@@ -122,6 +124,8 @@ export function findDocument(ctx, site, { id, path, perspective = 'published' })
     const found = isObj(d) ? d : perspective === 'drafts' ? query(ctx, '*[_id == $id][0]{ ..., "__url": separe::url(_id, $lang, $site) }', { id: `drafts.${base}`, lang: site.lang, site: site.id }, perspective) : null
     if (!isObj(found)) throw new SeoError(404, 'not_found', `Document ${base} not found`, perspective === 'published' ? 'Only published documents with a public URL have a Markdown version' : undefined)
     const { __url, ...doc } = found
+    // A translation is its own document: its URL and texts are those of its language, whatever the call asks for.
+    if (typeof doc._lang === 'string' && doc._lang !== site.lang && site.languages.includes(doc._lang)) return findDocument(ctx, { ...site, lang: doc._lang }, { id, perspective })
     if (!__url) {
       // A document routed on another site of the project: name it (a missing ?site= is the usual cause).
       const others = (Array.isArray(ctx.project.settings?.sites) ? ctx.project.settings.sites : []).map((x) => x?.id).filter((x) => x && x !== site.id)
@@ -129,7 +133,6 @@ export function findDocument(ctx, site, { id, path, perspective = 'published' })
       throw new SeoError(404, 'seo_not_routable', `Document ${base} has no public URL${site.id ? ` on site "${site.id}"` : ''}`,
         on.length ? `It has one on site ${on.map((s) => `"${s}"`).join(', ')}: pass site=${on[0]}` : 'Give its type a permalink pattern (Settings › Languages & URLs) and publish it')
     }
-    if (typeof doc._lang === 'string' && doc._lang !== site.lang && site.languages.includes(doc._lang)) site = { ...site, lang: doc._lang }
     return { doc, path: __url, url: absolute(site, __url), site }
   }
   const want = normalizePath(path)
@@ -271,14 +274,16 @@ export function pageMarkdown(ctx, ref, { force = false } = {}) {
   // TES-569: every author in the front matter ("A and B"), the whole byline under the summary.
   const authorNames = credits.authors.filter(Boolean).map((e) => oneLine(plainText(localized(e.name ?? e.title, site.lang, loc(site)) ?? ''))).filter(Boolean)
   const links = linkResolver(ctx, doc, site, 'published')
+  // A paid article: the title, the summary and the byline. The website shows the rest to who paid; an agent has not.
+  const paid = doc.isAccessibleForFree === false
   // TES-567: the corrections log (options.corrections) ends the page instead of mixing into the body.
   const log = ctx.schema?.type?.(doc._type)?.options?.corrections?.field
-  const markdown = documentToMarkdown(log ? { ...doc, [log]: undefined } : doc, {
+  const markdown = documentToMarkdown(paid ? {} : log ? { ...doc, [log]: undefined } : doc, {
     ...loc(site), title: b.title, summary: b.summary, fields: perType?.fields, byline: bylineText(credits, site),
     skip: [f.summaryField, f.publishedField, f.authorField, credits.field, 'excerpt', 'description', 'heading', 'mainImage', 'image', 'featuredImage', 'parent', 'category', 'categories', 'tags'],
-    meta: { url, lang: site.lang, type: doc._type, datePublished: b.datePublished, dateModified: b.dateModified, author: authorNames.length ? andList(authorNames) : undefined },
+    meta: { url, lang: site.lang, type: doc._type, datePublished: b.datePublished, dateModified: b.dateModified, author: authorNames.length ? andList(authorNames) : undefined, ...(paid ? { isAccessibleForFree: false } : {}) },
     linkUrl: links, types: { mention: links.mention },
-  }) + (log ? correctionsMarkdown(doc[log]) : '')
+  }) + (log && !paid ? correctionsMarkdown(doc[log]) : '')
   return { id: doc._id, type: doc._type, url, markdownUrl: markdownUrl(url), lang: site.lang, markdown, updatedAt: doc._updatedAt }
 }
 

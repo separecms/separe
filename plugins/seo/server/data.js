@@ -32,11 +32,14 @@ export function originOf(ctx, site) {
   return hit?.url || ''
 }
 
-/** Documents by id (Map). `perspective`: "published" (what is live) or "drafts" (what editors see). */
+/** Published content is read as a visitor sees it, whoever asks: a website puts what it gets here into its pages. */
+const asPublic = (perspective) => (perspective === 'published' ? { visibility: 'public' } : {})
+
+/** Documents by id (Map). `perspective`: "published" (what is live and public) or "drafts" (what editors see). */
 export function loadDocs(ctx, ids, perspective = 'published') {
   const list = [...new Set(ids.filter(Boolean))]
   if (!list.length) return new Map()
-  const docs = ctx.content.query('*[_id in $ids]', { ids: list }, perspective) ?? []
+  const docs = ctx.content.query('*[_id in $ids]', { ids: list }, perspective, asPublic(perspective)) ?? []
   return new Map(docs.map((d) => [String(d._id).replace(/^drafts\./, ''), d]))
 }
 
@@ -47,7 +50,7 @@ export function loadDocs(ctx, ids, perspective = 'published') {
 export function loadAssets(ctx, refs, lang) {
   const list = [...new Set(refs.filter(Boolean))]
   if (!list.length) return {}
-  const rows = ctx.content.query('*[_id in $ids]{_id, url, altText, altTextI18n, "width": metadata.dimensions.width, "height": metadata.dimensions.height, crop, hotspot}', { ids: list }, 'published') ?? []
+  const rows = ctx.content.query('*[_id in $ids]{_id, url, altText, altTextI18n, "width": metadata.dimensions.width, "height": metadata.dimensions.height, crop, hotspot}', { ids: list }, 'published', asPublic('published')) ?? []
   const altOf = (a) => (lang && a.altTextI18n && typeof a.altTextI18n[lang] === 'string' && a.altTextI18n[lang].trim() ? a.altTextI18n[lang] : a.altText) || ''
   return Object.fromEntries(rows.map((a) => [a._id, { url: a.url, width: a.width, height: a.height, alt: altOf(a), ...(a.crop ? { crop: a.crop } : {}), ...(a.hotspot ? { hotspot: a.hotspot } : {}) }]))
 }

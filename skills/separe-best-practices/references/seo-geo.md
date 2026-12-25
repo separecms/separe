@@ -135,18 +135,22 @@ export const GET = seo.markdown
 ```
 
 ```ts
-// proxy.ts: call markdownRewrite first, then fall through to createSepareProxy if you use it; a matcher that skips
+// proxy.ts: your own access checks, then the Markdown, then fall through to createSepareProxy if you use it; a matcher that skips
 // files with an extension must let .md through: '/((?!_next/|api/|.*\\.(?!md$)[a-zA-Z0-9]+$).*)'
 import { NextResponse, type NextRequest } from 'next/server'
 import { markdownRewrite } from 'separe/next/seo'
 import { seo } from '@/lib/seo'
-export function proxy(request: NextRequest) {
-  const md = markdownRewrite(request)      // /blog/hello.md or Accept: text/markdown
-  if (md) return NextResponse.rewrite(md)
+export async function proxy(request: NextRequest) {
+  const twin = markdownRewrite(request)                // /blog/hello.md
+  if (twin) return NextResponse.rewrite(twin)
+  const md = await seo.negotiateMarkdown(request)      // Accept: text/markdown; null: carry on with the HTML
+  if (md) return md
   seo.reportHit(request)                   // optional: counts AI crawler visits
   return NextResponse.next()
 }
 ```
+
+Markdown pages and llms.txt hold only what an anonymous visitor may read, whatever the website's token reads; a public rich text field is in them even when the templates never show it: make it private or set the option `markdownFields` ([What Markdown never shows](../../../docs/guides/geo.md#what-markdown-never-shows)).
 
 `seo.robots()` includes the rules for AI crawlers. `jsonLdScript(data)` from `separe/next/seo` escapes your own structured data for a script tag.
 

@@ -10,7 +10,8 @@ export interface SeoMeta {
   kind: 'document' | 'archive' | 'root' | 'app'; isHome: boolean
   title: string; description: string; canonical: string | null
   robots: SeoRobots
-  alternates: { canonical: string | null; languages: Record<string, string> }
+  /** `markdown`: the page as Markdown (`…/page.md`), when the page has it (a published document, Markdown pages on). */
+  alternates: { canonical: string | null; languages: Record<string, string>; markdown?: string }
   openGraph: { title: string; description: string; url?: string; siteName?: string; type: 'article' | 'website'; /** language_TERRITORY; absent when the territory of the page's language is unknown */ locale?: string; alternateLocale?: string[]; images: SeoImage[]; publishedTime?: string; modifiedTime?: string; section?: string; /** TES-569: article:author, each author's page URL (else the name) */ authors?: string[] }
   twitter: { card: 'summary' | 'summary_large_image'; title: string; description: string; images: string[]; site?: string }
   jsonLd: Record<string, unknown>[]
@@ -74,7 +75,9 @@ export interface SeoDefaults {
   /** Forward AI crawler visits so the plugin counts them (default true). */
   countHits?: boolean
 }
-/** For proxy.ts: the URL to rewrite a Markdown request (`/page.md`, `Accept: text/markdown`) to, or null. `route` default: /page-md. */
+/** Does an `Accept` header rank `text/markdown` before HTML? Browsers never name it. */
+export function prefersMarkdown(accept: string | null | undefined): boolean
+/** For proxy.ts: the URL to rewrite the Markdown address of a page (`/page.md`) to, or null. `route` default: /page-md. */
 export function markdownRewrite(request: Request, options?: { route?: string }): URL | null
 export function createSeo(source: SeoSourceConfig | { config(): SeoSourceConfig }, defaults?: SeoDefaults): {
   meta(o: PageOpts): Promise<SeoMeta | null>
@@ -100,6 +103,12 @@ export function createSeo(source: SeoSourceConfig | { config(): SeoSourceConfig 
   llmsTxt(request: Request): Promise<Response>
   llmsFullTxt(request: Request): Promise<Response>
   markdown(request: Request): Promise<Response>
+  /**
+   * For proxy.ts: the page as Markdown for a client that prefers it (`Accept: text/markdown`), or null: carry on with
+   * the HTML (everybody else, and a page without Markdown). Never cached by a shared cache. Call it after your own
+   * access checks.
+   */
+  negotiateMarkdown(request: Request): Promise<Response | null>
   /** Count an AI crawler visit to an HTML page (from proxy.ts); null for everyone else. */
   reportHit(request: Request, kind?: 'html' | 'md' | 'llms' | 'other'): ReturnType<typeof classifyUserAgent>
   flushHits(): Promise<void>

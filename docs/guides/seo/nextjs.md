@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-23
+updated: 2026-12-25
 ---
 
 # SEO: Next.js helpers
@@ -88,7 +88,7 @@ GET /plugins/seo/:pid/meta?path=/blog/hello&site=main
 `?id=` works instead of `?path=`. The answer is what a page puts in `<head>`:
 
 - `title` (absolute), `description`, `canonical` and `robots`;
-- `alternates.languages` (hreflang);
+- `alternates.languages` (hreflang) and `alternates.markdown` (the [Markdown page](../geo.md#markdown-pages), when there is one);
 - `openGraph`, with `locale` and `alternateLocale`;
 - `twitter`;
 - `jsonLd`: WebSite and Organization on the homepage, the page's presets, and, with AI visibility on, the Article, FAQPage and HowTo for published documents;

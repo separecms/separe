@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-24
+updated: 2026-12-25
 ---
 
 # What the demo shows
@@ -394,7 +394,7 @@ Try it: open **Submissions › Quote requests**, pick **In progress**, then sear
   - **Pages without a document:** the lists of blog posts (`/blog`) and the page `/contact` have a card. The Next.js example names them in the metadata of these two pages.
   - **A picture of its own:** the post *Scouting the summit venue: a photo story* uses a photo instead of a drawn card.
   - **A look of its own:** the cards of *Separe Journal* have an orange accent.
-- **GEO:** each site's `llms.txt` has a summary (**AI visibility › llms.txt**) ([AI visibility (GEO)](../../guides/geo.md)).
+- **GEO:** each site's `llms.txt` has a summary (**AI visibility › llms.txt**) ([AI visibility (GEO)](../../guides/geo.md)). The Next.js example answers `Accept: text/markdown` with the page as Markdown.
 
 ## Operations
 

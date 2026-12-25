@@ -608,8 +608,7 @@ test('Next.js helper: proxies llms.txt and Markdown, forwards bot user agents, r
   await g.flushHits()
   assert.ok(seen.some((s) => s.url.endsWith('/hits')))
   assert.equal(next.markdownRewrite(new Request('https://cactus.test/blog/water.md'))?.toString(), 'https://cactus.test/page-md?path=%2Fblog%2Fwater.md')
-  assert.ok(next.markdownRewrite(new Request('https://cactus.test/blog/water', { headers: { accept: 'text/markdown' } })))
-  assert.equal(next.markdownRewrite(new Request('https://cactus.test/blog/water', { headers: { accept: 'text/html,text/markdown' } })), null)
+  assert.equal(next.markdownRewrite(new Request('https://cactus.test/blog/water', { headers: { accept: 'text/markdown' } })), null, 'Accept is negotiateMarkdown, which falls back to the HTML')
   assert.equal(next.markdownRewrite(new Request('https://cactus.test/llms.txt')), null)
   // Multisite websites pick the site per request (one deployment, a site per host); the function also gets undefined.
   const asked: (string | undefined)[] = []
@@ -621,6 +620,52 @@ test('Next.js helper: proxies llms.txt and Markdown, forwards bot user agents, r
   assert.match(seen.at(-1)!.url, /[?&]site=elsewhere(&|$)/)
   assert.equal((await perHost.markdown(new Request('https://cactus.test/page-md?path=/blog/water.md'))).status, 200)
   assert.deepEqual(asked, ['cactus.test', 'other.test', 'cactus.test'])
+})
+
+test('Accept: text/markdown: who gets Markdown at the page URL, and who the HTML', async () => {
+  for (const [accept, want] of [
+    ['text/markdown', true], ['text/markdown, text/html, */*', true], ['text/markdown, text/html;q=0.9', true], ['text/html;q=0.8, text/markdown', true], ['TEXT/Markdown; Q=0.9, text/html;q=0.5', true], ['text/markdown;q=0.5, */*', true],
+    ['text/html, text/markdown;q=0.5', false], ['text/html, text/markdown', false], ['text/markdown;q=0', false], ['text/markdown;q=x', false], ['application/xhtml+xml, text/markdown;q=0.9', false],
+    ['text/html,application/xhtml+xml,application/xml;q=0.9,image/avif,image/webp,*/*;q=0.8', false], ['*/*', false], ['text/*', false], ['', false], [null, false], [undefined, false],
+  ] as const) assert.equal(next.prefersMarkdown(accept), want, String(accept))
+
+  let calls = 0
+  const seo = next.createSeo({ apiHost: 'http://cms.test', projectId: pid, dataset: 'production', token: readToken, maxRetries: 0, fetch: async (url: string, init: any = {}) => { calls++; return http.request(url, { method: 'GET', headers: init.headers }) } })
+  const ask = (path: string, accept: string, method = 'GET') => seo.negotiateMarkdown(new Request(`https://cactus.test${path}`, { method, headers: { accept } }))
+  const agent = 'text/markdown, text/html, */*'
+  const md = await ask('/blog/water', agent)
+  assert.equal(md.status, 200)
+  assert.match(md.headers.get('content-type'), /text\/markdown/)
+  assert.equal(md.headers.get('vary'), 'Accept')
+  assert.equal(md.headers.get('cache-control'), 'private, no-store', 'a cache that ignores Vary would give Markdown to people')
+  assert.equal(md.headers.get('link'), '<https://cactus.test/blog/water>; rel="canonical"')
+  assert.match(await md.text(), /# How often to water a cactus/)
+  const head = await ask('/blog/water', agent, 'HEAD')
+  assert.deepEqual([head.status, await head.text()], [200, ''])
+  // No Markdown there: an app route, an unknown path, a draft. The website answers as it does for everybody.
+  for (const path of ['/contact', '/nope', '/blog/draft-only', '/']) assert.equal(await ask(path, agent), null, path)
+  // A browser and a form never cost a request to the CMS.
+  calls = 0
+  assert.equal(await ask('/blog/water', 'text/html,*/*;q=0.8'), null)
+  assert.equal(await ask('/blog/water', agent, 'POST'), null)
+  assert.equal(calls, 0)
+  // Separe is away: the HTML.
+  const away = next.createSeo({ apiHost: 'http://cms.test', projectId: pid, maxRetries: 0, fetch: async () => { throw new TypeError('fetch failed') } })
+  assert.equal(await away.negotiateMarkdown(new Request('https://cactus.test/blog/water', { headers: { accept: agent } })), null)
+})
+
+test('the metadata of a page names its Markdown twin (rel="alternate"), only when there is one', async () => {
+  const metaOf = async (path: string) => (await call('GET', `/plugins/seo/${pid}/meta?path=${path}`, { noAuth: true })).json
+  const page = await metaOf('/blog/water')
+  assert.equal(page.alternates.markdown, 'https://cactus.test/blog/water.md')
+  assert.deepEqual(next.toNextMetadata(page).alternates.types, { 'text/markdown': 'https://cactus.test/blog/water.md' })
+  const home = await metaOf('/')
+  assert.equal(home.alternates.markdown, undefined, 'the language root is no document')
+  assert.equal(next.toNextMetadata(home).alternates.types, undefined)
+  const cur = (await call('GET', `/v1/projects/${pid}/plugins/seo`)).json.plugin.options
+  await putOptions('seo', { ...cur, markdown: false })
+  assert.equal((await metaOf('/blog/water')).alternates.markdown, undefined, 'Markdown pages are off')
+  await putOptions('seo', cur)
 })
 
 test('Studio module: the files of the part are served, server code is not', async () => {

@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-23
+updated: 2026-12-25
 ---
 
 # AI visibility (GEO)
@@ -133,10 +133,14 @@ The helper is the one for [SEO metadata](seo/nextjs.md#metadata-and-nextjs): `cr
    import { markdownRewrite } from 'separe/next/seo'
    import { seo } from '@/lib/seo'
 
-   export function proxy(request: NextRequest) {
-     // /blog/hello.md, or Accept: text/markdown
-     const md = markdownRewrite(request)
-     if (md) return NextResponse.rewrite(md)
+   export async function proxy(request: NextRequest) {
+     // Your own access checks (pages behind a sign-in) come first
+     // /blog/hello.md
+     const twin = markdownRewrite(request)
+     if (twin) return NextResponse.rewrite(twin)
+     // /blog/hello with Accept: text/markdown
+     const md = await seo.negotiateMarkdown(request)
+     if (md) return md
      // Optional: counts AI crawler visits to HTML pages
      seo.reportHit(request)
      return NextResponse.next()
@@ -161,7 +165,7 @@ import { seo } from '@/lib/seo'
 export const GET = seo.llmsFullTxt
 ```
 
-**With the routing proxy.** If you already use `createSepareProxy` for [routing](urls-and-routing.md), call `markdownRewrite(request)` first and fall through to it. Let `.md` URLs reach the proxy: a matcher that skips files with an extension needs an exception, such as:
+**With the routing proxy.** If you already use `createSepareProxy` for [routing](urls-and-routing.md), call `markdownRewrite(request)` and `seo.negotiateMarkdown(request)` first and fall through to it. Let `.md` URLs reach the proxy: a matcher that skips files with an extension needs an exception, such as:
 
 ```ts
 '/((?!_next/|api/|.*\\.(?!md$)[a-zA-Z0-9]+$).*)'
@@ -224,6 +228,7 @@ Any site can proxy the routes itself:
 Notes:
 
 - Send `Authorization: Bearer <read token>` for a private dataset.
+- To answer `Accept: text/markdown` at the page's own URL, ask `/md` for the page when the client ranks Markdown before HTML. On a `404`, answer with the HTML. Send the Markdown with `Vary: Accept` and `Cache-Control: private, no-store` ([Markdown at the page's own URL](#markdown-at-the-pages-own-url)).
 - Send the visitor's user agent as `x-geo-user-agent` if you want hits counted. Without a token, these hits are rate-limited per address ([AI crawler hits](#ai-crawler-hits)).
 - `origin` is only needed when the project has no [site](multisite.md) URL.
 
@@ -497,7 +502,34 @@ _By Ada Thorn._
   ```
 - **Corrections.** A type with a [corrections log](drafts-and-publishing.md#corrections-and-updates) ends the page with a *Corrections and updates* section, newest first, one line per note: `- **Correction** (2026-11-02): …`. The notes do not mix into the body.
 - **Headers.** The response has `Link: <page URL>; rel="canonical"` and `X-Robots-Tag: noindex`, so search engines index the page, not its twin.
-- **`Accept: text/markdown`.** The website may also answer such requests with the twin. `geoMarkdownRewrite` does that.
+- **Discovery.** The page's metadata names its twin: `<link rel="alternate" type="text/markdown">`, from `seo.metadata()`.
+
+### Markdown at the page's own URL
+
+Coding agents such as Claude Code ask for the page itself and send `Accept: text/markdown, text/html`. `seo.negotiateMarkdown(request)` in `proxy.ts` gives them the Markdown at the same URL:
+
+- **Who gets it.** A client that names `text/markdown` and does not rank HTML higher (the q-values, then the order). Browsers never name it.
+- **Pages without Markdown.** An app route such as `/contact` and an archive such as `/blog` answer with their HTML. So does every page while Separe is unreachable.
+- **Caches.** The answer has `Vary: Accept` and `Cache-Control: private, no-store`, so no cache can hand Markdown to a person. The `.md` address is cached as usual. A CDN in front of the website that caches the HTML by its address alone answers an agent with that HTML: the CDN decides before `proxy.ts` runs. The agent then finds the `.md` address in the page's head.
+
+Test it:
+
+```bash
+curl -H 'Accept: text/markdown, text/html' https://example.com/blog/hello
+```
+
+### What Markdown never shows
+
+Markdown pages, llms.txt, llms-full.txt and the JSON-LD hold only what an anonymous visitor may read. The token of the website does not matter: one that reads everything gives the same answer.
+
+- **Private types and documents, and drafts** have no Markdown page (`404`), and links and mentions do not name them.
+- **Private fields** (`visibility: "private"`) and authors of a private type are left out ([Private content](access-control/private-content.md)).
+- **Paid articles.** A page whose `isAccessibleForFree` field is off has its title, summary and byline only, and `isAccessibleForFree: false` in the front matter.
+
+Two things are up to you:
+
+- **Fields your website does not show.** A public rich text field is in the Markdown, also when your templates never render it. Make such a field private, or list the fields to show with `markdownFields`.
+- **Pages behind a sign-in of your website.** Separe does not know about it. Check the visitor in `proxy.ts` before the two Markdown calls, and turn Markdown pages off (the option `markdown`) when the whole site is closed.
 
 ## AI crawlers and robots.txt
 

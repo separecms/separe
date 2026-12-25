@@ -7,6 +7,7 @@
 //   app/robots.ts                      seo.robots({ site })               robots.txt, with the rules for AI crawlers
 //   app/llms.txt, app/llms-full.txt    seo.llmsTxt, seo.llmsFullTxt       the site's llms.txt (SEO › AI visibility in the Studio)
 //   app/page-md                        seo.markdown                       Markdown pages: proxy.ts rewrites /blog/hello.md here
+//   proxy.ts                           seo.negotiateMarkdown              the same Markdown for `Accept: text/markdown`
 // One deployment serves both sites, so the route handlers read the site from the request (host, or ?site= locally).
 // When the CMS does not answer, the helpers below return {} and Next keeps its defaults.
 import type { Metadata, MetadataRoute } from 'next'
@@ -41,5 +42,5 @@ export async function newsSitemap(site: string): Promise<string | null> {
   return seo.newsSitemap({ site })
 }
 
-/** Route handlers: the site's llms.txt, llms-full.txt (404 until it is on in the CMS) and the Markdown twin of a page. */
-export const { llmsTxt, llmsFullTxt, markdown } = seo
+/** Route handlers: the site's llms.txt, llms-full.txt (404 until it is on in the CMS) and the Markdown twin of a page; for proxy.ts, the twin at the page's own URL. */
+export const { llmsTxt, llmsFullTxt, markdown, negotiateMarkdown } = seo
