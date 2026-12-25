@@ -230,7 +230,7 @@ export interface MediaActionContext {
   reload(): Promise<void>
 }
 export interface MediaActionDialogProps extends MediaActionContext { onClose(): void }
-/** 0.30: a button in Media: next to Upload (`toolbar`) or in the bar shown while assets are selected (`selection`). */
+/** 0.30: an action in Media: a button next to Upload (`toolbar`) or an item in the ⋯ menu of the bar shown while assets are selected (`selection`). */
 export interface MediaAction {
   name: string
   title: string
