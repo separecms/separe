@@ -254,3 +254,33 @@ test('coverage: for a project owner every MCP tool of the project (except decide
   assert.deepEqual(missing, [])
   for (const n of NEVER_FOR_AGENTS) assert.ok(!box.mcp.some((t) => t.name === n))
 })
+
+test('an instance admin runs a held call in a project that may not use the server\'s models, as they may talk there; others may not', async () => {
+  const off = async (enabled: boolean) => { const r = await call('PATCH', `/v1/projects/${pid}/ai`, { body: { enabled } }); assert.equal(r.status, 200, r.text) }
+  const held = async (title: string, who: Record<string, unknown>) => {
+    fake.script = [() => ({ text: 'I set it up.', calls: [{ name: 'create_release', args: { title } }] }), () => ({ text: 'It waits for you.' })]
+    const events = await ask({ message: `Create a release called ${title}` }, who)
+    return { events, body: { conversationId: of(events, 'conversation')[0].id }, path: `/p/${pid}/v1/ai/assistant/production/calls/${of(events, 'call')[0].call.approvalId}/run` }
+  }
+  const theirs = await held('Editors release', editor)
+  await off(false)
+  try {
+    const mine = await held('Admins release', {})
+    // The text of the second round is a paragraph of its own, live as in the stored answer.
+    assert.equal(of(mine.events, 'text').map((t) => t.text).join(''), 'I set it up.\n\nIt waits for you.')
+    const ran = await call('POST', mine.path, { body: mine.body })
+    assert.equal(ran.status, 200, ran.text)
+    assert.ok(releaseTitles().includes('Admins release'))
+    const refused = await call('POST', theirs.path, { body: theirs.body, ...editor })
+    assert.equal(refused.status, 403)
+    assert.equal(refused.json.error.code, 'ai_disabled')
+    assert.ok(!releaseTitles().includes('Editors release'))
+    // A pause still stops the instance admin's click.
+    const paused = await held('Paused release', {})
+    assert.equal((await call('PUT', `/v1/projects/${pid}/ai/agents/pause`, { body: { paused: true } })).status, 200)
+    assert.equal((await call('POST', paused.path, { body: paused.body })).json.error.code, 'ai_agents_paused')
+  } finally {
+    await call('PUT', `/v1/projects/${pid}/ai/agents/pause`, { body: { paused: false } })
+    await off(true)
+  }
+})

@@ -1225,7 +1225,8 @@ export class AssistantService {
     const args = { ...a.args }
     if (ctx) {
       agent = assistantGate(this.app, ctx.access, conv.surface).agent
-      if (moduleEnabled(this.app, 'agents', ctx.project.id)) { const stopped = agentsStopped(this.app, ctx.project.id); if (stopped) throw stopped }
+      // The pauses only: assistantGate asked whether the project may use the models, where instance admins are exempt.
+      if (moduleEnabled(this.app, 'agents', ctx.project.id)) { const stopped = agentsStopped(this.app, ctx.project.id); if (stopped && stopped.code !== 'ai_disabled') throw stopped }
       tag = tagOf(agent)
       runCtx = asAssistant(ctx, tag)
       const found = toolbox(this.app, runCtx, [], loaded).mcp.find((t) => t.name === a.tool)

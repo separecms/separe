@@ -191,7 +191,12 @@ export async function* runLoop<E>(i: LoopInput<E>): AsyncGenerator<LoopEvent<E>,
     let text = ''
     try {
       for await (const ev of i.provider.chat!({ system: i.system, messages, tools: defs, maxTokens: i.limits.maxOutputTokens, signal: i.signal, cacheKey: i.cacheKey, ...(tries.cut ? { effort: 'low' as const } : i.effort ? { effort: i.effort } : {}) })) {
-        if (ev.type === 'text') { text += ev.text; yield { type: 'text', text: ev.text } }
+        if (ev.type === 'text') {
+          // The text of a new round is a new paragraph, as in the stored answer (addAnswer).
+          if (!text && ev.text && answer.length && !joins) yield { type: 'text', text: '\n\n' }
+          text += ev.text
+          yield { type: 'text', text: ev.text }
+        }
         else if (ev.type === 'done') result = ev.result
       }
     } catch (e) {

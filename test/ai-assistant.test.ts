@@ -164,7 +164,7 @@ test('tool loop: streamed text, tool steps, citations, per-turn tokens and cost,
   const conv = of(r.events, 'conversation')[0]
   assert.ok(conv.id.startsWith('conv_') && conv.created)
   convId = conv.id
-  assert.equal(of(r.events, 'text').map((t) => t.text).join(''), 'Let me look.See [Pricing explained](doc:production/p1) and [made up](doc:production/nope).')
+  assert.equal(of(r.events, 'text').map((t) => t.text).join(''), 'Let me look.\n\nSee [Pricing explained](doc:production/p1) and [made up](doc:production/nope).')
   const tools = of(r.events, 'tool')
   assert.deepEqual(tools.map((t) => `${t.name}:${t.status}`), ['query:running', 'query:ok', 'get_documents:running', 'get_documents:ok'])
   assert.match(tools[0].args, /query: \*\[_type == "post"\]/)
