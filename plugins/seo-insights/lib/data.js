@@ -114,7 +114,7 @@ const labelOf = (ctx, doc, lang) => {
 export function seoTitleIn(ctx, doc, lang) {
   const o = { ...languagesOf(ctx), oneLanguage: typeof doc?._lang === 'string' }
   const l = doc?._lang ?? lang ?? o.defaultLocale
-  return textIn(doc?.seo?.metaTitle, l, o) ?? [...TITLES, titleFieldOf(ctx, doc)].map((k) => (k ? textIn(doc?.[k], l, { ...o, kind: 'title' }) : null)).find(filled) ?? ''
+  return textIn(doc?.seo?.metaTitle, l, o) ?? [titleFieldOf(ctx, doc), ...TITLES].map((k) => (k ? textIn(doc?.[k], l, { ...o, kind: 'title' }) : null)).find(filled) ?? ''
 }
 
 /** Titles of documents the caller can read: `Map<id, { title, type }>` (labels). */

@@ -43,6 +43,7 @@ function Ready({ status, children, needsWrite = true }) {
   const s = status.data
   if (!s.configured) return h(SetupState, { status: s })
   if (needsWrite && !s.canWrite) return h(Alert, null, h(icons.Info), h(AlertTitle, null, 'Read-only'), h(AlertDescription, null, 'You need the assets:write permission to generate images.'))
+  if (needsWrite && s.generate?.available === false) return h(Alert, { 'data-testid': 'ai-generate-unavailable' }, h(icons.Info), h(AlertTitle, null, s.generate.reason), s.generate.hint ? h(AlertDescription, null, s.generate.hint) : null)
   return children(s)
 }
 

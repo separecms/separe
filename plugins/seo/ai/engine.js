@@ -10,7 +10,7 @@
 import { SeoError } from '../server/error.js'
 import { hiddenTypes, siteMeta } from '../server/service.js'
 import { loadSiteDefaults } from '../server/site.js'
-import { TITLE_KEYS, robotsOf, seoOf } from '../studio/lib/extract.js'
+import { robotsOf, seoOf, titleKeys } from '../studio/lib/extract.js'
 import { resolveSettings } from '../studio/lib/settings.js'
 import { correctionsMarkdown, documentToMarkdown, escapeMarkdown } from './markdown.js'
 import { decodeEntities } from '../studio/ai/lib/llms.js'
@@ -266,8 +266,8 @@ const fieldOpts = (ctx) => ({
 
 /** The title of a document in the site's language as one line of text ('' when it has none): the SEO part's rule (titleOf()). */
 function titleText(ctx, doc, site) {
-  for (const k of [...TITLE_KEYS, ctx.schema?.titleField?.(doc._type)]) {
-    const t = k ? oneLine(plainText(localized(doc[k], site.lang, loc(site)) ?? '')) : ''
+  for (const k of titleKeys(ctx.schema?.titleField?.(doc._type))) {
+    const t = oneLine(plainText(localized(doc[k], site.lang, loc(site)) ?? ''))
     if (t) return t
   }
   return ''
