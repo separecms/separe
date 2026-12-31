@@ -23,7 +23,7 @@ const realFetch = globalThis.fetch
 globalThis.fetch = (async () => { throw new Error('no network in the seed') }) as typeof fetch
 after(() => { globalThis.fetch = realFetch })
 
-const { app, seeded } = await seededDemo({ dataDir: dir, publicUrl: 'http://cms.test', secondOrganization: false })
+const { app, seeded } = await seededDemo({ dataDir: dir, publicUrl: 'http://cms.test' })
 const http = createHttpApp(app)
 const pid = seeded.project.id
 const get = async (path: string, token?: string) => {
