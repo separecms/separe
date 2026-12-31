@@ -306,9 +306,9 @@ curl -X PATCH "$SEPARE/v1/projects/$PROJECT/mcp-servers/$SERVER_ID" \
   -d '{ "takeOver": true }'
 ```
 
-The address and the tokens of the previous owner keep working. Nothing changes for the clients.
+The address and the tokens keep working. Nothing changes for the clients.
 
-A token that somebody else made stops when that person leaves, also while the server is on. Delete it and make a new one.
+A token also stops when the person who made it leaves, while the server is still on. Take the server over, also when you own it already: you then answer for the tokens of everybody who left.
 
 ## Turn it off, change it, delete it
 

@@ -113,6 +113,7 @@ const BY_PREFIX: Record<string, Category> = {
   asset: 'media', media: 'media', visibility: 'media' /* TES-509: file moves */,
   schema: 'schema',
   member: 'access', role: 'access', invite: 'access', token: 'access', agent_token: 'access', instance_token: 'access', oauth: 'access', user: 'access', cors: 'access',
+  mcp_server: 'access', // TES-1012: custom MCP servers, their tokens and connections
   profile: 'access', // TES-483: user profiles
   preview_link: 'access', // TES-561: who shared what with someone outside
   plugin: 'plugins',

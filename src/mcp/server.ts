@@ -7,7 +7,7 @@ import { createHash } from 'node:crypto'
 import type { App } from '../server/context.ts'
 import type { Access, Principal } from '../auth/permissions.ts'
 import { NO_WRITE_SCOPES, WRITE_SCOPE_EXCLUDES } from '../auth/write-scope.ts' // TES-583
-import { can, expand, instancePermissions, readsAnything, scopeReads, UNRESTRICTED, userReaches } from '../auth/permissions.ts'
+import { can, expand, instancePermissions, personOf, readsAnything, scopeReads, UNRESTRICTED, userReaches } from '../auth/permissions.ts'
 import { SepareError, forbidden, clientError, isSqliteBusy } from '../lib/errors.ts'
 import { providerErrorFor } from '../ai/provider-errors.ts' // TES-934
 import { writePause, maintenanceInProgress } from '../store/maintenance/pause.ts' // TES-460
@@ -37,7 +37,7 @@ export type { Tool, ToolContext, ToolProvider } from './registry.ts'
 export { registerToolProvider, toolHelpers } from './registry.ts'
 import type { McpCredential } from './credential.ts'
 import { serverTools } from '../mcp-servers/tools.ts' // TES-1012
-import { mcpServers } from '../mcp-servers/access.ts' // TES-1012
+import { makesServer, mcpServers, personRequired } from '../mcp-servers/access.ts' // TES-1012
 import { credentialFromRef, fromToken, mcpCredential } from './credential.ts'
 import { covers, decide, describePolicy } from './policy.ts'
 import { CORE, coreToolsFor, globalListed, inToolsets, moduleOf, offModuleOf, parseToolsets, projectDigest, projectTools as tools, normalizeTool, policyTool, listingFacts, AGENT_CORE_EXTRA } from './toolsets.ts' // TES-644
@@ -795,7 +795,7 @@ async function execute(app: App, cred: McpCredential, project: Project | null, a
           return {
             status: 'approval_required', approval: { id: a.id, scope: 'project', tool: tool.name, project: pid, summary: a.summary, expiresAt: a.expiresAt },
             message: `Not run yet: ${tool.name} needs a person's approval. It waits in the Studio's Inbox (All tasks).`,
-            hint: 'Tell the user what you asked for; check the decision later with list_tasks. Do not retry the same call.',
+            hint: cred.server ? 'Say what you asked for and that a person decides it. Do not retry the same call; get_document shows later whether it happened.' : 'Tell the user what you asked for; check the decision later with list_tasks. Do not retry the same call.',
           }
         }
         // TES-694: a call outside projects waits at its organization, or at the instance (src/agent/approvals.ts).
@@ -967,6 +967,7 @@ export function toolPermission(app: App, approval: ApprovalRequest): { perm: str
  * as the route would refuse it, and never fills a person's queue with a call that cannot run.
  */
 function assertMayHold(app: App, cred: McpCredential, project: Project | null, access: Access | null, tool: Tool | GlobalTool, args: Record<string, any>) {
+  if (access && makesServer(tool.name, args) && !personOf(access)) throw personRequired() // TES-1012
   let perm = tool.perm ?? 'content:read'
   const pf = 'policyFor' in tool && tool.policyFor ? tool.policyFor(args) : null
   if (pf) perm = pf.readOnly ? 'content:read' : PERM_OF_GROUP(pf.group)

@@ -77,11 +77,7 @@ export class McpServerStore {
     return { token: this.token(id)!, secret }
   }
   deleteToken(id: string): void { stmt(this.db, 'DELETE FROM mcp_server_tokens WHERE id = ?').run(id) }
-  /** Whoever takes a server over answers for the tokens of the person before, too. */
-  adoptTokens(serverId: string, from: string | null, to: string): void {
-    if (from) stmt(this.db, 'UPDATE mcp_server_tokens SET created_by = ? WHERE server_id = ? AND (created_by = ? OR created_by IS NULL)').run(to, serverId, from)
-    else stmt(this.db, 'UPDATE mcp_server_tokens SET created_by = ? WHERE server_id = ? AND created_by IS NULL').run(to, serverId)
-  }
+  adoptToken(id: string, to: string): void { stmt(this.db, 'UPDATE mcp_server_tokens SET created_by = ? WHERE id = ?').run(to, id) }
   touchToken(t: ServerToken): void {
     if (t.lastUsedAt && Date.now() - Date.parse(t.lastUsedAt) < 60_000) return
     runDeferred(this.db, 'UPDATE mcp_server_tokens SET last_used_at = ? WHERE id = ?', nowIso(), t.id)

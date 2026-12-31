@@ -87,7 +87,7 @@ export function readDefinition(raw: unknown, base?: ServerDefinition): ServerDef
     if (t.filter !== undefined && t.filter !== null && typeof t.filter !== 'string') throw invalidServer(`types.${name}.filter`, 'must be text', 'Send a condition such as "status == \\"active\\"", or leave it out for every document')
     const filter = typeof t.filter === 'string' ? t.filter.trim() || null : null
     if (filter) {
-      const at = (e: unknown) => (e instanceof SepareError ? invalidServer(`types.${name}.filter`, e.message, e.hint ?? '', { type: name, ...(isObj(e.details) ? e.details : {}) }) : e)
+      const at = (e: unknown) => (e instanceof SepareError ? invalidServer(`types.${name}.filter`, e.message.replace(/^(The|A) (write )?filter/, 'the condition'), 'A condition is about the document\'s own fields, for example status == "active", "news" in tags or defined(publishedAt)', { type: name, ...(isObj(e.details) ? e.details : {}) }) : e)
       let c
       try { c = compileWriteFilter(filter) } catch (e) { throw at(e) }
       if (c.usesIdentity) throw invalidServer(`types.${name}.filter`, 'identity() is nobody for a server', 'Compare with a value instead, for example owner.id == "usr_…"')

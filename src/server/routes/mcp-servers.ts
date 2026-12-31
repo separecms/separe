@@ -22,20 +22,21 @@ import type { User } from '../../store/types.ts'
 import { SepareError, badRequest, notFound } from '../../lib/errors.ts'
 import { agents } from '../../agent/index.ts'
 import { handleMcp, mcpLimits } from '../../mcp/server.ts'
-import { declaresVersion, refusalCode, sseMessages, MCP_UNAUTHORIZED_HINT } from '../../mcp/protocol.ts'
+import { declaresVersion, refusalCode, sseMessages } from '../../mcp/protocol.ts'
 import { mcpCredential } from '../../mcp/credential.ts'
 import { noteMcpClient } from '../../analytics/collector.ts'
 import type { ActivityAction } from '../../activity/actions.ts'
 import { parseCidr } from '../../identity/instance-tokens.ts'
 import { requireStepUp } from '../../auth/step-up.ts'
 import { documentTitle } from '../../schema/title.ts'
-import { assertWithinPerson, boundToken, liveServer, mcpServers, serverStop, serverToken, serverUrl } from '../../mcp-servers/access.ts'
+import { adoptTokens, assertWithinPerson, boundToken, liveServer, mcpServers, personRequired, serverStop, serverToken, serverUrl } from '../../mcp-servers/access.ts'
 import { checkDefinition, definitionProblems, describeServer, invalidServer, readDefinition, SERVER_LIMITS, type McpServer, type ServerDefinition } from '../../mcp-servers/model.ts'
 import type { ServerFields, ServerToken } from '../../mcp-servers/store.ts'
 import { offeredTools, SERVER_TOOL_GROUPS } from '../../mcp-servers/tool-names.ts'
 
 const FIELDS = ['title', 'description', 'instructions', 'enabled', 'definition'] as const
 const SAMPLES = 3
+const SERVER_UNAUTHORIZED_HINT = 'Connect with OAuth (the client follows WWW-Authenticate), or send Authorization: Bearer <token>: a token of this very server (tsm_…), made in Settings › API › MCP servers'
 
 export function registerMcpServers(http: Http, app: App, h: Helpers) {
   const base = '/v1/projects/:pid/mcp-servers'
@@ -47,7 +48,7 @@ export function registerMcpServers(http: Http, app: App, h: Helpers) {
     const p = c.get('principal')
     const id = p.kind === 'user' ? (p.seeAs ? null : p.user.id) : a.principal.kind === 'token' ? a.principal.token.userId ?? null : null
     const u = id ? app.admin.userById(id) : undefined
-    if (!u) throw new SepareError(403, 'person_required', 'An MCP server belongs to a person, whose access bounds it', { hint: 'Do it signed in to the Studio, or with a personal agent token or an OAuth connection: a project token is nobody' })
+    if (!u) throw personRequired()
     return u
   }
   const one = (c: Context<Env>, a: Access): McpServer => {
@@ -154,7 +155,7 @@ export function registerMcpServers(http: Http, app: App, h: Helpers) {
     if (dry) return c.json({ dryRun: true, server: { id: s.id, title: f.title, description: f.description, instructions: f.instructions, enabled: f.enabled, definition: f.definition }, preview: preview(a, f.definition, me?.id ?? s.ownerId) })
     const next = store().update(s, { ...f, ownerId: me?.id ?? s.ownerId })
     if (!next) throw changedMeanwhile(store().get(a.projectId, s.id) ?? s)
-    if (me) store().adoptTokens(s.id, s.ownerId === me.id ? null : s.ownerId, me.id)
+    if (me) adoptTokens(app, s, me.id)
     const changed = [...FIELDS.filter((k) => JSON.stringify(s[k]) !== JSON.stringify(next[k])), ...(me && s.ownerId !== me.id ? ['owner'] : [])]
     if (changed.length) record(c, 'mcp_server.updated', next, { changed, summary: describeServer(next.definition), ...(s.enabled !== next.enabled ? { enabled: next.enabled } : {}) })
     noStore(c)
@@ -230,7 +231,7 @@ export function registerMcpServers(http: Http, app: App, h: Helpers) {
     const id = Array.isArray(rpc) ? null : rpc?.id ?? null
     if (!cred) {
       c.header('WWW-Authenticate', agents(app).oauth.serverChallenge(s))
-      return c.json({ jsonrpc: '2.0', id, error: { code: refusalCode(!Array.isArray(rpc) && declaresVersion(rpc), 'unauthorized'), message: 'Unauthorized: connect with OAuth or send Authorization: Bearer <token of this server>', data: { code: 'unauthorized', hint: MCP_UNAUTHORIZED_HINT } } }, 401)
+      return c.json({ jsonrpc: '2.0', id, error: { code: refusalCode(!Array.isArray(rpc) && declaresVersion(rpc), 'unauthorized'), message: 'Unauthorized: connect with OAuth or send Authorization: Bearer <token of this server>', data: { code: 'unauthorized', hint: SERVER_UNAUTHORIZED_HINT } } }, 401)
     }
     noteMcpClient(c, `token:${cred.id}`, rpc)
     if (Array.isArray(rpc)) {
