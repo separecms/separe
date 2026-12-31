@@ -19,14 +19,14 @@ const EXPLAIN = {
     title: 'The website serves an older copy',
     fix: [
       'The website caches the file (createSeo revalidate, 300 s by default, plus the CDN). It refreshes on its own within that time.',
-      'To refresh at once after a publish, revalidate the cache tag separe:<project>:geo (the revalidate webhook of the example site does it), or lower revalidate.',
+      'To refresh at once after a publish, revalidate the cache tag separe:<project>:seo (the revalidate webhook of the example site does it), or lower revalidate.',
     ],
   },
   differs: {
     title: 'The website serves a different file',
     fix: [
       'Another file answers at this URL: a static public/llms.txt, another generator or a route that does not proxy the plugin.',
-      'Remove it and serve the plugin\'s file (see "Serve on your site"): app/llms.txt/route.ts with export const GET = geo.llmsTxt.',
+      'Remove it and serve the plugin\'s file (see "Serve on your site"): app/llms.txt/route.ts with export const GET = seo.llmsTxt.',
     ],
   },
   missing: { title: 'The website has no file at this URL', fix: ['Add the route from "Serve on your site" and deploy the website.'] },

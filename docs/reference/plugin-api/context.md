@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-25
+updated: 2026-12-31
 ---
 
 # Plugin API: the plugin context, jobs and widgets
@@ -51,6 +51,7 @@ Content and schema:
 
 - **`content`**: `query(groq, params?, perspective?, opts?)`, `getDocument(id)`, [`memo(key, compute, opts?)`](#ctxcontentmemo), `actions(actions, opts?)`, `mutate(mutations, opts?)`. `null` without a dataset.
   - `query(…, 'published', { visibility: 'public' })` reads only what an anonymous visitor may see of what the caller reads: no private types, documents or fields. Use it for everything a website publishes, because the website calls with its own token.
+  - A parameter holds at most 64 KB of JSON (`400 param_too_large`), about 1,600 ids. Read a longer list in parts. For a few documents, `*[_id == $id]` per id is the fastest: it reads one document, and `_id in $ids` reads the whole dataset.
 - **`schema`**: [the project schema](#ctxschema) as the caller may see it.
 - **`routes`**: [the route index](#ctxroutes). `null` without a dataset.
 - **`assets`**: [the media pipeline](#ctxassets). `null` without a dataset.
@@ -166,6 +167,8 @@ if (ctx.llm.available) {
   ```js
   ctx.llm.record({ kind: 'image', provider: 'openai', model: 'gpt-image-1', count: 2, costUsd: 0.08 })
   ```
+
+  Ask **`budgetRefusal`** before such a call: `{ code: 'ai_budget_exceeded', message, hint }` once the project's AI budget is used up, else `null`. It also answers on a server without an LLM.
 - **AI governance**: the project's [AI governance](../../guides/ai/projects.md#projects) applies.
   - The caller needs `ai:use` in the project, and the project needs AI on. Instance admins are excepted.
   - The project's own models and budget (per day, week or month) apply.
@@ -226,6 +229,8 @@ The project's schema with plugin types, as the content pipeline uses it, with su
 - `isPublic(doc)`: whether anybody may read the document.
 
 Use the last two for what a plugin draws or sends in public, such as a picture: an admin who opens the preview then sees what a visitor gets.
+
+`titleField(type)` names the field that holds the title of a type's documents: the title field of its editor, else the field `preview.select.title` names, else the first of `title`, `name`, `label`, `heading`, `headline` and `siteName`. `null` for a type without one. Use it instead of a list of your own, so your plugin names documents like the Studio does.
 
 Callers without `content:read` in the dataset, such as anonymous callers of public routes, get the public schema: no private types and no references to them.
 

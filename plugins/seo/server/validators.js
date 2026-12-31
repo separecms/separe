@@ -74,7 +74,7 @@ export const validators = {
     return !v || !!xHandleOf(v) || 'An X handle such as "@acme"'
   },
   /** Whole-document SEO score under `scoreThreshold` → one warning on the SEO object (0 turns it off). */
-  score(_value, { options, document, project, type }) {
+  score(_value, { options, document, project, type, titleField }) {
     const s = resolveSettings(options)
     if (!document || !s.scoreThreshold) return true
     // Only on the types SEO applies to: no score warnings on private or switched-off types.
@@ -82,7 +82,7 @@ export const validators = {
     if (type && !appliesTo(type, { options, routed: new Set(project?.routedTypes ?? []) })?.on) return true
     // In the document's language (a document-level translation), else the default language (0.44, TES-421).
     const def = project?.defaultLocale ?? undefined
-    const a = analyze(document, { settings: s, locale: typeof document._lang === 'string' ? document._lang : def ?? 'en', defaultLocale: def })
+    const a = analyze(document, { settings: s, locale: typeof document._lang === 'string' ? document._lang : def ?? 'en', defaultLocale: def, titleField: titleField ?? undefined })
     if (a.score >= s.scoreThreshold) return true
     const top = a.checks.find((c) => c.status === 'problem') ?? a.checks.find((c) => c.status === 'improve')
     return { message: `SEO score ${a.score}/100 (below ${s.scoreThreshold})${top ? `: ${top.message}` : ''}`, level: 'warning' }

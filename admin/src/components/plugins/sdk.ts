@@ -16,6 +16,7 @@ import { useForm } from '@/fields/context'
 import { PrivateBadge, PrivateIcon } from '@/components/app/Private'
 import { cn } from '@/lib/utils'
 import { authorsOf, authorshipField } from '@/lib/byline' // TES-688: the server's own reading of authorship (src/schema/byline.ts)
+import { titleFieldOf } from '@/lib/title-field' // the server's own rule for a type's title field (src/schema/title.ts)
 import { ago, fullDate, shortDate } from '@/lib/time'
 import { confirmDialog } from '@/components/app/confirm'
 import { Button } from '@/components/ui/button'
@@ -161,7 +162,7 @@ export const studio = {
   // TES-547: which documents a new version of a file updates (the replace scope; admin/src/components/media/dialogs.tsx)
   AssetScopeChoice: ScopeChoice,
   // TES-688: who wrote a document, read like the server reads it (ctx.schema.authorsOf): a plugin checks the live document
-  authorsOf: authorsOf as typeof StudioApi.authorsOf, authorshipField: authorshipField as typeof StudioApi.authorshipField,
+  authorsOf: authorsOf as typeof StudioApi.authorsOf, authorshipField: authorshipField as typeof StudioApi.authorshipField, titleFieldOf: titleFieldOf as typeof StudioApi.titleFieldOf,
   // TES-817: the dashboard's figures (admin/src/components/dashboard/stats.tsx), for plugin widgets
   StatTile, StatGrid, ChangeBadge, Sparkline, BarList,
   // TES-727: a tree of nested items with drag between levels and keyboard moves (admin/src/components/tree/SortableTree.tsx)

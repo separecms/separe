@@ -76,6 +76,7 @@ export function mockFetch(ctx, { now = Date.now } = {}) {
     const groups = new Map()
     for (const page of pagesOf()) {
       if (property.startsWith('sc-domain:') ? !hostOf(page)?.endsWith(property.slice(10).replace(/^www\./, '')) : !page.startsWith(property.replace(/\/$/, '')) && originOf(page) !== originOf(property)) continue
+      if ((req.dimensionFilterGroups ?? []).some((g) => (g.filters ?? []).some((f) => f.dimension === 'page' && f.operator === 'excludingRegex' && new RegExp(f.expression).test(page)))) continue
       const daily = mockPage(page, today)
       for (let d = from; d <= Math.min(to, today - 2); d++) {
         for (const [q, clicks, impressions, pos] of daily(d)) {

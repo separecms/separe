@@ -416,6 +416,7 @@ validators: {
 - Issues use the rule's `level` (default `error`) unless the issue sets one. They appear with code `plugin` in the usual [validation format](../validation-codes.md). Warnings never block publishing.
 - `project` is `{ id, locales, defaultLocale, routedTypes }`, so a validator can check every language of a localized field. `routedTypes` lists the document types with a URL: a permalink pattern for the project or one of its sites.
 - `type` is the document's type, expanded (a copy), or `null`. A validator can follow the type's own options.
+- `titleField` is the name of the field that holds the title of the type's documents, or `null` (the rule of [`ctx.schema.titleField`](context.md#ctxschema)).
 - Validators also run for empty values, so they can suggest filling a field. Return `true` for `undefined` if you only check present values.
 - Saving a schema that references a validator no server plugin provides fails with `422 invalid_schema`. If the plugin is installed but disabled in the project, the rule is skipped with a `plugin_unavailable` warning.
 - A validator that throws is skipped with a `plugin_error` warning and recorded in the plugin's health. It never blocks a write.

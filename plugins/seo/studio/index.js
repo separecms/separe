@@ -124,7 +124,7 @@ function useSeoAnalysis({ id, document, typeDef, locale }) {
   const assetAlts = useMemo(() => Object.fromEntries(Object.entries(c?.assets ?? {}).map(([k, a]) => [k, a.alt])), [c])
   const featuredImage = useMemo(() => featuredImageField(typeDef), [typeDef]) // 0.43 (TES-413): the share image after seo.ogImage
   // 0.44 (TES-421): the SEO texts of the editing language, read like the website reads them.
-  const i18n = useMemo(() => ({ defaultLocale: c?.i18n?.defaultLocale ?? undefined, fallbacks: c?.i18n?.fallbacks, perLanguage: seoPerLanguage(typeDef, settings.seoField) }), [c, typeDef, settings])
+  const i18n = useMemo(() => ({ defaultLocale: c?.i18n?.defaultLocale ?? undefined, fallbacks: c?.i18n?.fallbacks, perLanguage: seoPerLanguage(typeDef, settings.seoField), titleField: c?.i18n?.titleField ?? undefined }), [c, typeDef, settings])
   // TES-688: who wrote the page, read from the live document like the server reads it (the core's authorsOf).
   const authorship = useMemo(() => {
     const at = authorshipField?.(typeDef)
@@ -742,7 +742,7 @@ function SitemapPreview({ site, siteName, settingsLink }) {
   if (q.isLoading) return h('div', { className: 'space-y-3' }, h(Skeleton, { className: 'h-40 rounded-xl' }), h(Skeleton, { className: 'h-64 rounded-xl' }))
   if (q.error) return h(ErrorState, { error: q.error, onRetry: () => q.refetch() })
   const r = q.data
-  const reason = { seo_off: 'no SEO for the type', type_excluded: 'type left out', noindex: 'noindex', excluded: 'left out', canonical_elsewhere: 'canonical elsewhere' }
+  const reason = { seo_off: 'no SEO for the type', type_excluded: 'type left out', noindex: 'noindex', type_noindex: 'noindex for the type', excluded: 'left out', canonical_elsewhere: 'canonical elsewhere' }
   return h('section', { className: 'space-y-6', 'aria-label': siteName ? `Sitemap of ${siteName}` : 'Sitemap', 'data-testid': 'seo-sitemap-preview', 'data-site': r.site ?? '' },
     siteName ? h('h2', { className: 'text-sm font-medium text-muted-foreground' }, `Preview: ${siteName}`) : null,
     h('div', { className: 'grid grid-cols-2 gap-3 sm:grid-cols-4' },

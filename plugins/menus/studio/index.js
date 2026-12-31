@@ -6,7 +6,7 @@ import { createElement as h, Fragment, useMemo, useState } from 'react'
 import {
   Badge, Button, Card, CardContent, CardHeader, CardTitle, Checkbox, DropdownMenu, DropdownMenuContent,
   DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger, EmptyState, Kbd, Label, Link, SortableTree,
-  Tooltip, TooltipContent, TooltipTrigger, api, cn, defineStudioPlugin, icons, useDocument, usePluginApi, usePluginOptions, useProject, useQuery, useSettingsPath,
+  Tooltip, TooltipContent, TooltipTrigger, api, cn, defineStudioPlugin, icons, titleFieldOf, useDocument, usePluginApi, usePluginOptions, useProject, useQuery, useSettingsPath,
 } from '@separecms/studio'
 import { countItems, depthOf, findItem, labelText, linkSummary, locationsFor, maxDepthOf, moveItem, pickMenu, updateItem, walkItems } from './lib/menus.js'
 import { MenusTool } from './overview.js'
@@ -15,17 +15,22 @@ const NAME = 'menus'
 const newKey = () => Math.random().toString(36).slice(2, 12)
 const bare = (id) => String(id ?? '').replace(/^drafts\./, '')
 
+/** Where a page's title is, like the website's label (server/service.js): these fields, else the one its type names documents by. */
+const TITLES = ['title', 'name', 'headline', 'heading']
+
 /** The documents the items link to, from the drafts and the published versions: `{ [id]: { title, type, published, draft } }`. */
 function useTargets(items, locale) {
-  const { pid, ds } = useProject()
+  const { pid, ds, schema } = useProject()
   const ids = useMemo(() => {
     const out = new Set()
     walkItems(items, (it) => { const r = it?.link?.kind === 'internal' ? it.link.reference?._ref : null; if (r) out.add(bare(r)) })
     return [...out].sort()
   }, [items])
+  const titleFields = useMemo(() => new Map((schema?.types ?? []).filter((t) => t.type === 'document').map((t) => [t.name, titleFieldOf(t)?.name])), [schema])
+  const fields = useMemo(() => [...new Set([...TITLES, ...titleFields.values()].filter(Boolean))].join(', '), [titleFields])
   const q = useQuery({
-    queryKey: ['plugin', NAME, pid, ds, 'targets', ids], enabled: ids.length > 0, staleTime: 10_000,
-    queryFn: () => api(`/p/${pid}/v1/data/query/${ds}`, { body: { query: '*[_id in $ids || _id in $drafts]{_id, _type, title, name}', params: { ids, drafts: ids.map((i) => `drafts.${i}`) }, perspective: 'raw' }, tag: 'studio.menus.targets' }),
+    queryKey: ['plugin', NAME, pid, ds, 'targets', ids, fields], enabled: ids.length > 0, staleTime: 10_000,
+    queryFn: () => api(`/p/${pid}/v1/data/query/${ds}`, { body: { query: `*[_id in $ids || _id in $drafts]{_id, _type, ${fields}}`, params: { ids, drafts: ids.map((i) => `drafts.${i}`) }, perspective: 'raw' }, tag: 'studio.menus.targets' }),
   })
   return useMemo(() => {
     const map = {}
@@ -33,11 +38,11 @@ function useTargets(items, locale) {
       const id = bare(d._id)
       const t = map[id] ?? (map[id] = { type: d._type, title: '', published: false, draft: false })
       if (d._id.startsWith('drafts.')) t.draft = true; else t.published = true
-      const title = labelText(d.title, locale) || labelText(d.name, locale)
+      const title = [...TITLES, titleFields.get(d._type)].map((k) => (k ? labelText(d[k], locale) : '')).find(Boolean)
       if (title && (!t.title || !d._id.startsWith('drafts.'))) t.title = title
     }
     return { map, loading: q.isLoading && ids.length > 0 }
-  }, [q.data, q.isLoading, ids.length, locale])
+  }, [q.data, q.isLoading, ids.length, locale, titleFields])
 }
 
 /** What is wrong with an item's link, for the row: a deleted or unpublished page. */
@@ -45,7 +50,7 @@ function targetState(item, targets) {
   const ref = item?.link?.kind === 'internal' ? bare(item.link.reference?._ref) : null
   if (!ref || targets.loading) return null
   const t = targets.map[ref]
-  if (!t) return { tone: 'danger', label: 'Page deleted', title: 'The page this item links to was deleted. The website leaves the item out: pick another page or remove the item.' }
+  if (!t) return { tone: 'danger', label: 'Page not found', title: 'The page this item links to was deleted, or it is not shared with you. The website leaves out an item without a page: pick another page or remove the item.' }
   if (!t.published) return { tone: 'warning', label: 'Not published', title: 'The page is a draft only. The website leaves the item out until the page is published.' }
   return null
 }

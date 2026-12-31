@@ -46,7 +46,8 @@ function needApplies(ctx, type) {
 
 /**
  * 0.44 (TES-421): how a document's per-language SEO texts are read (extract(), analyze(), resolvePage()): the project's
- * default language (a one-value text is its), the configured fallbacks, and whether the type stores them per language.
+ * default language (a one-value text is its), the configured fallbacks, whether the type stores them per language, and
+ * the field its documents are named by.
  */
 export function textOpts(ctx, doc, settings) {
   const st = ctx.project.settings ?? {}
@@ -54,6 +55,7 @@ export function textOpts(ctx, doc, settings) {
     defaultLocale: st.i18n?.defaultLanguage,
     fallbacks: isObj(st.i18n?.fallbacks) ? st.i18n.fallbacks : undefined,
     perLanguage: doc ? seoPerLanguage(ctx.schema?.type?.(doc._type), settings?.seoField ?? 'seo') : undefined,
+    titleField: doc ? ctx.schema?.titleField?.(doc._type) ?? undefined : undefined,
   }
 }
 
@@ -82,21 +84,50 @@ function appNoIndexUrls(ctx, sd, site, rows) {
 }
 
 /**
+ * What the site defaults hide from search engines by content type (`seoSite.types[]`): `page(type, id)` for the pages of
+ * a `noIndex` type and `archive(type)` for a `noIndexArchive` one. A document that is a homepage keeps its own setting,
+ * like in resolvePage(). `sd` is loadSiteDefaults(); the homepages are only looked up when a type is hidden.
+ */
+export function hiddenTypes(ctx, sd, site) {
+  const types = sd.site.types ?? {}
+  let homes = null
+  const isHome = (id) => {
+    if (!homes) {
+      let langs = []
+      try { langs = ctx.routes?.site(site || undefined)?.languages ?? [] } catch { langs = [] }
+      homes = new Set(langs.map((lang) => { try { return resolvePath(ctx, { path: '/', ...(site ? { site } : {}), lang }, 'published')?.id } catch { return null } }).filter(Boolean))
+    }
+    return homes.has(id)
+  }
+  return {
+    page: (type, id) => types[type]?.noIndex === true && !isHome(id),
+    archive: (type) => types[type]?.noIndexArchive === true,
+  }
+}
+
+/** URLs of the sitemap rows whose content type the site defaults hide (hiddenTypes()). */
+function hiddenTypeUrls(ctx, sd, site, rows) {
+  const hidden = hiddenTypes(ctx, sd, site)
+  return new Set(rows.filter((r) => r.type && (r.id ? hidden.page(r.type, r.id) : hidden.archive(r.type))).map((r) => r.url))
+}
+
+/**
  * TES-702: the core sitemap rows with what the site defaults know. A language root without a front page document
  * (`kind: "root"`) gets the settings document's `_updatedAt` as its lastmod, since its title and description come from
  * there (no site defaults: no lastmod, a wrong one is worse). The plain paths of seoSite.pages[] that the route index
  * does not know (`/search`; `pathnames` routes are core rows already) are added in each language of the site, under
  * the language root, with hreflang alternates: unless the entry is noIndex or the path has parameters. Returns the
- * rows and the URLs of noindex app routes for applySitemap().
+ * rows, the URLs of noindex app routes and those of the types the site defaults hide, for applySitemap().
  */
 export function withSiteDefaults(ctx, settings, site, rows) {
-  if (!ctx.routes) return { rows, noIndexUrls: new Set() }
+  if (!ctx.routes) return { rows, noIndexUrls: new Set(), typeNoIndexUrls: new Set() }
   const sd = loadSiteDefaults(ctx, settings, { site: site || undefined, perspective: 'published' })
   const noIndexUrls = appNoIndexUrls(ctx, sd, site, rows)
-  if (!sd.site.found) return { rows, noIndexUrls }
+  const typeNoIndexUrls = hiddenTypeUrls(ctx, sd, site, rows)
+  if (!sd.site.found) return { rows, noIndexUrls, typeNoIndexUrls }
   const updated = typeof sd.doc?._updatedAt === 'string' ? sd.doc._updatedAt : ''
   const stamp = (r) => (updated && !r.lastModified ? { ...r, lastModified: updated } : r)
-  return { rows: [...rows.map((r) => (r.kind === 'root' ? stamp(r) : r)), ...sitePageRows(ctx, sd, site, rows).map(stamp)], noIndexUrls }
+  return { rows: [...rows.map((r) => (r.kind === 'root' ? stamp(r) : r)), ...sitePageRows(ctx, sd, site, rows).map(stamp)], noIndexUrls, typeNoIndexUrls }
 }
 
 /** The sitemap rows of seoSite.pages[] plain paths (withSiteDefaults()): URLs the route index answers with a 404. */
@@ -159,7 +190,7 @@ export function sitemapHook({ ctx, site, entries }) {
   const assetUrls = new Map(Object.entries(assets).map(([k, a]) => [k, a.url]))
   const { applies, codeRules } = appliesOf(ctx)
   const own = withSiteDefaults(ctx, settings, site, entries)
-  const r = applySitemap(own.rows, { settings, docs, assetUrls, noIndexUrls: own.noIndexUrls, i18n: textOpts(ctx, null), applies, codeRules, extractOf })
+  const r = applySitemap(own.rows, { settings, docs, assetUrls, noIndexUrls: own.noIndexUrls, typeNoIndexUrls: own.typeNoIndexUrls, i18n: textOpts(ctx, null), applies, codeRules, extractOf })
   return { entries: r.entries, pageSize: r.pageSize, servedFrom: r.servedFrom }
 }
 
@@ -175,7 +206,10 @@ export function sitemapCheck(ctx, { site, offset = 0, limit = 200 } = {}) {
   const refs = settings.sitemap.images ? [...docs.values()].flatMap((d) => extractOf(d, { seoField: settings.seoField }).images.map((i) => i.ref)) : []
   const assetUrls = new Map(Object.entries(loadAssets(ctx, refs)).map(([k, a]) => [k, a.url]))
   const { applies, codeRules } = appliesOf(ctx)
-  const { entries, excluded, pageSize } = applySitemap(rows, { settings, docs, assetUrls, noIndexUrls: extended.noIndexUrls, i18n: textOpts(ctx, null), applies, codeRules, extractOf })
+  const { entries, excluded, pageSize } = applySitemap(rows, { settings, docs, assetUrls, noIndexUrls: extended.noIndexUrls, typeNoIndexUrls: extended.typeNoIndexUrls, i18n: textOpts(ctx, null), applies, codeRules, extractOf })
+  // The canonical URL a page names, from the reading exclusionReason() made already (the same options, one memo).
+  const { defaultLocale, fallbacks } = textOpts(ctx, null)
+  const canonicalOf = (doc, locale) => extractOf(doc, { seoField: settings.seoField, locale, defaultLocale, fallbacks }).canonical
   const listed = new Set(entries.map((e) => e.url.replace(/\/+$/, '')))
   // Incoming links per document id and per path, from the published documents in the sitemap.
   const linkedFrom = new Map()
@@ -188,7 +222,7 @@ export function sitemapCheck(ctx, { site, offset = 0, limit = 200 } = {}) {
     if (x.reason === 'noindex' && from.length) warnings.push({ code: 'noindex_linked', severity: 'warning', url: x.url, id: x.id, linkedFrom: from, message: `${x.url} is noindex but ${from.length} page${from.length === 1 ? ' links' : 's link'} to it.`, fix: 'Remove the links, or index the page if people should find it.' })
     if (x.reason === 'canonical_elsewhere') {
       const doc = docs.get(x.id)
-      const target = extract(doc, { seoField: settings.seoField, locale: x.lang, ...textOpts(ctx, doc, settings) }).canonical
+      const target = canonicalOf(doc, x.lang)
       const ok = listed.has(target.replace(/\/+$/, ''))
       warnings.push({ code: ok ? 'canonical_elsewhere' : 'canonical_mismatch', severity: ok ? 'info' : 'warning', url: x.url, id: x.id, canonical: target,
         message: ok ? `${x.url} names ${target} as canonical and is left out of the sitemap.` : `${x.url} names ${target} as canonical, but that URL is not in the sitemap (noindex, missing, or another site).`,
@@ -198,7 +232,7 @@ export function sitemapCheck(ctx, { site, offset = 0, limit = 200 } = {}) {
   for (const e of entries) {
     const doc = e.id ? docs.get(e.id) : null
     if (!doc) continue
-    const canonical = extract(doc, { seoField: settings.seoField, locale: e.lang, ...textOpts(ctx, doc, settings) }).canonical
+    const canonical = canonicalOf(doc, e.lang)
     if (canonical && !/^https?:\/\//.test(canonical)) warnings.push({ code: 'canonical_relative', severity: 'warning', url: e.url, id: e.id, canonical, message: `${e.url} has a relative canonical "${canonical}".`, fix: 'Use an absolute URL or clear it.' })
   }
   const pages = Math.max(1, Math.ceil(entries.length / pageSize))
@@ -226,7 +260,7 @@ export function sitemapCheck(ctx, { site, offset = 0, limit = 200 } = {}) {
       const sr = resolveSettings(ctx.options, x.id)
       const ownX = withSiteDefaults(ctx, sr, x.id, coreRows(ctx, { site: x.id, origin: originOf(ctx, x.id) }))
       const docsX = loadDocs(ctx, ownX.rows.map((r) => r.id), 'published')
-      return { ...fileOf(x, applySitemap(ownX.rows, { settings: sr, docs: docsX, assetUrls: new Map(), noIndexUrls: ownX.noIndexUrls, i18n: textOpts(ctx, null), applies, codeRules }).entries.length, sr), current: !!site && x.id === site }
+      return { ...fileOf(x, applySitemap(ownX.rows, { settings: sr, docs: docsX, assetUrls: new Map(), noIndexUrls: ownX.noIndexUrls, typeNoIndexUrls: ownX.typeNoIndexUrls, i18n: textOpts(ctx, null), applies, codeRules }).entries.length, sr), current: !!site && x.id === site }
     })
   // The sitemap settings in effect for this site, and which of them the site sets itself.
   const sm = settings.sitemap
@@ -622,7 +656,8 @@ export function newsSitemap(ctx, { site, lang, now = Date.now() } = {}) {
   const i18n = textOpts(ctx, null)
   const rows = types.length ? coreRows(ctx, { site, origin: originOf(ctx, site) }).filter((r) => r.id && types.includes(r.type) && (!lang || r.lang === lang)) : []
   const docs = loadDocs(ctx, rows.map((r) => r.id), 'published')
-  const kept = rows.filter((r) => { const why = exclusionReason(r, docs.get(r.id), settings, i18n, { extractOf }); return !why || why === 'type_excluded' })
+  const hidden = hiddenTypes(ctx, loadSiteDefaults(ctx, settings, { site: effSite, perspective: 'published' }), effSite)
+  const kept = rows.filter((r) => { if (hidden.page(r.type, r.id)) return false; const why = exclusionReason(r, docs.get(r.id), settings, i18n, { extractOf }); return !why || why === 'type_excluded' })
   const dates = new Map(types.map((t) => [t, datesOf(ctx, t)?.published]))
   const entries = newsEntries(kept, {
     types, docs, now,
@@ -847,7 +882,7 @@ export async function panelContext(ctx, { id, locale, site }) {
     },
     typeTitle: typeTitleOf(ctx, type),
     // 0.44 (TES-421): how the Studio reads the per-language SEO texts (as on the website).
-    i18n: { defaultLocale: textOpts(ctx, null).defaultLocale ?? null, fallbacks: textOpts(ctx, null).fallbacks ?? {} },
+    i18n: { defaultLocale: textOpts(ctx, null).defaultLocale ?? null, fallbacks: textOpts(ctx, null).fallbacks ?? {}, titleField: (type && ctx.schema?.titleField?.(type)) || null },
     otherKeyphrases: settings.keyphrase ? keyphrases(ctx, settings.seoField, appliesOf(ctx).applies).filter((k) => k.id !== base) : [],
     // TES-742: the Share images card for the type ({ prefer, template }), or null: the analysis counts it.
     card: doc ? typeCards(ctx, [doc]).get(doc._type) ?? null : null,

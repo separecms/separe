@@ -140,7 +140,7 @@ function LinksTab({ id }) {
     h('div', { className: 'grid grid-cols-2 gap-2' },
       h(Kpi, { label: 'Pages linking here', value: num(d.inbound), hint: 'Published pages with a link or reference to this one' }),
       h(Kpi, { label: 'Links to pages', value: num(d.outbound) })),
-    d.published && d.inbound === 0 ? h('p', { className: 'rounded-md bg-amber-500/10 px-2.5 py-1.5 text-sm text-amber-800 dark:text-amber-300' }, 'No other page links here. Search engines and readers find it only through the sitemap; add links from the related pages below.') : null,
+    d.published && d.inbound === 0 && !d.inMenu ? h('p', { className: 'rounded-md bg-amber-500/10 px-2.5 py-1.5 text-sm text-amber-800 dark:text-amber-300' }, 'No other page links here. Search engines and readers find it only through the sitemap; add links from the related pages below.') : null,
     list('Link to these pages', d.linkTo, d.linked ? 'This page already links to its most related pages.' : 'No related published pages yet.', 'seo-insights-link-to'),
     list('Pages that could link here', d.linkFrom, 'No related page is missing a link to this one.', 'seo-insights-link-from'),
     h('p', { className: 'text-xs text-muted-foreground' }, `Compared with ${num(d.corpus.documents)} published pages${d.corpus.truncated ? ' (the first 3,000)' : ''}, by their prominent words.`))

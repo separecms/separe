@@ -45,7 +45,7 @@ export function analyze(doc, ctx = {}) {
   const settings = ctx.settings ?? resolveSettings(ctx.options ?? {}, ctx.site)
   // 0.44 (TES-421): the texts in `locale` (per language in field-level types); `defaultLocale`, `fallbacks` and
   // `perLanguage` as in extract(). Paths of per-language texts carry the locale (`seo.metaTitle.sk`).
-  const x = extract(doc, { seoField: settings.seoField, locale, defaultLocale: ctx.defaultLocale, fallbacks: ctx.fallbacks, perLanguage: ctx.perLanguage })
+  const x = extract(doc, { seoField: settings.seoField, locale, defaultLocale: ctx.defaultLocale, fallbacks: ctx.fallbacks, perLanguage: ctx.perLanguage, titleField: ctx.titleField })
   const seoPath = x.seoPath
   const tp = (name) => textPath(x, name)
   const checks = []

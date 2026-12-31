@@ -19,6 +19,7 @@ import type { FieldDef, PluginRule, TypeDef } from '../schema/types.ts'
 import type { PluginRuleInfo, PluginRuleIssue } from '../schema/validate.ts'
 import { checkSchema, type TypeOptionCheck } from '../schema/meta.ts'
 import { registerFieldType, unregisterPluginFieldTypes, type FieldTypeDef } from '../schema/fields/index.ts' // WS-L
+import { titleField } from '../schema/title.ts'
 import type { ToolAnnotations, ToolHints } from '../mcp/registry.ts'
 import { assertWritable } from '../content/archive.ts' // WS-O3 (O3-10)
 import { getLocaleConfig } from '../content/i18n.ts'
@@ -1134,6 +1135,8 @@ export class PluginRuntime implements PluginStepHost {
         },
         // 0.54: the document's type (expanded, a copy), computed when read: a validator can follow the type's options.
         get type() { const t = docType ? app.schemas.get(project.id).get(docType) : undefined; return t ? clone(t) as never : null },
+        /** The field that names documents of this type (ctx.schema.titleField), computed when read. */
+        get titleField() { return docType ? titleField(app.schemas.get(project.id).get(docType)) ?? null : null },
         forPublish: info.forPublish, field: info.field ? clone(info.field) : null })
     } catch (e) {
       this.#fail(lp, `validator ${fn}`, project.id, e)

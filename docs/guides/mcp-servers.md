@@ -217,7 +217,7 @@ A server has its own small set of tools. By default it offers all that its acces
 
 Name fewer in `tools` when the AI needs less. A simple chat does well with `search_documents` and `get_document`.
 
-Nothing else of the project is there. A server has no `call_api`, no settings, no history, no comments, no resources and no prompts.
+Nothing else of the project is there. A server has no `call_api`, no settings, no history, no comments, no resources and no prompts. The tools of plugins (SEO, Menus and your own) are not offered either: they are on the project's own `/mcp`.
 
 ## Writing and approvals
 

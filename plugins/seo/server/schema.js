@@ -154,7 +154,7 @@ export const seoSiteTypeType = {
     { name: 'archiveDescription', type: 'text', localized: true, rows: 2, title: 'Archive description' },
     { name: 'image', type: 'image', title: 'Share image', description: `Pages of this type without their own image. ${SHARE_IMAGE.width} × ${SHARE_IMAGE.height} px.`, validation: [{ plugin: 'seo.shareImage', level: 'warning' }] },
     { name: 'ogType', type: 'string', title: 'Open Graph type', description: 'Empty: article for post, article, news and blog types, else website.', options: { list: OG_TYPES } },
-    { name: 'noIndex', type: 'boolean', title: 'Hide this type\'s pages from search engines (noindex)', description: 'For tag or thank-you pages. A page\'s own setting wins.' },
+    { name: 'noIndex', type: 'boolean', title: 'Hide this type\'s pages from search engines (noindex)', description: 'For tag or thank-you pages. They leave the sitemap and llms.txt too, whatever a page\'s own setting says.' },
     { name: 'noIndexArchive', type: 'boolean', title: 'Hide the archive from search engines (noindex)' },
   ],
 }

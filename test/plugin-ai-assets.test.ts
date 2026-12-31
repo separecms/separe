@@ -487,6 +487,52 @@ test('TES-982: an AI edit of a private image is private: saved at once, as a can
   } finally { app.admin.updateProject(pid, { settings }) }
 })
 
+test('the project\'s AI budget stops images before the provider is paid, for every caller and without an LLM', async () => {
+  await configure({ provider: 'mock', maxImagesPerDay: 0, costPerImageUsd: 0.5 })
+  const settings = app.admin.project(pid)!.settings as any
+  app.admin.updateProject(pid, { settings: { ...settings, ai: { ...(settings.ai ?? {}), budget: { period: 'day', limitUsd: 0.5 } } } })
+  const t = token(['content:read', 'assets:write'])
+  const used = async () => (await call('GET', plug('/status'))).json.usage.images
+  try {
+    const before = await used()
+    const first = await call('POST', plug('/generate'), { prompt: 'A budget lighthouse', save: true }, t)
+    assert.equal(first.status, 200, JSON.stringify(first.json))
+    for (const r of [await call('POST', plug('/generate'), { prompt: 'One lighthouse too many' }, t), await call('POST', plug('/edit'), { assetId: first.json.assets[0].asset._id, operation: 'variation' })]) {
+      assert.deepEqual([r.status, r.json.error.code], [402, 'ai_budget_exceeded'], JSON.stringify(r.json))
+      assert.ok(r.json.error.hint)
+    }
+    assert.equal(await used(), before + 1, 'the refused calls made no image')
+    const dry = await mcp(t, 'ai_assets_generate_image', { prompt: 'One lighthouse too many', dryRun: true })
+    assert.equal(dry.structuredContent.wouldExceedBudget, true, JSON.stringify(dry))
+  } finally {
+    app.admin.updateProject(pid, { settings })
+    await configure({ provider: 'mock', maxImagesPerDay: 0, costPerImageUsd: null })
+  }
+})
+
+test('images the media library does not take are kept as candidates: the provider was paid', async () => {
+  const t = token(['content:read', 'assets:write'])
+  const real = app.uploadAsset
+  let n = 0
+  app.uploadAsset = async function (this: typeof app, ...args: Parameters<typeof real>) {
+    if (++n === 2) throw Object.assign(new Error('Disk full'), { status: 507, code: 'storage_full' })
+    return real.apply(this, args)
+  } as typeof real
+  let failed: any
+  try { failed = await mcp(t, 'ai_assets_generate_image', { prompt: 'Three red kites over a hill', n: 3 }) } finally { app.uploadAsset = real }
+  assert.equal(failed.isError, true, JSON.stringify(failed))
+  const err = JSON.parse(failed.content[0].text).error
+  assert.match(err.message, /1 of 3 image/)
+  assert.equal(err.details.saved.length, 1)
+  for (const index of [1, 2]) {
+    const kept = await call('POST', plug('/save'), { generationId: err.details.generationId, index }, t)
+    assert.equal(kept.status, 200, JSON.stringify(kept.json))
+    assert.equal(kept.json.asset.source.prompt, 'Three red kites over a hill')
+  }
+  // The one that was saved is not saved twice.
+  assert.equal((await call('POST', plug('/save'), { generationId: err.details.generationId, index: 0 }, t)).json.asset._id, err.details.saved[0])
+})
+
 // ------------------------------------------------------------------------------------------------ SSRF and size guards
 
 test('SSRF guards: provider URLs only from the adapter hosts, https only, private addresses refused', async () => {
