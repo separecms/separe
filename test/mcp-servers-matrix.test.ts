@@ -21,9 +21,10 @@ const ref = (id: string, weak = true) => ({ _type: 'reference', _ref: id, ...(we
 
 ok(await call('POST', `/v1/projects/${pid}/schema/deploy`, { body: { schema: { types: [
   { name: 'product', title: 'Product', type: 'document', fields: [{ name: 'title', type: 'string', validation: { required: true } }, { name: 'slug', type: 'slug', options: { source: 'title' }, validation: { unique: true } }, { name: 'status', type: 'string' }, { name: 'text', type: 'text' },
-    { name: 'cost', type: 'string', visibility: 'private' }, { name: 'photo', type: 'image' }, { name: 'related', type: 'array', of: [{ type: 'reference', to: [{ type: 'product' }, { type: 'secret' }] }] }, { name: 'maker', type: 'reference', to: [{ type: 'secret' }] }] },
+    { name: 'cost', type: 'string', visibility: 'private' }, { name: 'photo', type: 'image' }, { name: 'related', type: 'array', of: [{ type: 'reference', to: [{ type: 'product' }, { type: 'secret' }] }] }, { name: 'maker', type: 'reference', to: [{ type: 'secret' }] },
+    { name: 'secretCount', type: 'rollup', options: { relation: 'secrets', calc: 'count' } }, { name: 'secretTitles', type: 'rollup', options: { relation: 'secrets', property: 'title', calc: 'show_original' } }, { name: 'body', type: 'array', of: [{ type: 'block', of: [{ type: 'mention', people: true }] }] }] },
   { name: 'guide', type: 'document', perDocumentVisibility: true, fields: [{ name: 'title', type: 'string' }, { name: 'product', type: 'reference', to: [{ type: 'product' }] }] },
-  { name: 'secret', title: `${M}-type-title`, type: 'document', fields: [{ name: 'title', type: 'string' }, { name: 'slug', type: 'slug', options: { source: 'title' } }, { name: 'product', type: 'reference', to: [{ type: 'product' }] }] },
+  { name: 'secret', title: `${M}-type-title`, type: 'document', fields: [{ name: 'title', type: 'string' }, { name: 'slug', type: 'slug', options: { source: 'title' } }, { name: 'product', type: 'reference', to: [{ type: 'product' }], inverse: { name: 'secrets', title: 'Secrets' } }] },
 ] } } }))
 ok(await call('PATCH', `/v1/projects/${pid}/i18n`, { body: { i18n: { permalinks: { product: { pattern: '/p/{slug}' }, secret: { pattern: `/${M.toLowerCase()}/{slug}` } } } } }))
 const upload = async (name: string, red: number) => { const png = await sharp({ create: { width: 4, height: 4, channels: 3, background: { r: red, g: 0, b: 0 } } }).png().toBuffer(); const r = await call('POST', `/p/${pid}/v1/assets/images/production?filename=${name}`, { raw: new Uint8Array(png), headers: { 'content-type': 'image/png' } }); return (ok(r).document ?? r.json.asset)._id as string }
@@ -34,7 +35,7 @@ ok(await mutate([
   { create: { _id: 'x1', _type: 'secret', title: `${M} other type`, slug: { _type: 'slug', current: 'leak-x1' } } },
   { create: { _id: 'p3', _type: 'product', title: `${M} filtered out`, slug: { _type: 'slug', current: `${M.toLowerCase()}-slug` }, status: 'retired', photo: { _type: 'image', asset: ref(unseen, false) } } },
   { create: { _id: 'p2', _type: 'product', title: 'Second', slug: { _type: 'slug', current: 'second' }, status: 'active' } },
-  { create: { _id: 'p1', _type: 'product', title: 'Kettle', slug: { _type: 'slug', current: 'kettle' }, status: 'active', text: 'Boils water', cost: `${M} private field`, photo: { _type: 'image', asset: ref(seen, false) },
+  { create: { _id: 'p1', _type: 'product', title: 'Kettle', slug: { _type: 'slug', current: 'kettle' }, status: 'active', text: 'Boils water', body: [{ _type: 'block', _key: 'k', children: [{ _type: 'span', _key: 's', text: 'Ask ' }, { _type: 'mention', _key: 'm', user: app.admin.userByEmail('owner@sec.test')!.id }] }], cost: `${M} private field`, photo: { _type: 'image', asset: ref(seen, false) },
     related: [{ _key: 'a', ...ref('p2') }, { _key: 'b', ...ref('p3') }, { _key: 'c', ...ref('x1') }], maker: ref('x1') } },
   { create: { _id: 'drafts.p1', _type: 'product', title: `Kettle ${M} unpublished`, slug: { _type: 'slug', current: 'kettle' }, status: 'active' } },
   { create: { _id: 'drafts.p4', _type: 'product', title: `${M} only a draft`, status: 'active' } },
@@ -128,6 +129,7 @@ test('published content: no answer of any tool, with any credential, holds anyth
     for (const name of SERVER_TOOL_NAMES) for (const args of TRIES[name]) {
       const r = await tool(website.url, bearer, name, args)
       assert.equal(leaks(r.text, args), '', `${kind}: ${name} ${JSON.stringify(args)}`)
+      assert.ok(!r.text.includes('usr_'), `${kind}: ${name}: who works on a document is nobody's business outside`)
       if (!website.tools.includes(name)) assert.ok(r.error, `${kind}: ${name} is not offered`)
     }
   }
@@ -138,6 +140,7 @@ test('what a server shows is there, and what it hides is as if it did not exist'
   const q = async (query: string) => (await tool(website.url, t, 'query', { query })).data.result
   assert.equal(await q('count(*[_type == "product"])'), 2)
   assert.equal(await q('count(*[_type == "secret"])'), 0)
+  assert.deepEqual(await q('*[_id == "p1"][0]{secretCount, secrets, secretTitles}'), { secretCount: null, secrets: null, secretTitles: null }, "relations and rollups over hidden types say nothing")
   assert.equal(await q('count(*[_type in ["product","guide","secret"]])'), 3)
   assert.deepEqual(await q('*[_id == "p1"][0]{title, cost, "maker": maker->title, "related": related[]->title}'), { title: 'Kettle', cost: null, maker: null, related: ['Second', null, null] })
   assert.deepEqual((await q('*[_type == "separe.imageAsset"]{_id}')).map((d: { _id: string }) => d._id), [seen])

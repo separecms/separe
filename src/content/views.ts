@@ -16,7 +16,7 @@ import { SepareError, documentNotFound, forbidden, unauthorized } from '../lib/e
 import { eachRef, stableStringify, type Obj } from '../lib/json.ts'
 import { privateFolders } from '../media/visibility.ts' // TES-982
 import { PRIVATE_MEDIA, scopeReads, limitsTypes, limitsReads, isSystemType, namedTypes, typesKey, isWriteOnly, type Access } from '../auth/permissions.ts'
-import { publicView, canReadPrivate, canReadTypeIn, scopeReadsIn, hidesForms, readsSubmissions, privacyOf, isPrivateDoc, isPrivateAsset, isPrivateLibraryFile, hasDocumentVisibility, ownVisibility, visibilityOf, withoutTemplates, type Privacy } from './visibility.ts' // WS-I; TES-455; TES-477
+import { publicView, publicValuesView, canReadPrivate, canReadTypeIn, scopeReadsIn, hidesForms, readsSubmissions, privacyOf, isPrivateDoc, isPrivateAsset, isPrivateLibraryFile, hasDocumentVisibility, ownVisibility, visibilityOf, withoutTemplates, type Privacy } from './visibility.ts' // WS-I; TES-455; TES-477
 import { isTemplate } from './templates.ts' // TES-482 (N1)
 import { privateFieldFreeView, readsPrivateFields, redactFor } from './private-fields.ts' // TES-858
 import { NOTE_TYPE, NOTE_TYPES, isNoteDoc, isNoteType } from '../notes/model.ts' // TES-586
@@ -608,6 +608,8 @@ export class ContentViews {
     // TES-858: readers of private content without content:private-fields read every document without its private
     // fields (the public view already leaves them out). One view per view it maps, so readers share it and its indexes.
     if (!canReadPrivate(ctx.access, ctx.ds.name) || readsPrivateFields(ctx.access, ctx.ds.name)) return v
+    // TES-1012: published content through a custom MCP server has the values a website's visitor gets.
+    if (ctx.access.readLimit?.published) return publicValuesView(v, this.schemas.get(ctx.project.id))
     return privateFieldFreeView(v, this.schemas.get(ctx.project.id))
   }
   /** The documents a principal may read (viewFor before private fields). */
