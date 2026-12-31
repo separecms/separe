@@ -639,7 +639,7 @@ The response (`201`):
 - The secret is shown once.
 - `expiresInDays` (1–3650) is optional. Without it, the token does not expire.
 - `policy` is optional too (see [Require approval](#require-approval-on-organization-tokens)), and so is `rateLimit` (see [Rate limits](#rate-limits-on-organization-tokens)).
-- `GET …/tokens` lists the tokens, never the secrets. Revoke one with `DELETE /v1/organizations/:oid/tokens/:id`.
+- `GET …/tokens` lists the tokens, never the secrets. Revoke one with `DELETE /v1/organizations/:oid/tokens/:id`. The [project tokens it created](access-control/tokens.md#project-tokens-a-token-created) stay unless you revoke them with it.
 
 The token role is `developer` (the default: creates projects, and is the project `developer` in every project) or `administrator` (`admin` in every project, and the organization routes of an administrator except organization tokens). Details: [Permissions: organization tokens](../reference/permissions.md#organization-tokens).
 

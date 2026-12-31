@@ -73,6 +73,33 @@ test('Account › Connections: a token shows the organizations it reaches; read 
   await api.delete(`/v1/auth/agent-tokens/${token.id}`)
 })
 
+test('Revoking a token names the project tokens it created and revokes them when asked', async ({ page, api }) => {
+  const label = uid('Robot '), automation = uid('derived-')
+  const org = (await (await api.get(`/v1/projects/${PID}`)).json()).project.organizationId
+  const made = await (await api.post(`/v1/organizations/${org}/tokens`, { data: { label, role: 'administrator', currentPassword: seeded.admin!.password } })).json()
+  // An agent with the token enables an automation: Separe creates the automation's own project token.
+  const definition = { id: automation, title: 'Derived weekly', trigger: { type: 'manual' }, steps: [{ id: 's', type: 'set', with: { a: 1 } }] }
+  for (const [method, body] of [['PUT', { definition }], ['PATCH', { enabled: true }]] as const) {
+    const r = await fetch(`${seeded.url}/v1/projects/${PID}/automations/${automation}`, { method, headers: { authorization: `Bearer ${made.secret}`, 'content-type': 'application/json' }, body: JSON.stringify(body) })
+    expect(r.status, await r.text()).toBe(200)
+  }
+  await page.goto(`/admin/organizations/${org}/settings/tokens`)
+  await page.getByRole('button', { name: `Revoke ${label}` }).click()
+  const dialog = page.getByRole('alertdialog')
+  await expect(dialog).toContainText('It created 1 project token that keeps working')
+  await expect(dialog.getByTestId('derived-tokens')).toContainText('Automation: Derived weekly in Demo site')
+  const also = dialog.getByRole('checkbox', { name: /Also revoke this project token/ })
+  await expect(also).not.toBeChecked()
+  await expect(dialog).toContainText('The automation “Derived weekly” stops until someone enables it again.')
+  await also.click()
+  await dialog.getByRole('button', { name: 'Revoke token' }).click()
+  await expect(page.getByText('Tokens revoked')).toBeVisible()
+  await expect(page.getByRole('button', { name: `Revoke ${label}` })).toHaveCount(0)
+  const left = (await (await api.get(`/v1/projects/${PID}/tokens?pageSize=200`)).json()).tokens
+  expect(left.some((t: { label: string }) => t.label === 'Automation: Derived weekly')).toBe(false)
+  await api.delete(`/v1/projects/${PID}/automations/${automation}`)
+})
+
 test('Connect an agent: the account connection (this project as the default); a robot gets a token from the one token dialog', async ({ page }) => {
   await page.goto(studio('/settings/api/connections'))
   await page.getByRole('button', { name: 'Connect an agent' }).first().click()

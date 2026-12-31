@@ -82,6 +82,7 @@ AI is the `ai` [module](../../self-hosting/modules.md#ai-ai-on-by-default), on b
 - **GET `/v1/projects/:projectId/agent/tools`**: Token limits and policies: [Tokens](projects.md#tokens).
 - **PATCH, DELETE `/v1/auth/agent-tokens/:id`**: `PATCH` takes the fields of `POST`; `organizations` or `projects` replace the parts.
   - An organization that revoked the token stays revoked: connect again instead.
+  - `DELETE` takes `dryRun` and `derived` for the [project tokens it created](organizations.md#project-tokens-a-token-created).
   - On a token that can administer afterwards, a `PATCH` that gives it more needs a [step-up confirmation](accounts.md#step-up-confirmation): the power to administer, a wider reach, a later or no expiry, more permissions or datasets, fewer approvals, another `types` or `projectDatasets`.
   - Narrowing it, a label or a rate limit needs none.
 

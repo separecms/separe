@@ -1,8 +1,12 @@
 ## AI keys, email errors and derived tokens
 
 Summary:
+- Added: **Revoke derived tokens.** Revoking an organization or personal agent token names the project tokens it created and can revoke them too.
 - Security: **AI provider keys** are pasted values only: an `env:` reference is refused, and no error or log shows a key.
 - Security: **The email log** never shows a transport's password or key. If a failed email in yours shows one, replace it at the provider.
+
+### Added
+- **Project tokens a token created:** **Revoke** for an organization token and a personal agent token lists them, with a checkbox to revoke them too. Over the API: `dryRun=true` and `derived=true` on `DELETE` ([Project tokens a token created](docs/guides/access-control/tokens.md#project-tokens-a-token-created)).
 
 ### Changed
 - **AI keys and header values** of the server and of organizations refuse environment references (`env:NAME`) with `422 invalid_llm_settings`. They were saved as the key itself, so every call failed ([Server AI › Security](docs/guides/ai/operations.md#security)).

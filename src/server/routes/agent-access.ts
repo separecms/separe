@@ -23,6 +23,7 @@ import { projectsForUser, organizationNotFound } from '../../organizations/acces
 import { organizationsOf } from './organizations.ts' // 0.18 (WS-O1)
 import { setTokenAgent } from '../../ai/agent-link.ts' // TES-551 (M3)
 import { assertCallerLive } from '../../auth/credential-recovery.ts' // TES-597 (review M1)
+import { derivedTokens, revocationOptions, revokeDerivedTokens } from '../../auth/derived-tokens.ts' // TES-976
 import { STEP_UP_FIELDS, adminCapablePersonal, adminCapableProjectToken, confirmAdminCredential, fewerApprovals, listWidens, noticeAdminCredential, noticePersonalCredential, personalNoticeReach, reachText, reachWidens, type PersonalReach } from '../../auth/credential-power.ts' // TES-596 (review)
 import { whenText } from '../../email/details.ts'
 import { clientDetailsOf } from '../../client-details/record.ts' // TES-700
@@ -358,16 +359,20 @@ export function registerAgentAccess(http: Http, app: App, h: Helpers) {
     app.activity.record({ action: 'agent_token.updated', actor: c.get('principal'), target: { type: 'agent_token', id: cur.id }, details: { label: token.label, fields: Object.keys(b).filter((k) => !STEP_UP_FIELDS.includes(k)), scope: token.scope, ...('writeScope' in b ? { writeScope: token.writeScope, before: cur.writeScope } : {}), policy: describePolicy(token.policy) } })
     return c.json({ token: out(token, u) })
   })
-  http.delete('/v1/auth/agent-tokens/:id', (c) => {
+  // TES-976: ?dryRun=true answers the live project tokens it created; ?derived=true revokes them with it.
+  http.delete('/v1/auth/agent-tokens/:id', { dryRun: true }, (c) => {
     const u = human(c, 'Revoking a personal agent token')
     const cur = own(u, c.req.param('id'))
     assertInside(u, credentialBeyond(app, u, cur)) // TES-582
+    const { dryRun, derived } = revocationOptions(c)
+    if (dryRun) return c.json({ dryRun: true, ...derivedTokens(app, c.get('principal'), cur.id) })
+    const revoked = derived ? revokeDerivedTokens(app, c.get('principal'), { type: 'agent_token', id: cur.id, label: cur.label }) : null
     // An OAuth-backed credential is revoked by disconnecting its grant (that also kills the access and refresh tokens).
     const grant = svc.oauth.userGrants(u.id).find((g) => g.personalTokenId === cur.id)
     if (grant) svc.oauth.revokeGrant(grant.id)
     else store.deletePersonal(u.id, cur.id)
-    app.activity.record({ action: 'agent_token.revoked', actor: c.get('principal'), target: { type: 'agent_token', id: cur.id }, details: { label: cur.label } })
-    return c.json({ ok: true })
+    app.activity.record({ action: 'agent_token.revoked', actor: c.get('principal'), target: { type: 'agent_token', id: cur.id }, details: { label: cur.label, ...(revoked ? { derivedTokens: revoked.derivedTokens.map((t) => t.id) } : {}) } })
+    return c.json({ ok: true, ...revoked })
   })
   const ownGrant = (u: User, id: string | undefined) => {
     const g = svc.oauth.userGrants(u.id).find((x) => x.id === id)
