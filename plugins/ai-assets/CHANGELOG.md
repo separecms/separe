@@ -6,6 +6,16 @@ Until plugins got their own versions, changes shipped with Separe releases witho
 
 ## [Unreleased]
 
+## [2.11.0] - 2026-12-31
+
+### Changed
+- **Generating follows the project's AI switch and the Use AI permission,** as editing does: `403 ai_disabled` while the project's AI module is off, `403 ai_forbidden` without `ai:use` on a server with an LLM. The status says so in `generate`, and the Studio shows the reason ([Who may use it](https://separe.dev/docs/extending/ai-assets#who-may-use-it)).
+
+### Fixed
+- **The project's AI budget stops images.** Images counted towards the budget, but generating and editing went on after it was used up. They now answer `402 ai_budget_exceeded` before the provider is called, and a dry run says so (`wouldExceedBudget`).
+- **A paid image is not lost when it cannot be saved.** When the media library refuses an image an agent generated, the error names the generation that keeps the images for 30 minutes.
+- Images waiting to be picked take at most 256 MB of the server's memory; the oldest go first.
+
 ## [2.10.1] - 2026-12-25
 
 ### Fixed

@@ -4,6 +4,42 @@ All notable changes to Separe, a few lines per release for the people who use it
 
 ## [Unreleased]
 
+## [0.310.0] - 2026-12-31
+
+### Breaking
+- **AI Assets** generates images only where the project's AI is on, for people and tokens that may use AI.
+- **SEO page titles** come from the field a type names its documents by. Some titles of live pages change.
+
+### Added
+- **Revoke derived tokens.** Revoking an organization or personal agent token names the project tokens it created and can revoke them too.
+- **Custom MCP servers.** Give a chat, a partner's or a writer's AI its own MCP address with chosen content, tools and tokens, and nothing else of the project.
+- Plugins can ask which field names the documents of a type (`ctx.schema.titleField`)
+- **Revoke an organization's open invitation** in Organization settings › Members.
+
+### Changed
+- **A new token is easier to copy and use.** The dialog shows the secret once in one line, and the command for the AI client you choose.
+- **The Getting started checklist** ticks your own steps one by one, and Account leaves out what a single sign-on session cannot open.
+
+### Fixed
+- **Modules & plugins** opens for an administrator who signed in with the organization's provider.
+- Files of older form submissions count under forms on the usage page.
+- **AI proposals** show a reference by its document's title, and the image picker says which files are public when the document is private.
+- **Feeds name authors, terms and posts by their title field**, also when the type is titled by `label`, `headline` or the field its preview names. Some feed titles change.
+- **One title everywhere in the Studio.** Lists, pickers and the editor take a document's title from the same field as the server, and a type titled by `headline` can be created from the page picker.
+
+### Security
+- **AI provider keys** are pasted values only: an `env:` reference is refused, and no error or log shows a key.
+- **The email log** never shows a transport's password or key. If a failed email in yours shows one, replace it at the provider.
+- **Email settings follow one set of rules** for the server, organizations and projects: no line breaks or `env:` references in credentials, no link-local SMTP hosts.
+
+### Plugins
+- **AI Assets** (`ai-assets`) 2.10.1 → 2.11.0 ([changelog](https://github.com/separecms/separe/blob/v0.310.0/plugins/ai-assets/CHANGELOG.md))
+- **Menus** (`menus`) 1.3.0 → 1.3.1 ([changelog](https://github.com/separecms/separe/blob/v0.310.0/plugins/menus/CHANGELOG.md))
+- **SEO** (`seo`) 3.34.0 → 3.35.0 ([changelog](https://github.com/separecms/separe/blob/v0.310.0/plugins/seo/CHANGELOG.md))
+- **SEO insights** (`seo-insights`) 2.21.0 → 2.22.0 ([changelog](https://github.com/separecms/separe/blob/v0.310.0/plugins/seo-insights/CHANGELOG.md))
+
+[Detailed notes for 0.310.0](docs/releases/0.310.0.md)
+
 ## [0.301.0] - 2026-12-25
 
 ### Breaking

@@ -1,2 +1,0 @@
-### Changed
-- **Page titles use the field the type names its documents by,** as the rest of Separe does: the title field of the editor, else the one `preview.select.title` names, else the first of `title`, `name`, `label`, `heading`, `headline` and `siteName`. An empty one falls back to `title`, `name`, `headline` or `heading`. It counts for `<title>`, share texts, structured data, `llms.txt`, Markdown pages and the analysis. An SEO title (`seo.metaTitle`) still wins.

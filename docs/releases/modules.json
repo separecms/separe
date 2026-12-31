@@ -1,8 +1,8 @@
 {
   "format": 1,
   "kind": "modules",
-  "version": "0.301.0",
-  "date": "2026-12-25",
+  "version": "0.310.0",
+  "date": "2026-12-31",
   "categories": [
     {
       "id": "ai",
@@ -676,6 +676,41 @@
             {
               "kind": "Added",
               "text": "GraphQL: a read-only GraphQL API for each dataset, made from the content model, with a GraphQL mode in the query screen and `separe graphql schema`. An optional module, off by default."
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "mcp_servers",
+      "title": "MCP servers",
+      "summary": "Smaller MCP servers with chosen content, tools and tokens",
+      "description": "MCP servers of your own next to the one of the project: each has an address, the document types and documents it shows, whether it only reads or also writes, its tools and its tokens. For a chat on a website, a support assistant or a partner's AI that must see a part of the content and nothing else.",
+      "whenOff": "The project's own MCP server (/mcp), its tokens and connected apps keep working. The addresses of the custom servers answer 404, their screens, routes and tools are hidden, and the servers with their tokens are kept.",
+      "offSummary": "The addresses of the MCP servers stop answering, and Settings › API › MCP servers is hidden. The servers and their tokens are kept, and turning it on again brings everything back.",
+      "category": "ai",
+      "requires": [],
+      "defaultOn": false,
+      "instanceOnly": false,
+      "manage": null,
+      "docs": {
+        "page": "guides/mcp-servers",
+        "path": "docs/guides/mcp-servers.md",
+        "url": "https://separe.dev/docs/guides/mcp-servers"
+      },
+      "changelog": [
+        {
+          "version": "0.310.0",
+          "date": "2026-12-31",
+          "notes": "docs/releases/0.310.0.md",
+          "entries": [
+            {
+              "kind": "Added",
+              "text": "**Custom MCP servers.** Give a chat, a partner's or a writer's AI its own MCP address with chosen content, tools and tokens, and nothing else of the project."
+            },
+            {
+              "kind": "Changed",
+              "text": "**A new token is easier to copy and use.** The dialog shows the secret once in one line, and the command for the AI client you choose."
             }
           ]
         }

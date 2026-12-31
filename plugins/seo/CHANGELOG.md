@@ -6,6 +6,18 @@ Until plugins got their own versions, changes shipped with Separe releases witho
 
 ## [Unreleased]
 
+## [3.35.0] - 2026-12-31
+
+### Changed
+- **Page titles use the field the type names its documents by,** as the rest of Separe does: the title field of the editor, else the one `preview.select.title` names, else the first of `title`, `name`, `label`, `heading`, `headline` and `siteName`. An empty one falls back to `title`, `name`, `headline` or `heading`. It counts for `<title>`, share texts, structured data, `llms.txt`, Markdown pages and the analysis. An SEO title (`seo.metaTitle`) still wins.
+
+### Fixed
+- **Content types hidden from search engines leave the sitemap.** A type with "Hide this type's pages from search engines" (`types[].noIndex`) or "Hide the archive" (`noIndexArchive`) in the site settings had `noindex` on its pages but stayed in `sitemap.xml` and the news sitemap. The sitemap check names the reason `type_noindex`.
+- **llms.txt respects "Hide from search engines".** A page with the switch on (`seo.noIndex`), or of a content type hidden in the site settings, was still listed in `llms.txt` and `llms-full.txt`, and the citation check called it indexable. Both now read the same setting as the page's robots tag, and list the page as left out (`noindex`).
+- **"Check my site" names the right cache tag** (`separe:<project>:seo`) and helper (`seo.llmsTxt`) in its advice.
+- **Pages of a type with its own title field have a title.** A type that names its documents by a field such as `dish` (`preview.select.title`) had an empty page title, its id in `llms.txt` and an SEO analysis that asked for a title. `llms.txt` and links to mentioned pages read `headline` too.
+- **Large sites: the SEO rules apply to the sitemap again.** With more pages than one query takes (64 KB of ids, about 1,600 pages with the usual ids), the sitemap was served without the SEO settings, so hidden pages were listed. The SEO panel's analysis, the site audit and the sitemap check failed with `param_too_large`. The page metadata and the sitemap check are also several times faster on large datasets.
+
 ## [3.34.0] - 2026-12-25
 
 ### Added

@@ -1,14 +1,14 @@
 {
   "format": 1,
   "kind": "plugins",
-  "version": "0.301.0",
-  "date": "2026-12-25",
+  "version": "0.310.0",
+  "date": "2026-12-31",
   "plugins": [
     {
       "name": "ai-assets",
       "title": "AI Assets",
       "description": "Generate images from a prompt and edit them (variations, background removal, a larger canvas), from the Studio and for agents over MCP.",
-      "version": "2.10.1",
+      "version": "2.11.0",
       "icon": "./icon.svg",
       "iconUrl": "data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHdpZHRoPSIyNCIgaGVpZ2h0PSIyNCIgdmlld0JveD0iMCAwIDI0IDI0IiBmaWxsPSJub25lIiBzdHJva2U9ImN1cnJlbnRDb2xvciIgc3Ryb2tlLXdpZHRoPSIyIiBzdHJva2UtbGluZWNhcD0icm91bmQiIHN0cm9rZS1saW5lam9pbj0icm91bmQiPgogIDxwYXRoIGQ9Ik0yMSAxMnY3YTIgMiAwIDAgMS0yIDJINWEyIDIgMCAwIDEtMi0yVjVhMiAyIDAgMCAxIDItMmg3Ii8+CiAgPHBhdGggZD0ibTIxIDE2LTMuNi0zLjZhMiAyIDAgMCAwLTIuOCAwTDYgMjEiLz4KICA8Y2lyY2xlIGN4PSI4LjUiIGN5PSI5LjUiIHI9IjEuNSIvPgogIDxwYXRoIGQ9Ik0xOCAyLjVRMTggNiAyMS41IDZRMTggNiAxOCA5LjVRMTggNiAxNC41IDZRMTggNiAxOCAyLjVaIi8+Cjwvc3ZnPg==",
       "category": "ai",
@@ -216,6 +216,11 @@
       "readme": true,
       "changelog": [
         {
+          "version": "2.11.0",
+          "date": "2026-12-31",
+          "markdown": "### Changed\n- **Generating follows the project's AI switch and the Use AI permission,** as editing does: `403 ai_disabled` while the project's AI module is off, `403 ai_forbidden` without `ai:use` on a server with an LLM. The status says so in `generate`, and the Studio shows the reason ([Who may use it](https://separe.dev/docs/extending/ai-assets#who-may-use-it)).\n\n### Fixed\n- **The project's AI budget stops images.** Images counted towards the budget, but generating and editing went on after it was used up. They now answer `402 ai_budget_exceeded` before the provider is called, and a dry run says so (`wouldExceedBudget`).\n- **A paid image is not lost when it cannot be saved.** When the media library refuses an image an agent generated, the error names the generation that keeps the images for 30 minutes.\n- Images waiting to be picked take at most 256 MB of the server's memory; the oldest go first."
+        },
+        {
           "version": "2.10.1",
           "date": "2026-12-25",
           "markdown": "### Fixed\n- **Private datasets.** The hint of `ai_private_media` and the disabled edit actions name the screen that has the switch: Settings › AI › Advanced."
@@ -321,7 +326,7 @@
       "name": "menus",
       "title": "Menus",
       "description": "Navigation menus: menu documents with nested items (a page, a URL, an email, a phone number or a file), named locations the website declares (header, footer, …) with a menu per site, a tree editor with drag between levels and keyboard moves, notices for items whose page is gone, and a helper that returns a location's menu with resolved URLs.",
-      "version": "1.3.0",
+      "version": "1.3.1",
       "icon": "./icon.svg",
       "iconUrl": "data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHdpZHRoPSIyNCIgaGVpZ2h0PSIyNCIgdmlld0JveD0iMCAwIDI0IDI0IiBmaWxsPSJub25lIiBzdHJva2U9ImN1cnJlbnRDb2xvciIgc3Ryb2tlLXdpZHRoPSIyIiBzdHJva2UtbGluZWNhcD0icm91bmQiIHN0cm9rZS1saW5lam9pbj0icm91bmQiPgogIDxyZWN0IHg9IjMiIHk9IjMiIHdpZHRoPSIxOCIgaGVpZ2h0PSI1IiByeD0iMS41Ii8+CiAgPHBhdGggZD0iTTcgMTJoMTAiLz4KICA8cGF0aCBkPSJNMTAgMTZoNyIvPgogIDxwYXRoIGQ9Ik0xMCAyMGg3Ii8+CiAgPHBhdGggZD0iTTcgMTJ2OGgxIi8+Cjwvc3ZnPg==",
       "category": "content",
@@ -461,6 +466,11 @@
       "readme": true,
       "changelog": [
         {
+          "version": "1.3.1",
+          "date": "2026-12-31",
+          "markdown": "### Fixed\n- **Items take the title of every kind of page.** An item without a label, linked to a page whose type names its documents by `headline` or a field of its own, was left out of the website with `no_label`. It now has that title, in the menu editor too.\n- **A page you may not open is not called deleted.** The menu editor says **Page not found**, and `target_missing` says that the page was deleted or is not shared with you.\n- **`isActive` skips links to a place on the page.** An item linked to `#contact` was marked as the current page on the homepage.\n- `menus_location` says that `site` defaults to the first site; its description called it required."
+        },
+        {
           "version": "1.3.0",
           "date": "2026-12-24",
           "markdown": "### Changed\n- **A request without `site` gets the first site** in a project with several sites, so a website keeps its menus when the project gets a second one. The error `menus_site_required` is gone.\n- **The Menus page** shows the places of each website side by side, with the items of each menu as a tree with their addresses. An empty place has **Create a menu** and **Use an existing one**."
@@ -486,7 +496,7 @@
       "name": "seo",
       "title": "SEO",
       "description": "Search, AI visibility and share images for websites: meta fields and content analysis, sitemap and robots.txt, llms.txt and Markdown pages for AI assistants, structured data, and generated share cards.",
-      "version": "3.34.0",
+      "version": "3.35.0",
       "icon": "./icon.svg",
       "iconUrl": "data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHdpZHRoPSIyNCIgaGVpZ2h0PSIyNCIgdmlld0JveD0iMCAwIDI0IDI0IiBmaWxsPSJub25lIiBzdHJva2U9ImN1cnJlbnRDb2xvciIgc3Ryb2tlLXdpZHRoPSIyIiBzdHJva2UtbGluZWNhcD0icm91bmQiIHN0cm9rZS1saW5lam9pbj0icm91bmQiPgogIDxjaXJjbGUgY3g9IjEwLjUiIGN5PSIxMC41IiByPSI3LjUiLz4KICA8cGF0aCBkPSJtMjEgMjEtNS4yLTUuMiIvPgogIDxwYXRoIGQ9Ik03LjUgMTMuNXYtMSIvPgogIDxwYXRoIGQ9Ik0xMC41IDEzLjV2LTMiLz4KICA8cGF0aCBkPSJNMTMuNSAxMy41di01Ii8+Cjwvc3ZnPg==",
       "category": "seo",
@@ -960,6 +970,11 @@
       "readme": true,
       "changelog": [
         {
+          "version": "3.35.0",
+          "date": "2026-12-31",
+          "markdown": "### Changed\n- **Page titles use the field the type names its documents by,** as the rest of Separe does: the title field of the editor, else the one `preview.select.title` names, else the first of `title`, `name`, `label`, `heading`, `headline` and `siteName`. An empty one falls back to `title`, `name`, `headline` or `heading`. It counts for `<title>`, share texts, structured data, `llms.txt`, Markdown pages and the analysis. An SEO title (`seo.metaTitle`) still wins.\n\n### Fixed\n- **Content types hidden from search engines leave the sitemap.** A type with \"Hide this type's pages from search engines\" (`types[].noIndex`) or \"Hide the archive\" (`noIndexArchive`) in the site settings had `noindex` on its pages but stayed in `sitemap.xml` and the news sitemap. The sitemap check names the reason `type_noindex`.\n- **llms.txt respects \"Hide from search engines\".** A page with the switch on (`seo.noIndex`), or of a content type hidden in the site settings, was still listed in `llms.txt` and `llms-full.txt`, and the citation check called it indexable. Both now read the same setting as the page's robots tag, and list the page as left out (`noindex`).\n- **\"Check my site\" names the right cache tag** (`separe:<project>:seo`) and helper (`seo.llmsTxt`) in its advice.\n- **Pages of a type with its own title field have a title.** A type that names its documents by a field such as `dish` (`preview.select.title`) had an empty page title, its id in `llms.txt` and an SEO analysis that asked for a title. `llms.txt` and links to mentioned pages read `headline` too.\n- **Large sites: the SEO rules apply to the sitemap again.** With more pages than one query takes (64 KB of ids, about 1,600 pages with the usual ids), the sitemap was served without the SEO settings, so hidden pages were listed. The SEO panel's analysis, the site audit and the sitemap check failed with `param_too_large`. The page metadata and the sitemap check are also several times faster on large datasets."
+        },
+        {
           "version": "3.34.0",
           "date": "2026-12-25",
           "markdown": "### Added\n- **Markdown at the page's own URL.** `seo.negotiateMarkdown(request)` (`separe/next/seo`) answers clients that prefer `text/markdown` to HTML, such as coding agents. A page without Markdown answers with its HTML.\n- **`<link rel=\"alternate\" type=\"text/markdown\">`** in the metadata of a page that has a Markdown version (`alternates.markdown` in `GET /plugins/seo/:projectId/meta`).\n\n### Changed\n- `markdownRewrite` handles `/page.md` addresses only. `Accept: text/markdown` is `seo.negotiateMarkdown`.\n- Markdown of a paid article (`isAccessibleForFree` off) has the title, the summary and the byline only.\n\n### Fixed\n- Switches and numbers of a document are no body text in its Markdown.\n- The Markdown of a translation asked for by its id names the URL of its own language.\n\n### Security\n- **Private fields and private authors** stay out of Markdown pages, `llms.txt`, `llms-full.txt`, JSON-LD and page metadata, also when the website reads with a token that sees them."
@@ -1180,7 +1195,7 @@
       "name": "seo-insights",
       "title": "SEO insights",
       "description": "Search performance from Google Search Console next to every document: clicks, impressions, CTR, position, top queries and trends, with opportunities and next steps. Prominent words and internal link suggestions, also without Google.",
-      "version": "2.21.0",
+      "version": "2.22.0",
       "icon": "./icon.svg",
       "iconUrl": "data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHdpZHRoPSIyNCIgaGVpZ2h0PSIyNCIgdmlld0JveD0iMCAwIDI0IDI0IiBmaWxsPSJub25lIiBzdHJva2U9ImN1cnJlbnRDb2xvciIgc3Ryb2tlLXdpZHRoPSIyIiBzdHJva2UtbGluZWNhcD0icm91bmQiIHN0cm9rZS1saW5lam9pbj0icm91bmQiPgogIDxwYXRoIGQ9Ik0zIDE3YTkgOSAwIDAgMSAxOCAwIi8+CiAgPHBhdGggZD0ibTEyIDE3IDQtNSIvPgogIDxwYXRoIGQ9Ik0xMiA4djEuNSIvPgogIDxwYXRoIGQ9Ik02IDExbDEgMSIvPgogIDxwYXRoIGQ9Ik0xOCAxMWwtMSAxIi8+CiAgPHBhdGggZD0iTTMgMjFoMTgiLz4KPC9zdmc+",
       "category": "seo",
@@ -1389,6 +1404,11 @@
       "source": "plugins/seo-insights",
       "readme": true,
       "changelog": [
+        {
+          "version": "2.22.0",
+          "date": "2026-12-31",
+          "markdown": "### Changed\n- The title that the checks read is the one the SEO plugin gives the page: first the field the type names its documents by.\n\n### Fixed\n- **Link suggestions never show words of private fields.** They were computed with the rights of whoever opened them first and shared with everybody, so a word of a private field could appear under \"Shared\". Pages are now read as a visitor sees them.\n- **Totals of a site under a domain property.** With several websites on one domain (`example.com` and `shop.example.com`), the clicks, the daily chart and the top queries of the first one included those of the other. Each site now has its own numbers from the next refresh.\n- **Unlinked pages in a second website.** A link such as `/about` was looked up in the first website, so pages of the others were listed as unlinked. The homepages of all languages are left out of the list too.\n- **Unlinked pages follow the site picker.** The tab listed the pages of every website while the picker showed the first one, and had no picker before Search Console was connected.\n- **Pages in a menu are not unlinked.** With the Menus plugin on, a page that a published menu links to is left out of **Unlinked pages**, and the panel does not warn about it.\n- **Sites with more than 20,000 pages.** The pages after that were shown as not published and their search data as \"No document\". **Unlinked pages** also says when a site has more pages than the check reads.\n- **Titles.** Documents are called what the Studio calls them, also when their type is titled by `headline` or a field of its own.\n- **One site's data** is no longer deleted when a site whose id starts the same (`shop` and `shop-de`) loses its property.\n- The hints for agents say that a person pastes the Google key in the Studio."
+        },
         {
           "version": "2.21.0",
           "date": "2026-12-23",
