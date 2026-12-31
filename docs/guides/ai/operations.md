@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-22
+updated: 2026-12-31
 ---
 
 # Server AI: security, agents and troubleshooting

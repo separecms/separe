@@ -12,6 +12,7 @@ Summary:
 - **AI keys and header values** of the server and of organizations refuse environment references (`env:NAME`) with `422 invalid_llm_settings`. They were saved as the key itself, so every call failed ([Server AI › Security](docs/guides/ai/operations.md#security)).
 
 ### Fixed
+- **Reasoning effort through OpenRouter:** an agent's or the assistant's second try after a cut-off answer, and a persona's effort, now reach models that reason by default and take that effort. Only Anthropic connections had it ([Providers](docs/guides/ai/models.md#providers)).
 - An email through an SMTP host that resolves to a private address fails at once with `email_host_blocked`; it was retried as `email_send_failed` ([Private networks](docs/self-hosting/email.md#private-networks-and-ssrf)).
 - `PATCH` on the AI settings of the server or an organization with a body that is not valid JSON answers `400` instead of `200` with nothing changed.
 

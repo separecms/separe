@@ -36,7 +36,7 @@ import { sealSecrets, secretState, type StoredSecrets } from '../lib/secrets.ts'
 import { AnthropicProvider, ChainProvider, DEFAULT_ANTHROPIC_MODEL, OpenAiCompatibleProvider, transcriptionUnavailable, type ChainEntry, type LlmProvider } from './provider.ts'
 import { callErrorLog, ORGANIZATION_AI, providerFacts, SERVER_AI } from './provider-errors.ts'
 import { storedBudget, validateBudget, type AiBudget } from './settings.ts'
-import { listModels, type ListTarget, type ModelList } from './models.ts'
+import { listModels, openRouterEfforts, type ListTarget, type ModelList } from './models.ts'
 import { isOllamaKind, ollamaBaseUrl, ollamaChecks, ollamaHint, ollamaVision, runsInCloud, type ModelCheck } from './ollama.ts'
 
 export const META_KEY = 'instance.llm'
@@ -288,6 +288,7 @@ function buildOne(c: LlmConnection, model: string | null, plain: PlainSecrets[st
     name: c.kind, baseUrl: baseUrlOf(c), apiKey: plain?.apiKey, model: model!, headers: connectionHeaders(c, plain),
     maxTokensParam: c.kind === 'openai' || isOpenAiHost(baseUrlOf(c)) ? 'max_completion_tokens' : 'max_tokens', fetch,
     transcriptionModel: transcriptionModelOf(c, model, !!transcription), ...o,
+    ...(c.kind === 'openrouter' && model ? { efforts: () => openRouterEfforts(baseUrlOf(c), model, fetch) } : {}),
   })
   if (ollama) OLLAMA.set(p, { target: listTarget(c, plain), fetch })
   return p

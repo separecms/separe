@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-24
+updated: 2026-12-31
 ---
 
 # HTTP API: agents and AI actions
@@ -273,10 +273,10 @@ Agents read these routes and test models (`POST /v1/instance/ai/test`, `POST /v1
 
     ```text
     { provider, providerId, baseUrl, keyChecked, ms, count, note?,
-      models: [{ id, name, vision, tools, priceInput, priceOutput, contextLength, structuredOutputs }] }
+      models: [{ id, name, vision, tools, priceInput, priceOutput, contextLength, structuredOutputs, efforts? }] }
     ```
 
-  - `vision` and `tools` come from Anthropic, OpenRouter and Ollama, prices from OpenRouter. They are `null` when the provider does not say.
+  - `vision` and `tools` come from Anthropic, OpenRouter and Ollama, prices from OpenRouter. They are `null` when the provider does not say. `efforts` lists the reasoning efforts of an OpenRouter model that reasons by default.
   - Errors: `422 llm_models_unavailable` (`details.status`), `422 invalid_llm_settings` (no key), and `404 not_found` (no saved provider with that id).
 
 A dry run that tests two OpenRouter models, from an instance admin's session:
@@ -1456,7 +1456,7 @@ How the assistant answers: the built-ins `separe` (the default, always on), `sho
   - `default`: a persona id or `null`.
   - The answer is the GET shape with `changed`; with `dryRun: true` also `dryRun: true` and `preview` (what would be stored), and nothing is saved.
   - Errors: `400 invalid_persona` (with `details.field`), `404 persona_not_found`, `409 persona_disabled` (a default that is off here).
-- A persona changes the prompt (its guidance, and the instructions with `appliesTo.personas` naming it), the effort of the model calls (Anthropic) and the toolsets loaded from the first message. It never changes access.
+- A persona changes the prompt (its guidance, and the instructions with `appliesTo.personas` naming it), the effort of the model calls (Anthropic, and OpenRouter for models that reason by default) and the toolsets loaded from the first message. It never changes access.
 - The Studio keeps a persona's own text (**How it answers**) as the always-on instruction `persona-<id>` at the persona's level, limited to it. Write it with the [instruction routes](#instructions-agents-and-runs) (`appliesTo: { "personas": ["<id>"] }`).
 - MCP: `get_settings` section `ai.personas` at scope `project`, `organization` or `instance` (changes are Studio only for agents and tokens (`403 studio_only`)); `get_project_context` lists `personas: { default, list }`.
 

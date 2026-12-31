@@ -26,6 +26,8 @@ export interface ListedModel {
   structuredOutputs: boolean | null
   /** Does the model call tools (the assistant and agents need it)? null when unknown. */
   tools: boolean | null
+  /** TES-932: the reasoning efforts a request may ask for (OpenRouter), only for a model that reasons without being asked to. */
+  efforts?: string[]
 }
 /** `note`: something about the list or the account a person should know (TES-943). */
 export interface ModelList { models: ListedModel[]; keyChecked: boolean; ms: number; note?: string | null }
@@ -92,6 +94,24 @@ export function listedContextLength(model: string): number | null {
 const observed = new Map<string, number>()
 export const noteContextLength = (model: string, tokens: number) => { observed.set(model, tokens) }
 
+/**
+ * OpenRouter's `reasoning` of a model: `supported_efforts` (null: every level; left out: none to choose) and whether it
+ * reasons by default. An effort on a model that does not would switch reasoning on, so those have none here.
+ */
+function effortsOf(r: any): { efforts?: string[] } {
+  if (!r || typeof r !== 'object' || !(r.mandatory === true || r.default_enabled === true) || r.default_effort === 'none') return {}
+  if (r.supported_efforts === null) return { efforts: ['max', 'xhigh', 'high', 'medium', 'low', 'minimal'] }
+  const list = Array.isArray(r.supported_efforts) ? r.supported_efforts.filter((e: unknown): e is string => typeof e === 'string' && e !== 'none') : []
+  return list.length ? { efforts: list } : {}
+}
+/** TES-932: the efforts of one model on OpenRouter, from its public list (cached; asked without the key). A variant such as `:nitro` has those of its model. Nothing when the list cannot be read. */
+export async function openRouterEfforts(baseUrl: string, model: string, f?: FetchLike): Promise<string[]> {
+  try {
+    const { models } = await listModels({ kind: 'openrouter', baseUrl }, { fetch: f, timeoutMs: 3000 })
+    return (models.find((m) => m.id === model) ?? models.find((m) => m.id === model.replace(/:[^/:]+$/, '')))?.efforts ?? []
+  } catch { return [] }
+}
+
 /** The provider's models (cached for ten minutes per endpoint and key). Throws `422 llm_models_unavailable`. */
 export async function listModels(t: ListTarget, o: { fetch?: FetchLike; timeoutMs?: number; fresh?: boolean } = {}): Promise<ModelList> {
   const f = o.fetch ?? fetch
@@ -153,6 +173,7 @@ export async function listModels(t: ListTarget, o: { fetch?: FetchLike; timeoutM
         contextLength: Number.isFinite(m.context_length) ? Number(m.context_length) : null,
         structuredOutputs: Array.isArray(params) ? params.includes('structured_outputs') || params.includes('response_format') : null,
         tools: Array.isArray(params) ? params.includes('tools') : null,
+        ...effortsOf(m.reasoning),
       }
     })
   }
