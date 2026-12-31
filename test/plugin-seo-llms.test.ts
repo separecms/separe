@@ -614,3 +614,29 @@ test('the Markdown of a translation asked for by its id has the URL and language
   assert.match(byId.text, /^url: "https:\/\/cactus\.test\/de\/blog\/giessen"$/m)
   assert.equal(byId.text, byPath.text)
 })
+
+test('llms.txt follows the page\'s robots tag: the SEO switch of the document and of its content type', async () => {
+  const w = await act([
+    { actionType: 'create', type: 'guide', id: 'offers', attributes: { title: 'Offers for partners', slug: slug('offers'), summary: 'Not for search.', seo: { noIndex: true } } },
+    { actionType: 'publish', id: 'offers' },
+    { actionType: 'create', type: 'guide', id: 'prune', attributes: { title: 'Pruning', slug: slug('prune'), summary: 'In winter.' } },
+    { actionType: 'publish', id: 'prune' },
+  ])
+  assert.equal(w.status, 200, JSON.stringify(w.json))
+  const test = async () => (await call('POST', g('/llms/section-test'), { token: readToken, body: { section: { types: ['guide'] } } })).json
+  const indexable = async (id: string) => (await call('GET', g(`/ai/audit?id=${id}`), { token: readToken })).json.checks.find((c: any) => c.id === 'indexable')?.status
+  const robots = async (path: string) => (await call('GET', g(`/meta?path=${path}`), { token: null })).json.robots.index
+  const before = await test()
+  assert.equal(before.excluded.noindex, 1, JSON.stringify(before))
+  assert.ok(before.sample.some((x: any) => x.id === 'prune') && !before.sample.some((x: any) => x.id === 'offers'), JSON.stringify(before))
+  assert.deepEqual([await robots('/guides/offers'), await indexable('offers')], [false, 'fail'])
+  assert.deepEqual([await robots('/guides/prune'), await indexable('prune')], [true, undefined])
+  // The content type's switch in the site defaults hides all its pages.
+  const hide = (types: unknown[]) => act([{ actionType: 'sanity.action.document.edit', publishedId: 'settings', patch: { set: { 'seo.types': types } } }, { actionType: 'publish', id: 'settings' }])
+  const hidden = await hide([{ _key: 'g', _type: 'seoSiteType', type: 'guide', noIndex: true }])
+  assert.equal(hidden.status, 200, JSON.stringify(hidden.json))
+  assert.equal((await test()).listed, 0)
+  assert.deepEqual([await robots('/guides/prune'), await indexable('prune')], [false, 'fail'])
+  assert.equal((await hide([])).status, 200)
+  assert.equal((await test()).listed, before.listed)
+})

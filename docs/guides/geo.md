@@ -264,7 +264,7 @@ Preview it in the Studio under **AI visibility › llms.txt**, or with the MCP t
   - Titles and descriptions are plain text. HTML entities from imports (`&amp;`) are decoded, and only what Markdown needs is escaped.
   - A URL is listed once per file.
 - **What is listed**: published documents with a public URL in that language.
-  - Documents marked `noindex` (`seo.noindex`, `seo.robots.noindex`) or excluded (`geo.exclude`) are left out.
+  - Documents hidden from search engines are left out: **Hide from search engines** in the document's SEO fields (`seo.noIndex`), or the same switch of its content type in the [site defaults](seo.md#site-defaults-and-the-homepage). So are excluded documents (`geo.exclude`).
   - For [document-level translations](localization.md), each language lists its own member.
   - Multisite: `?site=` picks the site, `?lang=` the language.
 
@@ -388,7 +388,7 @@ Pins and overrides are stored in the plugin option `entries`, not on the documen
 The **Left out** list shows every document a section matches but llms.txt does not list, with the reason and a fix:
 
 - *No URL*: open the URL settings.
-- *noindex (SEO)*: open the document.
+- *noindex (SEO)*: open the document, or the content type's entry in the site settings.
 - *Excluded*: **Include** it again.
 
 ### Languages and sites

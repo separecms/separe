@@ -8,7 +8,10 @@
 // The website asks with its own token, which may read more than a visitor: published content is always read as the
 // public sees it (query(), `visibility: 'public'`), without private documents and private fields, for every caller.
 import { SeoError } from '../server/error.js'
-import { siteMeta } from '../server/service.js'
+import { hiddenTypes, siteMeta } from '../server/service.js'
+import { loadSiteDefaults } from '../server/site.js'
+import { robotsOf, seoOf } from '../studio/lib/extract.js'
+import { resolveSettings } from '../studio/lib/settings.js'
 import { correctionsMarkdown, documentToMarkdown, escapeMarkdown } from './markdown.js'
 import { decodeEntities } from '../studio/ai/lib/llms.js'
 import { findAnswerBlocks, pageJsonLd } from '../studio/ai/lib/jsonld.js'
@@ -86,9 +89,16 @@ function query(ctx, q, params, perspective = 'published') {
 }
 
 const excludedFlag = (doc) => pick(doc, 'geo.exclude') === true
-const noindexed = (doc) => pick(doc, 'seo.robots.noindex') === true || pick(doc, 'seo.noindex') === true || excludedFlag(doc)
-/** Why a routed document stays out of llms.txt: `excluded` (geo.exclude), `noindex` (SEO), or null. */
-const leftOut = (doc) => (excludedFlag(doc) ? 'excluded' : noindexed(doc) ? 'noindex' : null)
+/**
+ * Is a document `noindex`, read like its page's robots tag (resolvePage()): the document's own SEO switch in the
+ * project's SEO field, or its content type in the site defaults (`seoSite.types[].noIndex`, while the search part is on)?
+ * One reader per site and call.
+ */
+function noindexReader(ctx, site) {
+  const settings = resolveSettings(ctx.options, site.id ?? undefined)
+  const hidden = ctx.parts.search ? hiddenTypes(ctx, loadSiteDefaults(ctx, settings, { site: site.id ?? undefined, perspective: 'published' }), site.id ?? undefined) : null
+  return (doc) => robotsOf(seoOf(doc, settings.seoField)).noIndex || !!hidden?.page(doc._type, String(doc._id).replace(/^drafts\./, ''))
+}
 
 /** Documents of `types` matching `filter`, each with its URL in the site's language; documents without one are left out. */
 export function routedDocs(ctx, site, { types, filter, order, perspective = 'published', excluded } = {}) {
@@ -103,6 +113,9 @@ export function routedDocs(ctx, site, { types, filter, order, perspective = 'pub
     throw new SeoError(422, 'seo_invalid_section', `The section query failed: ${e.message}`, 'Check the section filter: a GROQ condition such as _type == "post" && featured == true')
   }
   const out = []
+  const noindexed = noindexReader(ctx, site)
+  /** Why a routed document stays out of llms.txt: `excluded` (geo.exclude), `noindex` (SEO), or null. */
+  const leftOut = (doc) => (excludedFlag(doc) ? 'excluded' : noindexed(doc) ? 'noindex' : null)
   for (const d of Array.isArray(rows) ? rows : []) {
     if (!isObj(d)) continue
     const { __url, ...doc } = d
@@ -356,7 +369,7 @@ export function auditDocument(ctx, ref, firewall) {
     // reading as the SEO plugin's author check; with SEO on, a type with an authorship field has its missing author
     // reported there (authorBySeo), not twice.
     authorRef: credits.authors.length > 0, author: credits.authors.length ? credits.authors[0] ?? null : undefined, authorField: credits.field,
-    authorBySeo: seoChecksAuthor(ctx, doc), noindex: noindexed(doc),
+    authorBySeo: seoChecksAuthor(ctx, doc), noindex: excludedFlag(doc) || noindexReader(ctx, site)(doc),
     searchAllowed: categoryPolicy(site.policy, 'search') === 'allow', firewallWarnings: firewall ? firewallConflicts(site.policy, firewall) : [],
     origin: site.baseUrl || undefined,
   }
