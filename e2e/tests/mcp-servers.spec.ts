@@ -91,6 +91,7 @@ test('a server from an example: some documents of a type, a token, a call, off',
   const clipboard = () => page.evaluate(() => navigator.clipboard.readText())
   expect(await clipboard()).toBe(token)
   await expect(dialog).not.toContainText(token)
+  await expect.poll(async () => (await dialog.boundingBox())!.width, 'the dialog grows to its second step').toBe(640)
   const height = (await dialog.boundingBox())!.height
   for (const client of ['cursor', 'codex', 'other', 'claude']) {
     await dialog.locator(`[data-client="${client}"]`).click()
