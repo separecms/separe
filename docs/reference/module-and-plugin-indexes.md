@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-22
+updated: 2026-12-31
 ---
 
 # Module and plugin indexes
@@ -69,7 +69,7 @@ Links inside Markdown text are relative to the repository root, as in `CHANGELOG
 
 **`categories`**: the groups of the Modules list, in the order the Studio shows them.
 
-Each entry of **`modules`** (11 modules; [Not modules](../self-hosting/modules.md#not-modules) lists the areas that are core or set on their own page):
+Each entry of **`modules`** (14 modules; [Not modules](../self-hosting/modules.md#not-modules) lists the areas that are core or set on their own page):
 
 - **`name`**: the module's switch name, as in `PATCH /v1/instance/modules`.
 - **`title`**, **`summary`**, **`description`**: the name, one line for lists, and the full text.

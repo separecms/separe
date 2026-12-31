@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-23
+updated: 2026-12-31
 ---
 
 # Plugin API: options, hooks and schema
@@ -467,7 +467,7 @@ schemaTypes: [{
 
 ## Type options
 
-A plugin that reads its own key in a document type's `options` (the [Share images](../share-images.md#type-options) plugin reads `options.og`) checks it when the schema is saved or deployed:
+A plugin that reads its own key in a document type's `options` (the SEO plugin's [Share images](../share-images.md#type-options) part reads `options.og`) checks it when the schema is saved or deployed:
 
 ```js
 typeOptions: {
