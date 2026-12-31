@@ -113,7 +113,7 @@ The key belongs to the server: one service account serves every project. An inst
 
 The key is stored encrypted and never shown again. No project can change it or read it.
 
-An agent or a script sets it over the API (instance admins):
+A script sets it over the API (instance admins):
 
 ```http
 PUT /v1/instance/plugins/seo-insights/settings/connection
@@ -122,16 +122,7 @@ Content-Type: application/json
 { "values": { "serviceAccountKey": "<the JSON key as a string>" } }
 ```
 
-The MCP tool is `update_plugin_settings`:
-
-```json
-{
-  "scope": "instance",
-  "plugin": "seo-insights",
-  "section": "connection",
-  "values": { "serviceAccountKey": "<the JSON key as a string>" }
-}
-```
+An agent cannot do this step: secrets of plugins are [Studio only](../reference/permissions.md#agent-boundaries), so it asks a person.
 
 ### 6. Check it
 
@@ -241,7 +232,7 @@ The Links tab reads the draft, so a link you add shows at once. The other pages 
 - **Overview**: the site's clicks, impressions, CTR and position with their changes, the daily chart, opportunities per kind, top queries and top pages.
 - **Pages**: every page with search data, sortable by clicks, change, impressions, CTR or position, and searchable by URL or query. A page links to its document.
 - **Opportunities**: every page with advice, the most potential clicks first, filtered by kind.
-- **Unlinked pages**: published pages no other page links to (the homepage excepted). Works without Google.
+- **Unlinked pages**: published pages no other page links to (homepages excepted). Works without Google.
 
 The header shows when the data was fetched, **Refresh** (needs `content:write`) and, for admins, **Test connection**.
 
@@ -269,13 +260,15 @@ Each opportunity has a **potential**: an estimate of the clicks a month the page
 
 ## Link suggestions
 
-The plugin reads every published document with a URL that you may read, up to 3,000.
+The plugin reads the published documents with a URL that you may read, up to 3,000, the way a visitor sees them: private fields never count.
 
 1. It takes each document's words without common words (English, Slovak, Czech and German lists), weights them by how rare they are on the site, and keeps the top 25.
 2. Two documents are related when they share strong words. Pages in another language are left out.
 3. Links count both ways: links in rich text (to a document, or to a URL of the site) and references to other documents.
 
-The result is cached until the next publish.
+A path such as `/about` in a page means that page's own website.
+
+The result is cached until the next publish. On a site with more than 3,000 pages the lists cover the first 3,000: **Unlinked pages** says so, because a page can have a link from a page that was not read.
 
 ## Common recipes
 
@@ -389,6 +382,7 @@ The step returns `{ syncedAt, sites, error }`. See [Automations](automations.md)
 ## Multisite and languages
 
 - Each site (Settings › Websites) reads its own property, found from its URL and its language domains, or set per site.
+- A domain property covers its subdomains too. When one of them is another site of the project, its pages are left out of this site's pages, totals and queries.
 - A document with field-level languages has one URL per language. The panel shows each.
 - With document-level translations, each language is its own document with its own numbers.
 - The site pickers on the page and the `site` parameter of the routes and tools choose the site.

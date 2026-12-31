@@ -11,7 +11,7 @@ import { createClient, parseKey } from './google.js'
 import { mockAllowed, mockFetch, MOCK_KEY } from './mock.js'
 import { describe, fail, notConnected } from './errors.js'
 import { WEEKS } from './insights.js'
-import { matchProperties, normalizeUrl, originOf, validProperty } from './urls.js'
+import { covers, matchProperties, normalizeUrl, originOf, validProperty } from './urls.js'
 
 export const MAX_PAGES = 5000
 const MAX_PAGE_QUERY_ROWS = 50_000
@@ -74,8 +74,8 @@ export function siteOrigins(ctx) {
   return sites.map((s) => {
     const origins = new Set([originOf(s.url)].filter(Boolean))
     let offset = 0
-    for (let i = 0; i < 20; i++) {
-      const page = ctx.routes.list({ site: s.id, limit: 1000, offset })
+    for (let i = 0; i < 50; i++) {
+      const page = ctx.routes.list({ site: s.id, limit: 10_000, offset })
       for (const r of page.items) { const o = originOf(r.url); if (o) origins.add(o) }
       if (page.next === null) break
       offset = page.next
@@ -109,7 +109,12 @@ const pool = async (items, n, fn) => {
 /** Fetch one site: page rows per week, the daily totals and the queries. Pure data, nothing stored. */
 export async function fetchSite(client, properties, win, { exclude = [] } = {}) {
   // A domain property also covers the other sites of the project (blog.example.com under example.com): leave their pages to them.
+  // The daily totals and the site's queries name no page, so Google leaves those pages out itself (a page filter).
   const skip = new Set(exclude)
+  const without = (property) => {
+    const others = exclude.filter((o) => covers(property, `${o}/`))
+    return others.length ? { dimensionFilterGroups: [{ groupType: 'and', filters: others.map((o) => ({ dimension: 'page', operator: 'excludingRegex', expression: `^${o.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}/` })) }] } : {}
+  }
   const pages = new Map()
   const cell = (url) => {
     let p = pages.get(url)
@@ -119,8 +124,9 @@ export async function fetchSite(client, properties, win, { exclude = [] } = {}) 
   const daily = new Map()
   const siteQueries = new Map()
   for (const property of properties) {
+    const own = without(property)
     await pool(win.weeks, 3, async (wk, k) => {
-      const rows = await client.query(property, { startDate: wk.startDate, endDate: wk.endDate, dimensions: ['page'] }, { maxRows: 100_000 })
+      const rows = await client.query(property, { startDate: wk.startDate, endDate: wk.endDate, dimensions: ['page'], ...own }, { maxRows: 100_000 })
       for (const r of rows) {
         const url = normalizeUrl(r.keys?.[0])
         if (!url || skip.has(originOf(url))) continue
@@ -128,14 +134,14 @@ export async function fetchSite(client, properties, win, { exclude = [] } = {}) 
         c[0] += r.clicks ?? 0; c[1] += r.impressions ?? 0; c[2] += (r.position ?? 0) * (r.impressions ?? 0)
       }
     })
-    for (const r of await client.query(property, { startDate: win.start, endDate: win.end, dimensions: ['date'] }, { maxRows: 1000 })) {
+    for (const r of await client.query(property, { startDate: win.start, endDate: win.end, dimensions: ['date'], ...own }, { maxRows: 1000 })) {
       const d = daily.get(r.keys[0]) ?? [0, 0, 0]
       d[0] += r.clicks ?? 0; d[1] += r.impressions ?? 0; d[2] += (r.position ?? 0) * (r.impressions ?? 0)
       daily.set(r.keys[0], d)
     }
     const [cur, prev] = await Promise.all([
-      client.query(property, { startDate: win.currentStart, endDate: win.end, dimensions: ['query'], rowLimit: SITE_QUERIES }, { maxRows: SITE_QUERIES }),
-      client.query(property, { startDate: win.previousStart, endDate: win.previousEnd, dimensions: ['query'], rowLimit: 1000 }, { maxRows: 1000 }),
+      client.query(property, { startDate: win.currentStart, endDate: win.end, dimensions: ['query'], rowLimit: SITE_QUERIES, ...own }, { maxRows: SITE_QUERIES }),
+      client.query(property, { startDate: win.previousStart, endDate: win.previousEnd, dimensions: ['query'], rowLimit: 1000, ...own }, { maxRows: 1000 }),
     ])
     const before = new Map(prev.map((r) => [r.keys[0], r]))
     for (const r of cur) {
@@ -146,7 +152,7 @@ export async function fetchSite(client, properties, win, { exclude = [] } = {}) 
       if (p) { s.pc += p.clicks ?? 0; s.pi += p.impressions ?? 0; s.pps += (p.position ?? 0) * (p.impressions ?? 0) }
       siteQueries.set(q, s)
     }
-    const pq = await client.query(property, { startDate: win.currentStart, endDate: win.end, dimensions: ['page', 'query'] }, { maxRows: MAX_PAGE_QUERY_ROWS })
+    const pq = await client.query(property, { startDate: win.currentStart, endDate: win.end, dimensions: ['page', 'query'], ...own }, { maxRows: MAX_PAGE_QUERY_ROWS })
     for (const r of pq) {
       const url = normalizeUrl(r.keys?.[0])
       if (url && pages.has(url)) pages.get(url).q.push([r.keys[1], r.clicks ?? 0, r.impressions ?? 0, (r.position ?? 0) * (r.impressions ?? 0)])
@@ -192,7 +198,8 @@ async function store(ctx, s, data, win, syncedAt) {
 
 /** Remove every stored page and site record (disconnect, or a site that has no property any more). */
 export function dropData(ctx, sid) {
-  for (const prefix of sid ? [`pages:${sid}:`, `site:${sid}`] : ['pages:', 'site:']) for (const e of ctx.store.list(prefix)) ctx.store.delete(e.key)
+  if (sid) ctx.store.delete(`site:${sid}`) // by its key: the prefix `site:shop` is also that of the site "shop-de"
+  for (const prefix of sid ? [`pages:${sid}:`] : ['pages:', 'site:']) for (const e of ctx.store.list(prefix)) ctx.store.delete(e.key)
 }
 
 const running = new Map()

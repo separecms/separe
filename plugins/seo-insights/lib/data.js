@@ -10,7 +10,9 @@ import { runningSync, siteKey, stale } from './sync.js'
 import { keyOf } from './sync.js'
 
 const MAX_CORPUS = 3000
-const LIST_PAGES = 20
+/** Routes are read in pages of the largest size the core gives (LIST_PAGES × LIST_SIZE per site). */
+const LIST_PAGES = 50
+const LIST_SIZE = 10_000
 
 /** Settings with defaults: thresholds and the document types the insights cover. */
 export function settingsOf(options = {}) {
@@ -34,8 +36,8 @@ export function routeMap(ctx) {
   for (const s of sites) {
     let offset = 0
     for (let i = 0; i < LIST_PAGES; i++) {
-      const page = ctx.routes.list({ site: s.id, limit: 1000, offset })
-      for (const r of page.items) if (r.id && r.kind !== 'app') rows.push({ id: r.id, type: r.type, lang: r.lang ?? null, url: r.url, path: r.path, site: s.id })
+      const page = ctx.routes.list({ site: s.id, limit: LIST_SIZE, offset })
+      for (const r of page.items) if (r.id && r.kind !== 'app') rows.push({ id: r.id, type: r.type, lang: r.lang ?? null, url: r.url, path: r.path, site: s.id, home: Array.isArray(r.segments) && !r.segments.length })
       if (page.next === null) break
       offset = page.next
     }
@@ -98,11 +100,21 @@ export function textIn(value, lang, { defaultLocale = null, fallbacks = {}, oneL
   return null
 }
 
+/** The fields the SEO plugin takes a page title from, in its order; then the field the type names its documents by. */
+const TITLES = ['title', 'name', 'headline', 'heading']
+const titleFieldOf = (ctx, doc) => ctx.schema?.titleField?.(doc?._type) ?? null
+
+/** A document's name in a list: the field its type names documents by, else a usual title field, else its id. */
+const labelOf = (ctx, doc, lang) => {
+  for (const k of [titleFieldOf(ctx, doc), ...TITLES]) { const t = k ? pickText(doc[k], doc._lang ?? lang) : null; if (filled(t)) return t }
+  return doc._id
+}
+
 /** TES-426: the title search results show for `doc` in `lang`: its SEO title, else its own title, in that language only. */
 export function seoTitleIn(ctx, doc, lang) {
   const o = { ...languagesOf(ctx), oneLanguage: typeof doc?._lang === 'string' }
   const l = doc?._lang ?? lang ?? o.defaultLocale
-  return textIn(doc?.seo?.metaTitle, l, o) ?? textIn(doc?.title, l, { ...o, kind: 'title' }) ?? ''
+  return textIn(doc?.seo?.metaTitle, l, o) ?? [...TITLES, titleFieldOf(ctx, doc)].map((k) => (k ? textIn(doc?.[k], l, { ...o, kind: 'title' }) : null)).find(filled) ?? ''
 }
 
 /** Titles of documents the caller can read: `Map<id, { title, type }>` (labels). */
@@ -110,8 +122,8 @@ export function titles(ctx, ids, lang) {
   const out = new Map()
   const list = [...new Set(ids)].filter(Boolean)
   for (let i = 0; i < list.length; i += 500) {
-    const docs = ctx.content.query('*[_id in $ids]{ _id, _type, _lang, title, name, headline }', { ids: list.slice(i, i + 500) }, 'published') ?? []
-    for (const d of docs) out.set(d._id, { type: d._type, title: pickText(d.title, d._lang ?? lang) ?? pickText(d.name, lang) ?? pickText(d.headline, lang) ?? d._id })
+    const docs = ctx.content.query('*[_id in $ids]', { ids: list.slice(i, i + 500) }, 'published') ?? []
+    for (const d of docs) out.set(d._id, { type: d._type, title: labelOf(ctx, d, lang) })
   }
   return out
 }
@@ -309,7 +321,9 @@ export const corpusCacheStats = () => ({ corpora: corpusCache.size, documents: c
 
 /**
  * The corpus of published, routed documents the caller can read, cached in memory until the next publish (a token in
- * ctx.cache, which a publish drops, names the generation) and per set of visible types.
+ * ctx.cache, which a publish drops, names the generation) and per set of visible types. It is read as a visitor sees the
+ * pages (`visibility: 'public'`): callers with other rights share it, so no private field may weigh in or show as a
+ * shared word.
  */
 export function corpusFor(ctx, map = routeMap(ctx)) {
   const settings = settingsOf(ctx.options)
@@ -325,12 +339,14 @@ export function corpusFor(ctx, map = routeMap(ctx)) {
   const ids = [...byId.keys()].slice(0, MAX_CORPUS)
   const entries = []
   for (let i = 0; i < ids.length; i += 200) {
-    for (const doc of ctx.content.query('*[_id in $ids]', { ids: ids.slice(i, i + 200) }, 'published') ?? []) {
+    for (const doc of ctx.content.query('*[_id in $ids]', { ids: ids.slice(i, i + 200) }, 'published', { visibility: 'public' }) ?? []) {
       const r = byId.get(doc._id)
-      entries.push({ id: doc._id, type: doc._type, lang: doc._lang ?? r.lang ?? null, url: r.url, site: r.site, title: pickText(doc.title, doc._lang ?? r.lang) ?? pickText(doc.name, r.lang) ?? doc._id, doc })
+      entries.push({ id: doc._id, type: doc._type, lang: doc._lang ?? r.lang ?? null, url: r.url, site: r.site, title: labelOf(ctx, doc, r.lang), home: r.home, doc })
     }
   }
-  const corpus = buildCorpus(entries, { locales: ctx.project.locales ?? [], hrefToId: hrefResolver(map, map.sites[0]?.id) })
+  // A path in a page ("/about") is a path of the page's own site.
+  const resolvers = new Map(map.sites.map((s) => [s.id, hrefResolver(map, s.id)]))
+  const corpus = buildCorpus(entries, { locales: ctx.project.locales ?? [], hrefToId: (href, site) => resolvers.get(site)?.(href) ?? null })
   corpus.truncated = byId.size > MAX_CORPUS
   for (const k of corpusCache.keys()) if (k.startsWith(`${ctx.project.id}\u0000${ctx.dataset?.name}\u0000${scope}\u0000`)) corpusCache.delete(k)
   corpusCache.set(key, corpus)

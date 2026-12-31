@@ -7,7 +7,7 @@
 // instance admin pastes a Google service account key in Server admin › Modules & plugins › SEO insights › Configure (an instance-only option) and each
 // project turns it on and names its Search Console property (or lets the plugin match it). Guide: docs/guides/seo-insights.md.
 import { readFileSync } from 'node:fs'
-import { fail } from './lib/errors.js'
+import { fail, notConnected } from './lib/errors.js'
 import { clientFor, dropData, keyOf, resolveProperties, runningSync, siteOrigins, sync, scheduleDailySync, runSyncJob, SYNC_JOB, SYNC_JOB_DEF, MIN_SYNC_GAP_MS } from './lib/sync.js'
 import { documentLinks, documentPerformance, languagesOf, opportunityList, orphanList, pageList, seoTitleIn, siteOverview, status, textIn } from './lib/data.js'
 import { OPPORTUNITY_KINDS } from './lib/insights.js'
@@ -43,14 +43,16 @@ async function testConnection(ctx) {
 
 /** Refresh now: waits up to `waitMs` for the result, else answers that it is running. */
 async function refresh(ctx, { waitMs = 25_000, reason = 'manual' } = {}) {
-  if (!keyOf(ctx.options)) throw fail(409, 'seo_insights_not_connected', 'Google Search Console is not connected for this project', { hint: 'An instance admin pastes a service account key in Server admin › Plugin settings › SEO insights (PUT /v1/instance/plugins/seo-insights/settings/connection, MCP update_plugin_settings { scope: "instance" }; docs/guides/seo-insights.md#connect-google-search-console)' })
+  if (!keyOf(ctx.options)) throw notConnected()
   const last = ctx.store.get('status')
   if (!runningSync(ctx.project.id) && last?.attemptAt && !last.error && Date.now() - Date.parse(last.attemptAt) < MIN_SYNC_GAP_MS) {
     throw fail(429, 'rate_limited', 'The search data was refreshed less than a minute ago', { hint: 'Wait a minute and refresh again', details: { attemptAt: last.attemptAt } })
   }
   const p = sync(ctx, { reason })
   ctx.audit('sync', { reason })
-  const done = await Promise.race([p.then((s) => ({ s }), (e) => ({ e })), new Promise((r) => setTimeout(() => r(null), waitMs))])
+  let timer
+  const done = await Promise.race([p.then((s) => ({ s }), (e) => ({ e })), new Promise((r) => { timer = setTimeout(() => r(null), waitMs) })])
+  clearTimeout(timer)
   if (!done) return { running: true, ...status(ctx) }
   if (done.e) throw done.e
   return { running: false, ...status(ctx) }
@@ -151,7 +153,7 @@ export const mcpTools = () => [
   {
     name: 'seo_insights_test_connection', title: 'Test the Search Console connection', permission: 'admin',
     annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: true },
-    description: 'Admins: sign in with the service account key and list the Search Console properties it can read and the property each site uses, with a named error and the fix when something is missing. The key is the server\'s: an instance admin sets it with update_plugin_settings { "scope": "instance", "plugin": "seo-insights", "section": "connection", "values": { "serviceAccountKey": "<the JSON key>" } } (PUT /v1/instance/plugins/seo-insights/settings/connection).',
+    description: 'Admins: sign in with the service account key and list the Search Console properties it can read and the property each site uses, with a named error and the fix when something is missing. The key is the server\'s and a secret: ask an instance admin to paste it in Server admin › Modules & plugins › SEO insights › Configure (Studio only).',
     inputSchema: { type: 'object', properties: {}, additionalProperties: false },
     run: (_a, ctx) => testConnection(ctx),
   },

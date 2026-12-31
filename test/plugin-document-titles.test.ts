@@ -86,3 +86,14 @@ test('Menus: an item without a label takes the title of its page, whatever field
   const draft = (await call('GET', `/plugins/menus/${pid}/location/header?perspective=drafts`, { token: reader })).json
   assert.deepEqual([draft.items[0].label, draft.issues], ['Beef goulash', []])
 })
+
+test('SEO insights: the lists and the title the checks read', async () => {
+  const rows = (await call('GET', `/plugins/seo-insights/${pid}/orphans`, { token: reader })).json.items
+  const titles = Object.fromEntries(rows.map((r: any) => [r.id, r.title]))
+  // In lists for editors a document is called what the Studio calls it: by the field its type names.
+  assert.deepEqual(titles, { goulash: 'Beef goulash', about: 'About (2026 relaunch)' }, 'award has a mention in goulash')
+  const { seoTitleIn } = await import('../plugins/seo-insights/lib/data.js' as string)
+  const ctx = { project: { defaultLocale: 'en', settings: {} }, schema: { titleField: (t: string) => ({ recipe: 'dish', page: 'internalName' })[t] ?? null } }
+  assert.equal(seoTitleIn(ctx, { _type: 'recipe', dish: { en: 'Beef goulash', de: 'Rindergulasch' } }, 'de'), 'Rindergulasch')
+  assert.equal(seoTitleIn(ctx, { _type: 'page', internalName: 'About (2026 relaunch)', title: 'About our kitchen' }, 'en'), 'About our kitchen', 'the title visitors see')
+})

@@ -91,8 +91,8 @@ export function similarity(a, b) {
 export const sharedWords = (a, b, limit = 4) => [...a.keys()].filter((w) => b.has(w)).sort((x, y) => a.get(y) * b.get(y) - a.get(x) * b.get(x)).slice(0, limit)
 
 /**
- * Build the corpus from documents `[{ id, type, lang, url, doc }]`: per document its counts, vector and outgoing links,
- * plus how many documents link to each one.
+ * Build the corpus from documents `[{ id, type, lang, url, site, home, doc }]`: per document its counts, vector and outgoing
+ * links (`hrefToId(href, site)`), plus how many documents link to each one.
  */
 export function buildCorpus(entries, { locales = [], hrefToId } = {}) {
   const docs = new Map()
@@ -100,7 +100,7 @@ export function buildCorpus(entries, { locales = [], hrefToId } = {}) {
   for (const e of entries) {
     const counts = termCounts(e.doc, { lang: e.lang, locales })
     for (const w of counts.keys()) df.set(w, (df.get(w) ?? 0) + 1)
-    docs.set(e.id, { id: e.id, type: e.type, lang: e.lang, url: e.url, site: e.site, title: e.title, counts, links: outgoingLinks(e.doc, hrefToId) })
+    docs.set(e.id, { id: e.id, type: e.type, lang: e.lang, url: e.url, site: e.site, title: e.title, home: e.home === true, counts, links: outgoingLinks(e.doc, hrefToId && ((href) => hrefToId(href, e.site))) })
   }
   const n = docs.size || 1
   const idf = new Map([...df.entries()].map(([w, d]) => [w, Math.log(1 + n / d)]))
@@ -146,7 +146,7 @@ export function linkSuggestions(corpus, doc, { id, lang, locales = [], hrefToId,
   }
 }
 
-/** Published pages no other page links to (the homepage of each site excepted). */
+/** Published pages no other page links to (the homepages excepted: of each site, in each language). */
 export function orphans(corpus) {
-  return [...corpus.docs.values()].filter((d) => !corpus.inbound.get(d.id) && !/^https?:\/\/[^/]+\/?$/.test(d.url ?? ''))
+  return [...corpus.docs.values()].filter((d) => !corpus.inbound.get(d.id) && !d.home && !/^https?:\/\/[^/]+\/?$/.test(d.url ?? ''))
 }
