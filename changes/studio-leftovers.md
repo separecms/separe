@@ -14,5 +14,5 @@ Summary:
 
 ### Fixed
 - **Account › Profile** opens after a sign-in with an organization's provider. It kept loading.
-- **Usage page:** a file that only the history of a form submission holds counts under forms, not private documents. The total is the same.
+- **Usage page:** a file that only the history of a form submission holds counts under forms, not private documents. The total is the same. **Used in** also names an earlier version of a document only when the document itself does not use the file.
 - **Titles of types without a `title` field** (for example `headline`): the assistant's proposal of a new document, points that AI places on an image, the documents that use a term, and the front page picker in Languages & URLs show them.

@@ -145,6 +145,7 @@ function toFile(app: App, ctx: Ctx, id: string, info: Info): SourceFile {
     if (h.kind === 'trash') continue // listed above as a use in the Trash
     const withDoc = !!h.documentId && !!h.documentType && readableUse(app, ctx, { doc: null, type: h.documentType, id: h.documentId })
     if (h.documentId && !withDoc) continue
+    if (h.place === 'revision' && uses.some((u) => u.id === h.documentId)) continue // the document itself is listed: its own earlier versions say nothing more
     usedIn.push({
       kind: h.place === 'release' && h.kind === 'waiting' ? 'release' : h.kind === 'history' ? 'history' : 'other',
       id: withDoc ? `${h.place}:${h.documentId}` : h.place, label: h.label,
