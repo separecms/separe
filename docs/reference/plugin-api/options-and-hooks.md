@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-23
+updated: 2026-12-31
 ---
 
 # Plugin API: options, hooks and schema

@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-25
+updated: 2026-12-31
 ---
 
 # Plugin API: the plugin context, jobs and widgets
