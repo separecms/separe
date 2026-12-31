@@ -8,6 +8,7 @@
 //   ollama, ollama-cloud  GET /api/tags, POST /api/show per model  ids, tools, images, context (src/ai/ollama.ts)
 import { createHash } from 'node:crypto'
 import { SepareError } from '../lib/errors.ts'
+import { headerCredentials, hideCredentials } from '../lib/redact.ts'
 import { describeOllamaModels, isOllamaKind, ollamaCloudAccount, OLLAMA_UNREACHABLE } from './ollama.ts'
 
 type FetchLike = (input: string | URL, init?: RequestInit) => Promise<Response>
@@ -41,19 +42,20 @@ const cache = new Map<string, { at: number; list: ModelList }>()
 const fail = (status: number, message: string, response: unknown, hint: string) =>
   new SepareError(422, 'llm_models_unavailable', message, { details: { status, response }, hint })
 
-/** A GET, or a POST of `body`, read as JSON (null when it is none). */
+/** A GET, or a POST of `body`, read as JSON (null when it is none). An error never repeats the key or a header value. */
 export async function getJson(f: FetchLike, url: string, headers: Record<string, string>, timeoutMs: number, body?: unknown, unreachableHint?: string | null): Promise<{ status: number; json: any; text: string }> {
   let res: Response
   try { res = await f(url, { headers, signal: AbortSignal.timeout(timeoutMs), ...(body !== undefined ? { method: 'POST', body: JSON.stringify(body) } : {}) }) } catch (e) {
     if (e instanceof SepareError) throw e // a refused address; a socket error has a code too (ECONNREFUSED), and no message when both ::1 and 127.0.0.1 refuse
     const x = e as { message?: string; code?: string; cause?: { code?: string } }
-    throw fail(0, `${new URL(url).host} is not reachable: ${x.message || x.code || x.cause?.code || 'no answer'}`, null, unreachableHint ?? 'Check the base URL and that this server can reach it')
+    throw fail(0, `${new URL(url).host} is not reachable: ${hideCredentials(x.message || x.code || x.cause?.code || 'no answer', headerCredentials(headers))}`, null, unreachableHint ?? 'Check the base URL and that this server can reach it')
   }
   let text: string
   try { text = await res.text() } catch (e) {
     // The answer started but stopped (a timeout or a dropped connection while the body was read): the same error as no answer.
     throw fail(0, `${new URL(url).host} did not finish its answer: ${(e as Error).message}`, null, 'Try again in a minute; if it keeps failing, check the base URL and that this server can reach it')
   }
+  if (!res.ok) text = hideCredentials(text, headerCredentials(headers)) // some servers repeat the key they refuse
   let json: any = null
   try { json = JSON.parse(text) } catch { /* not JSON */ }
   return { status: res.status, json, text }

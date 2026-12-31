@@ -3,6 +3,7 @@
 // validates the result with the schema engine before anything is written.
 import { SepareError } from '../lib/errors.ts'
 import { fetchWithRetry, retryAfterMs } from '../lib/http-retry.ts'
+import { headerCredentials, hideCredentials } from '../lib/redact.ts'
 import { PROVIDER_ERROR_CODES, ProviderError, aiPlace, noteAttempts, providerAnswerError, providerConnectionError, type Attempt } from './provider-errors.ts'
 
 export interface LlmImage { mediaType: string; data: string }
@@ -755,6 +756,7 @@ async function* chainChat(entries: ChainEntry[], req: ChatRequest, organizationI
 
 /** POST with timeout and retries on 408/409/429/5xx and network errors (honours retry-after, capped at 20 s). */
 async function send(f: FetchLike, url: string, init: RequestInit, o: { timeoutMs?: number; maxRetries?: number }): Promise<Response> {
+  const hide = (s: string) => hideCredentials(s, headerCredentials(init.headers as Record<string, string>))
   let res: Response
   try {
     res = await fetchWithRetry(f, url, init, {
@@ -764,10 +766,10 @@ async function send(f: FetchLike, url: string, init: RequestInit, o: { timeoutMs
     })
   } catch (e) {
     if (init.signal?.aborted) throw new SepareError(499, 'client_closed', 'The request was cancelled')
-    throw providerConnectionError(e)
+    throw providerConnectionError(e, hide)
   }
   if (res.ok) return res
-  const text = await res.text().catch(() => '')
+  const text = hide(await res.text().catch(() => ''))
   let body: unknown = text
   try { body = JSON.parse(text) } catch { /* a proxy's page or plain text: only its status counts */ body = /^\s*</.test(text) ? null : text }
   throw providerAnswerError(res.status, body)

@@ -24,7 +24,7 @@ import { organizationBudgetState, overOrganizationBudget } from '../../ai/budget
 import type { Env, Http, Helpers } from './shared.ts'
 
 export function registerInstanceAi(http: Http, app: App, h: Helpers) {
-  const json = async (c: Context<Env>): Promise<Record<string, unknown>> => { const b = await h.body(c).catch(() => ({})); return isObj(b) ? b : {} }
+  const json = async (c: Context<Env>): Promise<Record<string, unknown>> => { const b = await h.body(c); return isObj(b) ? b : {} } // a body that cannot be read is an error, not an empty change
   const flag = (v: unknown, name: string): boolean => {
     if (v === undefined || v === null) return false
     if (typeof v !== 'boolean') throw new SepareError(400, 'bad_request', `${name} must be true or false`)

@@ -218,7 +218,7 @@ Agents read these routes and test models (`POST /v1/instance/ai/test`, `POST /v1
     - `effort` is for Anthropic.
     - `headers: [name]` is for `openai-compatible`. Not `Host`, `Content-Length`, `Content-Type`, `Connection` and the like.
   - `models` replaces the list, at most 10, the main model first. Each is `{ provider: <id>, model, vision: true | false | null, priceInput, priceOutput }`. An empty `model` means Anthropic's default. Prices are USD per million tokens.
-  - `secrets` is `{ <id>: { apiKey, headers: { <name>: <value> } } }`. `null` removes a secret. Left out, the saved value is kept while the provider's kind and base URL stay the same. Otherwise it is removed.
+  - `secrets` is `{ <id>: { apiKey, headers: { <name>: <value> } } }`. `null` removes a secret. Left out, the saved value is kept while the provider's kind and base URL stay the same. Otherwise it is removed. A value with a line break or an environment reference (`env:NAME`) is `422 invalid_llm_settings`: paste the value itself.
   - `purposes` is `{ assistant?, translation? }`. A list (at most 10 entries of `models`) replaces that purpose's chain. `null` clears it, back to the default chain. A purpose left out keeps its chain. Each entry names an existing provider.
 
   `{ "providers": [] }` removes every provider and model. Any other key, such as a top-level `provider`, `model` or `apiKey`, is `422 invalid_llm_settings`, with the shape in the hint.

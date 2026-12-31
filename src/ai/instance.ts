@@ -574,7 +574,10 @@ function price(field: string, v: unknown): number | null {
 }
 function keyValue(field: string, v: unknown): string | null {
   if (v === null || v === '') return null
-  if (typeof v !== 'string' || /[\r\n]/.test(v) || v.length > 8192) throw invalid(field, 'must be one line of at most 8192 characters')
+  if (typeof v !== 'string' || /[\r\n\0]/.test(v) || v.length > 8192) throw invalid(field, 'must be one line of at most 8192 characters')
+  // As for email credentials (src/email/provider-settings.ts): an organization's administrators are not the server's
+  // operator, and a variable they name would go out as a key to an endpoint of their choice. The server has none either.
+  if (/^\s*env:/.test(v)) throw invalid(field, 'environment references (env:NAME) are not accepted for AI keys and header values', 'Paste the value itself: it is stored encrypted with SEPARE_SECRET_KEY and never shown again')
   return v.trim()
 }
 
