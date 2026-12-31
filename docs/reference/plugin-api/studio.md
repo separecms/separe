@@ -681,6 +681,8 @@ documentViews: [{
 
 **Dashboard figures**: `StatTile`, `StatGrid`, `ChangeBadge`, `Sparkline` and `BarList`, the figures of the built-in dashboard widgets ([dashboard widgets](#dashboard-widgets-in-the-studio)).
 
+**Title**: `titleFieldOf(type)` is the field that names a type's documents, the way the server's [`ctx.schema.titleField`](context.md#ctxschema) does. Show it instead of guessing `title` or `name`.
+
 **Authorship**: `authorsOf(doc, type, { fallback? })` and `authorshipField(type, fallback?)` read who wrote a document the way the server's `ctx.schema.authorsOf` and `ctx.schema.authorship` do ([byline](../schema/field-types.md#byline)). Run them on the live document from `useDocument()`, so a check in the editor agrees with the server's:
 
 ```js

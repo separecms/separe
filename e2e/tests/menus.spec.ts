@@ -79,7 +79,7 @@ test('menus: items that link to a deleted page or a draft-only page are marked',
   try {
     await openDoc(page, 'menu', menu)
     const tree = page.getByTestId('menu-tree')
-    await expect(tree.getByRole('treeitem', { name: 'Gone' }).getByTestId('menu-item-broken')).toHaveText('Page deleted')
+    await expect(tree.getByRole('treeitem', { name: 'Gone' }).getByTestId('menu-item-broken')).toHaveText('Page not found')
     await expect(tree.getByRole('treeitem', { name: 'Draft only' }).getByTestId('menu-item-broken')).toHaveText('Not published')
     await expect(tree.getByRole('treeitem', { name: 'About' }).getByTestId('menu-item-broken')).toHaveCount(0)
   } finally {

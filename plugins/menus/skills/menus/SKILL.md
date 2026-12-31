@@ -58,7 +58,7 @@ Menus are documents: use the core tools.
 
 Each entry of `issues` has the item's `key`, its `path` in the menu document and a `problem`:
 
-- `target_missing`: the page was deleted. Point the item at another page, or remove it.
+- `target_missing`: the page was deleted, or you may not read it (a restricted document: ask before you change the item). Point the item at another page, or remove it.
 - `target_unpublished`: the page is a draft only. Publish the page, or leave the item: it comes back when the page is published.
 - `no_url`: the page has no URL on this site in this language. Check `_sites` of the page and its permalink.
 - `no_label`: the item has neither a label nor a page to take one from. Give it a label.

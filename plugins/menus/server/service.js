@@ -41,7 +41,7 @@ function claimants(ctx, location, site, perspective) {
 
 /** The projection of an item, `levels` deep: the label, the resolved URL and what the link points at. */
 function itemProjection(levels) {
-  const target = '"target": link.reference->{_id, _type, "title": coalesce(separe::locale(title, $lang), separe::locale(name, $lang), title, name)}'
+  const target = '"target": link.reference->{_id, _type, "title": coalesce(separe::locale(title, $lang), separe::locale(name, $lang), separe::locale(headline, $lang), separe::locale(heading, $lang), title, name)}'
   const one = `_key, "label": separe::locale(label, $lang), "kind": link.kind, "href": separe::href(link, $lang, $site), "newTab": link.newTab == true, "ref": link.reference._ref, ${target}`
   return levels <= 1 ? `{${one}}` : `{${one}, "children": children[]${itemProjection(levels - 1)}}`
 }
@@ -49,19 +49,30 @@ function itemProjection(levels) {
 const pathOf = (parent, i) => `${parent}[${i}]`
 
 /**
+ * The title of a linked page that has none of the usual title fields: the field its type names documents by
+ * (ctx.schema.titleField).
+ */
+function typeTitle(ctx, target, lang, perspective) {
+  const field = ctx.schema?.titleField?.(target._type)
+  if (!field) return ''
+  const t = ctx.content.query(`*[_id == $id][0]{"t": separe::locale(${field}, $lang)}`, { id: target._id, lang }, perspective)?.t
+  return typeof t === 'string' ? t : ''
+}
+
+/**
  * The resolved items: each `{ key, label, href, kind, newTab, external, id?, type?, children }`. Items whose link no longer
  * leads anywhere on this site and language are left out and listed in `issues` (`target_missing`: the page is
- * deleted; `target_unpublished`: it exists as a draft only; `no_url`: it has no URL on this site in this language). An
+ * deleted, or the caller may not read it; `target_unpublished`: it exists as a draft only; `no_url`: it has no URL on this site in this language). An
  * item left out keeps its sub-items: they move up to its place, unless it has a label of its own and stays as a
  * heading without a link.
  */
-function build(ctx, items, issues, parent, lang) {
+function build(ctx, items, issues, parent, lang, perspective) {
   const out = []
   ;(items ?? []).forEach((it, i) => {
     const path = pathOf(parent, i)
-    const children = build(ctx, it.children, issues, `${path}.children`, lang)
+    const children = build(ctx, it.children, issues, `${path}.children`, lang, perspective)
     const own = typeof it.label === 'string' && it.label.trim() ? it.label : ''
-    const label = own || (typeof it.target?.title === 'string' ? it.target.title : '')
+    const label = own || (typeof it.target?.title === 'string' && it.target.title.trim() ? it.target.title : it.target ? typeTitle(ctx, it.target, lang, perspective) : '')
     const href = typeof it.href === 'string' && it.href ? it.href : null // null: a heading without a link
     let problem = null
     if (it.kind === 'internal') {
@@ -86,7 +97,7 @@ function build(ctx, items, issues, parent, lang) {
 /** The item as people know it: its label, else the id of the page it links to. */
 const named = (it) => (typeof it.label === 'string' && it.label.trim() ? `"${it.label}"` : it.ref ? `The item for ${it.ref}` : 'An item')
 const MESSAGES = {
-  target_missing: (it) => `${named(it)} links to a page that was deleted (${it.ref}): the item is left out`,
+  target_missing: (it) => `${named(it)} links to a page that was deleted or that you may not open (${it.ref}): the item is left out`,
   target_unpublished: (it) => `${named(it)} links to a page that is not published (${it.ref}): the item is left out until it is`,
   no_url: (it, lang) => (it.kind === 'internal' ? `${named(it)} links to a page without a URL on this site in ${lang} (${it.ref}): the item is left out` : `${named(it)} has a link without a URL: the item is left out`),
   no_label: () => 'An item has no label and no page to take one from: it is left out',
@@ -114,7 +125,7 @@ export function resolveLocation(ctx, { location, site, lang, perspective = 'publ
   if (!menu) return { ...base, menu: null, items: [], ...(insider ? { issues: [], others: [] } : {}) }
   const doc = ctx.content.query(`*[_id == $id][0]{_id, title, _updatedAt, "items": items[]${itemProjection(maxDepthOf(ctx.options))}}`, { id: menu._id, lang: language, site: s }, perspective)
   const issues = []
-  const items = build(ctx, doc?.items, issues, 'items', language)
+  const items = build(ctx, doc?.items, issues, 'items', language, perspective)
   return {
     ...base, menu: { id: String(menu._id).replace(/^drafts\./, ''), title: doc?.title ?? menu.title ?? null, updatedAt: doc?._updatedAt ?? null }, items,
     ...(insider ? { issues, others: others.map((m) => ({ id: String(m._id).replace(/^drafts\./, ''), title: m.title ?? null })) } : {}),

@@ -78,3 +78,11 @@ test('SEO: the page title comes from the type\'s title field when the page has n
   assert.match(md, /See \[We won an award\]\(https:\/\/kitchen\.test\/news\/award\)/, md)
   for (const t of ['[Beef goulash]', '[About our kitchen]', '[We won an award]']) assert.ok(llms.includes(t), llms)
 })
+
+test('Menus: an item without a label takes the title of its page, whatever field holds it', async () => {
+  const labels = async (q = '') => (await call('GET', `/plugins/menus/${pid}/location/header${q}`, { token: null })).json.items.map((i: any) => i.label)
+  assert.deepEqual(await labels(), ['Beef goulash', 'About our kitchen', 'We won an award'])
+  assert.deepEqual((await labels('?lang=de'))[0], 'Rindergulasch')
+  const draft = (await call('GET', `/plugins/menus/${pid}/location/header?perspective=drafts`, { token: reader })).json
+  assert.deepEqual([draft.items[0].label, draft.issues], ['Beef goulash', []])
+})

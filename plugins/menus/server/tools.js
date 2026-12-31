@@ -10,10 +10,10 @@ export function mcpTools() {
     {
       name: 'menus_location',
       title: 'Read a menu location',
-      description: 'The menu a location (header, footer, …) shows on a site, as the website gets it: nested `items` with `label`, `href` resolved for the language and site, `newTab`, `external` and the linked document `id`. `issues` lists the items left out (`target_missing`: the page was deleted; `target_unpublished`: a draft only; `no_url`: no URL on this site in this language; `no_label`) with their `path` in the menu document, so you can fix them with edit_document. `others`: menus that claim the same location on the same footing. `draft: true` reads the drafts. Unknown locations answer menus_unknown_location with the declared ones; menus_overview lists them.',
+      description: 'The menu a location (header, footer, …) shows on a site, as the website gets it: nested `items` with `label`, `href` resolved for the language and site, `newTab`, `external` and the linked document `id`. `issues` lists the items left out (`target_missing`: the page was deleted, or you may not read it, so ask before you remove the item; `target_unpublished`: a draft only; `no_url`: no URL on this site in this language; `no_label`) with their `path` in the menu document, so you can fix them with edit_document. `others`: menus that claim the same location on the same footing. `draft: true` reads the drafts. Unknown locations answer menus_unknown_location with the declared ones; menus_overview lists them.',
       inputSchema: props({
         location: S('The location name, such as header or footer'),
-        site: S('Site id (Settings › Websites); required when the project has more than one site'),
+        site: S('Site id (Settings › Websites); default: the first site'),
         lang: S('Language of the labels and URLs; default: the site\'s default language'),
         draft: { type: 'boolean', description: 'Read the drafts instead of the published menus' },
       }, ['location']),

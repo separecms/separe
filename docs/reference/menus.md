@@ -90,7 +90,7 @@ The route and the tool read published menus. With `perspective=drafts` (`draft: 
 }
 ```
 
-- **`label`**: the item's label in `lang` (with the project's language fallbacks), else the linked document's `title` (or `name`).
+- **`label`**: the item's label in `lang` (with the project's language fallbacks), else the linked document's title: its `title`, `name`, `headline` or `heading`, else the field its type names documents by (`preview.select.title`).
 - **`href`**: the link resolved like `separe::href(link, $lang, $site)`: a page's path in the language on the site, `mailto:` and `tel:` URLs, `#anchor`, a file's URL. `null` for a heading.
 - **`external`**: an absolute `http(s)` URL of an external link.
 - **`id`**, **`type`**: the linked document of an internal link.
@@ -98,7 +98,7 @@ The route and the tool read published menus. With `perspective=drafts` (`draft: 
 
 Items the website leaves out:
 
-- **`target_missing`**: the linked page was deleted.
+- **`target_missing`**: the linked page was deleted, or you may not read it (a restricted document).
 - **`target_unpublished`**: the linked page exists only as a draft.
 - **`no_url`**: the link has no URL on this site in this language.
 - **`no_label`**: no label and no page to take a title from.
@@ -144,7 +144,7 @@ Menus are documents: create, change and publish them with the core document tool
 
 ## Studio
 
-- **Menu editor:** the **Items** field is a tree ([Arrange the items](../guides/menus.md#arrange-the-items)) with an item editor below it, and rows marked **Page deleted** or **Not published**. The **Locations** field lists the declared locations of the menu's sites and says when another menu shows instead.
+- **Menu editor:** the **Items** field is a tree ([Arrange the items](../guides/menus.md#arrange-the-items)) with an item editor below it, and rows marked **Page not found** or **Not published**. The **Locations** field lists the declared locations of the menu's sites and says when another menu shows instead.
 - **In a menu:** a badge in the editor header of documents with a URL that a menu links to.
 - **Menus page:** **Content › Menus** in the sidebar: every site's locations, the menu each shows, a draft assignment, competing menus and the items that need attention.
 

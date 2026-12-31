@@ -49,6 +49,15 @@ test('lib: locations per site, and which menu wins a location', () => {
   assert.equal(lib.labelText({ en: 'Hi', de: '' }, 'de'), 'Hi')
 })
 
+test('next: the current page: the item itself or one below it, never a link to a place on the page', async () => {
+  const { isActive } = await import('../plugins/menus/next.js' as string)
+  const item = { href: '/about', children: [{ href: '/about/team' }] }
+  assert.deepEqual([isActive(item, '/about/'), isActive(item, '/about/team'), isActive(item, '/')], [true, true, false])
+  assert.equal(isActive({ href: '/' }, '/'), true)
+  assert.equal(isActive({ href: '#contact' }, '/'), false)
+  assert.equal(isActive({ href: 'https://other.test/about', external: true }, '/about'), false)
+})
+
 // ---------------------------------------------------------------- server
 
 delete process.env.SEPARE_CONFIG
