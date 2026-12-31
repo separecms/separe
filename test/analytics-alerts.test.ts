@@ -28,7 +28,9 @@ function servers(place: 'sqlite' | 'postgres') {
   const config = () => loadConfig({ dataDir: dir, publicUrl: 'http://cms.test',
     ...(place === 'postgres' ? { databaseUrl: PG_URL!, databaseSchema: schema, analyticsDatabaseUrl: 'main', analyticsDatabaseSchema: `${schema}_a` } : {}) })
   const apps = [new App(config()), new App(config())]
-  const mail = apps.map((a) => (a.identity.mailer.configured = new MemoryTransport()))
+  // One mailbox for both: either server may be the one that sends, and the order of the emails counts.
+  const mail = new MemoryTransport()
+  for (const a of apps) a.identity.mailer.configured = mail
   const [one] = apps
   const project = one.admin.createProject({ name: 'Shop', datasets: [{ name: 'production', visibility: 'public' }] })
   const hook = one.admin.createHook({ projectId: project.id, datasetId: one.admin.datasets(project.id)[0].id, name: 'Pager', url: 'https://hooks.example.com/separe', events: ['published'], filter: null, projection: null, headers: {} }).id
@@ -61,7 +63,7 @@ function servers(place: 'sqlite' | 'postgres') {
       })
       try { return (await Promise.all(both.map((c) => c.alerts.evaluate(now)))).map((e) => e.map((x) => x.kind)) } finally { for (const f of undo) f() }
     },
-    sent: () => ({ mail: mail.flatMap((m) => m.sent.map((x) => x.subject.split(':')[0])), hooks: one.admin.deliveries(hook).map((d) => d.operation).reverse() }),
+    sent: () => ({ mail: mail.sent.map((x) => x.subject.split(':')[0]), hooks: one.admin.deliveries(hook).map((d) => d.operation).reverse() }),
     history: async () => (await both[1].alerts.events(project.id)).map((e) => [e.kind, e.notified]).reverse(),
   }
 }
