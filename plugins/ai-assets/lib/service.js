@@ -10,6 +10,8 @@ import { editInput, previewDataUrl, probe } from './image.js'
 const MB = 1024 * 1024
 const CANDIDATE_TTL_MS = 30 * 60_000
 const MAX_CANDIDATE_SETS = 64
+/** The images all candidate sets may hold together: they wait in the server's memory, and one result can be 20 MB. */
+const MAX_CANDIDATE_BYTES = 256 * MB
 const MAX_PROMPT = 4000
 const EDIT_OPS = ['variation', 'remove-background', 'extend']
 
@@ -182,13 +184,40 @@ const candidates = new Map()
 function sweep() {
   const now = Date.now()
   for (const [id, c] of candidates) if (now - c.at > CANDIDATE_TTL_MS) candidates.delete(id)
-  while (candidates.size > MAX_CANDIDATE_SETS) candidates.delete(candidates.keys().next().value)
+  let bytes = 0
+  for (const c of candidates.values()) bytes += c.bytes
+  // The oldest sets go first; the newest always stays.
+  while (candidates.size > 1 && (candidates.size > MAX_CANDIDATE_SETS || bytes > MAX_CANDIDATE_BYTES)) {
+    const [id, c] = candidates.entries().next().value
+    candidates.delete(id)
+    bytes -= c.bytes
+  }
+}
+
+/** Keep images as candidates of the caller for 30 minutes. */
+function keep(pctx, core, id, images, meta, sourcePrefix, saved = new Map()) {
+  candidates.set(id, { at: Date.now(), projectId: pctx.project.id, dataset: pctx.dataset.name, actor: actorKey(core), images, bytes: images.reduce((n, i) => n + i.bytes.byteLength, 0), meta, sourcePrefix, saved })
+  sweep()
+  return new Date(Date.now() + CANDIDATE_TTL_MS).toISOString()
+}
+
+/**
+ * The provider was paid but the media library did not take the result: the save's own error, with the generation that keeps
+ * it for 30 minutes and how to save it.
+ */
+export function notSaved(e, what, { generationId, expiresAt, how, details = {} }) {
+  return fail(e?.status ?? 500, e?.code ?? 'ai_assets_save_failed', `${what}: ${e?.message ?? e}`, {
+    details: { ...(e?.details && typeof e.details === 'object' ? e.details : {}), ...details, generationId, expiresAt },
+    hint: `${e?.hint ? `${e.hint}. ` : ''}The result is kept for 30 minutes: ${how}`,
+  })
 }
 
 /** Check, call the provider, account and audit. Returns the images with their metadata (nothing saved yet). */
 async function runProvider(pctx, kind, n, call, auditBase) {
   const core = coreOf(pctx)
   if (!canWriteAssets(core)) throw fail(403, 'forbidden', 'Missing permission: assets:write', { details: { required: 'assets:write' } })
+  const budget = pctx.llm?.budgetRefusal
+  if (budget) throw fail(402, budget.code, budget.message, { hint: budget.hint ?? undefined })
   const release = reserve(pctx, n)
   let result
   try {
@@ -274,6 +303,8 @@ export async function generate(pctx, input = {}) {
     if (!canWriteAssets(core)) throw fail(403, 'forbidden', 'Missing permission: assets:write', { details: { required: 'assets:write' } })
     const u = usageToday(pctx)
     const fits = !u.limit || u.remaining >= req.n
+    const budget = pctx.llm?.budgetRefusal
+    if (budget) return { dryRun: true, ...base, usage: u, wouldExceedDailyLimit: !fits, wouldExceedBudget: true, message: budget.message }
     return { dryRun: true, ...base, usage: u, wouldExceedDailyLimit: !fits, message: fits ? `Would generate ${req.n} image(s) with ${p.title}${base.estimatedCostUsd !== null ? ` for about $${base.estimatedCostUsd}` : ''}` : 'This would exceed the daily limit' }
   }
   const env = providerEnv(p, o, { maxBytes: settings(o).maxBytes, fetch: pctx.fetch })
@@ -288,14 +319,18 @@ async function deliver(pctx, core, images, meta, save, out, sourcePrefix) {
   const id = randomUUID()
   if (save) {
     const assets = []
-    for (const img of images) assets.push(await saveImage(pctx, core, img, { ...meta, sourceId: `${sourcePrefix}:${id}` }))
+    for (const img of images) {
+      try { assets.push(await saveImage(pctx, core, img, { ...meta, sourceId: `${sourcePrefix}:${id}` })) } catch (e) {
+        const expiresAt = keep(pctx, core, id, images, meta, sourcePrefix, new Map(assets.map((a, i) => [i, a])))
+        throw notSaved(e, `${assets.length} of ${images.length} image(s) saved`, { generationId: id, expiresAt, how: `save index ${assets.length}${assets.length < images.length - 1 ? ' and the ones after it' : ''} with POST /plugins/ai-assets/<project>/save { generationId, index }`, details: { saved: assets.map((a) => a.asset._id), images: images.length } })
+      }
+    }
     return { ...out, saved: true, assets }
   }
-  sweep()
-  candidates.set(id, { at: Date.now(), projectId: pctx.project.id, dataset: pctx.dataset.name, actor: actorKey(core), images, meta, sourcePrefix, saved: new Map() })
+  const expiresAt = keep(pctx, core, id, images, meta, sourcePrefix)
   const list = []
   for (let i = 0; i < images.length; i++) list.push({ index: i, width: images[i].width, height: images[i].height, mimeType: images[i].mimeType, preview: await previewDataUrl(Buffer.from(images[i].bytes)) })
-  return { ...out, saved: false, generationId: id, expiresAt: new Date(Date.now() + CANDIDATE_TTL_MS).toISOString(), candidates: list }
+  return { ...out, saved: false, generationId: id, expiresAt, candidates: list }
 }
 
 /** Save one candidate of a generation to the media library. Only the person (or token) who generated it can. */
@@ -369,7 +404,7 @@ export async function edit(pctx, input = {}) {
   if (!canWriteAssets(core)) throw fail(403, 'forbidden', 'Missing permission: assets:write', { details: { required: 'assets:write' } })
   // asVersion (TES-547): what the save would touch, checked before the provider is paid (documents, publish, current file).
   const version = input.asVersion === true ? await core.assets.replace(asset._id, null, { scope: input.scope === 'drafts' ? 'drafts' : 'all', dryRun: true }) : null
-  if (input.dryRun) return { dryRun: true, ...base, usage: usageToday(pctx), ...(version ? { asVersion: true, version } : {}) }
+  if (input.dryRun) return { dryRun: true, ...base, usage: usageToday(pctx), ...(pctx.llm?.budgetRefusal ? { wouldExceedBudget: true, message: pctx.llm.budgetRefusal.message } : {}), ...(version ? { asVersion: true, version } : {}) }
   if (version && !version.allowed) throw fail(403, 'forbidden', `Saving it as a new version needs ${version.required}`, { details: { required: version.required, documents: version.denied }, hint: version.hint })
   const image = await editInput(await assetFile(core, asset))
   const env = providerEnv(p, o, { maxBytes: settings(o).maxBytes, fetch: pctx.fetch })

@@ -167,6 +167,8 @@ if (ctx.llm.available) {
   ```js
   ctx.llm.record({ kind: 'image', provider: 'openai', model: 'gpt-image-1', count: 2, costUsd: 0.08 })
   ```
+
+  Ask **`budgetRefusal`** before such a call: `{ code: 'ai_budget_exceeded', message, hint }` once the project's AI budget is used up, else `null`. It also answers on a server without an LLM.
 - **AI governance**: the project's [AI governance](../../guides/ai/projects.md#projects) applies.
   - The caller needs `ai:use` in the project, and the project needs AI on. Instance admins are excepted.
   - The project's own models and budget (per day, week or month) apply.

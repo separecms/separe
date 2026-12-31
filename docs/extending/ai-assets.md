@@ -89,7 +89,7 @@ The image provider and its key belong to the server: every project generates wit
 2. On **Provider**, choose the **Image provider** and paste its key in that provider's section.
 3. Save, then press **Check the provider**.
 
-The key is sealed and never shown again. Over the API, as an instance admin, the same Provider page (MCP `update_plugin_settings` with `scope: "instance"` and `section: "provider"`):
+The key is sealed and never shown again. Over the API, as an instance admin, the same Provider page (an agent cannot set a key: secrets of plugins are [Studio only](../reference/permissions.md#agent-boundaries)):
 
 ```bash
 curl -X PUT "$SEPARE/v1/instance/plugins/ai-assets/settings/provider" \
@@ -251,7 +251,8 @@ Only the picked image is saved to the media library and set in the field. **Gene
 
 ### What happens to candidates
 
-- Unsaved candidates stay on the server for 30 minutes. Only the person who generated them can save them.
+- Unsaved candidates stay on the server for 30 minutes. Only the person who generated them can save them. On a busy server the oldest ones go earlier (more than 64 sets, or 256 MB of images).
+- When the media library does not take an image that was made (the storage is full), the error names a `generationId` that keeps the images for 30 minutes.
 - Every candidate counts toward the daily limit, saved or not, because the provider charges for it.
 - The prompt and the model are kept on the asset (`source.prompt`, `source.model`) and shown on its **AI** tab.
 
@@ -393,7 +394,7 @@ The audit log gets one entry per call: `plugin.ai-assets.generate`, `plugin.ai-a
 
 ### Usage
 
-Every image the provider makes is a row of the project's [AI log](../guides/ai/projects.md#the-ai-log), as `plugin:ai-assets` with its model and cost (`ctx.llm.record`). So **Settings › AI › Usage** is the one place for AI usage and cost (MCP `get_ai_usage`), and the project's AI budget counts the images too. The plugin keeps its own per-day counts only for the daily limit; `ai_assets_status` shows today's.
+Every image the provider makes is a row of the project's [AI log](../guides/ai/projects.md#the-ai-log), as `plugin:ai-assets` with its model and cost (`ctx.llm.record`). So **Settings › AI › Usage** is the one place for AI usage and cost (MCP `get_ai_usage`), and the project's AI budget counts the images too. Once the budget is used up, generating and editing answer `402 ai_budget_exceeded` before the provider is called. The plugin keeps its own per-day counts only for the daily limit; `ai_assets_status` shows today's.
 
 ## Security and privacy
 
@@ -432,6 +433,7 @@ Every image the provider makes is a row of the project's [AI log](../guides/ai/p
 - **`ai_assets_provider_unreachable`, `ai_assets_provider_timeout`** (status: 502, 504): Network failure or no answer in time (120 s, Replicate up to 3 min)
 - **`ai_assets_provider_error`** (status: 502): Any other provider failure
 - **`ai_assets_bad_response`** (status: 502): Not JSON, no image, not PNG/JPEG/WebP, mismatched content type
+- **`ai_budget_exceeded`** (status: 402): The project's AI budget is used up ([Budgets](../guides/ai/projects.md#budgets))
 - **`ai_disabled`, `ai_forbidden`** (status: 403): An edit while the project's AI is off, or without `ai:use` ([AI governance](../guides/ai/projects.md#projects))
 - **`ai_assets_result_too_large`** (status: 413): A result over `maxDownloadMb`
 - **`ai_assets_untrusted_url`** (status: 400): A provider URL outside the adapter's hosts, not https, or with credentials

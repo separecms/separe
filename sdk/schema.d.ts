@@ -649,6 +649,8 @@ export interface PluginLlmApi {
   readonly provider: string | null
   /** TES-549: why this caller may not use AI now (ai_forbidden, ai_disabled, ai_budget_exceeded, llm_not_configured, module_disabled), or null. */
   readonly refusal: { code: string | null; message: string | null; hint: string | null } | null
+  /** Why the project's AI budget allows no more spending now (`ai_budget_exceeded`), or null. Ask before you call an AI service of your own that you report with `record()`. */
+  readonly budgetRefusal: { code: string; message: string; hint: string | null } | null
   /** Text (no jsonSchema) or structured output. Throws 409 llm_not_configured, 403 ai_disabled, 403 ai_forbidden or 402 ai_budget_exceeded. */
   complete(req: PluginLlmRequest): Promise<PluginLlmResult>
   /** Like complete(), but images are required. */

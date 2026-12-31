@@ -46,7 +46,8 @@ import { purger } from '../cache/index.ts'
 import { pluginCustomTag } from '../cache/tags.ts'
 import type { PluginCache, CacheSetOptions } from './cache.ts'
 import type { PluginDataStore } from './store.ts'
-import { aiProvider, aiStatus } from '../ai/access.ts' // 0.37 (TES-372)
+import { aiProvider, aiStatus, projectAiSettings } from '../ai/access.ts' // 0.37 (TES-372)
+import { overBudget } from '../ai/budget.ts'
 import { recordAiUsage } from '../ai/log.ts' // TES-517 (C5): ctx.llm.record
 import { compile, singleShot } from '../ai/compiler.ts' // TES-551: the plugin surface
 
@@ -295,6 +296,15 @@ export function buildApis(host: ApiHost, lp: ApiPlugin, project: Project, ds: Da
       return st.canUse ? null : { code: st.reason, message: st.message, hint: st.hint }
     },
     get provider() { return access ? aiStatus(app, access, 'plugin').provider : null },
+    /**
+     * Why the project's AI budget allows no more spending now ({ code: 'ai_budget_exceeded', message, hint }), or null. For a
+     * plugin that calls an AI service of its own (reported with record()): asked before the call, also on a server without
+     * an LLM and for a caller without ai:use.
+     */
+    get budgetRefusal() {
+      const err = overBudget(app, pid, projectAiSettings(app, pid).budget, null)
+      return err ? { code: err.code, message: err.message, hint: err.hint ?? null } : null
+    },
     complete: (req: Parameters<typeof complete>[0]) => complete(req, req?.images?.length ? 'vision' : 'text'),
     vision: (req: Parameters<typeof complete>[0]) => complete(req, 'vision'),
     /**
