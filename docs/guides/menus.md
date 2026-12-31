@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-24
+updated: 2026-12-31
 ---
 
 # Menus
@@ -112,7 +112,7 @@ Menu items link to pages with weak references, so a page in a menu can be unpubl
 
 - **Before:** a page that a menu links to has an **In a menu** badge in its editor header. Its tooltip names the menus.
 - **On the website:** the item is left out. Its sub-items move up to its place, unless the item has a label of its own; then it stays as a heading without a link.
-- **In the menu:** the row shows **Page deleted** or **Not published**, and validation warns on the item's link (`reference_missing`). Publishing the page again brings the item back.
+- **In the menu:** the row shows **Page not found** (deleted, or not shared with you) or **Not published**, and validation warns on the item's link (`reference_missing`). Publishing the page again brings the item back.
 - **In the overview:** the **Menus** page lists the items that need attention in each place. Agents get them as `issues` from `menus_location`.
 
 An item also drops out when its page has no URL on the site or in the language that is asked for.

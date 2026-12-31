@@ -55,6 +55,26 @@ export function redactText(s: string): string {
   return s.replace(SECRET_VALUE, REDACTED).replace(URL_PARAM, `$1${REDACTED}`)
 }
 
+/** Headers of an outgoing call that hold no credential; any other one can (a gateway's own key header has any name). */
+const PLAIN_HEADER = /^(?:accept|content-type|idempotency-key|anthropic-(?:version|beta)|x-amz-(?:date|content-sha256))$/i
+/** The credentials in the headers of an outgoing call: each value, the same without its scheme, and the password of a Basic one. */
+export function headerCredentials(headers: Record<string, string>): string[] {
+  return Object.entries(headers).filter(([name]) => !PLAIN_HEADER.test(name)).flatMap(([, value]) => {
+    const [, scheme, bare] = /^(Bearer|Basic)\s+([\s\S]+)$/i.exec(value) ?? []
+    if (!bare) return [value]
+    return [value, bare, ...(scheme.toLowerCase() === 'basic' ? [Buffer.from(bare, 'base64').toString('utf8').replace(/^[^:]*:/, '')] : [])]
+  })
+}
+/**
+ * Text from outside (a provider's answer, a network error) without these credentials, for errors, logs and transcripts.
+ * fetch() itself prints a header value it refuses, and a server can repeat the key it was sent. Hide before cutting: a
+ * cut credential would not match.
+ */
+export function hideCredentials(s: string, credentials: readonly (string | null | undefined)[]): string {
+  const known = [...new Set(credentials.map((c) => c?.trim() ?? ''))].filter((c) => c.length >= 4).sort((a, b) => b.length - a.length)
+  return known.reduce((out, c) => out.replaceAll(c, REDACTED), s)
+}
+
 /**
  * A deep copy for the activity log (event details, MCP and automation arguments): fields named like a secret are
  * replaced, strings that are a credential are replaced, secret-looking values inside other strings are replaced

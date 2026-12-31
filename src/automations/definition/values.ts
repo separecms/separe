@@ -1,5 +1,5 @@
 // TES-857: the value forms of an automation a person edits in the Studio without code, shared by the engine, the
-// validator and the Studio (alias @separecms/automation-values). Pure and dependency-free.
+// validator and the Studio (alias @separecms/automation-values). Pure (it imports lib/json.ts only).
 //
 // - Text with values: any string of a step's `with` may hold placeholders `{{ $trigger.document.title }}` (a GROQ-lite
 //   expression that starts with `$`, or a function call that reads one: `{{ coalesce($trigger.document.title, "Untitled") }}`;
@@ -10,6 +10,7 @@
 //   ("$trigger.document.category", or a field of the document itself in document conditions: "stock"); `value` may
 //   hold placeholders.
 // - Recipients: `{ roles?, users?, emails? }`: project roles, members (user ids or their email addresses) and addresses.
+import { isObj } from '../../lib/json.ts'
 
 // ------------------------------------------------------------------------------------------------ text with values
 
@@ -57,10 +58,10 @@ export function textOf(v: unknown, depth = 0): string {
   if (typeof v === 'number' || typeof v === 'boolean') return String(v)
   if (depth > 3) return ''
   if (Array.isArray(v)) {
-    if (v.some((x) => isRec(x) && x._type === 'block')) return v.filter((x) => isRec(x) && Array.isArray(x.children)).map((b) => ((b as Rec).children as Rec[]).map((c) => (typeof c.text === 'string' ? c.text : '')).join('')).join('\n\n')
+    if (v.some((x) => isObj(x) && x._type === 'block')) return v.filter((x) => isObj(x) && Array.isArray(x.children)).map((b) => ((b as Rec).children as Rec[]).map((c) => (typeof c.text === 'string' ? c.text : '')).join('')).join('\n\n')
     return v.map((x) => textOf(x, depth + 1)).filter(Boolean).join(', ')
   }
-  if (isRec(v)) {
+  if (isObj(v)) {
     for (const k of ['title', 'name', 'label', 'current', 'email', '_ref', '_id']) if (typeof v[k] === 'string') return v[k] as string
     return JSON.stringify(v)
   }
@@ -105,17 +106,16 @@ export type ValueKind = 'text' | 'number' | 'boolean' | 'date' | 'list' | 'any'
 const OPS = new Set<string>(AUTOMATION_CONDITION_OPS)
 const MAX_DEPTH = 6
 type Rec = Record<string, unknown>
-const isRec = (v: unknown): v is Rec => typeof v === 'object' && v !== null && !Array.isArray(v)
 
 /** True for a rule or an all / any / not group (not for GROQ text, booleans or `{ expr }`). */
 export function isConditionObject(v: unknown): v is AutomationCondition {
-  return isRec(v) && (Array.isArray(v.all) || Array.isArray(v.any) || isRec(v.not) || (typeof v.field === 'string' && typeof v.op === 'string'))
+  return isObj(v) && (Array.isArray(v.all) || Array.isArray(v.any) || isObj(v.not) || (typeof v.field === 'string' && typeof v.op === 'string'))
 }
 
 export interface ConditionShapeIssue { path: string; message: string }
 /** Shape check (the validator also parses each `field` as GROQ and checks the values). */
 export function checkConditionShape(cond: unknown, path: string, depth = 0): ConditionShapeIssue[] {
-  if (!isRec(cond)) return [{ path, message: 'A condition is { field, op, value? }, { all: [...] }, { any: [...] } or { not: condition }' }]
+  if (!isObj(cond)) return [{ path, message: 'A condition is { field, op, value? }, { all: [...] }, { any: [...] } or { not: condition }' }]
   if (depth > MAX_DEPTH) return [{ path, message: `Conditions nest at most ${MAX_DEPTH} levels deep` }]
   const keys = Object.keys(cond)
   if ('not' in cond) return keys.length !== 1 ? [{ path, message: 'A "not" group has no other keys' }] : checkConditionShape(cond.not, `${path}.not`, depth + 1)
@@ -141,10 +141,10 @@ export function checkConditionShape(cond: unknown, path: string, depth = 0): Con
 
 /** Every rule of a condition, with its path. */
 export function conditionRules(cond: unknown, path = '', depth = 0): { rule: ConditionRule; path: string }[] {
-  if (!isRec(cond) || depth > MAX_DEPTH) return []
+  if (!isObj(cond) || depth > MAX_DEPTH) return []
   if (Array.isArray(cond.all)) return cond.all.flatMap((c, i) => conditionRules(c, `${path}.all[${i}]`, depth + 1))
   if (Array.isArray(cond.any)) return cond.any.flatMap((c, i) => conditionRules(c, `${path}.any[${i}]`, depth + 1))
-  if (isRec(cond.not)) return conditionRules(cond.not, `${path}.not`, depth + 1)
+  if (isObj(cond.not)) return conditionRules(cond.not, `${path}.not`, depth + 1)
   return typeof cond.field === 'string' ? [{ rule: cond as unknown as ConditionRule, path }] : []
 }
 
@@ -152,5 +152,3 @@ export function conditionRules(cond: unknown, path = '', depth = 0): { rule: Con
 
 /** Who gets a message: project roles, members (user ids or member emails, placeholders allowed) and email addresses. */
 export interface Recipients { roles?: string[]; users?: string[]; emails?: string[] }
-export const isRecipients = (v: unknown): v is Recipients =>
-  isRec(v) && Object.keys(v).length > 0 && Object.keys(v).every((k) => ['roles', 'users', 'emails'].includes(k) && (Array.isArray(v[k]) || typeof v[k] === 'string'))

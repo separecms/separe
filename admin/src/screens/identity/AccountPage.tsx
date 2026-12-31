@@ -33,6 +33,7 @@ import { PageHeader, type Crumb } from '@/components/app/layout'
 import { CollapsibleSidebar, SidebarHeading, SidebarNav, type SidebarGroup } from '@/components/app/SidebarLayout'
 import { confirmDialog } from '@/components/app/confirm'
 import { OwnSingleSignOn } from '@/components/identity/OwnSingleSignOn' // TES-582
+import { ClosedInSession } from '@/components/identity/SsoNotice'
 import { RecoveryCodes, TwoFactorSetupDialog } from '@/components/identity/TwoFactorSetup' // TES-835
 import { InstanceShell, Section } from './Shell'
 import { forgetStepUp, stepUpKey, useStepUp, useStepUpFields } from '@/components/identity/StepUp' // TES-537, TES-693
@@ -59,7 +60,8 @@ const KEY = ['account']
 export function AccountPage() {
   const { section: param } = useParams()
   const { supported, current: org } = useCurrentOrg()
-  const { status } = useAuth()
+  const { me, status } = useAuth()
+  const only = me?.sso?.only // TES-1008: a session of single sign-on: the pages about the whole person are closed
   const signIn = status?.signIn ?? { password: true, magicLink: false }
   const q = useQuery({ queryKey: KEY, queryFn: accountApi.get })
   // TES-624: while the server has one organization there is no Overview (it summed up organizations): Account opens on Profile.
@@ -67,16 +69,21 @@ export function AccountPage() {
   // TES-833: Chat accounts while chat apps can answer on the server (the notifications and ai modules), or while the person still has a linked account to remove.
   const notificationsOn = useInstanceModuleOn('notifications'), aiOn = useInstanceModuleOn('ai')
   const chatOn = notificationsOn === false || aiOn === false ? false : notificationsOn && aiOn
-  const chatLinks = useQuery({ queryKey: CHAT_LINKS_KEY, queryFn: chatLinksApi.list, enabled: chatOn === false })
+  const chatLinks = useQuery({ queryKey: CHAT_LINKS_KEY, queryFn: chatLinksApi.list, enabled: chatOn === false && !only })
   const showChat = chatOn !== false || (chatLinks.data?.links.length ?? 0) > 0
-  const env = accountEnv({ single, chat: showChat })
-  const at = resolve(ACCOUNT, param ? [param] : [], env)
+  const env = accountEnv({ single, chat: showChat, limited: !!only })
+  const own = resolve(ACCOUNT, param ? [param] : [], env)
+  // A page that only this session does not open says so; it is in no menu and no search.
+  const full = own.kind !== 'page' && only ? resolve(ACCOUNT, param ? [param] : [], { ...env, limited: false }) : own
+  const closed = own.kind !== 'page' && full.kind === 'page'
+  const at = closed ? full : own
   if (at.kind !== 'page') return <Navigate to={['/account', ...(at.kind === 'to' ? at.to : [])].join('/')} replace />
   const current = at.node
   const back = supported && org ? { to: orgHomePath(org.id), label: org.name } : { to: '/projects', label: 'Projects' }
   const body = (): ReactElement => {
+    if (closed && only) return <ClosedInSession label={current.label} organization={only.name} />
     if (current.id === 'connections') return <AgentAccessSection />
-    if (current.id === 'notifications') return <div className="space-y-6"><NotificationsSection /><DefinedDigestsSection /></div>
+    if (current.id === 'notifications') return <div className="space-y-6"><NotificationsSection />{!only && <DefinedDigestsSection />}</div>
     if (current.id === 'ai') return <AiSection />
     if (current.id === 'chat') return <ChatAccountsSection moduleOn={chatOn !== false} />
     if (q.error) return <ErrorState error={q.error} onRetry={() => q.refetch()} />
@@ -101,7 +108,7 @@ export function AccountPage() {
           <OwnSingleSignOn />
         </>
       }
-      case 'sessions': return <><SessionsSection info={info} /><SignInsSection /></>
+      case 'sessions': return <><SessionsSection info={info} limited={!!only} />{!only && <SignInsSection />}</>
       default: return <Overview info={info} />
     }
   }
@@ -221,7 +228,7 @@ function Overview({ info }: { info: AccountInfo }) {
   const agents = useAgentConnectionCount()
   const projects = (me?.projects ?? []).filter((p) => !p.archivedAt)
   const u = info.user
-  const profilesOn = useInstanceModuleOn('profiles')
+  const profilesOn = useProfilesOn()
   const profile = useQuery({ queryKey: accountProfileKey('me'), queryFn: () => profilesApi.account('me'), enabled: !!profilesOn })
   const others = info.sessions.filter((s) => !s.current).length
   return (
@@ -320,9 +327,17 @@ function useNameAndEmail(info: AccountInfo) {
   return { names, email, node, dirty, busy, reset, save }
 }
 
+/** Is the profiles module on? A session of single sign-on may not read the server's modules: there the person's own profile answers. */
+function useProfilesOn(): boolean | undefined {
+  const on = useInstanceModuleOn('profiles')
+  const only = !!useAuth().me?.sso?.only
+  const own = useQuery({ queryKey: accountProfileKey('me'), queryFn: () => profilesApi.account('me'), enabled: only, retry: false })
+  return only ? (own.isPending ? undefined : own.isSuccess) : on
+}
+
 /** Account › Profile: one card with one Save (TES-825). The profile editor when the profiles module is on, else name and email. */
 function ProfileSection({ info }: { info: AccountInfo }) {
-  const on = useInstanceModuleOn('profiles')
+  const on = useProfilesOn()
   const { refresh } = useAuth()
   const name = useNameAndEmail(info)
   if (on === undefined) return <Skeleton className="h-72 rounded-xl" aria-busy="true" aria-label="Loading your profile" />
@@ -576,7 +591,7 @@ function FactorDialog({ mode, open, onOpenChange }: { mode: 'disable' | 'regen';
   )
 }
 
-function SessionsSection({ info }: { info: AccountInfo }) {
+function SessionsSection({ info, limited }: { info: AccountInfo; /** this session may sign out only itself */ limited: boolean }) {
   const qc = useQueryClient()
   const reload = () => { void qc.invalidateQueries({ queryKey: KEY }); void qc.invalidateQueries({ queryKey: accessKeys.all }) }
   const others = info.sessions.filter((s) => !s.current)
@@ -594,8 +609,8 @@ function SessionsSection({ info }: { info: AccountInfo }) {
     } catch (e) { toastError(e) }
   }
   return (
-    <Section title="Active sessions" description="Browsers and devices signed in to your account. Sign out everywhere also revokes your agent tokens and connected apps."
-      actions={(others.length > 0 || !!agents) && <Button variant="outline" size="sm" onClick={revokeAll} data-testid="account-sign-out-everywhere"><LogOut />Sign out everywhere</Button>}>
+    <Section title="Active sessions" description={`Browsers and devices signed in to your account.${limited ? '' : ' Sign out everywhere also revokes your agent tokens and connected apps.'}`}
+      actions={!limited && (others.length > 0 || !!agents) && <Button variant="outline" size="sm" onClick={revokeAll} data-testid="account-sign-out-everywhere"><LogOut />Sign out everywhere</Button>}>
       <div className="-my-2"><SessionList sessions={info.sessions} onRevoke={(s) => revoke(s.id)} onAskAgain={askAgain} /></div>
     </Section>
   )

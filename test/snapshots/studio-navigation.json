@@ -1000,7 +1000,7 @@
    "id": "sessions",
    "label": "Sessions",
    "icon": "MonitorSmartphone",
-   "hint": "Active sessions and sign-in history"
+   "hint": "The browsers and devices signed in to your account"
   },
   {
    "id": "ai",
@@ -3168,6 +3168,19 @@
     "nothing": "→ /account",
     "overview": "→ /account/profile",
     "chat": "→ /account/profile"
+   }
+  },
+  "signed in with single sign-on": {
+   "groups": [
+    "You: overview /account, profile /account/profile, notifications /account/notifications",
+    "Security: security /account/security, sessions /account/sessions",
+    "AI and agents: connections /account/connections"
+   ],
+   "answers": {
+    "(none)": "overview",
+    "nothing": "→ /account",
+    "ai": "→ /account",
+    "chat": "→ /account"
    }
   }
  }

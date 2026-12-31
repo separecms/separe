@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-24
+updated: 2026-12-31
 ---
 
 # Sign in, two-factor and your account
@@ -65,6 +65,8 @@ Were you in the middle of something? Keep the tab open. Your changes are still t
 **Why is one organization closed although I am signed in?** It asks for your work account. Click **Continue with single sign-on**.
 
 **Why do I see only one organization?** You signed in with its work account, which opens only that one. For the others, sign out and sign in with your password.
+
+**Where are AI and Chat accounts in my account?** A work account does not open them. Click **Sign in another way** and use your password or a link by email.
 
 **Can I change my email address?** Not yourself. Ask an admin of the server.
 

@@ -11,8 +11,6 @@
 // nothing in a request can name a URL, a command, a file or an image.
 import { compareVersions, normalizeVersion, parseVersion } from '../lib/semver.ts'
 
-/** Where the socket is in both containers (docker-compose.updater.yml mounts the volume at its folder). */
-export const UPDATER_SOCKET = '/run/separe-updater/updater.sock'
 export const UPDATER_PATHS = { status: '/v1/status', update: '/v1/update' } as const
 /** The largest request body the updater reads. */
 export const MAX_REQUEST_BYTES = 4096

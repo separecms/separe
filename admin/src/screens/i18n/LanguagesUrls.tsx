@@ -9,7 +9,7 @@ import { useProject } from '@/lib/project'
 import { ApiError, api } from '@/lib/api'
 import { qk } from '@/lib/queries'
 import { i18nApi, i18nKeys } from '@/lib/sites'
-import { display } from '@/lib/preview'
+import { display, titleSelectExpr } from '@/lib/preview'
 import {
   placePath, routingApi, routingConfig, routingKeys, useI18nView,
   type I18nSettings, type I18nView, type Routing, type Strategy, type UrlImpact,
@@ -380,12 +380,13 @@ function Domains({ draft, readOnly, issueAt, onChange }: { draft: I18nSettings; 
 function FrontPage({ value, types, onChange, readOnly }: { value?: string; types: string[]; onChange: (id: string | undefined) => void; readOnly: boolean }) {
   const p = useProject()
   const [open, setOpen] = useState(false)
+  const defs = p.schema.types.filter((t) => types.includes(t.name))
   const q = useQuery({
     queryKey: ['i18n-front', p.pid, p.ds, types.join()], enabled: types.length > 0, staleTime: 60_000,
-    queryFn: () => p.papi.query<{ _id: string; _type: string; title?: unknown; name?: unknown }[]>(p.ds, '*[_type in $types && !defined(_translationOf)] | order(_updatedAt desc)[0...200]{ _id, _type, title, name }', { types }, 'published'),
+    queryFn: () => p.papi.query<{ _id: string; _type: string; title?: unknown }[]>(p.ds, `*[_type in $types && !defined(_translationOf)] | order(_updatedAt desc)[0...200]{ _id, _type, "title": ${titleSelectExpr(defs)} }`, { types, lang: p.defaultLocale }, 'published'),
   })
   const current = q.data?.find((d) => d._id === value)
-  const label = (d: { _id: string; title?: unknown; name?: unknown }) => display(d.title ?? d.name, p.defaultLocale) || d._id
+  const label = (d: { _id: string; title?: unknown }) => display(d.title, p.defaultLocale) || d._id
   return (
     <div className="flex flex-wrap items-center gap-3 rounded-lg border px-3 py-2.5">
       <Home className="size-4 text-muted-foreground" />

@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-24
+updated: 2026-12-31
 ---
 
 # SEO
@@ -117,16 +117,16 @@ An agent does the same with `seo_settings_check`, `seo_meta { explain: true }`, 
 
 ## The SEO page
 
-**SEO** in the project sidebar (**Insights** section) opens one page for everything about search and AI answer engines. Its tabs come from four plugins:
+**SEO** in the project sidebar (**Insights** section) opens one page for everything about search and AI answer engines. Its tabs are the three parts of this plugin and the SEO insights plugin:
 
-- **Audit** (this plugin): how the pages score, the site defaults search engines see, and the sitemap and robots.txt your website serves.
+- **Audit** (the part Search): how the pages score, the site defaults search engines see, and the sitemap and robots.txt your website serves.
 - **Search insights** ([SEO insights](seo-insights.md)): clicks, impressions and positions from Google Search Console, while that plugin is on.
-- **AI visibility** ([AI visibility (GEO)](geo.md)): llms.txt, Markdown pages, AI crawlers and citation readiness.
-- **Share images** ([Share images](share-images.md)): the share card of every page, and its look.
+- **AI visibility** ([AI visibility (GEO)](geo.md), a part of this plugin): llms.txt, Markdown pages, AI crawlers and citation readiness.
+- **Share images** ([Share images](share-images.md), a part of this plugin): the share card of every page, and its look.
 
 ![The SEO page: the tabs Audit, Search insights, AI visibility and Share images on top, the SEO audit with the average score, the issues across the site and the score of every page](../images/studio-seo.png)
 
-Each tab has its own address, so you can link to it and reload it. On a phone the tab strip scrolls sideways and fades at the edge where more tabs follow. The four plugins stay separate plugins: each has its own switch in **Settings › Modules & plugins**, its own MCP tools and its own Next.js helpers. While SEO is off in a project, the other three show as entries of their own in the Insights section.
+Each tab has its own address, so you can link to it and reload it. On a phone the tab strip scrolls sideways and fades at the edge where more tabs follow. Each part and the SEO insights plugin have a switch of their own in **Settings › Modules & plugins**. While Search is off in a project, the other tabs show as entries of their own in the Insights section.
 
 The **Audit** tab has four views:
 
@@ -259,6 +259,7 @@ How each output is resolved. Arrows read "else".
 - **`<title>`**
   - Homepage: front page `seo.metaTitle` (as written) → `{siteName} {sep} {tagline}` → `{siteName}`.
   - Other pages: `seo.metaTitle` (as written) → the type's template → the site template, around the document title.
+    The document title is the field the type names its documents by: the title field of its editor, else the one `preview.select.title` names, else the first of `title`, `name`, `label`, `heading`, `headline` and `siteName` that the type has. When it is empty: `title`, `name`, `headline` or `heading`.
   - Archive (`/blog`): the site template around `archiveTitle`, else the type's title.
   - App route (`/contact`): `pages[].title` (as written) → the site template around the route name.
   - A language root without a front page: like the homepage.
@@ -270,7 +271,7 @@ How each output is resolved. Arrows read "else".
 - **`og:image`, `twitter:image`**
   - Homepage: `seo.ogImage` → generated card → featured image → main image → site image.
   - Other pages: `seo.ogImage` → generated card → featured image → main image → type image → site image.
-  - The generated card counts only when the [Share images](share-images.md) plugin is on and the type gets cards.
+  - The generated card counts only when [Share images](share-images.md) is on and the type gets cards.
   - See [The share image](#the-share-image).
   - Archive: type image → site image.
   - App route, or a root without a front page: `pages[].image` → site image.
@@ -447,7 +448,7 @@ Missing translations warn like other localized fields: `missing_translation` for
 The share image is the `og:image` and `twitter:image` of a page. Pick it in this order:
 
 1. **`seo.ogImage`**: the editor's choice for social cards.
-2. **The generated card**: with the [Share images](share-images.md) plugin on for the type, a branded 1200 × 630 card with the title and the featured image inside it. A type with `options.og.prefer: 'image'` uses a document's own image first and the card only when it has none.
+2. **The generated card**: with [Share images](share-images.md) on for the type, a branded 1200 × 630 card with the title and the featured image inside it. A type with `options.og.prefer: 'image'` uses a document's own image first and the card only when it has none.
 3. **The featured image**: the type's `featuredImage` field. See [Featured image](../reference/schema/types.md#featured-image).
 4. **A main image by name**: the first of `mainImage`, `image`, `cover`, `heroImage` and `featuredImage` that holds an image.
 5. **The type's share image**: `seoSite.types[].image` in the site settings.

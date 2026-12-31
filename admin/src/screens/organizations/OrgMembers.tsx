@@ -1,5 +1,5 @@
 // 0.18 (WS-O2): Organization › Members (administrators): the people in the organization and their roles, pending
-// invitations, invite by email with a role, change a role, remove. The server refuses to remove or demote the last
+// invitations (revoke), invite by email with a role, change a role, remove. The server refuses to remove or demote the last
 // administrator (409 last_administrator); the page explains that next to the table.
 import { useAdminRoleStepUp } from '@/components/identity/StepUp' // TES-596 (third review)
 import { TimeAgo } from '@/components/app/TimeAgo'
@@ -12,7 +12,7 @@ import { FolderKanban, Loader2, LogIn, MoreHorizontal, ShieldAlert, ShieldCheck,
 import { toast } from 'sonner'
 import { describeError } from '@/lib/api'
 import { useAuth } from '@/lib/auth'
-import { ORG_ROLES, ORG_ROLE_INFO, isLastAdminError, orgApi, orgKeys, type OrgMember, type OrgRole } from '@/lib/organizations'
+import { ORG_ROLES, ORG_ROLE_INFO, isLastAdminError, orgApi, orgKeys, type OrgInvitation, type OrgMember, type OrgRole } from '@/lib/organizations'
 import { useMediaQuery } from '@/lib/hooks'
 import { Button } from '@/components/ui/button'
 import { Badge } from '@/components/ui/badge'
@@ -29,6 +29,7 @@ import { toastError } from '@/lib/toast'
 import { useOrg } from './context'
 import { PersonCell } from '@/components/app/UserAvatar' // TES-824
 import { MemberStatusCell, TwoFactorChip, TwoFactorFilter, useTwoFactorFilter } from '@/components/identity/TwoFactorPolicyCard' // TES-835, TES-846
+import { confirmRevokeInvitation } from '@/components/identity/InvitationsTable'
 import { OrgInviteDialog, SetRoleInProjects } from './OrgBulk' // feat/org-roles
 
 const LAST_ADMIN_TITLE = 'An organization needs at least one administrator'
@@ -65,7 +66,7 @@ export function OrgMembers() {
       <SelectContent>{ORG_ROLES.map((r) => <SelectItem key={r} value={r}>{ORG_ROLE_INFO[r].title}</SelectItem>)}</SelectContent>
     </Select>
   ) : <span className={cls}>{ORG_ROLE_INFO[m.role].title}</span>
-  const refresh = () => Promise.all([qc.invalidateQueries({ queryKey: orgKeys.members(oid) }), qc.invalidateQueries({ queryKey: orgKeys.list }), qc.invalidateQueries({ queryKey: orgKeys.usage(oid) })])
+  const refresh = () => Promise.all([qc.invalidateQueries({ queryKey: orgKeys.members(oid) }), qc.invalidateQueries({ queryKey: orgKeys.list }), qc.invalidateQueries({ queryKey: orgKeys.usage(oid) }), qc.invalidateQueries({ queryKey: orgKeys.overview(oid) })])
   /** Shows 409 last_administrator next to the table (a toast would vanish before it is read); other errors toast. */
   const fail = (e: unknown) => {
     if (isLastAdminError(e)) { setLastAdmin({ message: describeError(e).title }); return }
@@ -86,6 +87,15 @@ export function OrgMembers() {
     setLastAdmin(null)
     const done = await handOverDialog(leaveOrganizationRequest({ id: oid, name: org.name }, { id: m.userId, name: m.name, email: m.email }, self, (e) => { if (!isLastAdminError(e)) return false; fail(e); return true }))
     if (done) { toast.success(self ? `You left ${org.name}` : 'Member removed', { description: done.note }); await refresh() }
+  }
+  const revokeInvitation = async (i: OrgInvitation) => {
+    if (!(await confirmRevokeInvitation(i.email))) return
+    setBusy(i.id)
+    try {
+      await orgApi.revokeInvitation(oid, i.id)
+      qc.setQueryData<Awaited<ReturnType<typeof orgApi.members>>>(orgKeys.members(oid), (d) => d && { ...d, invitations: d.invitations?.filter((x) => x.id !== i.id) })
+      toast.success('Invitation revoked')
+    } catch (e) { toastError(e) } finally { setBusy(null); void refresh() } // also after a refusal: it may be accepted by now
   }
   return (
     <>
@@ -149,6 +159,7 @@ export function OrgMembers() {
                 <span className="min-w-0 flex-1 truncate font-medium">{i.email}</span>
                 <Badge variant="secondary">{ORG_ROLE_INFO[i.role]?.title ?? i.role}</Badge>
                 {i.createdAt && <span className="text-xs text-muted-foreground">Invited <TimeAgo date={i.createdAt} /></span>}
+                {canTakeAway && <Button variant="ghost" size="sm" disabled={busy === i.id} aria-label={`Revoke the invitation for ${i.email}`} onClick={() => void revokeInvitation(i)}>{busy === i.id && <Loader2 className="animate-spin" />}Revoke</Button>}
               </li>
             ))}
           </ul>

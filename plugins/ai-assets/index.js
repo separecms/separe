@@ -9,7 +9,7 @@ import { readFileSync } from 'node:fs'
 import { fail } from './lib/core.js'
 import { PROVIDER_IDS, PROVIDERS, configProblem } from './lib/providers/index.js'
 import { ASPECT_RATIOS, STYLE_IDS } from './lib/presets.js'
-import { edit, generate, saveCandidate, status, usageHistory } from './lib/service.js'
+import { edit, generate, notSaved, saveCandidate, status, usageHistory } from './lib/service.js'
 
 export const manifest = JSON.parse(readFileSync(new URL('./manifest.json', import.meta.url), 'utf8'))
 
@@ -84,10 +84,8 @@ export const mcpTools = (tc) => {
           return { ...(await saveCandidate(ctx, { generationId: r.generationId, index: 0, replace: true, scope: args.scope })), operation: args.operation, model: r.model, costUsd: r.costUsd, usage: r.usage }
         } catch (e) {
           // The provider was paid: the result stays a candidate for 30 minutes, to save as a new image or retry.
-          throw fail(e?.status ?? 500, e?.code ?? 'ai_assets_save_failed', `The edit was made but not saved as a new version: ${e?.message ?? e}`, {
-            details: { ...(e?.details && typeof e.details === 'object' ? e.details : {}), generationId: r.generationId, expiresAt: r.expiresAt },
-            hint: `${e?.hint ? `${e.hint}. ` : ''}The result is kept for 30 minutes: save it with POST /plugins/ai-assets/<project>/save { generationId, index: 0 } (a new image) or { …, replace: true, scope: "drafts" }`,
-          })
+          throw notSaved(e, 'The edit was made but not saved as a new version', { generationId: r.generationId, expiresAt: r.expiresAt,
+            how: 'save it with POST /plugins/ai-assets/<project>/save { generationId, index: 0 } (a new image) or { …, replace: true, scope: "drafts" }' })
         }
       },
     },

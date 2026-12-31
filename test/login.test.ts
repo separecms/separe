@@ -17,7 +17,7 @@ import { seededDemo } from './demo-seed.ts' // one seed per test run, a copy per
 
 const dir = mkdtempSync(join(tmpdir(), 'separe-login-'))
 const URL_ = 'http://cms.test'
-const { app, seeded } = await seededDemo({ dataDir: join(dir, 'data'), publicUrl: URL_, secondOrganization: false })
+const { app, seeded } = await seededDemo({ dataDir: join(dir, 'data'), publicUrl: URL_ })
 const pid = seeded.project.id
 const http = createHttpApp(app)
 const admin = app.admin.listUsers().find((u) => u.isInstanceAdmin)!

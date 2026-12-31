@@ -5,8 +5,10 @@
 import { randomBytes } from 'node:crypto'
 import { smtpSend, SmtpError, newSmtpProgress, type SmtpOptions, type SmtpProgress } from './smtp.ts'
 import { env } from '../config.ts'
+import { SepareError } from '../lib/errors.ts'
 import { signV4, sha256hex } from '../dataops/targets/sigv4.ts'
 import { redactUnsubscribeLinks, isUnsubscribeHeader } from './redact.ts' // TES-530
+import { headerCredentials, hideCredentials } from '../lib/redact.ts'
 
 export interface EmailMessage {
   to: string | string[]
@@ -156,6 +158,8 @@ export class SmtpTransport implements EmailTransport {
     } catch (e) {
       if (o.progress) o.progress.error = e
       if (e instanceof EmailSendError) throw e
+      // TES-1017: the outbound guard refused the address the host resolves to. Trying again would only ask it again.
+      if (e instanceof SepareError && e.code === 'private_address') throw new EmailSendError(e.message, { code: 'email_host_blocked', permanent: true, hint: e.hint })
       const code = e instanceof SmtpError ? e.code : 0
       // RFC 5321: 4yz = transient, 5yz = permanent. Connection errors (code 0) are transient.
       const permanent = code >= 500 && code < 600
@@ -178,10 +182,18 @@ function traceBody(body: unknown): string {
   return r.length > 2000 ? r.slice(0, 2000) + '…' : r
 }
 
+/** TES-1017: a credential stored with a line break inside cannot go into a header: say so instead of trying (and retrying) it. */
+export function assertSendableCredentials(headers: Record<string, string>): void {
+  if (headerCredentials(headers).some((v) => /[\r\n\0]/.test(v.trim()))) throw new EmailSendError('The stored credential contains a line break and cannot be sent', { code: 'email_not_configured', permanent: true, hint: 'Enter the credential again as one line, where the email settings are' })
+}
+
 async function request(url: string, init: { method?: string; headers: Record<string, string>; body: string | URLSearchParams; traceBody?: unknown }, opts: SendOptions): Promise<{ status: number; data: any; headers: Headers }> {
   // TES-530: every traced line without the recipient's unsubscribe link (also lines a provider echoes back).
-  const o: SendOptions = { ...opts, ...(opts.trace ? { trace: (l: string) => opts.trace!(redactUnsubscribeLinks(l)) } : {}) }
+  // TES-1017: nor with the credential, which fetch prints when it refuses a header and a provider may repeat.
+  const hide = (s: string) => hideCredentials(redactUnsubscribeLinks(s), headerCredentials(init.headers))
+  const o: SendOptions = { ...opts, ...(opts.trace ? { trace: (l: string) => opts.trace!(hide(l)) } : {}) }
   const host = new URL(url).host
+  assertSendableCredentials(init.headers)
   o.trace?.(`> POST ${url}`)
   for (const [k, v] of Object.entries(init.headers)) o.trace?.(`> ${k}: ${REDACT_HEADERS.test(k) ? `${String(v).slice(0, 6)}… (redacted)` : v}`)
   o.trace?.(`> ${traceBody(init.traceBody ?? init.body)}`)
@@ -190,14 +202,15 @@ async function request(url: string, init: { method?: string; headers: Record<str
     res = await fetch(url, { method: init.method ?? 'POST', headers: init.headers, body: init.body, signal: AbortSignal.timeout(15_000), redirect: 'error' })
   } catch (e) {
     o.trace?.(`! ${(e as Error).message}`)
-    if (o.progress) o.progress.error = e
-    throw new EmailSendError(`${host} could not be reached: ${(e as Error).message}`, { code: 'email_send_failed', hint: 'A network error; the message is retried' })
+    const said = hide((e as Error).message)
+    if (o.progress) o.progress.error = new Error(said)
+    throw new EmailSendError(`${host} could not be reached: ${said}`, { code: 'email_send_failed', hint: 'A network error; the message is retried' })
   }
-  const text = await res.text()
+  const text = hide(await res.text())
   let data: any = null
   try { data = JSON.parse(text) } catch { /* not JSON */ }
   o.trace?.(`< ${res.status} ${traceBody(text)}`)
-  if (o.progress) { o.progress.status = res.status; o.progress.response = redactUnsubscribeLinks(text).slice(0, 4000) } // TES-530: never the recipient's link
+  if (o.progress) { o.progress.status = res.status; o.progress.response = text.slice(0, 4000) } // TES-530: never the recipient's link
   if (!res.ok) {
     const msg = (data?.message ?? data?.Message ?? data?.errors?.[0]?.message ?? text).toString().slice(0, 200)
     // TES-450: Resend answers 409 concurrent_idempotent_requests while an earlier attempt with the same key still runs: retry later.

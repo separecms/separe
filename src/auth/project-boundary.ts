@@ -22,6 +22,7 @@
 import type { App } from '../server/context.ts'
 import { userReaches, type Principal } from './permissions.ts'
 import { SepareError } from '../lib/errors.ts'
+import { safeDecode } from '../lib/route-path.ts'
 
 /** The answer for a project the caller cannot see, whether it exists or not. */
 export const projectNotFound = (pid: string) => new SepareError(404, 'not_found', `Project ${pid} not found`, {
@@ -74,7 +75,6 @@ const MANAGEMENT = /^\/v1\/projects\/([^/]+)(?:\/|$)/
 const DELIVERY = /^\/p\/([^/]+)\/[^/]+(?:\/|$)/
 /** The dataset of a delivery path whose route names one (data, assets, search, preview and calendar routes). */
 const DATASET_IN_PATH = /^\/p\/[^/]+\/[^/]+\/(?:data\/[a-z-]+|assets|search|preview|calendar)\/([^/?]+)/
-const safeDecode = (s: string) => { try { return decodeURIComponent(s) } catch { return s } }
 
 /** Refusals and missing things: they say something about the project or what is in it on every route. */
 const refusal = (err: SepareError) => err.status === 401 || err.status === 403 || (err.status === 404 && err.code === 'not_found')

@@ -165,5 +165,6 @@ test('what the Studio calls inside a project and an organization is open to a li
   for (const x of ['GET /v1/auth/me', 'GET /v1/views/:kind', 'DELETE /v1/views/:kind/:id', 'GET /v1/auth/digests']) assert.ok(outside.some(([m, path]) => `${m} ${path}` === x), `${x} is found in the Studio's code`)
   const refused = outside.filter(([m, path]) => !path.startsWith('/v1/instance') && closed(m, inside({ path }))).map((x) => x.join(' ')).sort()
   assert.deepEqual(refused, Object.values(STAYS_CLOSED).flat().sort())
-  assert.ok(outside.filter(([, path]) => path.startsWith('/v1/instance')).every(([m, path]) => closed(m, inside({ path }))), 'Server admin stays closed')
+  // Server admin stays closed, but for which modules exist and are on: every signed-in person reads that.
+  assert.deepEqual(outside.filter(([m, path]) => path.startsWith('/v1/instance') && !closed(m, inside({ path }))).map((x) => x.join(' ')), ['GET /v1/instance/modules'])
 })

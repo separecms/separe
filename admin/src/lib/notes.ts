@@ -8,7 +8,6 @@ import type { ExtraProperty, TypeDef } from './types'
 import { monthYear } from '@/lib/time'
 
 export const NOTE_TYPE = 'separe.note'
-export const NOTEBOOK_TYPE = 'separe.notebook'
 
 export interface PersonRef { id: string; name: string; avatar?: string; former?: true }
 export interface Notebook { id: string; title: string; description: string | null; icon: string | null; notes: number; createdAt: string; updatedAt: string; can: { edit: boolean; delete: boolean } }

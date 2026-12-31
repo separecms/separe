@@ -15,7 +15,7 @@ import { seededDemo } from './demo-seed.ts' // one seed per test run, a copy per
 
 const dir = mkdtempSync(join(tmpdir(), 'separe-media-alt-'))
 test.after(() => rmSync(dir, { recursive: true, force: true }))
-const { app, seeded } = await seededDemo({ dataDir: dir, publicUrl: 'http://cms.test', secondOrganization: false })
+const { app, seeded } = await seededDemo({ dataDir: dir, publicUrl: 'http://cms.test' })
 const http = createHttpApp(app)
 const pid = seeded.project.id
 // The demo is English and German; these tests add Czech (falling back to German) as their own fixture.

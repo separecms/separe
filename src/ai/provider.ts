@@ -3,6 +3,7 @@
 // validates the result with the schema engine before anything is written.
 import { SepareError } from '../lib/errors.ts'
 import { fetchWithRetry, retryAfterMs } from '../lib/http-retry.ts'
+import { headerCredentials, hideCredentials } from '../lib/redact.ts'
 import { PROVIDER_ERROR_CODES, ProviderError, aiPlace, noteAttempts, providerAnswerError, providerConnectionError, type Attempt } from './provider-errors.ts'
 
 export interface LlmImage { mediaType: string; data: string }
@@ -158,7 +159,7 @@ export interface ChatRequest {
   signal?: AbortSignal
   /** TES-551: groups requests that share a prefix (the project id): OpenAI's prompt_cache_key. */
   cacheKey?: string
-  /** TES-777: the reasoning effort of this request (the assistant's persona); providers without one ignore it. */
+  /** TES-777: the reasoning effort of this request (the assistant's persona; low after a cut). Anthropic takes it, and OpenRouter for a model that reasons (TES-932); other providers ignore it. */
   effort?: 'low' | 'medium' | 'high'
 }
 /** The system prompt as one string (providers without segments, the AI log). */
@@ -439,6 +440,8 @@ interface OpenAiCompatibleOptions {
    * a model in Ollama's cloud, which does not enforce a schema). Unset: `response_format` alone.
    */
   schema?: 'prompt' | 'prompt_only'
+  /** TES-932: the reasoning efforts the model takes, asked when a chat request names one (OpenRouter). Unset: an effort is not sent. */
+  efforts?: () => Promise<string[]>
   fetch?: FetchLike
   timeoutMs?: number
   maxRetries?: number
@@ -524,7 +527,8 @@ export class OpenAiCompatibleProvider implements LlmProvider {
     const headers: Record<string, string> = { 'content-type': 'application/json', accept: 'text/event-stream' }
     if (this.#o.apiKey) headers.authorization = `Bearer ${this.#o.apiKey}`
     for (const [k, v] of Object.entries(this.#o.headers ?? {})) headers[k.toLowerCase()] = v
-    const body = openAiChatBody(req, { model: this.model, name: this.name, maxTokensParam: this.#o.maxTokensParam })
+    const effort = req.effort && this.#o.efforts && (await this.#o.efforts()).includes(req.effort) ? req.effort : undefined
+    const body = openAiChatBody(req, { model: this.model, name: this.name, maxTokensParam: this.#o.maxTokensParam, effort })
     const res = await send(this.#o.fetch ?? fetch, `${this.#o.baseUrl.replace(/\/$/, '')}/chat/completions`, { method: 'POST', headers, body: JSON.stringify(body), signal: req.signal }, this.#o)
     let text = '', refusal = '', finish: string | null = null, model = this.model, rawUsage: any = null
     const calls = new Map<number, { id: string; name: string; args: string }>()
@@ -576,7 +580,7 @@ export class OpenAiCompatibleProvider implements LlmProvider {
  * `prompt_cache_key` (the project id): it routes and accounts requests with the same prefix together. Other endpoints
  * do not get it, because strict servers refuse unknown parameters.
  */
-export function openAiChatBody(req: ChatRequest, o: { model: string; name: string; maxTokensParam?: 'max_tokens' | 'max_completion_tokens' }): Record<string, unknown> {
+export function openAiChatBody(req: ChatRequest, o: { model: string; name: string; maxTokensParam?: 'max_tokens' | 'max_completion_tokens'; effort?: string }): Record<string, unknown> {
   const messages: unknown[] = [{ role: 'system', content: systemString(req.system) }]
   for (const m of req.messages) {
     if (m.role === 'user') {
@@ -594,6 +598,7 @@ export function openAiChatBody(req: ChatRequest, o: { model: string; name: strin
   }
   if (req.tools?.length) body.tools = req.tools.map((t) => ({ type: 'function', function: { name: t.name, description: t.description, parameters: t.parameters } }))
   if (o.name === 'openai' && req.cacheKey) body.prompt_cache_key = req.cacheKey
+  if (o.effort) body.reasoning = { effort: o.effort } // OpenRouter's own parameter, for every model behind it (TES-932)
   return body
 }
 
@@ -755,6 +760,7 @@ async function* chainChat(entries: ChainEntry[], req: ChatRequest, organizationI
 
 /** POST with timeout and retries on 408/409/429/5xx and network errors (honours retry-after, capped at 20 s). */
 async function send(f: FetchLike, url: string, init: RequestInit, o: { timeoutMs?: number; maxRetries?: number }): Promise<Response> {
+  const hide = (s: string) => hideCredentials(s, headerCredentials(init.headers as Record<string, string>))
   let res: Response
   try {
     res = await fetchWithRetry(f, url, init, {
@@ -764,10 +770,10 @@ async function send(f: FetchLike, url: string, init: RequestInit, o: { timeoutMs
     })
   } catch (e) {
     if (init.signal?.aborted) throw new SepareError(499, 'client_closed', 'The request was cancelled')
-    throw providerConnectionError(e)
+    throw providerConnectionError(e, hide)
   }
   if (res.ok) return res
-  const text = await res.text().catch(() => '')
+  const text = hide(await res.text().catch(() => ''))
   let body: unknown = text
   try { body = JSON.parse(text) } catch { /* a proxy's page or plain text: only its status counts */ body = /^\s*</.test(text) ? null : text }
   throw providerAnswerError(res.status, body)

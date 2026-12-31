@@ -25,7 +25,7 @@ export const {
   SettingsChoices, SettingsFontPicker,
   ImagePicker, ImageLightbox, SaveBar, useUnsavedChangesGuard,
   AssetScopeChoice,
-  authorsOf, authorshipField,
+  authorsOf, authorshipField, titleFieldOf,
   StatTile, StatGrid, ChangeBadge, Sparkline, BarList,
   SortableTree,
 } = M

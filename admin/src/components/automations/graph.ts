@@ -98,14 +98,6 @@ export function outline(def: Def, metas?: Map<string, StepTypeMeta>): Tree[] {
   return def.steps.filter((s) => places.get(s.id)?.parent === null).map((s) => build(s.id)).filter((x): x is Tree => !!x)
 }
 
-/** Every step id in outline (pre-)order: the order a reader of the flow meets them. */
-export function preorder(def: Def, metas?: Map<string, StepTypeMeta>): string[] {
-  const out: string[] = []
-  const walk = (t: Tree) => { out.push(t.id); t.branches.forEach((b) => b.items.forEach(walk)) }
-  outline(def, metas).forEach(walk)
-  return out
-}
-
 /** Where the flow goes after a step: its explicit `next`, else the following step of its sequence; at the end of an
  *  if/switch branch the flow joins the container's successor (implicit). */
 export function successor(def: Def, id: string, metas?: Map<string, StepTypeMeta>, depth = 0): { id: string | null; explicit: boolean; join: boolean } {

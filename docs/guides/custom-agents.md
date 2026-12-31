@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-24
+updated: 2026-12-31
 ---
 
 # Custom AI agents and background runs
@@ -494,7 +494,7 @@ The per-run limits:
 - A run that works longer than `limits.maxRunMinutes` ends as `timed_out`.
 - Past `maxWritesPerRun`, further changes are refused to the model. It can still read, and finishes with a report.
 - Past `maxSteps` or `maxToolCalls`, the model gives one last answer without tools.
-- `maxOutputTokens` caps one model call. A call that is cut off there is asked for once more, with less reasoning; a second cut in a row stops the run. A tool call that was cut off never runs.
+- `maxOutputTokens` caps one model call. A call that is cut off there is asked for once more, with less reasoning when the model has a choice of effort (Anthropic, and [OpenRouter](ai/models.md#providers) for models that reason by default); a second cut in a row stops the run. A tool call that was cut off never runs.
 
 A run that reaches a limit did not finish, and says so ([When a run stops at a limit](#when-a-run-stops-at-a-limit)).
 

@@ -10,6 +10,7 @@
 // drafts and fieldDef below.
 import { defineForm, formPreview } from '../../sdk/forms.js'
 import { typeModule, typeToCode } from './code.ts'
+import { isObj } from '../lib/json.ts'
 
 export { typeModule, typeToCode }
 
@@ -71,7 +72,6 @@ export const KIND_KEYS: Record<TypeKind, string> = {
 }
 
 type KindSource = { type?: unknown; form?: unknown; taxonomy?: unknown; singleton?: unknown; tree?: unknown; editor?: unknown }
-const isRecord = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v)
 
 /**
  * TES-686: the kind of a stored type, the inverse of buildType: a website form (`form`), one per site (`singleton`), a
@@ -79,11 +79,11 @@ const isRecord = (v: unknown): v is Record<string, unknown> => typeof v === 'obj
  * object types and taxonomies, which are no kind of the wizard.
  */
 export function kindOfType(t: KindSource): TypeKind | null {
-  if (t.type !== 'document' || isRecord(t.taxonomy)) return null
-  if (isRecord(t.form)) return 'form'
+  if (t.type !== 'document' || isObj(t.taxonomy)) return null
+  if (isObj(t.form)) return 'form'
   if (t.singleton) return 'singleton'
-  if (isRecord(t.editor) && t.editor.mode === 'document') return 'notion'
-  if (isRecord(t.tree)) return 'tree'
+  if (isObj(t.editor) && t.editor.mode === 'document') return 'notion'
+  if (isObj(t.tree)) return 'tree'
   return 'standard'
 }
 

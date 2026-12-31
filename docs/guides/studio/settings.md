@@ -39,6 +39,7 @@ The tour of the other screens, and the list of these pages, is on [Studio](../st
   - **Daily digest** comes first: its hour and time zone show once a kind goes to the digest.
   - The **Save** bar stays at the bottom of the screen and is off until you change something; **Discard** drops the changes. Account and security emails always go out ([Emails reference](../../reference/emails.md#notification-settings)).
 - **AI** (`/admin/account/ai`): your own preferences that every AI you use follows ("Answer in Slovak"), with an optional limit to some surfaces and an expiry date; the proposals the assistant or an agent made for you, to accept (with changes) or reject; and **Download my AI data** ([Your preferences](../ai-instructions.md#your-preferences)).
+- After a sign-in with an organization's provider, **AI**, **Chat accounts**, your digests and the sign-in history are not in the account ([What such a sign-in opens](../single-sign-on.md#what-such-a-sign-in-opens)).
 - **Connections** (`/admin/account/connections`): your account-wide agent connections ([Connect an agent](../../getting-started/connect-an-agent.md#manage-your-connections)).
   - **Connect a coding agent** shows `npx separe agents mcp` and the MCP URL for connectors.
   - **Connected apps** lists the OAuth apps you approved. Each shows, per organization, its projects and status: active, revoked by the organization, or turned off by the organization. **Policy** sets which tools wait for your approval; **Disconnect** ends it everywhere.

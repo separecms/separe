@@ -4,6 +4,28 @@ import { pageJsonLdFor } from '../ai/engine.js'
 import { cardInfo, cardPlan, pageCardPlan } from '../cards/plan.js'
 import { isLocaleMap } from '../studio/lib/text.js'
 
+/** Up to this many ids, a lookup by id each (`_id == $id` reads one document) is cheaper than `_id in $ids`, which reads the dataset. */
+const FEW = 40
+/** Bytes of ids per query: a query parameter holds at most 64 KB (`param_too_large`), about 1,600 ids of the usual 36 characters. */
+const PARAM_BYTES = 60_000
+
+/** The documents with these ids (`projection` as in GROQ, `{_id}`), whatever their number: a large site has more than one query takes. */
+export function byIds(ctx, projection, ids, perspective, opts) {
+  const list = [...new Set(ids.filter(Boolean))]
+  if (list.length <= FEW) return list.flatMap((id) => ctx.content.query(`*[_id == $id]${projection}`, { id }, perspective, opts) ?? [])
+  const out = []
+  for (let i = 0; i < list.length;) {
+    const part = []
+    for (let bytes = 2; i < list.length; i++) {
+      bytes += Buffer.byteLength(list[i]) + 3
+      if (part.length && bytes > PARAM_BYTES) break
+      part.push(list[i])
+    }
+    for (const d of ctx.content.query(`*[_id in $ids]${projection}`, { ids: part }, perspective, opts) ?? []) out.push(d)
+  }
+  return out
+}
+
 /**
  * Core sitemap rows (before plugin hooks) of the published route index: `{ url, id, type, lang, alternates, … }`.
  * Rows whose document the caller cannot read are dropped (custom roles with a type scope); archive rows stay when
@@ -13,8 +35,7 @@ import { isLocaleMap } from '../studio/lib/text.js'
 export function coreRows(ctx, { site, origin } = {}) {
   if (!ctx.routes || !ctx.content) return []
   const rows = ctx.routes.sitemapRows({ site, origin })
-  const ids = [...new Set(rows.map((r) => r.id).filter(Boolean))]
-  const readable = new Set(ids.length ? (ctx.content.query('*[_id in $ids]{_id}', { ids }, 'published') ?? []).map((d) => d._id) : [])
+  const readable = new Set(byIds(ctx, '{_id}', rows.map((r) => r.id), 'published').map((d) => d._id))
   const types = new Set(rows.filter((r) => r.id && readable.has(r.id)).map((r) => r.type))
   return rows.filter((r) => (r.id ? readable.has(r.id) : !r.type || types.has(r.type)))
 }
@@ -37,10 +58,7 @@ const asPublic = (perspective) => (perspective === 'published' ? { visibility: '
 
 /** Documents by id (Map). `perspective`: "published" (what is live and public) or "drafts" (what editors see). */
 export function loadDocs(ctx, ids, perspective = 'published') {
-  const list = [...new Set(ids.filter(Boolean))]
-  if (!list.length) return new Map()
-  const docs = ctx.content.query('*[_id in $ids]', { ids: list }, perspective, asPublic(perspective)) ?? []
-  return new Map(docs.map((d) => [String(d._id).replace(/^drafts\./, ''), d]))
+  return new Map(byIds(ctx, '', ids, perspective, asPublic(perspective)).map((d) => [String(d._id).replace(/^drafts\./, ''), d]))
 }
 
 /**
@@ -48,9 +66,7 @@ export function loadDocs(ctx, ids, perspective = 'published') {
  * language (`altTextI18n`) when it has one, else its default alt text.
  */
 export function loadAssets(ctx, refs, lang) {
-  const list = [...new Set(refs.filter(Boolean))]
-  if (!list.length) return {}
-  const rows = ctx.content.query('*[_id in $ids]{_id, url, altText, altTextI18n, "width": metadata.dimensions.width, "height": metadata.dimensions.height, crop, hotspot}', { ids: list }, 'published', asPublic('published')) ?? []
+  const rows = byIds(ctx, '{_id, url, altText, altTextI18n, "width": metadata.dimensions.width, "height": metadata.dimensions.height, crop, hotspot}', refs, 'published', asPublic('published'))
   const altOf = (a) => (lang && a.altTextI18n && typeof a.altTextI18n[lang] === 'string' && a.altTextI18n[lang].trim() ? a.altTextI18n[lang] : a.altText) || ''
   return Object.fromEntries(rows.map((a) => [a._id, { url: a.url, width: a.width, height: a.height, alt: altOf(a), ...(a.crop ? { crop: a.crop } : {}), ...(a.hotspot ? { hotspot: a.hotspot } : {}) }]))
 }

@@ -10,6 +10,7 @@ import { DEFAULT_ON, moduleEnabled, MODULES, type ModuleName } from '../../modul
 import { SepareError } from '../../lib/errors.ts'
 import type { Principal } from '../../auth/permissions.ts'
 import { registerScopedTools, scopeOf, scopeProp, organizationIdProp, projectOf, instanceAs, adminAs, organizationAs, organizationIdOf, type Scope, type ScopeEnv, type ScopedTool } from './_scope.ts'
+import { isObj } from '../../lib/json.ts'
 
 type Obj = Record<string, any>
 type Method = 'PATCH' | 'PUT'
@@ -399,7 +400,6 @@ export const settingsSections = (): { scope: string; section: string }[] => Obje
 /** get_settings without a section: a section up to this many characters of JSON comes whole, a larger one as its keys. */
 const SUMMARY_SECTION_CHARS = 2_000
 const ALL_NAMES = [...new Set(Object.values(SCOPES).flatMap((s) => Object.keys(s)))]
-const isObj = (v: unknown): v is Obj => !!v && typeof v === 'object' && !Array.isArray(v)
 /** CON-7 (0.121): the sections of each scope, from SCOPES (a hand-written list drifted); module sections are marked. */
 export const SECTION_LIST = (Object.entries(SCOPES) as [Scope, Record<string, Section>][]).map(([scope, all]) => {
   const names = Object.keys(all)

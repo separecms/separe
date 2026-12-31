@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-24
+updated: 2026-12-31
 ---
 
 # Invite people and change roles
@@ -52,6 +52,8 @@ What the person wrote stays. Their account stays too, because they may use it in
 ## Check an invitation
 
 The tab **Invitations** shows who has not joined yet and until when the link works. The **⋯** menu there has **Resend** and **Revoke**.
+
+Invitations to a whole organization are in **Organization settings**, on the page **Members**, under **Pending invitations**. Click **Revoke** to end one.
 
 ## Common questions
 

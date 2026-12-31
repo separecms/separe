@@ -3,6 +3,7 @@
 import { connect as netConnect, isIP, type Socket } from 'node:net'
 import { connect as tlsConnect, type ConnectionOptions, type TLSSocket } from 'node:tls'
 import { hostname } from 'node:os'
+import { hideCredentials } from '../lib/redact.ts'
 
 export interface SmtpOptions {
   host: string
@@ -42,6 +43,10 @@ export class SmtpError extends Error {
   constructor(message: string, code = 0) { super(message); this.name = 'SmtpError'; this.code = code }
 }
 
+const base64 = (s: string) => Buffer.from(s).toString('base64')
+/** The argument of AUTH PLAIN. */
+const plainLogin = (o: Pick<SmtpOptions, 'user' | 'pass'>) => base64(`\0${o.user ?? ''}\0${o.pass ?? ''}`)
+
 interface Reply { code: number; lines: string[] }
 
 /** Line-oriented reader for SMTP replies on a (replaceable) socket. */
@@ -53,8 +58,11 @@ class Conn {
   #error: Error | null = null
   timeoutMs: number
   trace?: (line: string) => void
+  #credentials: string[]
 
-  constructor(socket: Socket | TLSSocket, timeoutMs: number, trace?: (line: string) => void) {
+  /** `credentials`: what a reply must not repeat in an error or a trace (TES-1017). */
+  constructor(socket: Socket | TLSSocket, timeoutMs: number, trace: ((line: string) => void) | undefined, credentials: string[]) {
+    this.#credentials = credentials
     this.timeoutMs = timeoutMs
     this.trace = trace
     this.socket = socket
@@ -100,7 +108,7 @@ class Conn {
   async read(): Promise<Reply> {
     const lines: string[] = []
     for (;;) {
-      const l = await this.#line()
+      const l = hideCredentials(await this.#line(), this.#credentials)
       const m = /^(\d{3})([ -])(.*)$/.exec(l)
       if (!m) throw new SmtpError(`Malformed SMTP reply: ${l.slice(0, 100)}`)
       lines.push(m[3])
@@ -114,7 +122,7 @@ class Conn {
     this.write(line + '\r\n')
     const r = await this.read()
     const ok = Array.isArray(expect) ? expect.includes(r.code) : r.code === expect
-    if (!ok) throw new SmtpError(`SMTP ${redact ? line.split(' ')[0] : line.split(' ').slice(0, 2).join(' ')} failed: ${r.code} ${r.lines.join(' ')}`, r.code)
+    if (!ok) throw new SmtpError(`SMTP ${redact ? 'AUTH' : line.split(' ').slice(0, 2).join(' ')} failed: ${r.code} ${r.lines.join(' ')}`, r.code)
     return r
   }
 }
@@ -165,7 +173,7 @@ async function openSession(o: SmtpOptions): Promise<{ c: Conn; encrypted: boolea
   o.trace?.(`connect ${o.host}:${port}${o.secure ? ' (TLS)' : ''}`)
   const socket = await open(o, port)
   socket.setTimeout(0)
-  const c = new Conn(socket, o.timeoutMs ?? 15_000, o.trace) // 0.19 (WS-Q): Server admin › Email shows the conversation
+  const c = new Conn(socket, o.timeoutMs ?? 15_000, o.trace, o.pass ? [o.pass, base64(o.pass), plainLogin(o)] : []) // 0.19 (WS-Q): Server admin › Email shows the conversation
   const name = o.name ?? (hostname() || 'localhost')
   let encrypted = !!o.secure
   try {
@@ -197,9 +205,8 @@ async function openSession(o: SmtpOptions): Promise<{ c: Conn; encrypted: boolea
       const offered = new Set(authLine.replace(/^AUTH[ =]/, '').split(/\s+/))
       const method = o.authMethod && offered.has(o.authMethod) ? o.authMethod : offered.has('PLAIN') ? 'PLAIN' : offered.has('LOGIN') ? 'LOGIN' : null
       if (!method) throw new SmtpError(`SMTP server offers no supported AUTH mechanism (${authLine || 'none'})`)
-      const user = o.user ?? '', pass = o.pass ?? ''
-      if (method === 'PLAIN') await c.cmd(`AUTH PLAIN ${Buffer.from(`\0${user}\0${pass}`).toString('base64')}`, 235, true)
-      else { await c.cmd('AUTH LOGIN', 334, true); await c.cmd(Buffer.from(user).toString('base64'), 334, true); await c.cmd(Buffer.from(pass).toString('base64'), 235, true) }
+      if (method === 'PLAIN') await c.cmd(`AUTH PLAIN ${plainLogin(o)}`, 235, true)
+      else { await c.cmd('AUTH LOGIN', 334, true); await c.cmd(base64(o.user ?? ''), 334, true); await c.cmd(base64(o.pass ?? ''), 235, true) }
       auth = method
       if (o.progress) o.progress.auth = method
     }

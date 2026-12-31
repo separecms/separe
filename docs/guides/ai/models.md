@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-24
+updated: 2026-12-31
 ---
 
 # Server AI: providers and models
@@ -42,6 +42,7 @@ Each provider has an `id` (lowercase, for example `openrouter` or `local`), whic
   - `baseUrl`: optional. Default `https://openrouter.ai/api/v1`.
   - Model: required, no default.
   - Accepts images: from OpenRouter's model list.
+  - Reasoning effort: an assistant persona's effort, and the lower one after a cut-off answer, go to models that reason by default and take that level, also from the list.
   - Cost: reported in every answer.
 - **Ollama** (`kind: "ollama"`), models on your own computer or server ([Ollama](ollama.md)):
   - API key: optional.
@@ -302,7 +303,7 @@ What the list has:
 
 - **Anthropic:** `GET /v1/models`. Ids and names, with `vision: true` for every model.
 - **OpenAI:** `GET /models`. Ids only, so set images and prices yourself.
-- **OpenRouter:** `GET /key` checks the key, and `GET /models` gives ids, names, image input, prices per million tokens, context length and JSON schema support.
+- **OpenRouter:** `GET /key` checks the key, and `GET /models` gives ids, names, image input, prices per million tokens, context length, JSON schema support and the reasoning efforts (`efforts`) of a model that reasons by default.
 - **Ollama, Ollama Cloud:** the models that can chat, with `tools`, images and context length. `note` says what is left out, and when a cloud account has no credit left.
 - **Custom:** `GET /models` with the key and extra headers. Ids. LM Studio and vLLM have one.
 

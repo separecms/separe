@@ -8,6 +8,7 @@
 //   ollama, ollama-cloud  GET /api/tags, POST /api/show per model  ids, tools, images, context (src/ai/ollama.ts)
 import { createHash } from 'node:crypto'
 import { SepareError } from '../lib/errors.ts'
+import { headerCredentials, hideCredentials } from '../lib/redact.ts'
 import { describeOllamaModels, isOllamaKind, ollamaCloudAccount, OLLAMA_UNREACHABLE } from './ollama.ts'
 
 type FetchLike = (input: string | URL, init?: RequestInit) => Promise<Response>
@@ -25,6 +26,8 @@ export interface ListedModel {
   structuredOutputs: boolean | null
   /** Does the model call tools (the assistant and agents need it)? null when unknown. */
   tools: boolean | null
+  /** TES-932: the reasoning efforts a request may ask for (OpenRouter), only for a model that reasons without being asked to. */
+  efforts?: string[]
 }
 /** `note`: something about the list or the account a person should know (TES-943). */
 export interface ModelList { models: ListedModel[]; keyChecked: boolean; ms: number; note?: string | null }
@@ -41,19 +44,20 @@ const cache = new Map<string, { at: number; list: ModelList }>()
 const fail = (status: number, message: string, response: unknown, hint: string) =>
   new SepareError(422, 'llm_models_unavailable', message, { details: { status, response }, hint })
 
-/** A GET, or a POST of `body`, read as JSON (null when it is none). */
+/** A GET, or a POST of `body`, read as JSON (null when it is none). An error never repeats the key or a header value. */
 export async function getJson(f: FetchLike, url: string, headers: Record<string, string>, timeoutMs: number, body?: unknown, unreachableHint?: string | null): Promise<{ status: number; json: any; text: string }> {
   let res: Response
   try { res = await f(url, { headers, signal: AbortSignal.timeout(timeoutMs), ...(body !== undefined ? { method: 'POST', body: JSON.stringify(body) } : {}) }) } catch (e) {
     if (e instanceof SepareError) throw e // a refused address; a socket error has a code too (ECONNREFUSED), and no message when both ::1 and 127.0.0.1 refuse
     const x = e as { message?: string; code?: string; cause?: { code?: string } }
-    throw fail(0, `${new URL(url).host} is not reachable: ${x.message || x.code || x.cause?.code || 'no answer'}`, null, unreachableHint ?? 'Check the base URL and that this server can reach it')
+    throw fail(0, `${new URL(url).host} is not reachable: ${hideCredentials(x.message || x.code || x.cause?.code || 'no answer', headerCredentials(headers))}`, null, unreachableHint ?? 'Check the base URL and that this server can reach it')
   }
   let text: string
   try { text = await res.text() } catch (e) {
     // The answer started but stopped (a timeout or a dropped connection while the body was read): the same error as no answer.
     throw fail(0, `${new URL(url).host} did not finish its answer: ${(e as Error).message}`, null, 'Try again in a minute; if it keeps failing, check the base URL and that this server can reach it')
   }
+  if (!res.ok) text = hideCredentials(text, headerCredentials(headers)) // some servers repeat the key they refuse
   let json: any = null
   try { json = JSON.parse(text) } catch { /* not JSON */ }
   return { status: res.status, json, text }
@@ -89,6 +93,24 @@ export function listedContextLength(model: string): number | null {
 /** TES-943: the context a connection test saw a local model run with (it is a setting of that server, not of the model). */
 const observed = new Map<string, number>()
 export const noteContextLength = (model: string, tokens: number) => { observed.set(model, tokens) }
+
+/**
+ * OpenRouter's `reasoning` of a model: `supported_efforts` (null: every level; left out: none to choose) and whether it
+ * reasons by default. An effort on a model that does not would switch reasoning on, so those have none here.
+ */
+function effortsOf(r: any): { efforts?: string[] } {
+  if (!r || typeof r !== 'object' || !(r.mandatory === true || r.default_enabled === true) || r.default_effort === 'none') return {}
+  if (r.supported_efforts === null) return { efforts: ['max', 'xhigh', 'high', 'medium', 'low', 'minimal'] }
+  const list = Array.isArray(r.supported_efforts) ? r.supported_efforts.filter((e: unknown): e is string => typeof e === 'string' && e !== 'none') : []
+  return list.length ? { efforts: list } : {}
+}
+/** TES-932: the efforts of one model on OpenRouter, from its public list (cached; asked without the key). A variant such as `:nitro` has those of its model. Nothing when the list cannot be read. */
+export async function openRouterEfforts(baseUrl: string, model: string, f?: FetchLike): Promise<string[]> {
+  try {
+    const { models } = await listModels({ kind: 'openrouter', baseUrl }, { fetch: f, timeoutMs: 3000 })
+    return (models.find((m) => m.id === model) ?? models.find((m) => m.id === model.replace(/:[^/:]+$/, '')))?.efforts ?? []
+  } catch { return [] }
+}
 
 /** The provider's models (cached for ten minutes per endpoint and key). Throws `422 llm_models_unavailable`. */
 export async function listModels(t: ListTarget, o: { fetch?: FetchLike; timeoutMs?: number; fresh?: boolean } = {}): Promise<ModelList> {
@@ -151,6 +173,7 @@ export async function listModels(t: ListTarget, o: { fetch?: FetchLike; timeoutM
         contextLength: Number.isFinite(m.context_length) ? Number(m.context_length) : null,
         structuredOutputs: Array.isArray(params) ? params.includes('structured_outputs') || params.includes('response_format') : null,
         tools: Array.isArray(params) ? params.includes('tools') : null,
+        ...effortsOf(m.reasoning),
       }
     })
   }

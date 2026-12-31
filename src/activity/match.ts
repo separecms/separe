@@ -6,16 +6,14 @@
 //
 // Keys are the dimensions of the grammar (an `not.` prefix excludes), values a list or a comma-separated string. Only
 // the dimensions of MATCH_DIMS: who, what and where, never addresses, clients or free text. `action: ["*"]` means every
-// action. What is stored is the normalized form (lists, checked values); `activityMatches` tests an event against it,
-// exactly as the activity log's live stream does (eventMatches), so the log's filter bar and a rule always agree.
+// action. What is stored is the normalized form (lists, checked values); `matchDims` turns it into the dimensions
+// `eventMatches` tests an event against, as the activity log's live stream does, so the log's filter bar and a rule always agree.
 import { SepareError } from '../lib/errors.ts'
 import { filtersOut, type Filters } from '../lib/filters.ts'
-import { eventMatches, parseActivityDims, type ActivityDim, type ActivityDims } from './filters.ts'
-import type { ActivityEvent } from './types.ts'
+import { parseActivityDims, type ActivityDim, type ActivityDims } from './filters.ts'
 
 /** The dimensions a stored filter may use. */
 export const MATCH_DIMS = ['action', 'category', 'outcome', 'actorKind', 'actor', 'via', 'project', 'organization', 'dataset', 'docType', 'targetType'] as const satisfies readonly ActivityDim[]
-export type MatchDim = typeof MATCH_DIMS[number]
 /** The normalized form: `<dim>` and `not.<dim>` with their values. */
 export type ActivityMatch = Record<string, string[]>
 /** Every action (`action: ["*"]`). */
@@ -63,11 +61,3 @@ export function matchDims(m: ActivityMatch): ActivityDims {
   }
   return parseActivityDims(q, { level: 'instance' })
 }
-
-/** Does an event match a stored filter? Pass `dims` (matchDims) when testing many events against one filter. */
-export function activityMatches(e: ActivityEvent, m: ActivityMatch | ActivityDims, parsed = false): boolean {
-  return eventMatches(e, parsed ? m as ActivityDims : matchDims(m as ActivityMatch))
-}
-
-/** The action patterns of a stored filter ("*" for every action), for lists and sentences. */
-export const matchActions = (m: ActivityMatch): string[] => m.action ?? []

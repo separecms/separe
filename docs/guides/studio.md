@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-24
+updated: 2026-12-31
 ---
 
 # Studio
@@ -178,7 +178,7 @@ The tools, by section (the sections of **More**):
   - **Analytics**: when the analytics module is on, with `analytics:read`. It has five tabs: **Overview**, **Requests** (the log, grouped by endpoint, source, caller or another dimension, or live), **Queries**, **Media** (which files are asked for) and **Usage**. Alert rules are in its **Settings** ([Analytics](../self-hosting/analytics.md#the-studio)).
   - [Activity](#activity): with `activity:read`.
   - **Email log**: with `email:read`. Every email the project sent, and the addresses it does not send to ([Email](../self-hosting/email.md#project-settings)).
-  - **SEO**: one page with tabs from four plugins, while they are on: **Audit** ([SEO](seo.md#the-seo-page)), **Search insights** ([SEO insights](seo-insights.md)), **AI visibility** ([GEO](geo.md)) and **Share images** ([Share images](share-images.md)). Each tab has its own address. A plugin tool can be a tab of another tool this way ([Plugin API: tabs of another tool](../reference/plugin-api/studio.md#tabs-of-another-tool)).
+  - **SEO**: one page with a tab for each part of the SEO plugin and for SEO insights, while they are on: **Audit** ([SEO](seo.md#the-seo-page)), **Search insights** ([SEO insights](seo-insights.md)), **AI visibility** ([GEO](geo.md)) and **Share images** ([Share images](share-images.md)). Each tab has its own address. A plugin tool can be a tab of another tool this way ([Plugin API: tabs of another tool](../reference/plugin-api/studio.md#tabs-of-another-tool)).
 - **Developer**:
   - **Schema**, with `schema:write`.
   - **Query**, with `content:read`: the [query playground](querying.md#the-query-playground), like Sanity's Vision, with a [visual query builder](querying.md#build-a-query-without-writing-groq), and [GraphQL](graphql.md#the-query-screen) while that module is on.

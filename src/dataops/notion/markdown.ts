@@ -12,6 +12,7 @@
 // The text is untrusted: HTML tags are removed (their text stays), and Portable Text holds text, never markup.
 import { markdownToBlocks } from '../../content/markdown.ts'
 import { newKey } from '../../lib/ids.ts'
+import { safeDecode } from '../../lib/route-path.ts'
 
 export interface ConvertCtx {
   /** The member types the target field takes (block, image, file, code, table, callout, databaseView …). */
@@ -44,7 +45,6 @@ export function stripHtml(s: string): string {
 const span = (text: string, marks: string[] = []) => ({ _type: 'span', _key: newKey(), text, marks })
 const para = (text: string, style = 'normal', marks: string[] = []): Block => ({ _type: 'block', _key: newKey(), style, markDefs: [], children: [span(text, marks)] })
 
-const decodeSafe = (s: string) => { try { return decodeURIComponent(s) } catch { return s } }
 const SAFE_HREF = /^(https?:|mailto:|tel:)/i
 type Child = Record<string, unknown> & { _type: string; text?: string; marks?: string[] }
 type MarkDef = Record<string, unknown> & { _key: string; _type: string; href?: string; kind?: string }
@@ -79,7 +79,7 @@ function filterLinks(b: Block, cx: ConvertCtx): Block {
     }
     if (hit?.file) { cx.note('inline_file_link', href.slice(0, 80)); continue }
     if (/^[a-z][a-z0-9+.-]*:/i.test(href)) cx.note('link_dropped', href.slice(0, 80)) // javascript:, data:, doc:, user: …
-    else cx.note('unresolved_link', decodeSafe(href).slice(0, 120))
+    else cx.note('unresolved_link', safeDecode(href).slice(0, 120))
   }
   const children: Child[] = []
   const placed = new Set<string>()

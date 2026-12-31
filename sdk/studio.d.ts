@@ -735,6 +735,8 @@ export function AssetScopeChoice(props: { drafts: number; published: number; val
 export function authorsOf(doc: Record<string, unknown> | null | undefined, type: { fields?: unknown[]; options?: Record<string, unknown> } | undefined, opts?: { fallback?: string }): { ref: string; role: string; roleTitle: string }[]
 /** TES-688: the field that holds a type's people and how (`byline`, `reference`, `references`), or null when the type has none. */
 export function authorshipField(type: { fields?: unknown[]; options?: Record<string, unknown> } | undefined, fallback?: string): { field: { name: string; title?: string; type: string }; kind: 'byline' | 'reference' | 'references' } | null
+/** The field that names documents of a type, by the rule of the server (ctx.schema.titleField), or null when it has none. */
+export function titleFieldOf(type: { fields?: unknown[]; preview?: unknown } | null | undefined): { name: string; title?: string; type: string } | null
 /** An image of the project's media library: its thumbnail and name with Change and Remove, or "Choose an image". `value` is the asset id; private images can be refused with `publicOnly` (a picture for anonymous visitors). */
 export function ImagePicker(props: { id?: string; value: string; onChange(id: string | undefined): void; described?: string; disabled?: boolean; publicOnly?: boolean; empty?: ReactNode; label?: string }): ReactNode
 /** Pictures in a large dialog, one at a time: arrow keys and buttons move between them, Escape closes. `name` is the dialog's title, `downloadUrl` adds **Download**. Render it while a picture is open. */

@@ -38,7 +38,7 @@ export function OrgTokens() {
   const q = useQuery({ queryKey: orgKeys.tokens(oid), queryFn: () => orgApi.tokens(oid) })
   const [open, setOpen] = useState(false)
   const [editing, setEditing] = useState<OrgToken | null>(null)
-  const revoke = useRevokeToken<OrgToken>({ revoke: (t) => orgApi.revokeToken(oid, t.id), effect: 'Agents using this token stop working immediately.', keys: [orgKeys.tokens(oid)] })
+  const revoke = useRevokeToken<OrgToken>({ revoke: (t, derived) => orgApi.revokeToken(oid, t.id, derived), derived: (t) => orgApi.derivedTokens(oid, t.id), effect: 'Agents using this token stop working immediately.', keys: [orgKeys.tokens(oid)] })
   const columns: Column<OrgToken>[] = [
     { id: 'label', header: 'Token', cell: (t) => <TokenName label={t.label} prefix={t.prefix} /> },
     { id: 'role', header: 'Role', cell: (t) => <Badge variant={t.role === 'administrator' ? 'outline' : 'secondary'} className={t.role === 'administrator' ? 'border-warning/50 text-warning' : ''}>{ORG_TOKEN_ROLES.find((r) => r.role === t.role)?.title ?? t.role}</Badge> },

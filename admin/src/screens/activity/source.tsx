@@ -98,7 +98,6 @@ export function useActivityFilters() {
   const clearAll = useCallback(() => set({ ...Object.fromEntries(ACT_DIMS.flatMap((d) => [[d.id, null], [`not.${d.id}`, null]])), q: null }), [set])
   return { f, query, params, set, setDim, drill, clearAll }
 }
-export type ActivityFiltersApi = ReturnType<typeof useActivityFilters>
 
 /** The project source (used by the project page and the dashboard card). */
 export function useProjectActivitySource(o: {

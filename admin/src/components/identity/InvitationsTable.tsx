@@ -14,6 +14,9 @@ import { DataTable, type Column } from '@/components/app/data-table'
 import { InviteLinkCard, type InviteLink } from './InviteLinkCard'
 import { InvitationStatusBadge } from './badges'
 
+/** The question before an invitation is revoked, the same on every level (an organization lists its own in OrgMembers). */
+export const confirmRevokeInvitation = (email: string) => confirmDialog({ title: `Revoke the invitation for ${email}?`, description: 'The invite link stops working immediately.', confirmLabel: 'Revoke invitation', destructive: true })
+
 export function InvitationsTable({ query: q, resend, revoke, onChanged, empty }: {
   query: { data?: Invitation[]; isLoading: boolean; error: unknown; refetch: () => unknown }
   /** Send it again; undefined: the person cancelled the confirmation. Left out: nothing may be sent (a suspended organization). */
@@ -34,7 +37,7 @@ export function InvitationsTable({ query: q, resend, revoke, onChanged, empty }:
     } catch (e) { toastError(e) }
   }
   const askRevoke = async (i: Invitation) => {
-    if (!(await confirmDialog({ title: `Revoke the invitation for ${i.email}?`, description: 'The invite link stops working immediately.', confirmLabel: 'Revoke invitation', destructive: true }))) return
+    if (!(await confirmRevokeInvitation(i.email))) return
     try { await revoke(i); toast.success('Invitation revoked'); onChanged() } catch (e) { toastError(e) }
   }
   return (

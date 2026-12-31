@@ -1,6 +1,5 @@
 // A picture in a tool's result: `image: { mimeType: "image/…", base64 }` at its top level (a rendered share card).
-
-const isObj = (v: unknown): v is Record<string, unknown> => !!v && typeof v === 'object' && !Array.isArray(v)
+import { isObj } from '../lib/json.ts'
 
 /**
  * The picture as an MCP image block, so that a model sees it, and the result without its bytes: they are no text, and a

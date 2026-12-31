@@ -22,7 +22,7 @@ import { SepareError } from '../../lib/errors.ts'
 import { isObj } from '../../lib/json.ts'
 import { ViewService } from '../../views/service.ts'
 import { exportView } from '../../dataops/csv.ts' // TES-489
-import { type Env, type Http, type Helpers } from './shared.ts'
+import { objectBody, type Env, type Http, type Helpers } from './shared.ts'
 
 export function registerViews(http: Http, app: App, h: Helpers) {
   const { access, need, body } = h
@@ -39,8 +39,7 @@ export function registerViews(http: Http, app: App, h: Helpers) {
   // TES-489: what the view shows, as CSV (the caller's access applies as to the rows; at most 50,000 rows).
   http.post(`${P}/:id/export`, { reads: true }, async (c) => {
     const ctx = ctxFor(c, 'content:read')
-    const raw = await body(c).catch(() => ({}))
-    const b = isObj(raw) ? raw : {}
+    const b = await objectBody(h, c)
     const hint = 'Body: { "view"?: { unsaved definition }, "perspective"?: "drafts" | "published", "lang"?: "<locale>", "allFields"?: true, "page"?: "<document id>", "linked"?: { filter?, sort?, filterMode? }, "block"?: "<_key>" }'
     if (b.view !== undefined && !isObj(b.view)) throw new SepareError(400, 'bad_request', 'view must be a view object', { hint })
     if (b.lang !== undefined && typeof b.lang !== 'string') throw new SepareError(400, 'bad_request', 'lang must be a locale id', { hint })
@@ -72,8 +71,7 @@ export function registerViews(http: Http, app: App, h: Helpers) {
   })
   http.post(`${P}/:id/rows`, { reads: true }, async (c) => {
     const ctx = ctxFor(c, 'content:read')
-    const raw = await body(c).catch(() => ({}))
-    const b = isObj(raw) ? raw : {}
+    const b = await objectBody(h, c)
     const hint = 'Body: { "cursor"?: "<next of the previous page>", "limit"?: 1–200, "perspective"?: "drafts" | "published", "group"?: <board column value>, "lang"?: "<locale>", "view"?: { unsaved definition }, "expand"?: [ids] | "all", "collapse"?: [ids], "where"?: "<GROQ-lite filter>", "params"?: { name: value }, "search"?: "<words>", "meta"?: { key: "<GROQ-lite expression>" }, "range"?: { "from": "YYYY-MM-DD", "to": "YYYY-MM-DD", "tz"? }, "page"?: "<document id>", "linked"?: { "filter"?, "sort"?, "filterMode"? }, "block"?: "<_key>" }'
     const ids = (v: unknown) => Array.isArray(v) && v.length <= 5000 && v.every((x) => typeof x === 'string')
     if (b.expand !== undefined && b.expand !== 'all' && !ids(b.expand)) throw new SepareError(400, 'bad_request', 'expand must be a list of page ids or "all"', { hint })

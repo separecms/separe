@@ -77,6 +77,26 @@ Each organization keeps control of its part: its administrators revoke a connect
 
 An organization token waits for approval only when a person gives it an agent policy. Then its MCP calls wait in All tasks, and it writes over MCP only ([Require approval on organization tokens](../organizations.md#require-approval-on-organization-tokens)). See [Organizations: organization tokens](../organizations.md#organization-tokens).
 
+### Project tokens a token created
+
+An organization token or a personal agent token can leave project tokens behind. When an agent enables an automation, for example, Separe creates a project token that the automation runs as. Such a token keeps working when its creator is revoked.
+
+So **Revoke** in **Organization settings › API** and in **Account › Connections** names the project tokens that came from the token. Tick **Also revoke these project tokens** to end them too. Without the tick they stay.
+
+- An automation that runs as a revoked token fails (`run_as_missing`) until someone enables it again.
+- Only tokens of projects where you are an admin are named and revoked. For the others you see how many there are: ask an admin of those projects.
+- The credential of an AI agent is not in the list. It goes with its agent.
+- Each revoked project token is a `token.deleted` entry in the activity log of its project. `details.revokedWith` names the token it was revoked with.
+
+Over the API, in a Studio session:
+
+```http
+DELETE /v1/organizations/:oid/tokens/:id?dryRun=true
+DELETE /v1/organizations/:oid/tokens/:id?derived=true
+```
+
+The first changes nothing and lists them. The second revokes them with the token. `/v1/auth/agent-tokens/:id` takes the same parameters.
+
 ## Instance tokens
 
 An instance token is a service credential for the whole server, without a person. Use it when one project or one organization is not enough: a search indexer for every site, a reporting job, a monitoring service. It never writes.

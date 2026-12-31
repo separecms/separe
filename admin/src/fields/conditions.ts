@@ -29,15 +29,3 @@ export function holds(cond: unknown, s: Scope): boolean {
 export function conditionOn(flag: unknown, s: Scope | undefined): boolean {
   return !!s && isCondition(flag) && holds(flag, s)
 }
-
-// ---------------------------------------------------------------- builder shape: OR of AND groups
-
-export const opNeedsValue = (op: string) => op !== 'empty' && op !== 'notEmpty'
-
-/** The most compact condition for OR-groups of AND-rules (undefined when empty). */
-export function fromGroups(groups: ConditionRule[][]): Condition | undefined {
-  const gs = groups.filter((g) => g.length)
-  if (!gs.length) return undefined
-  const and = (g: ConditionRule[]): Condition => (g.length === 1 ? g[0] : { all: g })
-  return gs.length === 1 ? and(gs[0]) : { any: gs.map(and) }
-}

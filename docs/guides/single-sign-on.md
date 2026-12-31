@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-24
+updated: 2026-12-31
 ---
 
 # Single sign-on
@@ -173,6 +173,10 @@ At most 5 links an hour and 10 a day go to one address. One person of the provid
 ## What such a sign-in opens
 
 A session that came from the provider opens **that organization only**. Other organizations of the person, personal account changes and Server admin need a sign-in of their own. The same holds for what the session creates: an agent token or a connected app made in it reaches no further.
+
+Of the server, such a session reads one thing: which modules exist and which are on, for **Modules & plugins** of the organization. It changes none of the server's.
+
+In such a session **Account** leaves out what is about the whole person: **AI**, **Chat accounts**, **Digests** under Notifications and the sign-in history. Their addresses say so and have **Sign in another way**, which brings the person back to the page.
 
 For one company on its own server, an instance admin can choose **Opens the whole account** in **Server admin › Sign-in methods**. Whoever controls the provider can then open everything its people can open on the server. Server admin still asks for the person's own second factor in Separe.
 

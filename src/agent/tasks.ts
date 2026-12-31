@@ -71,11 +71,6 @@ function shortTask(t: Task): Task {
   return { ...t, details: Object.fromEntries(Object.entries(t.details).filter(([k]) => !LIST_OMIT.includes(k)).map(([k, v]) => [k, k === 'args' && isObj(v) ? redact(v) : v])) }
 }
 
-/** Open tasks the caller may decide (the Studio badge). */
-export function openTaskCount(app: App, access: Access): number {
-  return listTasks(app, access, { status: 'open', limit: 500 }).tasks.filter((t) => t.canDecide).length
-}
-
 function sourceOf(id: string): { source: TaskSource; ref: string } {
   const m = /^([a-z]+):(.+)$/.exec(String(id ?? ''))
   const source = m && taskSources().find((s) => s.prefix === m[1])

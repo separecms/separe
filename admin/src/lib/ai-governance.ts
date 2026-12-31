@@ -29,7 +29,6 @@ export interface ProjectAiSettings {
   /** TES-457, TES-549: media of private datasets may be sent to the AI provider (transcripts, AI tags). Project admin. */
   privateMedia?: boolean
 }
-export const INSTANCE_AI_FIELDS = ['enabled', 'models', 'budget', 'logRetentionDays'] as const
 export const MAX_PROJECT_MODELS = 10
 
 /** One model of Server admin › AI, as "<connection id>/<model>". */

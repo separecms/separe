@@ -193,7 +193,7 @@ test('project hosts: the client uses useProjectHostname; quotes are shell-safe',
 
 const dir = mkdtempSync(join(tmpdir(), 'separe-content-access-'))
 test.after(() => rmSync(dir, { recursive: true, force: true }))
-const { app, seeded } = await seededDemo({ dataDir: dir, publicUrl: 'http://cms.test', secondOrganization: false })
+const { app, seeded } = await seededDemo({ dataDir: dir, publicUrl: 'http://cms.test' })
 const http = createHttpApp(app)
 const pid = seeded.project.id
 const expanded = app.schemas.get(pid).expanded as unknown as { types: (AccessType & { type: string })[] }

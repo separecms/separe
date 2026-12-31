@@ -15,7 +15,7 @@ import { seededDemo } from './demo-seed.ts' // one seed per test run, a copy per
 const ROOT = resolve(import.meta.dirname, '..')
 const dir = mkdtempSync(join(tmpdir(), 'separe-mcp-args-'))
 test.after(() => rmSync(dir, { recursive: true, force: true }))
-const { app, seeded: { project: { id: pid } } } = await seededDemo({ dataDir: dir, secondOrganization: false })
+const { app, seeded: { project: { id: pid } } } = await seededDemo({ dataDir: dir })
 const http = createHttpApp(app)
 const admin = app.admin.createToken({ projectId: pid, label: 'Agent', permissions: ['admin'] as never })
 

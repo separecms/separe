@@ -45,7 +45,6 @@ export function useFilters() {
   const clearAll = useCallback((extra: Record<string, string | null> = {}) => set({ ...Object.fromEntries([...DIMS.flatMap((d) => [[d.id, null], [`not.${d.id}`, null]]), ['q', null]]), ...extra }), [set])
   return { f, query, queryWithHidden, params, set, setDim, drill, setRange, clearAll }
 }
-export type FiltersApi = ReturnType<typeof useFilters>
 
 /**
  * Links to another tab (or one item of it) that keep the filters, drop this tab's paging and view options, and add

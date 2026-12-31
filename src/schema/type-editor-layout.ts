@@ -3,7 +3,7 @@
 // server's own (src/editor/layout.ts, src/editor/meta-layout.ts). Each function returns a patch for the type, the same
 // keys an agent sends with upsert_type.
 import { isObj } from '../lib/json.ts'
-import { editorLayout, panelTitle, resolvePanels, type EditorPanel, type PanelPosition } from '../editor/layout.ts'
+import { editorLayout, panelTitle, type EditorPanel, type PanelPosition } from '../editor/layout.ts'
 import { editorOptions } from '../editor/expand.ts'
 import { checkLayout } from '../editor/meta-layout.ts'
 import { kindPatch } from './type-editor.ts' // a call-time import: ./type-editor.ts re-exports this module
@@ -87,9 +87,6 @@ export function panelsPatch(t: Json, panels: EditorPanel[]): Json {
   if (!ed.mode && ed.panels.length) ed.mode = 'form'
   return { editor: tidy(ed) }
 }
-
-/** The panels that hold a field (the builder's field settings). */
-export const panelOfField = (t: Json, field: string): string | null => resolvePanels(editorOf(t).panels).find((p) => p.fields.includes(field))?.name ?? null
 
 /** The layout's problems with the server's own check, in plain words (the builder's problems list). */
 export function layoutProblems(t: Json): string[] {

@@ -41,7 +41,8 @@ export interface ChecklistItem {
   person?: PersonPart
 }
 
-export interface PersonPart { steps: { what: string; tier: 'studio' | 'approval' }[]; url: string }
+/** `done` (TES-913): this one is taken, read from the same state as the item: an item can stay open after some of its steps. */
+export interface PersonPart { steps: { what: string; tier: 'studio' | 'approval'; done: boolean }[]; url: string }
 
 export interface OnboardingStatus {
   projectId: string
@@ -97,11 +98,11 @@ const metaKey = (projectId: string, userId: string) => `onboarding:${projectId}:
  * TES-875: the person's part of a step, decided by the agent boundaries table: each candidate names the route an agent
  * would call, and only the ones whose tier is not `agent` are a person's. `href` is the Studio screen of the step.
  */
-function personPart(app: App, project: { id: string; settings: { defaultDataset: string } }, href: string, steps: { what: string; method: string; path: string; body?: unknown }[]): PersonPart | undefined {
+function personPart(app: App, project: { id: string; settings: { defaultDataset: string } }, href: string, steps: { what: string; done: boolean; method: string; path: string; body?: unknown }[]): PersonPart | undefined {
   const out: PersonPart['steps'] = []
   for (const s of steps) {
     const tier = routeBoundary(app, s.method, s.path.replace(':pid', encodeURIComponent(project.id)), s.body)?.tier ?? 'agent'
-    if (tier !== 'agent') out.push({ what: s.what, tier })
+    if (tier !== 'agent') out.push({ what: s.what, tier, done: s.done })
   }
   if (!out.length) return undefined
   const url = `${app.config.publicUrl.replace(/\/$/, '')}/admin/p/${encodeURIComponent(project.id)}/${encodeURIComponent(project.settings.defaultDataset)}/${href}`
@@ -158,12 +159,14 @@ export function onboardingStatus(app: App, projectId: string, userId: string | n
   const tokens = app.admin.tokens(projectId)
   const cors = app.admin.cors(projectId)
   const previewUrl = project.settings.preview?.url || (project.settings.sites ?? []).find((s) => s.previewUrl || s.url)?.url
-  const readTokenUsed = tokens.find((t) => t.lastUsedAt && t.permissions.every((p) => p === 'content:read'))
+  const readTokens = tokens.filter((t) => t.permissions.every((p) => p === 'content:read'))
+  const readTokenUsed = readTokens.find((t) => t.lastUsedAt)
   const members = app.admin.members(projectId)
   const invites = app.identity.store.invitations(projectId, 'pending')
   let oauth = 0
   try { oauth = agents(app).oauth.grants(projectId).length } catch { /* no OAuth store */ }
-  const agentToken = tokens.find((t) => t.lastUsedAt && t.permissions.some((p) => p !== 'content:read' && p !== 'content:create'))
+  const agentTokens = tokens.filter((t) => t.permissions.some((p) => p !== 'content:read' && p !== 'content:create'))
+  const agentToken = agentTokens.find((t) => t.lastUsedAt)
   const schedules = (() => { try { return (app.admin.db.prepare('SELECT enabled FROM backup_schedules WHERE project_id = ?').all(projectId) as { enabled: number }[]).filter((s) => Number(s.enabled) === 1) } catch { return [] } })()
   const policy = organizationBackups(app).policyFor(projectId) // TES-925
   // TES-652: scheduled server backups cover every project, so the project needs no snapshot schedule of its own.
@@ -172,6 +175,9 @@ export function onboardingStatus(app: App, projectId: string, userId: string | n
   let email: EmailDeliveryStatus | null = null
   try { email = app.email.deliveryStatus(projectId) } catch { /* no email tables */ }
   const mailer = app.identity.mailer
+  // In sandbox mode the transport is set and works; what is left is to turn the sandbox off. After a failure the
+  // credentials may be the reason, so the step is open again.
+  const transportSet = email ? email.ok || email.mode === 'sandbox' : mailer.delivers
   const accountNote = email && email.ok && !email.instance.delivers ? `; invitations and password resets use the server transport (${providerName(email.instance.transport)})` : ''
 
   const items: ChecklistItem[] = [
@@ -189,8 +195,8 @@ export function onboardingStatus(app: App, projectId: string, userId: string | n
       id: 'website', title: 'Connect your website', adminOnly: true, tools: ['update_settings'], href: 'settings/websites', docs: 'guides/frontend-integration.md',
       description: 'Its address and framework: allow its origin (CORS), set the preview URL and give it a read token. An agent sets the preview URL (update_settings); a person creates the read token, and allowing the origin waits for a person\'s approval.',
       person: personPart(app, project, 'settings/websites', [
-        { what: 'Create a read token for the website (Settings › API › Tokens)', method: 'POST', path: '/v1/projects/:pid/tokens' },
-        { what: 'Allow the website\'s origin (CORS): an agent\'s request waits for a person\'s approval in the Inbox', method: 'POST', path: '/v1/projects/:pid/cors' },
+        { what: 'Create a read token for the website (Settings › API › Tokens)', done: readTokens.length > 0, method: 'POST', path: '/v1/projects/:pid/tokens' },
+        { what: 'Allow the website\'s origin (CORS): an agent\'s request waits for a person\'s approval in the Inbox', done: cors.length > 0, method: 'POST', path: '/v1/projects/:pid/cors' },
       ]),
       done: cors.length > 0 || !!previewUrl || !!readTokenUsed,
       detail: [cors.length ? `${cors.length} CORS origin${cors.length === 1 ? '' : 's'}` : '', previewUrl ? 'preview URL set' : '', readTokenUsed ? `read token ${label(readTokenUsed)} in use` : ''].filter(Boolean).join(', ') || 'No CORS origin, preview URL or read token traffic yet',
@@ -198,14 +204,14 @@ export function onboardingStatus(app: App, projectId: string, userId: string | n
     {
       id: 'team', title: 'Invite your team', adminOnly: true, tools: [], href: 'settings/members', docs: 'guides/access-control.md',
       description: 'Editors, reviewers and developers, each with a role. A person invites them in the Studio.',
-      person: personPart(app, project, 'settings/members', [{ what: 'Invite people and choose their roles', method: 'POST', path: '/v1/projects/:pid/invitations' }]),
+      person: personPart(app, project, 'settings/members', [{ what: 'Invite people and choose their roles', done: members.length > 1 || invites.length > 0, method: 'POST', path: '/v1/projects/:pid/invitations' }]),
       done: members.length > 1 || invites.length > 0,
       detail: members.length > 1 ? `${members.length} members` : invites.length ? `${invites.length} pending invitation${invites.length === 1 ? '' : 's'}` : 'Only you so far',
     },
     {
       id: 'email', title: 'Send real email', adminOnly: true, tools: ['get_settings', 'send_test_email'], href: 'settings/email/delivery', docs: 'self-hosting/email.md',
       description: 'Form notifications, automation emails and alerts go out through the project\'s email settings (SMTP or an email API). A person sets the transport and its credentials; an agent checks it (get_settings) and sends a test email.',
-      person: personPart(app, project, 'settings/email/delivery', [{ what: 'Choose the email transport and enter its credentials', method: 'PATCH', path: '/v1/projects/:pid/email', body: { provider: 'smtp' } }]),
+      person: personPart(app, project, 'settings/email/delivery', [{ what: 'Choose the email transport and enter its credentials', done: transportSet, method: 'PATCH', path: '/v1/projects/:pid/email', body: { provider: 'smtp' } }]),
       done: email ? email.ok : mailer.delivers,
       detail: email ? `${email.message}${accountNote}` : mailer.delivers ? `Sent with ${providerName(mailer.transport.name)}` : undeliveredText(mailer.transport.name),
       ...(email ? { email } : {}),
@@ -222,8 +228,8 @@ export function onboardingStatus(app: App, projectId: string, userId: string | n
       // TES-905: a person connects with their account (the project's Connect an agent flow, then the consent screen);
       // the project token is for robots only, so it comes second and says so.
       person: personPart(app, project, 'settings/api/connections', [
-        { what: 'Connect your agent with your account: copy its setup from Connect an agent, then allow it on the consent screen', method: 'POST', path: '/v1/oauth/requests/:id/approve' },
-        { what: 'For CI, builds or a shared bot only: create a project agent token (Settings › API › Tokens)', method: 'POST', path: '/v1/projects/:pid/tokens' },
+        { what: 'Connect your agent with your account: copy its setup from Connect an agent, then allow it on the consent screen', done: oauth > 0, method: 'POST', path: '/v1/oauth/requests/:id/approve' },
+        { what: 'For CI, builds or a shared bot only: create a project agent token (Settings › API › Tokens)', done: agentTokens.length > 0, method: 'POST', path: '/v1/projects/:pid/tokens' },
       ]),
       done: oauth > 0 || !!agentToken, detail: oauth ? `${oauth} OAuth connection${oauth === 1 ? '' : 's'}` : agentToken ? `Token ${label(agentToken)} in use` : 'No agent has connected yet',
     },

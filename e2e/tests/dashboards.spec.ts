@@ -31,16 +31,16 @@ const cell = async (page: Page, id: string) => (await grid(page).locator(`[data-
 /** Widgets that show only while they matter (the project's setup, invalid documents, tasks waiting). */
 const SOMETIMES = new Set(['getting-started', 'publish-blockers', 'tasks'])
 
-interface Item { id: string; title: string; done: boolean; adminOnly: boolean }
+interface Item { id: string; title: string; done: boolean; adminOnly: boolean; person?: { steps: { what: string; done: boolean }[] } }
 interface Onboarding { items: Item[]; done: number; total: number; complete: boolean; dismissed: boolean; dismissedAt: string | null }
 
-/** Serves the project's real checklist with the first `done` steps done; PUT { dismissed } is kept in the page only. */
+/** Serves the project's real checklist with the first `done` steps done, and the first of a person's steps in each; PUT { dismissed } is kept in the page only. */
 async function mockOnboarding(page: Page, done: number) {
   let state: Onboarding | null = null
   await page.route('**/v1/projects/*/onboarding', async (route) => {
     if (!state) {
       const real = await (await route.fetch()).json() as Onboarding
-      const items = real.items.map((i, n) => ({ ...i, done: n < done }))
+      const items = real.items.map((i, n) => ({ ...i, done: n < done, ...(i.person ? { person: { ...i.person, steps: i.person.steps.map((s, k) => ({ ...s, done: k === 0 })) } } : {}) }))
       state = { ...real, items, done, total: items.length, complete: false, dismissed: false, dismissedAt: null }
     }
     if (route.request().method() === 'PUT') state = { ...state, dismissed: !!route.request().postDataJSON().dismissed }
@@ -195,6 +195,10 @@ test('Getting started: every open step on a new project', async ({ page }) => wi
   await expect(card.getByTestId('next-step-title')).not.toBeEmpty()
   await expect(card.getByTestId('checklist-rest').locator('> li').first()).toBeVisible() // the other open steps are listed
   await expect(card.getByTestId('checklist-toggle')).toHaveText('Show completed (1)')
+  // TES-913: a person's steps are ticked one by one while the step they belong to is open.
+  const yours = card.getByTestId('checklist-person-website').getByRole('listitem')
+  await expect(yours.nth(0)).toContainText('Done: Create a read token')
+  await expect(yours.nth(1)).toContainText('To do: Allow the website')
   // TES-801: after the editor's widgets (tasks, Recently edited, the team note, Submissions), full width.
   const shown = await widgets(page)
   expect(shown.indexOf('getting-started')).toBeGreaterThan(shown.indexOf('recently-edited'))

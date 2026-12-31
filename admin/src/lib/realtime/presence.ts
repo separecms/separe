@@ -137,7 +137,7 @@ export function usePresence(pid: string, ds: string, documentId: string, path: s
   const current = entries.filter((e) => !(e.self && e.session === PRESENCE_SESSION) && now - Date.parse(e.at) < ttl.current * 1000)
   // The same list object while nothing changed (the editor's contexts depend on it).
   const sig = current.map((e) => `${e.session}:${e.path}:${e.at}:${e.selection ? JSON.stringify(e.selection) : ''}`).join('|')
-  const others = useMemo(() => current, [sig]) // eslint-disable-line react-hooks/exhaustive-deps
+  const others = useMemo(() => current, [sig]) // eslint-disable-line react-hooks/exhaustive-deps -- `current` is a new list on every render; `sig` holds what changes in an entry (a new name or state comes with a new `at`)
   const byField = useMemo(() => {
     const m = new Map<string, PresenceEntry[]>()
     for (const e of others) { const f = topField(e.path); if (!f) continue; let l = m.get(f); if (!l) m.set(f, (l = [])); l.push(e) }

@@ -198,7 +198,7 @@ AI actions (`POST /p/:projectId/v1/agent/action/:dataset`, the `run_agent_action
     { "budget": { "limitUsd": <USD>, "period": "…" } }
     ```
 - **`invalid_ai_settings`**: `details.field` names the field, for example `roles[1]`, `knowledge.sources[0].dataset` or `models[0]`. The `hint` lists what is allowed. `assistant` and `contexts` are refused with a hint to the assistant agent and to instructions.
-- **`invalid_llm_settings`**: The `hint` names the accepted values. See [Server AI](../../../guides/ai/operations.md#troubleshooting).
+- **`invalid_llm_settings`**: The `hint` names the accepted values. A key or header value with a line break or an environment reference (`env:NAME`) is refused: paste the value itself. See [Server AI](../../../guides/ai/operations.md#troubleshooting).
 - **`llm_test_failed`**: `details.code` is the first failure's provider error, and `details.response` its answer. `details.results` holds every model's result. The `hint` names the fix: key, base URL, model id or JSON schema support.
 - **`llm_models_unavailable`**: The provider refused the key, could not be reached or has no model list (`details.status`, e.g. `404` for many gateways: type the model id instead).
 - **`llm_vision_unavailable`**: Set **Accepts images** on a model that can see them, or add one as a fallback.

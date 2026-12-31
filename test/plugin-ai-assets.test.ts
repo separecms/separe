@@ -417,15 +417,31 @@ test('TES-547: an AI edit saved as the next version through replace; ai:use, sco
     const r1 = await call('POST', plug('/edit'), { assetId: m.structuredContent.newId, operation: 'variation' }, noAiToken)
     assert.deepEqual([r1.status, r1.json.error.code], [403, 'ai_forbidden'])
     assert.equal((await mcp(noAiToken, 'ai_assets_edit_image', { assetId: m.structuredContent.newId, operation: 'variation' })).isError, true)
-    assert.equal((await call('GET', plug('/status'), undefined, token(['content:read', 'assets:write', 'ai:use']))).json.edit.available, true)
+    const aiToken = token(['content:read', 'assets:write', 'ai:use'])
+    assert.equal((await call('GET', plug('/status'), undefined, aiToken)).json.edit.available, true)
+    // TES-1019: generating follows the same rule, a dry run too, and nothing reaches the provider.
+    const st = (await call('GET', plug('/status'), undefined, noAiToken)).json
+    assert.deepEqual([st.canWrite, st.generate.available], [true, false])
+    assert.match(st.generate.hint, /Settings › AI › Access/)
+    for (const body of [{ prompt: 'A red bicycle' }, { prompt: 'A red bicycle', dryRun: true }, { prompt: 'A red bicycle', save: true }]) {
+      const g = await call('POST', plug('/generate'), body, noAiToken)
+      assert.deepEqual([g.status, g.json.error?.code], [403, 'ai_forbidden'], JSON.stringify(body))
+    }
+    assert.equal((await mcp(noAiToken, 'ai_assets_generate_image', { prompt: 'A red bicycle' })).isError, true)
+    assert.equal((await call('GET', plug('/status'))).json.usage.images, st.usage.images, 'no image was made')
+    assert.equal((await call('GET', plug('/status'), undefined, aiToken)).json.generate.available, true)
+    assert.equal((await call('POST', plug('/generate'), { prompt: 'A red bicycle', dryRun: true }, aiToken)).status, 200)
   } finally { agents(app).setProvider(null) }
-  // With the AI module off, nobody edits with AI.
+  // With the AI module off, nobody edits or generates with AI, an administrator neither.
   const ps = app.admin.project(pid)!.settings as any
   app.admin.updateProject(pid, { settings: { ...ps, modules: { ...(ps.modules ?? {}), ai: false } } })
   try {
     assert.equal((await call('GET', plug('/status'))).json.edit.available, false)
     const off = await call('POST', plug('/edit'), { assetId: m.structuredContent.newId, operation: 'variation' })
     assert.deepEqual([off.status, off.json.error.code], [403, 'ai_disabled'])
+    const g = await call('POST', plug('/generate'), { prompt: 'A red bicycle' })
+    assert.deepEqual([g.status, g.json.error.code], [403, 'ai_disabled'])
+    assert.deepEqual((await call('GET', plug('/status'))).json.generate, { available: false, reason: 'AI is switched off in this project', hint: 'A project admin turns the AI module on in Settings › Modules & plugins' })
   } finally { app.admin.updateProject(pid, { settings: { ...ps, modules: ps.modules ?? {} } }) }
   // A private dataset: its images are not sent unless the project allows it (settings.ai.privateMedia).
   assert.equal((await call('POST', `/v1/projects/${pid}/datasets`, { name: 'vault', visibility: 'private' })).status, 201)
@@ -485,6 +501,52 @@ test('TES-982: an AI edit of a private image is private: saved at once, as a can
     const open = await make('A public poster')
     assert.equal(await state((await edit(open, { save: true })).assets[0].asset._id), 'public')
   } finally { app.admin.updateProject(pid, { settings }) }
+})
+
+test('the project\'s AI budget stops images before the provider is paid, for every caller and without an LLM', async () => {
+  await configure({ provider: 'mock', maxImagesPerDay: 0, costPerImageUsd: 0.5 })
+  const settings = app.admin.project(pid)!.settings as any
+  app.admin.updateProject(pid, { settings: { ...settings, ai: { ...(settings.ai ?? {}), budget: { period: 'day', limitUsd: 0.5 } } } })
+  const t = token(['content:read', 'assets:write'])
+  const used = async () => (await call('GET', plug('/status'))).json.usage.images
+  try {
+    const before = await used()
+    const first = await call('POST', plug('/generate'), { prompt: 'A budget lighthouse', save: true }, t)
+    assert.equal(first.status, 200, JSON.stringify(first.json))
+    for (const r of [await call('POST', plug('/generate'), { prompt: 'One lighthouse too many' }, t), await call('POST', plug('/edit'), { assetId: first.json.assets[0].asset._id, operation: 'variation' })]) {
+      assert.deepEqual([r.status, r.json.error.code], [402, 'ai_budget_exceeded'], JSON.stringify(r.json))
+      assert.ok(r.json.error.hint)
+    }
+    assert.equal(await used(), before + 1, 'the refused calls made no image')
+    const dry = await mcp(t, 'ai_assets_generate_image', { prompt: 'One lighthouse too many', dryRun: true })
+    assert.equal(dry.structuredContent.wouldExceedBudget, true, JSON.stringify(dry))
+  } finally {
+    app.admin.updateProject(pid, { settings })
+    await configure({ provider: 'mock', maxImagesPerDay: 0, costPerImageUsd: null })
+  }
+})
+
+test('images the media library does not take are kept as candidates: the provider was paid', async () => {
+  const t = token(['content:read', 'assets:write'])
+  const real = app.uploadAsset
+  let n = 0
+  app.uploadAsset = async function (this: typeof app, ...args: Parameters<typeof real>) {
+    if (++n === 2) throw Object.assign(new Error('Disk full'), { status: 507, code: 'storage_full' })
+    return real.apply(this, args)
+  } as typeof real
+  let failed: any
+  try { failed = await mcp(t, 'ai_assets_generate_image', { prompt: 'Three red kites over a hill', n: 3 }) } finally { app.uploadAsset = real }
+  assert.equal(failed.isError, true, JSON.stringify(failed))
+  const err = JSON.parse(failed.content[0].text).error
+  assert.match(err.message, /1 of 3 image/)
+  assert.equal(err.details.saved.length, 1)
+  for (const index of [1, 2]) {
+    const kept = await call('POST', plug('/save'), { generationId: err.details.generationId, index }, t)
+    assert.equal(kept.status, 200, JSON.stringify(kept.json))
+    assert.equal(kept.json.asset.source.prompt, 'Three red kites over a hill')
+  }
+  // The one that was saved is not saved twice.
+  assert.equal((await call('POST', plug('/save'), { generationId: err.details.generationId, index: 0 }, t)).json.asset._id, err.details.saved[0])
 })
 
 // ------------------------------------------------------------------------------------------------ SSRF and size guards

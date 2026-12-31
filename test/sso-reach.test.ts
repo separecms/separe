@@ -75,7 +75,7 @@ async function everyRoute(b: Browser, oid: string, pid: string, code: string, o:
   return { leaks, refused }
 }
 /** The routes about the person themselves and their lists; what those show is asked in test/sso-limits.test.ts. */
-const PERSONAL = /^\/v1\/(auth\/|see-as$|oauth\/requests\/|projects$|organizations$|search$|inbox\/tasks|calendar\/feeds|docs|skills|plugins|brand|field-types|geocode|profiles|agent\/tool-groups|ai\/assistant\/status)|^\/mcp$/
+const PERSONAL = /^\/v1\/(auth\/|see-as$|oauth\/requests\/|projects$|organizations$|search$|inbox\/tasks|calendar\/feeds|docs|skills|plugins|brand|field-types|geocode|profiles|agent\/tool-groups|ai\/assistant\/status|instance\/modules$)|^\/mcp$/
 
 test('every route: nothing of another organization and nothing of the server', async () => {
   const b = await signIn('boss')

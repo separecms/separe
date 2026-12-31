@@ -60,8 +60,11 @@ const asset = (dataset: string, name: string) => {
   return id
 }
 const scan = (id: string) => ({ _type: 'file', asset: { _type: 'reference', _ref: id } })
-/** A submission as the form's own write stores it: its type is the first one its revision names. */
-const submission = (id: string, file: string) => { commitPrivate(app, sys('production'), [{ _id: id, _type: 'application', email: `${id}@x.test`, scan: scan(file) } as never], 'edit') }
+/** A submission as the form's own write stores it. `fieldsFirst`: the file field, with a `_type` of its own, before the document's. */
+const submission = (id: string, file: string, fieldsFirst = false) => {
+  const fields = { email: `${id}@x.test`, scan: scan(file) }
+  commitPrivate(app, sys('production'), [(fieldsFirst ? { _id: id, ...fields, _type: 'application' } : { _id: id, _type: 'application', ...fields }) as never], 'edit')
+}
 const mutate = async (dataset: string, mutations: unknown[], token?: string) => { const r = await call('POST', `/p/${pid}/v1/data/mutate/${dataset}`, { token, body: { mutations } }); assert.equal(r.status, 200, r.text) }
 
 test('the total and the split equal the full scan, with files held live, by the history, the Trash and an AI run', async () => {
@@ -78,6 +81,11 @@ test('the total and the split equal the full scan, with files held live, by the 
   submission('a2', oldForm)
   await mutate('production', [{ create: { _id: 'm2', _type: 'memo', title: 'M', scan: scan(oldMemo) } }])
   await mutate('production', [{ patch: { id: 'a2', unset: ['scan'] } }, { patch: { id: 'm2', unset: ['scan'] } }], other)
+  // The same with the file field first in the stored text: the document's type counts, not the field's (TES-1009).
+  const lateType = asset('production', 'history-late-type')
+  submission('a6', lateType, true)
+  await mutate('production', [{ patch: { id: 'a6', unset: ['scan'] } }], other)
+  assert.match((stmt(app.admin.db, "SELECT snapshot FROM revisions WHERE document_id = 'a6' AND snapshot LIKE '%private-%'").get() as { snapshot: string }).snapshot, /"_type":"file".*"_type":"application"/)
   // Only the history of a deleted submission; one whose id is another type's document now.
   const goneForm = asset('production', 'deleted-form'), reused = asset('production', 'reused-id')
   submission('a3', goneForm)
@@ -104,7 +112,7 @@ test('the total and the split equal the full scan, with files held live, by the 
   const one = same('one dataset')
   assert.ok(one.bySource.forms > 0 && one.bySource.private > 0 && one.bySource[LIBRARY_SOURCE] > 0, JSON.stringify(one.bySource))
   const owners = scanPrivateAssets(app, app.project(pid), app.dataset(app.project(pid), 'production'), { fresh: true })
-  assert.deepEqual([live, oldForm, goneForm, reused, swapped, undone, memo, oldMemo, trashed].map((id) => owners.get(id)!.owner), ['forms', 'forms', 'forms', 'forms', 'forms', 'forms', 'private', 'private', 'private'])
+  assert.deepEqual([live, oldForm, lateType, goneForm, reused, swapped, undone, memo, oldMemo, trashed].map((id) => owners.get(id)!.owner), ['forms', 'forms', 'forms', 'forms', 'forms', 'forms', 'forms', 'private', 'private', 'private'])
 
   // The same files in a second dataset: once in the total where the owner is the same, twice where it differs.
   asset('staging', 'live-form'); asset('staging', 'live-memo'); asset('staging', 'history-form'); asset('staging', 'deleted-form')

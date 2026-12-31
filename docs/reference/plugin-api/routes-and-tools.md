@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-24
+updated: 2026-12-31
 ---
 
 # Plugin API: routes, MCP tools and automation steps
@@ -99,6 +99,7 @@ Plugin tools are not in the default `core` [toolset](../mcp-tools.md#toolsets).
 - `list_plugin_catalog` is in the `instance` toolset. Plugins switch with `update_settings` section `plugins` at each scope.
 - `tools/call` runs them by name from any connection.
 - `get_project_context` counts them under `toolsets.available` (`tools: true` names them).
+- A [custom MCP server](../../guides/mcp-servers.md#choose-the-tools) offers no plugin tools.
 
 ```js
 mcpTools: (tc) => [{

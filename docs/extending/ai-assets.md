@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-23
+updated: 2026-12-31
 ---
 
 # AI Assets
@@ -89,7 +89,7 @@ The image provider and its key belong to the server: every project generates wit
 2. On **Provider**, choose the **Image provider** and paste its key in that provider's section.
 3. Save, then press **Check the provider**.
 
-The key is sealed and never shown again. Over the API, as an instance admin, the same Provider page (MCP `update_plugin_settings` with `scope: "instance"` and `section: "provider"`):
+The key is sealed and never shown again. Over the API, as an instance admin, the same Provider page (an agent cannot set a key: secrets of plugins are [Studio only](../reference/permissions.md#agent-boundaries)):
 
 ```bash
 curl -X PUT "$SEPARE/v1/instance/plugins/ai-assets/settings/provider" \
@@ -230,6 +230,16 @@ To give every project the same starting limit, set it in the plugin's `separe.co
 { use: './plugins/ai-assets/index.js', options: { maxImagesPerDay: 20 } }
 ```
 
+## Who may use it
+
+Generating and editing images follow the project's AI settings, in the Studio, over HTTP and for agents:
+
+- **The AI module is on** in the project (**Settings › Modules & plugins**). Else: `403 ai_disabled`.
+- **You may add files** (`assets:write`). Else: `403 forbidden`.
+- **You may use AI** in the project: the **Use AI** permission (`ai:use`, [who has it](../guides/ai/projects.md#who-may-use-ai-aiuse)). Else: `403 ai_forbidden`. On a server without an LLM in Server admin › AI nobody holds that permission, so `assets:write` is enough.
+
+A dry run answers the same way. `GET /status` says it before anybody asks: `generate` is `{ available, reason, hint }`. The Studio shows the reason in place of the form.
+
 ## Generate an image
 
 ### In an image field
@@ -251,7 +261,8 @@ Only the picked image is saved to the media library and set in the field. **Gene
 
 ### What happens to candidates
 
-- Unsaved candidates stay on the server for 30 minutes. Only the person who generated them can save them.
+- Unsaved candidates stay on the server for 30 minutes. Only the person who generated them can save them. On a busy server the oldest ones go earlier (more than 64 sets, or 256 MB of images).
+- When the media library does not take an image that was made (the storage is full), the error names a `generationId` that keeps the images for 30 minutes.
 - Every candidate counts toward the daily limit, saved or not, because the provider charges for it.
 - The prompt and the model are kept on the asset (`source.prompt`, `source.model`) and shown on its **AI** tab.
 
@@ -277,9 +288,7 @@ The result is saved through the media library's [replace](../guides/images-and-m
 The action shows only when:
 
 - the provider can edit images (OpenAI, Gemini and Stability; Stability for background removal and extend);
-- you may edit the image (`assets:write`);
-- the project's AI module is on;
-- you may use AI in the project (the **Use AI** permission). On a server without an LLM in Server admin › AI, nobody holds that permission, so everyone who may edit the image sees the action;
+- you may use AI Assets in the project ([Who may use it](#who-may-use-it));
 - the image's dataset is public, or the project allows its media to be sent (`settings.ai.privateMedia`, Settings › AI › Advanced). Otherwise the tab says why.
 
 ### Save an edit as a new version
@@ -304,7 +313,7 @@ Agents pass `asVersion: true` (and `scope`) to `ai_assets_edit_image`. It runs t
 - A save that cannot be done (no publish permission, an earlier version) is refused before the provider is paid.
 - When the save fails after the provider made the image, the error carries `details.generationId`: the result is kept for 30 minutes, to save with `POST …/save`.
 
-The same rule applies on the server and in the Studio. `POST …/edit` and `ai_assets_edit_image` answer `403 ai_disabled` while the project's AI module is off, and `403 ai_forbidden` without `ai:use` when the server has an LLM.
+The same rule applies on the server and in the Studio, and to generating images too ([Who may use it](#who-may-use-it)).
 
 Rotating, flipping, cropping and scaling need no AI: use the [image editor](../guides/images-and-media/library.md#editing-an-image). To crop to an aspect ratio on the website, set the focal point and use the [focal-point crop](../guides/images-and-media/images.md#focal-point-cropping) in the image URL. The file is not changed.
 
@@ -393,7 +402,7 @@ The audit log gets one entry per call: `plugin.ai-assets.generate`, `plugin.ai-a
 
 ### Usage
 
-Every image the provider makes is a row of the project's [AI log](../guides/ai/projects.md#the-ai-log), as `plugin:ai-assets` with its model and cost (`ctx.llm.record`). So **Settings › AI › Usage** is the one place for AI usage and cost (MCP `get_ai_usage`), and the project's AI budget counts the images too. The plugin keeps its own per-day counts only for the daily limit; `ai_assets_status` shows today's.
+Every image the provider makes is a row of the project's [AI log](../guides/ai/projects.md#the-ai-log), as `plugin:ai-assets` with its model and cost (`ctx.llm.record`). So **Settings › AI › Usage** is the one place for AI usage and cost (MCP `get_ai_usage`), and the project's AI budget counts the images too. Once the budget is used up, generating and editing answer `402 ai_budget_exceeded` before the provider is called. The plugin keeps its own per-day counts only for the daily limit; `ai_assets_status` shows today's.
 
 ## Security and privacy
 
@@ -412,7 +421,7 @@ Every image the provider makes is a row of the project's [AI log](../guides/ai/p
 - **Private datasets and private files.** An edit sends an image of a private dataset, or a [private file](../guides/images-and-media/private-files.md) of the library, only with `settings.ai.privateMedia` (`403 ai_private_media`).
 - **The result of an edit is as private as its source.** An image made from a private file is private, also when you save the candidate later.
 - **Prompts in logs.** The plugin logs and audits only a short preview and a hash of a prompt. The asset keeps the full prompt in `source.prompt` unless `storePrompt` is off. Its MCP tools mark `prompt` and `negativePrompt` as [sensitive arguments](../reference/plugin-api/routes-and-tools.md#mcp-tools), so the core `mcp.tool` audit entry stores only their length and a hash.
-- **Permissions.** Writes need `assets:write` in the dataset. A token without it sees only `ai_assets_status`. A candidate can be saved only by the principal that generated it. Edits need `ai:use` when the server has an LLM. Saving an edit as a new version with scope `all` publishes through the caller's `content:publish`; the manifest lists both.
+- **Permissions.** Writes need `assets:write` in the dataset. A token without it sees only `ai_assets_status`. A candidate can be saved only by the principal that generated it. Generating and editing follow the project's AI switch and `ai:use` ([Who may use it](#who-may-use-it)). Saving an edit as a new version with scope `all` publishes through the caller's `content:publish`; the manifest lists both.
 
 ## Errors
 
@@ -432,7 +441,8 @@ Every image the provider makes is a row of the project's [AI log](../guides/ai/p
 - **`ai_assets_provider_unreachable`, `ai_assets_provider_timeout`** (status: 502, 504): Network failure or no answer in time (120 s, Replicate up to 3 min)
 - **`ai_assets_provider_error`** (status: 502): Any other provider failure
 - **`ai_assets_bad_response`** (status: 502): Not JSON, no image, not PNG/JPEG/WebP, mismatched content type
-- **`ai_disabled`, `ai_forbidden`** (status: 403): An edit while the project's AI is off, or without `ai:use` ([AI governance](../guides/ai/projects.md#projects))
+- **`ai_budget_exceeded`** (status: 402): The project's AI budget is used up ([Budgets](../guides/ai/projects.md#budgets))
+- **`ai_disabled`, `ai_forbidden`** (status: 403): Generating or editing while the project's AI is off, or without `ai:use` ([AI governance](../guides/ai/projects.md#projects))
 - **`ai_assets_result_too_large`** (status: 413): A result over `maxDownloadMb`
 - **`ai_assets_untrusted_url`** (status: 400): A provider URL outside the adapter's hosts, not https, or with credentials
 - **`ai_assets_core_unavailable`** (status: 500): The server does not expose what the plugin needs (the plugin runs outside `plugins/`, or the server does not match its `compatibility`)

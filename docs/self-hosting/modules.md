@@ -36,6 +36,7 @@ What it adds:
 - the language models of the server (**Server admin › AI**) and of each project (**Settings › AI**), with usage, the AI log and the assistant's conversations;
 - [instructions](../guides/ai-instructions.md) at the server, organization, project, dataset and agent level, which every AI call and MCP agent gets, with the prompt preview;
 - the AI assistant in the editor (the built-in `assistant` agent) and the ✨ AI assist menus on fields and documents, with the [saved AI actions](../guides/ai-instructions.md#saved-ai-actions);
+- [AI for images](../guides/images-and-media/library.md#ai-for-images): alt text, titles, tags and focal points;
 - AI steps in automations (`ai.action`, `ai.saved_action`, `ai.classify`, `ai.extract`) and translating with AI;
 - the AI tools for agents:
   - the `ai` settings section, `test_ai`, `get_ai_usage`, `list_ai_calls` and `run_agent_action`;
@@ -80,6 +81,8 @@ When off:
 These keep working, because they are part of the AI module: the Studio assistant, AI actions, saved actions, instructions, the built-in agents (`assistant`, `actions`, `craft` while [Craft](#craft-craft) is on, and `digest` while digests are on), the assistant's runs and agents that connect over MCP.
 
 ### Craft (`craft`)
+
+On the website: [separe.dev/modules/craft](https://separe.dev/modules/craft/) (what it does, with screenshots).
 
 A full screen for building with AI: content types, content and settings, in a conversation. Off by default. Guide: [Craft](../guides/craft.md).
 
@@ -260,6 +263,8 @@ When off: content, URLs, the sitemap and `options.feed` in the schema stay as th
 
 ### GraphQL API (`graphql`)
 
+On the website: [separe.dev/modules/graphql](https://separe.dev/modules/graphql/) (what it does, with screenshots).
+
 A read-only GraphQL address for each dataset, for websites and tools that speak GraphQL. See [GraphQL](../guides/graphql.md). It adds:
 
 - the routes `/p/:projectId/v1/data/graphql/:dataset` and `…/schema`;
@@ -270,6 +275,8 @@ The GraphQL schema is made from the content model for each caller, with only wha
 When off: GROQ queries, the SDK and the content model work as before. The routes answer `404 module_disabled`, the query screen has no GraphQL mode, and the server does not load the GraphQL library. There is nothing to keep.
 
 ### MCP servers (`mcp_servers`)
+
+On the website: [separe.dev/modules/mcp-servers](https://separe.dev/modules/mcp-servers/) (what it does).
 
 Smaller MCP servers next to the one of the project, each with an address of its own, chosen content, chosen tools and its own tokens. Off by default. See [Custom MCP servers](../guides/mcp-servers.md). It adds:
 

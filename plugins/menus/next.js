@@ -32,7 +32,8 @@ export function flattenMenu(items, depth = 1) {
 export function isActive(item, pathname) {
   if (!item || !pathname) return false
   const clean = (u) => { try { return new URL(u, 'http://x').pathname.replace(/\/+$/, '') || '/' } catch { return u } }
-  if (item.href && !item.external && clean(item.href) === clean(pathname)) return true
+  // A link to a place on the same page ("#contact") is no page of its own.
+  if (item.href && !item.external && !item.href.startsWith('#') && clean(item.href) === clean(pathname)) return true
   return (item.children ?? []).some((c) => isActive(c, pathname))
 }
 

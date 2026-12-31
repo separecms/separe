@@ -21,6 +21,3 @@ export function readPeriod(q: { from?: unknown; to?: unknown }): Period {
   if (from && to && from > to) throw new SepareError(400, 'bad_request', 'from must be before to', { details: { from, to }, hint: 'For example from=2026-11-01&to=2026-11-30' })
   return { from, to }
 }
-
-/** Whether an ISO time is inside the period (both ends included). */
-export const inPeriod = (at: string, p: Period) => (!p.from || at >= p.from) && (!p.to || at <= p.to)

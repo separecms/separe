@@ -43,14 +43,15 @@ export function exclusionReason(entry, doc, settings, i18n = {}, { applies, code
  * Apply the settings to core sitemap rows (`{ url, id, type, lang, alternates, lastModified, … }`).
  * `docs`: published documents by id; `assetUrls`: image asset id → URL; `noIndexUrls`: URLs of pages without a
  * document that are noindex (app routes in `seoSite.pages[]`, TES-359); `applies` and `codeRules` as in
- * exclusionReason(); `extractOf` an extractMemo() shared with the caller. Returns kept entries and the excluded ones.
+ * exclusionReason(); `typeNoIndexUrls`: URLs whose content type the site defaults hide (reason `type_noindex`, not
+ * `noindex`: links to a tag page are no mistake to warn about); `extractOf` an extractMemo() shared with the caller. Returns kept entries and the excluded ones.
  */
-export function applySitemap(rows, { settings, docs = new Map(), assetUrls = new Map(), noIndexUrls = new Set(), i18n = {}, applies, codeRules, extractOf = extractMemo() }) {
+export function applySitemap(rows, { settings, docs = new Map(), assetUrls = new Map(), noIndexUrls = new Set(), typeNoIndexUrls = new Set(), i18n = {}, applies, codeRules, extractOf = extractMemo() }) {
   const excluded = []
   const kept = []
   for (const e of rows) {
     const doc = e.id ? docs.get(e.id) : null
-    const reason = !e.id && noIndexUrls.has(e.url) ? 'noindex' : exclusionReason(e, doc, settings, i18n, { applies, codeRules, extractOf })
+    const reason = !e.id && noIndexUrls.has(e.url) ? 'noindex' : exclusionReason(e, doc, settings, i18n, { applies, codeRules, extractOf }) ?? (typeNoIndexUrls.has(e.url) ? 'type_noindex' : null)
     if (reason) { excluded.push({ url: e.url, id: e.id, type: e.type, lang: e.lang, reason }); continue }
     const rule = typeRule(settings, e.type, codeRules)
     const next = { ...e }

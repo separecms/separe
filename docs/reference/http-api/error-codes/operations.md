@@ -285,7 +285,7 @@ A finished job carries its own code in `updater.job.error`: `installer_failed` (
   - an unreachable host or a blocked port;
   - an untrusted certificate.
 - **`organization_email_locked`**: `details.reason` is `off`. Projects use the server's transport, or their own in Settings › Email.
-- **`email_host_blocked`**: In a log entry's `error`: a project or organization SMTP host that is (or resolves to) a private address. Use a public mail server, or allow private networks with `SEPARE_ALLOW_PRIVATE_NETWORK=1` on a self-hosted server. A link-local address is blocked on every level, whatever that variable says.
+- **`email_host_blocked`**: In a log entry's `error`: a project or organization SMTP host that is (or resolves to) a private address. The email is not retried. Use a public mail server, or allow private networks with `SEPARE_ALLOW_PRIVATE_NETWORK=1` on a self-hosted server. A link-local address is blocked on every level, whatever that variable says.
 - **`email_not_resendable`**: in the account-email log (`POST /v1/instance/email/messages/:id/resend`), the message did not fail. Only failed account emails can be sent again.
 - **`email_body_not_stored`**:
   - Project log: turn on `log.storeBodies` (or use the dev inbox) for future messages.

@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-24
+updated: 2026-12-31
 ---
 
 # Organizations
@@ -184,7 +184,7 @@ Managing members:
 - An organization always keeps at least one administrator. Demoting or removing the last one answers `409 last_administrator`.
 - Every project keeps an owner. Someone who is the only owner of a project there cannot be removed and cannot leave: `409 sole_owner` names the projects. Make someone else owner first.
 - Only an owner removes an owner. Removing someone who owns a project there needs a person who owns those projects, or an instance admin. Agents and organization tokens get `403 studio_only`, other administrators `403 forbidden`.
-- Resend or revoke a pending invitation with `POST …/invitations/:id/resend` and `DELETE …/invitations/:id`.
+- Resend or revoke a pending invitation with `POST …/invitations/:id/resend` and `DELETE …/invitations/:id`. In the Studio, **Revoke** is in Organization settings › Members.
 - Accepting an invitation never lowers the role of someone who is already an administrator, or a developer when the invitation says member.
 - Invite links are returned only to people, and only when no email leaves the server or sending failed. Agents never get them.
 - **Several people at once:** send `emails` instead of `email`, optionally with `projectIds` and `projectRole` for a role in some projects, and `dryRun: true` for a preview ([Invite several people to an organization](access-control/members.md#invite-several-people-to-an-organization)).
@@ -399,6 +399,7 @@ The sections:
 - **Members**: the people in the organization and their organization roles, and pending invitations.
   - **Invite member** asks for one email, or a pasted list, and an **Organization role**. **Also give them a role in projects** adds projects and a role in them. A list shows a preview per address (**Preview**, then **Invite N**). An existing user joins right away.
   - You can change a role or remove someone.
+  - **Pending invitations** below the list shows who has not joined yet. **Revoke** ends one after a question: its link stops working at once. Administrators can do it in a suspended organization too.
   - Tick people, then **Set role in projects…**: **All projects** or **Choose projects**, and the **Role in these projects** (built-in or organization role). The preview marks each project **Will apply** or **Blocked**; **Apply** sends one request ([Bulk changes](access-control/members.md#across-an-organizations-projects)).
   - The organization always keeps one administrator. Demoting or removing the last one is refused (`409 last_administrator`). The page explains the fix: make someone else an administrator first.
   - Who: administrators.
@@ -639,7 +640,7 @@ The response (`201`):
 - The secret is shown once.
 - `expiresInDays` (1–3650) is optional. Without it, the token does not expire.
 - `policy` is optional too (see [Require approval](#require-approval-on-organization-tokens)), and so is `rateLimit` (see [Rate limits](#rate-limits-on-organization-tokens)).
-- `GET …/tokens` lists the tokens, never the secrets. Revoke one with `DELETE /v1/organizations/:oid/tokens/:id`.
+- `GET …/tokens` lists the tokens, never the secrets. Revoke one with `DELETE /v1/organizations/:oid/tokens/:id`. The [project tokens it created](access-control/tokens.md#project-tokens-a-token-created) stay unless you revoke them with it.
 
 The token role is `developer` (the default: creates projects, and is the project `developer` in every project) or `administrator` (`admin` in every project, and the organization routes of an administrator except organization tokens). Details: [Permissions: organization tokens](../reference/permissions.md#organization-tokens).
 

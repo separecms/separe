@@ -4,6 +4,7 @@ import type { App } from '../context.ts'
 import { SepareError, badRequest, forbidden, unauthorized } from '../../lib/errors.ts'
 import { can } from '../../auth/permissions.ts'
 import { isObj } from '../../lib/json.ts'
+import { safeDecode } from '../../lib/route-path.ts'
 import type { Ctx } from '../../content/service.ts'
 import { structureService } from '../../structure/service.ts'
 import { normalizeStructure } from '../../structure/validate.ts'
@@ -70,7 +71,7 @@ export function registerStructure(http: Http, app: App, h: Helpers) {
   const pathOf = (raw: unknown): string[] => {
     if (Array.isArray(raw)) return raw.map(String).filter(Boolean)
     const s = typeof raw === 'string' ? raw : ''
-    return s.split('/').filter(Boolean).map((x) => { try { return decodeURIComponent(x) } catch { return x } }).slice(0, 32)
+    return s.split('/').filter(Boolean).map(safeDecode).slice(0, 32)
   }
 
   http.get('/p/:pid/:ver/structure/:dataset/resolve', (c) => {

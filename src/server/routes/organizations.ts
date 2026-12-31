@@ -28,6 +28,7 @@ import { STEP_UP_FIELDS, confirmAdminCredential, confirmAdminRole, fewerApproval
 import { studio as studioUrl } from '../../email/notices.ts'
 import { organizationBackups } from '../../backups/organization.ts' // TES-925
 import { assertCallerLive } from '../../auth/credential-recovery.ts' // TES-597 (review M1)
+import { derivedTokens, revocationOptions, revokeDerivedTokens } from '../../auth/derived-tokens.ts' // TES-976
 import { assertNotLastEmergency } from '../../auth/sso/emergency.ts' // TES-582
 import { twoFactorDue } from '../../auth/two-factor-policy.ts' // TES-835
 import { orgCaller, organizationRequired, organizationSuspended, lastAdministrator, transferNotAllowed, organizationsOf, organizationRef, principalOrganization, callerProjectIds, limitedMemberIds, memberCountFor, organizationCounts, type OrgCaller } from '../../organizations/access.ts'
@@ -641,14 +642,19 @@ export function registerOrganizations(http: Http, app: App, h: Helpers) {
     app.activity.record({ action: 'organization.token.updated', organizationId: caller.organization.id, actor: p, target: { type: 'organization_token', id: t.id }, details: { label: t.label, prefix: t.prefix, policy: saved.agentPolicy, rateLimit: saved.rateLimit } })
     return c.json({ token: tokenOut(saved) })
   })
-  http.delete('/v1/organizations/:oid/tokens/:id', { whileReadOnly: true }, (c) => {
+  // TES-976: ?dryRun=true answers the live project tokens it created; ?derived=true revokes them with it.
+  http.delete('/v1/organizations/:oid/tokens/:id', { whileReadOnly: true, dryRun: true }, (c) => {
     const p = P(c)
     const caller = orgCaller(app, p, c.req.param('oid'), 'administrator', { write: 'removes' })
     human(caller, 'Revoking an organization token')
     const t = orgs.token(caller.organization.id, c.req.param('id'))
-    if (!t || !orgs.deleteToken(caller.organization.id, t.id)) throw notFound('Organization token', 'GET /v1/organizations/<id>/tokens lists them')
-    app.activity.record({ action: 'organization.token.deleted', organizationId: caller.organization.id, actor: p, target: { type: 'organization_token', id: t.id }, details: { label: t.label, prefix: t.prefix } })
-    return c.body(null, 204)
+    if (!t) throw notFound('Organization token', 'GET /v1/organizations/<id>/tokens lists them')
+    const { dryRun, derived } = revocationOptions(c)
+    if (dryRun) return c.json({ dryRun: true, ...derivedTokens(app, p, t.id) })
+    const revoked = derived ? revokeDerivedTokens(app, p, { type: 'organization_token', id: t.id, label: t.label }) : null
+    orgs.deleteToken(caller.organization.id, t.id)
+    app.activity.record({ action: 'organization.token.deleted', organizationId: caller.organization.id, actor: p, target: { type: 'organization_token', id: t.id }, details: { label: t.label, prefix: t.prefix, ...(revoked ? { derivedTokens: revoked.derivedTokens.map((x) => x.id) } : {}) } })
+    return revoked ? c.json({ ok: true, ...revoked }) : c.body(null, 204)
   })
 
   // ---------------------------------------------------------------- TES-446: agent connections that reach the organization

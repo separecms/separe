@@ -56,6 +56,7 @@ const SCHEMA: SchemaDefinition = {
       { name: 'country', type: 'reference', to: [{ type: 'country' }] },
       { name: 'meta', type: 'object', fields: [{ name: 'region', type: 'reference', to: [{ type: 'country' }] }] },
     ] },
+    { name: 'story', type: 'document', fields: [{ name: 'headline', type: 'string' }, { name: 'country', type: 'reference', to: [{ type: 'country' }] }] },
   ],
 }
 
@@ -231,6 +232,11 @@ test('tree endpoint: depth-first order, status and usage counts', async () => {
   assert.equal(r.json.terms.find((t: any) => t.id === 'web').usage, 0, 'child terms are structure, not usage')
   const u = await call('GET', `${P()}/taxonomies/production/topic/usage/css`)
   assert.deepEqual(u.json.documents.map((d: any) => d.id), ['p1'])
+  // A document is named by its type's title field.
+  const country = (await call('GET', `${P()}/taxonomies/production/country`)).json.terms[0].id
+  await actions([{ actionType: 'sanity.action.document.create', publishedId: 's1', attributes: { _type: 'story', headline: 'Harbour opens', country } }])
+  assert.deepEqual((await call('GET', `${P()}/taxonomies/production/country/usage/${country}`)).json.documents.filter((d: any) => d.type === 'story').map((d: any) => d.title), ['Harbour opens'])
+  await actions([{ actionType: 'sanity.action.document.discard', draftId: 'drafts.s1' }])
   const list = await call('GET', `${P()}/taxonomies/production`)
   assert.deepEqual(list.json.taxonomies.map((t: any) => [t.name, t.terms]), [['topic', 6], ['country', 1]])
   const nf = await call('GET', `${P()}/taxonomies/production/post`)

@@ -13,7 +13,6 @@ export function markActivity() {
   last = Date.now()
   listeners.forEach((fn) => fn())
 }
-export const lastActivity = () => last
 /** True when nobody has used this tab for `ms` (default PASSIVE_AFTER_MS). */
 export const isIdle = (ms = PASSIVE_AFTER_MS) => Date.now() - last > ms
 /** Called (throttled to once a second) on every input. */

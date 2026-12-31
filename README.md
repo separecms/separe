@@ -122,6 +122,7 @@ Then ask for something: *"Draft a post about our new office"*, or *"What does th
 
 **AI**
 - An MCP server with dry runs, errors that say what to do next, and [approvals](docs/guides/approvals.md)
+- [Custom MCP servers](docs/guides/mcp-servers.md) that show a website chat or a partner's AI only the content you choose
 - [An assistant](docs/guides/ai-assistant.md) in the Studio and [custom agents](docs/guides/custom-agents.md) that work in the background, with your own AI provider
 - [Automations](docs/guides/automations.md) with AI steps and human decisions
 

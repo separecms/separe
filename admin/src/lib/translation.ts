@@ -54,7 +54,6 @@ export function translationApi(papi: ProjectApi, ds: string) {
     deleteTerm: (id: string) => api(`${base}/glossary/${encodeURIComponent(id)}`, { method: 'DELETE' }),
   }
 }
-export type TranslationApi = ReturnType<typeof translationApi>
 
 export const JOB_STATUS: Record<JobStatus, { label: string; tone: string }> = {
   queued: { label: 'Queued', tone: 'bg-muted-foreground' },

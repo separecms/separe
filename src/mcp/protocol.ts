@@ -12,6 +12,7 @@
 // A request that carries io.modelcontextprotocol/protocolVersion in its _meta is served by that version; one without
 // is legacy. Nothing about a request depends on an earlier one.
 import { VERSION } from '../version.ts'
+import { isObj } from '../lib/json.ts'
 
 export const MODERN = '2026-07-28'
 /** Handshake revisions, newest first (initialize negotiates among these). */
@@ -54,10 +55,9 @@ export interface Era {
 }
 export interface ProtocolError { code: number; message: string; data?: unknown; /** The HTTP status of a single request over HTTP. */ status: number }
 
-const isObject = (v: unknown): v is Record<string, unknown> => !!v && typeof v === 'object' && !Array.isArray(v)
 const metaOf = (req: unknown): Record<string, unknown> | null => {
-  const m = isObject(req) && isObject(req.params) ? req.params._meta : undefined
-  return isObject(m) ? m : null
+  const m = isObj(req) && isObj(req.params) ? req.params._meta : undefined
+  return isObj(m) ? m : null
 }
 /** Does this message name a protocol version in its _meta (the modern shape)? */
 export const declaresVersion = (req: unknown) => metaOf(req)?.[META.protocolVersion] !== undefined
@@ -79,7 +79,7 @@ export function requestEra(req: unknown, headerVersion?: string | null): { era: 
   // A handshake revision named per request is served like any legacy request.
   if (v !== MODERN) return { era: { modern: false, version: v, clientCapabilities: {} } }
   const caps = meta![META.clientCapabilities]
-  if (!isObject(caps)) return { error: invalidMeta(`A ${MODERN} request carries "${META.clientCapabilities}" (an object, {} for none) in params._meta`, META.clientCapabilities) }
+  if (!isObj(caps)) return { error: invalidMeta(`A ${MODERN} request carries "${META.clientCapabilities}" (an object, {} for none) in params._meta`, META.clientCapabilities) }
   const level = meta![META.logLevel]
   if (level !== undefined && (typeof level !== 'string' || !LOG_LEVELS.has(level))) return { error: invalidMeta(`"${META.logLevel}" must be one of ${[...LOG_LEVELS].join(', ')}`, META.logLevel) }
   return { era: { modern: true, version: MODERN, clientCapabilities: caps } }
@@ -116,7 +116,7 @@ export function checkHeaders(req: Record<string, unknown>, header: (name: string
   const m = header('mcp-method')
   if (m === undefined) return headerMismatch('the Mcp-Method header is missing')
   if (m !== method) return headerMismatch(`Mcp-Method header value '${m}' does not match the body value '${method}'`)
-  const src = nameSource(method, isObject(req.params) ? req.params : {})
+  const src = nameSource(method, isObj(req.params) ? req.params : {})
   if (!src) return null
   const raw = header('mcp-name')
   if (raw === undefined) return headerMismatch(`the Mcp-Name header (${src.field}) is missing`)
@@ -144,12 +144,12 @@ export type CacheHint = { ttlMs: number; cacheScope: 'public' | 'private' }
 
 /** A modern result: `resultType`, the server's identity in `_meta`, and the cache hints of a cacheable result. */
 export function modernResult(result: Record<string, unknown>, o: { cache?: CacheHint; resultType?: string } = {}): Record<string, unknown> {
-  const meta = isObject(result._meta) ? result._meta : {}
+  const meta = isObj(result._meta) ? result._meta : {}
   return { ...result, resultType: o.resultType ?? 'complete', ...(o.cache ? { ttlMs: o.cache.ttlMs, cacheScope: o.cache.cacheScope } : {}), _meta: { ...meta, [META.serverInfo]: serverInfo() } }
 }
 
 /** Does the client declare the Tasks extension on this request? */
-export const declaresTasks = (era: Era) => isObject(era.clientCapabilities.extensions) && isObject((era.clientCapabilities.extensions as Record<string, unknown>)[TASKS_EXTENSION])
+export const declaresTasks = (era: Era) => isObj(era.clientCapabilities.extensions) && isObj((era.clientCapabilities.extensions as Record<string, unknown>)[TASKS_EXTENSION])
 /** -32021 for a request that needs the Tasks extension the client did not declare. */
 export const tasksRequired = (what: string): ProtocolError => ({
   code: ERR.missingCapability, message: `${what} needs the ${TASKS_EXTENSION} extension in the request's client capabilities`, status: 400,

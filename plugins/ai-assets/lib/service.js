@@ -10,6 +10,8 @@ import { editInput, previewDataUrl, probe } from './image.js'
 const MB = 1024 * 1024
 const CANDIDATE_TTL_MS = 30 * 60_000
 const MAX_CANDIDATE_SETS = 64
+/** The images all candidate sets may hold together: they wait in the server's memory, and one result can be 20 MB. */
+const MAX_CANDIDATE_BYTES = 256 * MB
 const MAX_PROMPT = 4000
 const EDIT_OPS = ['variation', 'remove-background', 'extend']
 
@@ -102,36 +104,42 @@ export function status(pctx) {
     defaultStyle: s.defaultStyle,
     aspectRatios: p?.capabilities(o).aspectRatios ?? ASPECT_RATIOS,
     canWrite: pctx.dataset && typeof pctx.can === 'function' ? canWriteAssets(pctx) : false,
+    // May this caller generate (TES-1019)? `reason` and `hint` say why not.
+    generate: generateAvailability(pctx),
     // TES-547: the Studio's "Edit with AI": a provider that edits, a person who may use AI (ai:use), and media the
     // project may send (a private dataset only with settings.ai.privateMedia).
     edit: editAvailability(pctx, p, o),
   }
 }
 
+function generateAvailability(pctx) {
+  const no = aiRefusal(pctx)
+  return { available: !no, reason: no?.message ?? null, hint: no?.hint ?? null }
+}
+
 function editAvailability(pctx, p, o) {
   const operations = p ? p.capabilities(o).edit : []
-  const refusal = aiEditRefusal(pctx)
+  const refusal = aiRefusal(pctx)
   const reason = !operations.length ? 'The image provider cannot edit images' : refusal ? refusal.message
     : !mediaAllowed(pctx) ? `Dataset "${pctx.dataset.name}" is private: AI does not send its files. A project admin allows it in Settings › AI › Advanced.` : null
   return { available: !reason, operations, canUseAi: !refusal, privateDataset: pctx.dataset?.visibility === 'private', reason }
 }
 
 /**
- * TES-547: who may edit images with AI, the same rule for the Studio (status.edit) and the server (edit and the MCP
- * tool). Never while the project's AI module is off. With an LLM in Server admin › AI, the caller needs ai:use (the project's
- * AI roles); a server without an LLM has no ai:use at all, so there assets:write is enough, as before 0.82.
+ * Who may make and edit images with AI (TES-547, TES-1019): one rule for the Studio (status.generate, status.edit), the
+ * server and the MCP tools. Never while the project's AI module is off. With an LLM in Server admin › AI, the caller needs
+ * ai:use (the project's AI roles); a server without an LLM has no ai:use at all, so there assets:write is enough.
  * Returns the refusal (an error to throw) or null.
  */
-export function aiEditRefusal(pctx) {
-  if (!pctx.dataset || typeof pctx.can !== 'function') return fail(403, 'forbidden', 'AI edits need a dataset and a signed-in caller')
+export function aiRefusal(pctx) {
+  if (!pctx.dataset || typeof pctx.can !== 'function') return fail(403, 'forbidden', 'AI images need a dataset and a signed-in caller')
   if (pctx.project?.modules?.ai === false) {
     return fail(403, 'ai_disabled', 'AI is switched off in this project', { hint: 'A project admin turns the AI module on in Settings › Modules & plugins' })
   }
+  if (!canWriteAssets(pctx)) return fail(403, 'forbidden', 'Missing permission: assets:write', { details: { required: 'assets:write' } })
   const hasLlm = pctx.llm?.model != null || pctx.llm?.provider != null
-  if (hasLlm ? pctx.can('ai:use') : canWriteAssets(pctx)) return null
-  return hasLlm
-    ? fail(403, 'ai_forbidden', 'You may not use AI in this project (the Use AI permission)', { details: { required: 'ai:use' }, hint: 'A project admin adds your role to Settings › AI › Access, or gives the token ai:use' })
-    : fail(403, 'forbidden', 'Missing permission: assets:write', { details: { required: 'assets:write' } })
+  if (!hasLlm || pctx.can('ai:use')) return null
+  return fail(403, 'ai_forbidden', 'You may not use AI in this project (the Use AI permission)', { details: { required: 'ai:use' }, hint: 'A project admin adds your role to Settings › AI › Access, or gives the token ai:use' })
 }
 
 // ------------------------------------------------------------------------------------------------ generation
@@ -182,13 +190,40 @@ const candidates = new Map()
 function sweep() {
   const now = Date.now()
   for (const [id, c] of candidates) if (now - c.at > CANDIDATE_TTL_MS) candidates.delete(id)
-  while (candidates.size > MAX_CANDIDATE_SETS) candidates.delete(candidates.keys().next().value)
+  let bytes = 0
+  for (const c of candidates.values()) bytes += c.bytes
+  // The oldest sets go first; the newest always stays.
+  while (candidates.size > 1 && (candidates.size > MAX_CANDIDATE_SETS || bytes > MAX_CANDIDATE_BYTES)) {
+    const [id, c] = candidates.entries().next().value
+    candidates.delete(id)
+    bytes -= c.bytes
+  }
+}
+
+/** Keep images as candidates of the caller for 30 minutes. */
+function keep(pctx, core, id, images, meta, sourcePrefix, saved = new Map()) {
+  candidates.set(id, { at: Date.now(), projectId: pctx.project.id, dataset: pctx.dataset.name, actor: actorKey(core), images, bytes: images.reduce((n, i) => n + i.bytes.byteLength, 0), meta, sourcePrefix, saved })
+  sweep()
+  return new Date(Date.now() + CANDIDATE_TTL_MS).toISOString()
+}
+
+/**
+ * The provider was paid but the media library did not take the result: the save's own error, with the generation that keeps
+ * it for 30 minutes and how to save it.
+ */
+export function notSaved(e, what, { generationId, expiresAt, how, details = {} }) {
+  return fail(e?.status ?? 500, e?.code ?? 'ai_assets_save_failed', `${what}: ${e?.message ?? e}`, {
+    details: { ...(e?.details && typeof e.details === 'object' ? e.details : {}), ...details, generationId, expiresAt },
+    hint: `${e?.hint ? `${e.hint}. ` : ''}The result is kept for 30 minutes: ${how}`,
+  })
 }
 
 /** Check, call the provider, account and audit. Returns the images with their metadata (nothing saved yet). */
 async function runProvider(pctx, kind, n, call, auditBase) {
   const core = coreOf(pctx)
   if (!canWriteAssets(core)) throw fail(403, 'forbidden', 'Missing permission: assets:write', { details: { required: 'assets:write' } })
+  const budget = pctx.llm?.budgetRefusal
+  if (budget) throw fail(402, budget.code, budget.message, { hint: budget.hint ?? undefined })
   const release = reserve(pctx, n)
   let result
   try {
@@ -262,6 +297,8 @@ const summary = (d) => ({
  */
 export async function generate(pctx, input = {}) {
   const o = pctx.options
+  const refusal = aiRefusal(pctx) // before the provider, a dry run too
+  if (refusal) throw refusal
   const p = requireProvider(o)
   const req = generationRequest(input, o, p)
   const caps = p.capabilities(o)
@@ -270,10 +307,10 @@ export async function generate(pctx, input = {}) {
     negativePromptApplied: !!req.negativePrompt && caps.negativePrompt, estimatedCostUsd: estimate(p, o, req),
   }
   if (input.dryRun) {
-    const core = coreOf(pctx)
-    if (!canWriteAssets(core)) throw fail(403, 'forbidden', 'Missing permission: assets:write', { details: { required: 'assets:write' } })
     const u = usageToday(pctx)
     const fits = !u.limit || u.remaining >= req.n
+    const budget = pctx.llm?.budgetRefusal
+    if (budget) return { dryRun: true, ...base, usage: u, wouldExceedDailyLimit: !fits, wouldExceedBudget: true, message: budget.message }
     return { dryRun: true, ...base, usage: u, wouldExceedDailyLimit: !fits, message: fits ? `Would generate ${req.n} image(s) with ${p.title}${base.estimatedCostUsd !== null ? ` for about $${base.estimatedCostUsd}` : ''}` : 'This would exceed the daily limit' }
   }
   const env = providerEnv(p, o, { maxBytes: settings(o).maxBytes, fetch: pctx.fetch })
@@ -288,14 +325,18 @@ async function deliver(pctx, core, images, meta, save, out, sourcePrefix) {
   const id = randomUUID()
   if (save) {
     const assets = []
-    for (const img of images) assets.push(await saveImage(pctx, core, img, { ...meta, sourceId: `${sourcePrefix}:${id}` }))
+    for (const img of images) {
+      try { assets.push(await saveImage(pctx, core, img, { ...meta, sourceId: `${sourcePrefix}:${id}` })) } catch (e) {
+        const expiresAt = keep(pctx, core, id, images, meta, sourcePrefix, new Map(assets.map((a, i) => [i, a])))
+        throw notSaved(e, `${assets.length} of ${images.length} image(s) saved`, { generationId: id, expiresAt, how: `save index ${assets.length}${assets.length < images.length - 1 ? ' and the ones after it' : ''} with POST /plugins/ai-assets/<project>/save { generationId, index }`, details: { saved: assets.map((a) => a.asset._id), images: images.length } })
+      }
+    }
     return { ...out, saved: true, assets }
   }
-  sweep()
-  candidates.set(id, { at: Date.now(), projectId: pctx.project.id, dataset: pctx.dataset.name, actor: actorKey(core), images, meta, sourcePrefix, saved: new Map() })
+  const expiresAt = keep(pctx, core, id, images, meta, sourcePrefix)
   const list = []
   for (let i = 0; i < images.length; i++) list.push({ index: i, width: images[i].width, height: images[i].height, mimeType: images[i].mimeType, preview: await previewDataUrl(Buffer.from(images[i].bytes)) })
-  return { ...out, saved: false, generationId: id, expiresAt: new Date(Date.now() + CANDIDATE_TTL_MS).toISOString(), candidates: list }
+  return { ...out, saved: false, generationId: id, expiresAt, candidates: list }
 }
 
 /** Save one candidate of a generation to the media library. Only the person (or token) who generated it can. */
@@ -361,7 +402,7 @@ export async function edit(pctx, input = {}) {
   }
   if (op === 'extend' && !ASPECT_RATIOS.includes(input.aspectRatio)) throw fail(400, 'bad_request', 'extend needs an aspectRatio', { hint: `Aspect ratios: ${ASPECT_RATIOS.join(', ')}` })
   const prompt = checkPrompt(input.prompt, false)
-  const refusal = aiEditRefusal(pctx) // TES-547: ai:use on the server, not only in the Studio
+  const refusal = aiRefusal(pctx) // on the server, not only in the Studio
   if (refusal) throw refusal
   const asset = imageAsset(core, input.assetId)
   const req = { n: 1, aspectRatio: input.aspectRatio }
@@ -369,7 +410,7 @@ export async function edit(pctx, input = {}) {
   if (!canWriteAssets(core)) throw fail(403, 'forbidden', 'Missing permission: assets:write', { details: { required: 'assets:write' } })
   // asVersion (TES-547): what the save would touch, checked before the provider is paid (documents, publish, current file).
   const version = input.asVersion === true ? await core.assets.replace(asset._id, null, { scope: input.scope === 'drafts' ? 'drafts' : 'all', dryRun: true }) : null
-  if (input.dryRun) return { dryRun: true, ...base, usage: usageToday(pctx), ...(version ? { asVersion: true, version } : {}) }
+  if (input.dryRun) return { dryRun: true, ...base, usage: usageToday(pctx), ...(pctx.llm?.budgetRefusal ? { wouldExceedBudget: true, message: pctx.llm.budgetRefusal.message } : {}), ...(version ? { asVersion: true, version } : {}) }
   if (version && !version.allowed) throw fail(403, 'forbidden', `Saving it as a new version needs ${version.required}`, { details: { required: version.required, documents: version.denied }, hint: version.hint })
   const image = await editInput(await assetFile(core, asset))
   const env = providerEnv(p, o, { maxBytes: settings(o).maxBytes, fetch: pctx.fetch })
