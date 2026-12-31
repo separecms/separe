@@ -124,7 +124,7 @@ test('a token with an agent policy: reads answer over HTTP, every write asks for
   for (const r of others) {
     if (r.path === '/mcp' || r.path === '/mcp/:address' || factsOf(r)!.ownCredential) continue
     const x = await call(r.method, at(r.path), { token, body: {} })
-    if (!(x.status === 403 && ['agent_policy_requires_mcp', 'studio_only', ...(r.path.startsWith('/v1/instance') ? ['path_not_allowed'] : [])].includes(codeOf(x)!)) && !(x.status === 202 && x.json.status === 'approval_required')) wrong.push(`${r.method} ${r.path}: ${x.status} ${codeOf(x)}`)
+    if (!(x.status === 403 && ['agent_policy_requires_mcp', 'studio_only', ...(r.path.endsWith('/mcp-servers') ? ['person_required'] : []), ...(r.path.startsWith('/v1/instance') ? ['path_not_allowed'] : [])].includes(codeOf(x)!)) && !(x.status === 202 && x.json.status === 'approval_required')) wrong.push(`${r.method} ${r.path}: ${x.status} ${codeOf(x)}`)
   }
   assert.deepEqual(wrong, [])
 })

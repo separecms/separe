@@ -967,7 +967,6 @@ export function toolPermission(app: App, approval: ApprovalRequest): { perm: str
  * as the route would refuse it, and never fills a person's queue with a call that cannot run.
  */
 function assertMayHold(app: App, cred: McpCredential, project: Project | null, access: Access | null, tool: Tool | GlobalTool, args: Record<string, any>) {
-  if (access && makesServer(tool.name, args) && !personOf(access)) throw personRequired() // TES-1012
   let perm = tool.perm ?? 'content:read'
   const pf = 'policyFor' in tool && tool.policyFor ? tool.policyFor(args) : null
   if (pf) perm = pf.readOnly ? 'content:read' : PERM_OF_GROUP(pf.group)
@@ -983,6 +982,10 @@ function assertMayHold(app: App, cred: McpCredential, project: Project | null, a
       : 'user' in p && !!p.user && userReaches(p.user, outside.organizationId) && (p.user.isInstanceAdmin || app.identity.orgs.role(outside.organizationId, p.user.id) === 'administrator'))
     if (!admin) throw forbidden('organization administrator')
   } else if (access && !can(access, perm as never)) throw forbidden(perm)
+  else if (access && makesServer(tool.name, args)) { // TES-1012: a server is a person's; whoever may not make one hears that first
+    if (!can(access, 'mcp:manage')) throw forbidden('mcp:manage')
+    if (!personOf(access)) throw personRequired()
+  }
 }
 
 /** The permission a person needs to do what a policy group's writes do. */
