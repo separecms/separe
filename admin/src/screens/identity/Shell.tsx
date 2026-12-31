@@ -37,7 +37,7 @@ const NO_TRAIL: Crumb[] = []
 
 export function InstanceShell({ children, bare, wide, orgId, sidebar, sheetNav, scope, trail = NO_TRAIL }: { children: ReactNode
   /** render children edge to edge (Help; a page with its own columns, such as Organization settings) */ bare?: boolean
-  /** TES-880: a tool page of many things (lists, logs, charts, a dashboard): PAGE_WIDTH; else READING_WIDTH */ wide?: boolean
+  /** TES-880: a tool page of many things (lists, logs, charts, a dashboard): PAGE_WIDTH; else the narrow column */ wide?: boolean
   /** 0.18: the organization the page is about (organization settings); otherwise the switcher shows the last one used */ orgId?: string
   /** TES-881: the level's left sidebar from lg up (an organization's, Server admin's) */ sidebar?: ReactNode
   /** the page's own navigation in the sheet below lg, after the organization's and above "Server" */ sheetNav?: (close: () => void) => ReactNode

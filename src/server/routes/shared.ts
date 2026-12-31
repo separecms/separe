@@ -3,7 +3,7 @@ import type { Context } from 'hono'
 import type { MatchedRoute, Routes } from '../route-facts.ts' // TES-894
 import { resolve } from 'node:path'
 import type { Access, Principal } from '../../auth/permissions.ts'
-import type { Permission, Perspective, User } from '../../store/types.ts'
+import type { Permission, User } from '../../store/types.ts'
 import { SepareError, badRequest } from '../../lib/errors.ts'
 import type { FirewallContextDecision } from '../../firewall/index.ts' // WS-W
 import type { RouteInfo } from '../../firewall/classify.ts' // WS-W
@@ -35,7 +35,6 @@ export type Env = { Variables: { principal: Principal; internal?: boolean
 /** What a register function gets: Hono's methods, with the facts of each route (src/server/route-facts.ts). */
 export type Http = Routes
 export const ROOT = resolve(import.meta.dirname, '../../..')
-export const PERSPECTIVES: Perspective[] = ['published', 'drafts', 'raw']
 /** 0.17 (TES-316): the API version of a data-plane route (`/p/:pid/:ver/…`): v1 or a date like Sanity's v2025-02-19. */
 export function checkApiVersion(ver: string | undefined): void {
   if (!ver || !/^v(1|\d{4}-\d{2}-\d{2})$/.test(ver)) throw new SepareError(404, 'not_found', 'API version must be v1 or vYYYY-MM-DD', { hint: 'Use /p/<project>/v1/… or a dated version such as /p/<project>/v2025-02-19/…' })

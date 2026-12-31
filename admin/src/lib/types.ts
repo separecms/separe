@@ -1,5 +1,4 @@
 // Wire types for the Separe API.
-export type Json = string | number | boolean | null | Json[] | { [k: string]: Json }
 export type Obj = Record<string, any>
 
 // The schema: the public format of sdk/schema.d.ts plus what the resolved schema adds.

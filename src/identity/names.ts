@@ -8,7 +8,6 @@ import { SepareError } from '../lib/errors.ts'
 export const NAME_DISPLAYS = ['firstLast', 'lastFirst', 'firstMiddleLast', 'lastFirstMiddle', 'first', 'last', 'nickname'] as const
 export type NameDisplay = typeof NAME_DISPLAYS[number]
 export const NAME_PART_KEYS = ['firstName', 'middleName', 'lastName', 'nickname'] as const
-export type NamePartKey = typeof NAME_PART_KEYS[number]
 /** The stored parts (users.name_parts, JSON): every part optional, `display` always set. */
 export interface NameParts { firstName?: string; middleName?: string; lastName?: string; nickname?: string; display: NameDisplay }
 /** Each part's maximum length (the whole name is capped at 200 like `name`). */

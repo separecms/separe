@@ -128,7 +128,6 @@ export function releasesApi(pid: string, ds: string) {
     cancelSchedule: (id: string) => api<DocSchedule>(`${sched}/${encodeURIComponent(id)}`, { method: 'DELETE' }),
   }
 }
-export type ReleasesApi = ReturnType<typeof releasesApi>
 
 export const useReleases = (pid: string, ds: string, enabled = true) =>
   useQuery({ queryKey: releaseKeys.list(pid, ds), queryFn: () => releasesApi(pid, ds).list(), enabled, staleTime: 10_000 })

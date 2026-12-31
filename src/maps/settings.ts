@@ -19,7 +19,6 @@ export interface MapSettings {
   origins?: string[]
 }
 
-export const DEFAULT_MAP_STYLE = 'https://tiles.openfreemap.org/styles/liberty'
 /** Always allowed in the Studio's connect-src: the default style's host (style, tiles, glyphs and sprites). */
 export const DEFAULT_MAP_ORIGINS = ['https://tiles.openfreemap.org']
 const KEYS = ['style', 'attribution', 'apiKey', 'origins']

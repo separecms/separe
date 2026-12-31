@@ -56,7 +56,6 @@ export const LAYOUTS: { id: ViewLayout; label: string; hint: string }[] = [
 ]
 /** TES-522: layouts whose rows are read in bulk (up to 1000), and the ones that place documents on dates. */
 export const BULK_LAYOUTS: ViewLayout[] = ['calendar', 'timeline', 'map']
-export const DATED_LAYOUTS: ViewLayout[] = ['calendar', 'timeline']
 export interface ViewChartDef { by: string; sum?: string; type?: 'bar' | 'line' }
 export type CardSize = 'small' | 'medium' | 'large'
 export const CARD_SIZES: { id: CardSize; label: string; min: number }[] = [{ id: 'small', label: 'Small', min: 160 }, { id: 'medium', label: 'Medium', min: 220 }, { id: 'large', label: 'Large', min: 300 }]

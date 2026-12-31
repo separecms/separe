@@ -27,7 +27,6 @@ export const notFound = (what: string, hint?: string) => new SepareError(404, 'n
 export const documentNotFound = (id: string) => new SepareError(404, 'not_found', `Document ${id} not found`, {
   hint: 'Check the id (find it with a query, search or the page tree). Private documents (of private types, or made private) whose type the credential was not granted, of types outside its read scope and of other datasets do not exist for it (MCP: get_project_context shows its scope).',
 })
-export const conflict = (code: string, message: string, details?: unknown) => new SepareError(409, code, message, { details })
 
 /**
  * WS-Y (Y-08): the error envelope a client or agent may see for any thrown value. SepareErrors are passed on; any

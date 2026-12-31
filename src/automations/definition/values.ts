@@ -152,5 +152,3 @@ export function conditionRules(cond: unknown, path = '', depth = 0): { rule: Con
 
 /** Who gets a message: project roles, members (user ids or member emails, placeholders allowed) and email addresses. */
 export interface Recipients { roles?: string[]; users?: string[]; emails?: string[] }
-export const isRecipients = (v: unknown): v is Recipients =>
-  isObj(v) && Object.keys(v).length > 0 && Object.keys(v).every((k) => ['roles', 'users', 'emails'].includes(k) && (Array.isArray(v[k]) || typeof v[k] === 'string'))

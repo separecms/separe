@@ -225,7 +225,6 @@ const toStep = (r: Row): StepRow => ({
 export interface VersionRow { version: number; savedBy: string; savedAt: string; definition: AutomationDefinition; note?: string }
 const toVersion = (r: Row): VersionRow => ({ version: Number(r.version), savedBy: r.saved_by, savedAt: r.saved_at, definition: JSON.parse(r.definition), ...(r.note ? { note: r.note } : {}) })
 
-export const ACTIVE: RunStatus[] = ['queued', 'running', 'waiting']
 export const TERMINAL: RunStatus[] = ['succeeded', 'failed', 'cancelled', 'timed_out']
 
 /** The condition of a run a worker may claim (params: now ISO, now ms): due, not leased, live project. Dry runs execute inline only. */

@@ -48,6 +48,4 @@ export function namesBody(d: NameDraft): Record<string, string | null> {
   const display = d.display && opts.some((o) => o.display === d.display) ? d.display : (defaultDisplay(d) || null)
   return { firstName: d.firstName.trim() || null, middleName: d.middleName.trim() || null, lastName: d.lastName.trim() || null, nickname: d.nickname.trim() || null, display }
 }
-/** The display name the draft makes (what the account's name becomes on save). */
-export const draftName = (d: NameDraft) => { const b = namesBody(d); return b.display ? composeName(d, b.display as NameDisplay) ?? '' : '' }
 export const sameDraft = (a: NameDraft, b: NameDraft) => JSON.stringify(namesBody(a)) === JSON.stringify(namesBody(b))

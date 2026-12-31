@@ -11,11 +11,11 @@ import { cn } from '@/lib/utils'
 
 /**
  * TES-880, 2026-12-21 (owner: "wherever full width fits, use it"): one width rule, by what a page shows:
- * - PAGE_WIDTH (wide, the default): every page of a tool: its lists, tables, boards, calendars, logs, charts and
+ * - PAGE_WIDTH (`wide`, the default): every page of a tool: its lists, tables, boards, calendars, logs, charts and
  *   dashboards, and the page of one of its items (a discussion, a release, an activity event, a deleted item, an
  *   email, a translation job, a run). Header, breadcrumb and content share one left edge; an item's side column sits at
  *   the right edge (`lg:grid-cols-[minmax(0,1fr)_18rem] xl:grid-cols-[minmax(0,1fr)_20rem]`).
- * - READING_WIDTH (narrow): forms: every section of Settings and Organization settings (their lists and item pages
+ * - `narrow`: forms: every section of Settings and Organization settings (their lists and item pages
  *   included, the Settings pattern), Account, and Server admin's pages of forms. Server admin's lists, logs and charts
  *   (Users, Organizations, Modules & plugins, Activity, Health, Live traffic, AI › Usage…) and their items'
  *   pages take PAGE_WIDTH (`wide` in screens/instance/nav.ts), as an organization's tool pages do.
@@ -26,7 +26,6 @@ import { cn } from '@/lib/utils'
  * <Page width>, or pageColumn() for a column of their own; nothing else sets a max-width on a page column.
  */
 export const PAGE_WIDTH = 'max-w-[110rem]'
-export const READING_WIDTH = 'max-w-5xl'
 export const READING_MEASURE = 'max-w-[75ch]'
 export type PageWidth = 'wide' | 'narrow'
 /** A narrow column's left margin: where a centred PAGE_WIDTH column starts in the same room (0 until the room is wider). */

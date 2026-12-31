@@ -26,7 +26,7 @@ export interface ServerPlugin {
   category?: string | null
   author?: PluginAuthor | string | null
   docs?: string | null
-  /** Manifest permissions: a list or a `{ read: 'content:read' }` map (see permissionList). */
+  /** Manifest permissions: a list or a `{ read: 'content:read' }` map. */
   permissions?: string[] | Record<string, string> | null
   network?: PluginNetwork | null
   /** Admins only. */

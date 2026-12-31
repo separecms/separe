@@ -20,7 +20,6 @@ import type { GoalSpec, ReportDocument } from './store.ts'
 import { filterParams } from './rules.ts'
 
 export const GOAL_CHECK_KINDS = ['query', 'validation', 'references', 'translations'] as const
-export type GoalCheckKind = (typeof GOAL_CHECK_KINDS)[number]
 
 export interface CheckResult {
   /** Documents (translations: translation groups) the check looked at. */

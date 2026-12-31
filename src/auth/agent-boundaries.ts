@@ -353,8 +353,6 @@ export function routeRule(method: string, path: string): { boundary: RouteRule[2
   }
   return null
 }
-/** Does deciding this request read its JSON body (a rule whose tier depends on the value)? */
-export const ruleNeedsBody = (rule: { boundary: RouteRule[2] } | null): boolean => typeof rule?.boundary === 'function'
 
 /** The boundary of a route call (method, concrete path and body), or null when no rule names it (a read, or no such route). */
 export function routeBoundary(app: App | undefined, method: string, path: string, body?: unknown): (Boundary & { params: Record<string, string> }) | null {
@@ -559,6 +557,3 @@ export function toolIds(name: string, args: Obj, projectId: string | null, organ
   if (args.scope === 'organization') return { organizationId: typeof args.organizationId === 'string' ? args.organizationId : typeof args.organization === 'string' ? args.organization : organizationId }
   return { projectId, organizationId }
 }
-
-/** The labels of the areas, for docs and the Studio (approval and studio tiers). */
-export const AREA_LABELS: Record<AreaId, string> = Object.fromEntries(Object.entries(AREAS).map(([k, v]) => [k, v.label])) as Record<AreaId, string>

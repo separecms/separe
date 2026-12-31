@@ -48,5 +48,3 @@ export const STEP_CATEGORIES: { id: string; label: string; hint: string }[] = [
 export const TRIGGER_CATEGORIES: { id: string; label: string }[] = [
   { id: 'content', label: 'Content' }, { id: 'forms', label: 'Forms' }, { id: 'time', label: 'Time' }, { id: 'other', label: 'Other' },
 ]
-
-export const SIDE_EFFECT_LABEL = { none: 'No side effects', content: 'Changes content', external: 'Calls an external service' } as const

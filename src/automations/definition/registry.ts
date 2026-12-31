@@ -582,7 +582,6 @@ export const stepTypes = (): StepTypeMeta[] => [...steps.values()]
 /** Every trigger type. */
 export const triggerTypes = (): TriggerTypeMeta[] => [...triggers.values()]
 export const stepType = (type: string): StepTypeMeta | undefined => steps.get(type)
-export const triggerType = (type: string): TriggerTypeMeta | undefined => triggers.get(type)
 /** Built-in step type names (plugins add "plugin:<plugin>/<step>"). */
 export const BUILTIN_STEP_TYPES: readonly string[] = STEPS.map((s) => s.type)
 export const TRIGGER_TYPES: readonly TriggerType[] = TRIGGERS.map((t) => t.type)

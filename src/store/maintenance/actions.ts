@@ -4,7 +4,6 @@
 // confirmation; agents and tokens are refused). Runner: ./index.ts. Guide: docs/self-hosting/database.md#maintenance.
 
 export type MaintenanceAction = 'optimize' | 'analyze' | 'quick-check' | 'integrity-check' | 'incremental-vacuum' | 'vacuum' | 'vacuum-full' | 'reindex'
-export const MAINTENANCE_ACTIONS: MaintenanceAction[] = ['optimize', 'analyze', 'quick-check', 'integrity-check', 'incremental-vacuum', 'vacuum', 'vacuum-full', 'reindex']
 export type MaintenanceTarget = 'main' | 'analytics'
 export const MAINTENANCE_TARGETS: MaintenanceTarget[] = ['main', 'analytics']
 export type MaintenanceEngine = 'sqlite' | 'postgres'

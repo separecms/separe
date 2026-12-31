@@ -152,7 +152,6 @@ export function createUndoStack(opts: { now?: () => number; max?: number } = {})
     size: () => live().length,
   }
 }
-export type UndoStack = ReturnType<typeof createUndoStack>
 
 // ---------------------------------------------------------------- peek and intent
 

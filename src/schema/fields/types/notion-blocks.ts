@@ -12,8 +12,6 @@ import { defineFieldType, keyNames, type AnyField, type FieldIssue } from '../re
 import { isObj } from '../../../lib/json.ts'
 import type { FieldDef, MemberDef } from '../../types.ts'
 
-/** The built-in block types of this module (members that are not nested in a toggle's body: toggle, tableOfContents). */
-export const NOTION_BLOCK_TYPES = ['divider', 'callout', 'toggle', 'tableOfContents'] as const
 /** TES-723: what a toggle's body and a column's body leave out of the members of the text around them (one level of each). */
 const NOT_IN_TOGGLE = new Set(['toggle', 'tableOfContents', 'columns'])
 const NOT_IN_COLUMN = new Set(['columns', 'tableOfContents'])

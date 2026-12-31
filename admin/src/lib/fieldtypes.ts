@@ -1,6 +1,5 @@
 // L2 (TES-180): field-type catalogue for the Studio. Pure metadata (no inputs): categories, labels, icons, the
-// options schema the builder renders and the presets it offers. The server registry (`GET /v1/field-types`, L1)
-// is the source of truth when present; this local copy is the fallback and adds Studio-only bits (icons, presets).
+// options schema. The type builder reads the options of a type from the server's registry (`GET /v1/field-types`, L1).
 // Inputs are registered against the same names in `fields/registry.tsx`.
 import {
   AlignLeft, AtSign, Box, Braces, Calendar, CalendarClock, Clock, Code2, File, Hash, Image, Link, Link2,
@@ -8,11 +7,6 @@ import {
 import type { FieldDef, MemberDef } from './types'
 
 export type FieldCategory = 'basic' | 'choice' | 'content' | 'relational' | 'date' | 'location' | 'layout' | 'advanced'
-export const CATEGORIES: { id: FieldCategory; title: string }[] = [
-  { id: 'basic', title: 'Basic' }, { id: 'choice', title: 'Choice' }, { id: 'content', title: 'Content' },
-  { id: 'relational', title: 'Relational' }, { id: 'date', title: 'Date & time' }, { id: 'location', title: 'Location' },
-  { id: 'layout', title: 'Layout' }, { id: 'advanced', title: 'Advanced' },
-]
 
 /** A small JSON Schema subset: enough to generate the builder's options form. */
 export interface OptionSchema {
@@ -31,8 +25,6 @@ export interface OptionSchema {
   'x-editor'?: string
   /** Show only when another option has a value, e.g. { multiple: true }. */
   'x-when'?: Record<string, unknown>
-  /** Only the server registry describes this key (not in the local catalogue). */
-  'x-server'?: boolean
 }
 export interface OptionsSchema { type: 'object'; properties: Record<string, OptionSchema> }
 
@@ -199,62 +191,9 @@ const T: FieldTypeMeta[] = [
 ]
 
 const BY_NAME = new Map(T.map((t) => [t.name, t]))
-/** Types a plugin or the server registry added at runtime (see mergeServerFieldTypes). */
-const EXTRA = new Map<string, FieldTypeMeta>()
-
-export const fieldTypeMeta = (name: string): FieldTypeMeta | undefined => BY_NAME.get(name) ?? EXTRA.get(name)
-export const allFieldTypeMeta = (): FieldTypeMeta[] => [...T, ...EXTRA.values()]
+export const fieldTypeMeta = (name: string): FieldTypeMeta | undefined => BY_NAME.get(name)
 /** Types the Studio renders itself (the dispatcher's kinds). */
-export const isStudioType = (name: string) => BY_NAME.has(name) || EXTRA.has(name)
-
-/** Server registry entry (L1 `GET /v1/field-types`). Unknown fields are ignored. */
-export interface ServerFieldType { name: string; title?: string; description?: string; category?: string; optionsSchema?: OptionsSchema; fieldKeys?: Record<string, OptionSchema>; agentHint?: string }
-
-/** Overlay the server registry on the local catalogue: server text and options schema win; plugin types are added. */
-export function mergeServerFieldTypes(list: ServerFieldType[]): FieldTypeMeta[] {
-  const cats = new Set(CATEGORIES.map((c) => c.id))
-  for (const s of list) {
-    if (!s?.name) continue
-    const local = BY_NAME.get(s.name)
-    const category = (cats.has(s.category as FieldCategory) ? s.category : local?.category ?? 'advanced') as FieldCategory
-    const merged: FieldTypeMeta = {
-      ...(local ?? { name: s.name, icon: Box, category, title: s.title ?? s.name, description: s.description ?? '' }),
-      title: s.title || local?.title || s.name,
-      description: s.description || local?.description || '',
-      category,
-      optionsSchema: mergeOptions(local?.optionsSchema, { type: 'object', properties: { ...(s.fieldKeys ?? {}), ...(s.optionsSchema?.properties ?? {}) } }),
-      agentHint: s.agentHint ?? local?.agentHint,
-    }
-    if (local) Object.assign(local, merged)
-    else EXTRA.set(s.name, merged)
-  }
-  return allFieldTypeMeta()
-}
-/**
- * Union of the local and the server's option keys (`optionsSchema` plus field-level `fieldKeys`): the local order
- * and Studio hints (`x-editor`, `x-when`, enum titles) stay; server titles, descriptions and enums win; keys only
- * the server knows (plugin or newer options) are appended.
- */
-function mergeOptions(local?: OptionsSchema, server?: OptionsSchema): OptionsSchema | undefined {
-  const sp = server?.properties ?? {}
-  if (!Object.keys(sp).length) return local
-  const props: Record<string, OptionSchema> = {}
-  for (const [k, v] of Object.entries(local?.properties ?? {})) props[k] = sp[k] ? { ...v, ...pick(sp[k]) } : v
-  for (const [k, v] of Object.entries(sp)) if (!props[k]) props[k] = { ...v, 'x-server': true }
-  return { type: 'object', properties: props }
-}
-const pick = (s: OptionSchema): Partial<OptionSchema> => {
-  const o: Partial<OptionSchema> = {}
-  for (const k of ['title', 'description', 'default', 'minimum', 'maximum'] as const) if (s[k] !== undefined) (o as any)[k] = s[k]
-  if (s.enum && !s.enumTitles) o.enum = s.enum
-  return o
-}
-
-// ---------------------------------------------------------------- presets (builder)
-
-export const PRESETS: FieldPreset[] = [
-  { id: 'truefalse', title: 'True / False', description: 'A checkbox with a label', icon: ToggleLeft, def: { type: 'boolean', options: { layout: 'checkbox' } } },
-]
+export const isStudioType = (name: string) => BY_NAME.has(name)
 
 // ---------------------------------------------------------------- reading options
 

@@ -606,5 +606,3 @@ export class PreviewLinks {
 export function startPreviewLinkCleanUp(app: App, intervalMs = DAY): () => void {
   return app.jobs.every('preview-links-clean-up', { intervalMs, firstMs: 4 * 60_000, run: () => { previewLinks(app).cleanUp() } })
 }
-
-export const isPreviewTargetKind = (v: unknown): v is PreviewTargetKind => v === 'document' || v === 'release' || v === 'files'

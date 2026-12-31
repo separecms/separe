@@ -33,9 +33,6 @@ export function blockLinks(f: AnyField | undefined): BlockLinks {
 /** The `mention` member of a block member, when it has one. */
 export const mentionMember = (f: AnyField | undefined): MemberDef | undefined => (Array.isArray(f?.of) ? f!.of!.find((m) => isObj(m) && m.type === 'mention' && !m.name) : undefined)
 
-/** The block member of a Portable Text field, when it has one. */
-export const blockMember = (f: AnyField | undefined): MemberDef | undefined => (Array.isArray(f?.of) ? f!.of!.find((m) => isObj(m) && m.type === 'block') : undefined)
-
 function checkLinks(f: AnyField, path: string, documentTypes: Set<string>): MetaIssue[] {
   const links = f.options?.links
   if (links === undefined) return []

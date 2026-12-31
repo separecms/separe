@@ -3,13 +3,6 @@ import type { FormOptions, Visibility } from '../forms/types.ts'
 import type { ConditionalFlag } from './fields/shared/conditions.ts'
 import type { EditorOption } from '../editor/expand.ts'
 
-/** The 0.2 built-in field types. WS-L: the authoritative list is the field type registry (src/schema/fields/registry.ts). */
-export const FIELD_TYPES = [
-  'string', 'text', 'number', 'boolean', 'date', 'datetime', 'url', 'email', 'slug',
-  'reference', 'array', 'object', 'image', 'file', 'block', 'color', 'geopoint', 'json',
-] as const
-export type FieldType = (typeof FIELD_TYPES)[number]
-
 /** WS-L: a collapsible group of fields in the editor (`fieldset` on a field names one). */
 export interface Fieldset { name: string; title: string; description?: string; collapsible?: boolean; collapsed?: boolean; columns?: number
   /** TES-858, fieldsets of document types: "private" makes every field in it private (src/schema/private-fields.ts). */
@@ -276,5 +269,3 @@ export interface ValidationResult {
   /** TES-514: more issues than the limit were found; the lists hold the first ones. */
   truncated?: boolean
 }
-
-export interface Locale { id: string; title: string }

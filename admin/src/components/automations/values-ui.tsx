@@ -207,7 +207,6 @@ export function findValue(expr: string, groups: ValueGroup[]): { entry: ValueEnt
   for (const group of groups) for (const entry of group.entries) if (entry.expr === expr) return { entry, group }
   return null
 }
-export const valueKind = (expr: string, groups: ValueGroup[]): ValueKind => findValue(expr, groups)?.entry.kind ?? 'any'
 
 /** The catalogue of the step being edited, for every field in its form. */
 const ValuesCtx = createContext<ValueGroup[]>([])
@@ -558,8 +557,4 @@ export function ValueText({ id, value, onChange, multiline, placeholder, disable
   )
 }
 
-/** The words of a stored text for summaries: placeholders as their labels in brackets. */
-export function textSummary(s: string, groups: ValueGroup[]): string {
-  return textParts(s).map((p) => ('expr' in p ? `[${valueLabel(p.expr, groups)}]` : p.text)).join('')
-}
 export { joinParts }
