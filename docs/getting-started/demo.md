@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-24
+updated: 2026-12-31
 ---
 
 # The demo project
@@ -89,7 +89,7 @@ Login is by email. Every demo login uses the password `demo`.
 
 `separe demo` prints every login. Sign in as a team member to see what their role allows. Or stay signed in as the admin and use **Server admin › Users › (a user) › See as this user** ([See as another user](../guides/access-control/members.md#see-as-another-user)).
 
-It prints five new tokens of the Demo site:
+It prints six new tokens of the Demo site:
 
 - **Demo agent:** an agent token with the contributor's permissions. It reads, writes drafts and uploads assets, and reads the private handbook and the form submissions. It neither publishes nor changes the schema. It prints a `claude mcp add` command for it, and next to it the `tokens create` command for an agent that also changes the schema ([Change the schema with an agent](#change-the-schema-with-an-agent)).
 - **Next.js read token:** `content:read`, for draft mode on the website. It reads no private type.
@@ -98,6 +98,7 @@ It prints five new tokens of the Demo site:
 - **Form export:** `content:read` and `content:private-fields` on `production`, and it may read the seven form types (submissions are personal data, so it needs both). It never reads the handbook. [Export the submissions with it](#export-the-submissions-with-the-form-export-token).
 
 The demo also allows the CORS origin `http://localhost:3000`, where the Next.js example runs.
+- **MCP server** (`tsm_…`): opens only the custom MCP server *Website assistant*, which reads published posts, pages and guide pages ([Custom MCP servers](../guides/mcp-servers.md)). It is printed with the server's address.
 
 ### Change the schema with an agent
 
@@ -394,7 +395,7 @@ Form submissions are not in Content: they are read in **Submissions** in the sid
 
 ## Modules and plugins
 
-The demo turns on every optional module: AI, AI agents (with the demo's SEO reviewer), Forms, Automations, Notifications, Firewall, Translation workflow, Analytics, User profiles, Comments, Discussions, Notes and Feeds. With them it turns on the magic link (**Server admin › Sign-in methods**), both areas of client details (**Server admin › Client details**) and answering other servers' checks from outside (**Server admin › Site address** shows it with **Turn off**). It does so only when nobody chose the modules yet, that is, nothing is saved in **Server admin › Modules & plugins** ([Modules](../self-hosting/modules.md)).
+The demo turns on every optional module: AI, AI agents (with the demo's SEO reviewer), Craft, Forms, Automations, Notifications, Firewall, Translation workflow, Analytics, User profiles, Comments, Discussions, Notes, Feeds, GraphQL API and MCP servers. With them it turns on the magic link (**Server admin › Sign-in methods**), both areas of client details (**Server admin › Client details**) and answering other servers' checks from outside (**Server admin › Site address** shows it with **Turn off**). It does so only when nobody chose the modules yet, that is, nothing is saved in **Server admin › Modules & plugins** ([Modules](../self-hosting/modules.md)).
 
 **Server admin › Sign-in methods** shows both ways to sign in on: **Email and password** and **Magic link**. The demo admin keeps its password. On a local server the dev inbox prints each sign-in link to the server console: choose **Email me a sign-in link** on the sign-in page, then open the link from the console in the same browser ([Sign-in methods](../guides/sign-in-methods.md)).
 

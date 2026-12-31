@@ -27,6 +27,8 @@ import { Pins } from '../src/views/pins.ts'
 import { assistant } from '../src/ai/assistant/service.ts'
 import { SHOP_STRUCTURE_TALK } from '../src/cli/seed/use-cases/shop.ts'
 import { DEMO_SITE_PINS, demoPinToolOn } from '../src/cli/seed/pins.ts'
+import { mcpServers, serverUrl } from '../src/mcp-servers/access.ts' // TES-1012
+import { CUSTOMER_ANSWERS } from '../src/cli/seed/use-cases/agent-knowledge.ts'
 import { seededDemo } from './demo-seed.ts' // one seed per test run, a copy per file
 
 const dir = mkdtempSync(join(tmpdir(), 'separe-demo-use-cases-'))
@@ -108,6 +110,24 @@ test('the private projects show nothing to anonymous visitors, read tokens or ot
   const open = await query(company.projectId)
   assert.equal(open.status, 200)
   assert.ok(open.result!.length >= 10)
+})
+
+test('TES-1012: the Agent knowledge base has an MCP server for customers: articles and FAQ entries for them, nothing internal', async () => {
+  const pid = seeded.useCases.find((u) => u.key === 'agent-knowledge')!.projectId
+  const [server, ...others] = mcpServers(app).list(pid)
+  assert.deepEqual([server.title, others.length], [CUSTOMER_ANSWERS.title, 0])
+  const http = createHttpApp(app)
+  const { secret } = mcpServers(app).createToken(server.id, { label: 'Test', access: 'read', allowedIps: null, expiresAt: new Date(Date.now() + 864e5).toISOString(), createdBy: owner.id })
+  const query = async (q: string) => {
+    const r = await http.request(serverUrl(app, server), { method: 'POST', headers: { 'content-type': 'application/json', authorization: `Bearer ${secret}` }, body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name: 'query', arguments: { query: q } } }) })
+    return ((await r.json()) as any).result.structuredContent.result
+  }
+  const all = (q: string) => app.content.query(ctxOf(pid), q, {}, 'published').result
+  for (const type of ['article', 'faq']) {
+    assert.ok(all(`count(*[_type == "${type}" && audience == "internal"])`) as number > 0, `an internal ${type} to leave out`)
+    assert.equal(await query(`count(*[_type == "${type}"])`), all(`count(*[_type == "${type}" && audience == "customers"])`), type)
+  }
+  assert.deepEqual(await query('array::unique(*[]._type) | order(@ asc)'), ['article', 'faq'])
 })
 
 test('TES-583: a broker of Real estate changes the listings that name them, and only those', () => {

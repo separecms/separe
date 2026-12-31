@@ -61,6 +61,8 @@ import { DEMO_CHAT_ACCOUNT } from '../src/cli/seed/chat.ts'
 import { secretKeyMaterial } from '../src/lib/secrets.ts'
 import { search } from '../src/search/service.ts' // TES-432
 import { moduleEnabled } from '../src/modules.ts'
+import { mcpServers, serverStop } from '../src/mcp-servers/access.ts' // TES-1012
+import { DEMO_MCP_SERVERS } from '../src/cli/seed/mcp-servers.ts'
 import { scanIntegrity } from '../src/content/integrity.ts'
 import { ViewService } from '../src/views/service.ts' // TES-522
 import { Dashboards } from '../src/dashboards/service.ts' // TES-518
@@ -2167,4 +2169,40 @@ test('GraphQL: on in the demo; a visitor reads the blog of both sites', async ()
   assert.equal(r.status, 200, JSON.stringify(errors))
   assert.equal(data.allPost.length, 3)
   assert.ok(data.allPost.every((p: any) => p.title && p.slug))
+})
+
+test('TES-1012: two custom MCP servers: Website assistant reads published content without the members-only story, Draft writer drafts posts and waits', async () => {
+  const http = createHttpApp(app)
+  assert.equal(moduleEnabled(app, 'mcp_servers', pid), true)
+  const list = mcpServers(app).list(pid)
+  assert.deepEqual(list.map((s) => [s.title, s.enabled, serverStop(app, s)]), [[DEMO_MCP_SERVERS.writer.title, true, null], [DEMO_MCP_SERVERS.website.title, true, null]])
+  const [writer, website] = list
+  assert.ok(website.description && website.instructions && writer.description && writer.instructions)
+  const tool = async (url: string, secret: string, name: string, args: Record<string, unknown> = {}) => {
+    const r = await http.request(url, { method: 'POST', headers: { 'content-type': 'application/json', authorization: `Bearer ${secret}` }, body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name, arguments: args } }) })
+    const j = await r.json() as any
+    return { status: r.status, data: j.result?.structuredContent, error: j.error ?? j.result?.structuredContent?.error }
+  }
+  // The token the seed prints reads what a visitor may, without the members-only story.
+  const { url, secret } = seeded.websiteMcp!
+  const count = async (groq: string) => (await tool(url, secret!, 'query', { query: groq })).data.result
+  const free = q('*[_type == "post" && isAccessibleForFree != false]').filter((d: Record<string, unknown>) => !isPrivateDoc(d as never, privacyOf(app.schemas.get(pid)))).length
+  assert.equal(await count('count(*[_type == "post"])'), free)
+  assert.ok(q('count(*[_type == "post" && isAccessibleForFree == false])') > 0, 'a members-only story to leave out')
+  assert.equal(await count('count(*[isAccessibleForFree == false])'), 0)
+  assert.ok(await count('count(*[_type == "page"])') > 0 && await count('count(*[_type == "guide"])') > 0)
+  assert.equal(await count('count(*[!(_type in ["post", "page", "guide", "separe.imageAsset", "separe.fileAsset"])])'), 0)
+  assert.ok((await tool(url, secret!, 'search_documents', { q: 'agent' })).data.total > 0)
+  assert.ok((await tool(url, secret!, 'create_document', { type: 'post', attributes: { title: 'No' } })).error)
+  // Its token opens nothing else.
+  assert.equal((await tool('http://localhost:4400/mcp', secret!, 'query', { query: '1' })).status, 401)
+  assert.equal((await tool(`http://localhost:4400/mcp/${writer.address}`, secret!, 'query', { query: '1' })).status, 401)
+  // The writer: nothing is saved before a person approves.
+  assert.deepEqual(mcpServers(app).tokens(writer.id), [])
+  const w = mcpServers(app).createToken(writer.id, { label: 'Test', access: 'server', allowedIps: null, expiresAt: new Date(Date.now() + 864e5).toISOString(), createdBy: owner.id }).secret
+  const draft = { type: 'post', attributes: { title: 'Three habits of tidy content', author: 'ada-lovelace', categories: ['guides'], excerpt: 'Small habits that keep a site easy to edit.' } }
+  const at = `http://localhost:4400/mcp/${writer.address}`
+  assert.equal((await tool(at, w, 'create_document', { ...draft, dryRun: true })).error, undefined)
+  assert.equal((await tool(at, w, 'create_document', draft)).data.status, 'approval_required')
+  assert.equal((await tool(at, w, 'publish', { ids: ['hello-world'] })).error.data.code, 'unknown_tool')
 })

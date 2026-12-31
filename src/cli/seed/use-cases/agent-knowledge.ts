@@ -11,11 +11,23 @@ import { markdownToBlocks } from '../../../content/markdown.ts'
 import { defaultAiSettings } from '../../../ai/settings.ts'
 import { setBuiltin } from '../../../ai/agents.ts'
 import { createAgent } from '../../../ai/custom-agents.ts'
+import { seedMcpServer, type DemoMcpServer } from '../mcp-servers.ts' // TES-1012
 import type { Doc, ImageValue, PersonKey, UseCase, UseCaseKit } from './kit.ts'
 
 const COMPANY = 'Tillbook'
 /** The types the support agent reads (its token's read scope). */
 const KNOWLEDGE_TYPES = ['article', 'policy', 'faq', 'procedure', 'category', 'releaseNote']
+
+/**
+ * TES-1012: what the chat in the Tillbook app may read: published help articles and FAQ entries for customers. Policies,
+ * procedures and everything marked "Support team only" do not exist there, whatever the chat is asked.
+ */
+export const CUSTOMER_ANSWERS: DemoMcpServer = {
+  title: 'Customer answers',
+  description: 'Help articles and FAQ entries that may be quoted to customers of Tillbook, for the chat in the app.',
+  instructions: 'Answer in the customer\'s language, in short sentences, from these articles only. Name buttons and menus as the article shows them. Never promise a refund, a credit or a date. When nothing here answers the question, offer to pass it to a person.',
+  definition: { access: 'read', types: { article: { filter: 'audience == "customers"', private: true }, faq: { filter: 'audience == "customers"', private: true } }, media: 'none', people: [] },
+}
 
 // ------------------------------------------------------------------ rich text with stable keys
 type Part = string | Record<string, unknown>
@@ -614,7 +626,7 @@ export const agentKnowledge: UseCase = {
   key: 'agent-knowledge', case: 'ai-agents', name: 'Agent knowledge base',
   summary: 'Tillbook\'s private support knowledge base: policies, help articles, FAQ entries and procedures that an AI support agent searches over MCP and cites by passage, with project AI instructions and a read-only agent token. Nothing is public.',
   private: true,
-  modules: ['ai', 'agents', 'workspace.comments'],
+  modules: ['ai', 'agents', 'workspace.comments', 'mcp_servers'],
   pins: ['query', 'schema'],
   members: { amara: 'editor', kenji: 'editor', sofia: 'contributor', priya: 'admin', jonas: 'admin', elif: 'developer', ines: 'viewer' },
   settings: { timeZone: 'Europe/Prague' },
@@ -697,6 +709,8 @@ One bank payment can be matched to several invoices. Choose **Split** in **Banki
     // types and writes nothing. The secret is not kept: an admin makes a new one in Settings › API for real use.
     k.app.admin.createToken({ projectId: pid, label: 'Support agent (read-only)', permissions: ['content:read'], datasets: ['production'],
       types: { read: KNOWLEDGE_TYPES, write: null }, createdBy: k.owner.id })
+    // The chat in the app: an MCP server of its own, with the customers' part of the knowledge base only.
+    seedMcpServer(k.app, pid, k.owner, CUSTOMER_ANSWERS)
     // A custom agent that keeps the knowledge base fresh: off, with a small budget, drafts only.
     if (k.enabled('agents')) createAgent(k.app, k.ctx.access, {
       slug: 'freshness-reviewer', name: 'Freshness reviewer', role: 'contributor', enabled: false, autonomy: 'approve',

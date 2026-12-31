@@ -96,6 +96,7 @@ import { AUTHOR_SEO, CATEGORY_SEO, PAGE_SEO, POST_SEO, TOPIC_SEO } from './seed/
 import { agents } from '../agent/index.ts' // TES-694: the demo's call waiting at the organization
 import { DEMO_CROSS_ORG, DEMO_OAUTH_GRANT, DEMO_PERSONAL_TOKENS, seedConnections } from './seed/connections.ts' // TES-861
 import { seedOrganizationBackups } from './seed/backups.ts' // TES-925
+import { DEMO_MCP_SERVERS, seedMcpServer } from './seed/mcp-servers.ts' // TES-1012
 import { DEMO_SITE, recordDemoProject } from './seed/made.ts' // TES-922
 import { seedUseCases, type SeededUseCase } from './seed/use-cases/index.ts' // the use-case projects next to the Demo site
 
@@ -1373,6 +1374,9 @@ async function seedDemo(app: App, opts: { quiet?: boolean; previewSecret?: strin
   if (showcase) seedAiHistory(app, { ctx, owner, byKey: showcase.byKey, releaseId: showcase.releases.scheduled }) // TES-828 (src/cli/seed/ai-history.ts)
   // TES-771: demo@example.com's Inbox (updates of every kind, one snoozed), a followed view and an approval rule (src/cli/seed/inbox.ts).
   if (showcase) seedInbox(app, { projectId: project.id, dataset: ctx.ds.name, owner, people: showcase.people, policyType: POLICY_TYPE.name, reviewType: PROJECT_TYPE.name })
+  // TES-1012: two custom MCP servers: a chat on the website reads, a writer's AI drafts (src/cli/seed/mcp-servers.ts).
+  const websiteMcp = seedMcpServer(app, project.id, owner, DEMO_MCP_SERVERS.website)
+  seedMcpServer(app, project.id, owner, DEMO_MCP_SERVERS.writer)
   // TES-779: tools of More pinned to the owner's sidebar (Presentation, Translations, Submissions); each use case pins others (src/cli/seed/pins.ts).
   seedPins(app, app.project(project.id), owner, DEMO_SITE_PINS)
   // TES-587: the orphans report of Media › Attachments, so the demo opens with one (the daily job keeps it current).
@@ -1488,6 +1492,7 @@ async function seedDemo(app: App, opts: { quiet?: boolean; previewSecret?: strin
       ['Browser:', browser.secret], ['', 'draft-mode live preview in the browser; SEPARE_BROWSER_TOKEN'],
       ['Forms:', forms.secret], ['', `write-only: creates ${DEMO_FORMS.join(', ')} submissions, reads nothing; SEPARE_FORMS_TOKEN`],
       ['Export:', exporter.secret], ['', 'Form export: reads production and the form submissions, not the handbook'],
+      ...(websiteMcp?.secret ? [['MCP server:', websiteMcp.secret], ['', `opens only the MCP server "${DEMO_MCP_SERVERS.website.title}" (published content): ${websiteMcp.url}`]] as [string, string][] : []),
       ['Schema agent:', 'a token that also changes the schema, as the AI coding agents quickstart needs; prints its MCP command; --role admin for settings'],
       ['', `separe-server tokens create --project ${project.id} --role developer`],
       ['Claude Code:', 'connect it with the Demo agent token (drafts only):'],
@@ -1501,6 +1506,8 @@ async function seedDemo(app: App, opts: { quiet?: boolean; previewSecret?: strin
     organizations: { demo: demoOrg ? { id: demoOrg.id } : null, acme: acmeInfo },
     /** TES-861: the secrets of the agents acting for demo people (never printed). */
     connections,
+    /** TES-1012: the MCP server "Website assistant" with the secret of its token; null while the module is off. */
+    websiteMcp,
     /** TES-431: what seedShowcase added. */
     showcase,
     /** The use-case projects next to the Demo site, in the same organization. */
