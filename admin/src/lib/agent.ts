@@ -326,7 +326,7 @@ export interface ConsentInfo {
     /** TES-583: the limit the person set on the app; a new connection keeps it. */ writeScope?: WriteScope | null
   } | null
   /** TES-1012: the custom MCP server the app connects to: the only thing it opens. `allowed`: whether this person may connect. */
-  server?: { id: string; title: string; description: string; projectId: string; summary: string; access: 'read' | 'draft' | 'publish'; types: string[]; allowed: boolean } | null
+  server?: { id: string; title: string; description: string; projectId: string; summary: string; access: 'read' | 'draft' | 'publish'; types: string[]; typeTitles?: Record<string, string | null>; allowed: boolean } | null
   /** TES-899: the request asks for scopes the existing connection lacks: `added` (marked), `needed` (ticked). */
   stepUp: { added: string[]; needed: string[] } | null
 }

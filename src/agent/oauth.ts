@@ -514,7 +514,10 @@ export class OAuthServer {
       // WS-O: one grant may cover several projects, or all of them (including projects the user joins later).
       multiProject: !server,
       // TES-1012: the custom MCP server the app connects to: the consent screen says what it shows and changes.
-      server: server ? { id: server.id, title: server.title, description: server.description, projectId: server.projectId, summary: describeServer(server.definition), access: server.definition.access, types: Object.keys(server.definition.types), allowed: projects.length > 0 } : null,
+      // Somebody who may not connect learns its title (its public metadata has it) and nothing about the content.
+      server: server ? { id: server.id, title: server.title, projectId: server.projectId, access: server.definition.access, allowed: projects.length > 0,
+        ...(projects.length ? { description: server.description, summary: describeServer(server.definition), types: Object.keys(server.definition.types),
+          typeTitles: Object.fromEntries(Object.keys(server.definition.types).map((t) => [t, this.app.schemas.get(server.projectId).get(t)?.title ?? null])) } : { description: '', summary: '', types: [], typeTitles: {} }) } : null,
       resource: r.resource,
       expiresAt: r.expires_at,
       // TES-446: one grant may span organizations ("*" = all of them, including ones the user joins later).

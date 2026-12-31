@@ -145,7 +145,10 @@ test('OAuth: a server is a resource of its own, for the people it names, inside 
   assert.equal(mine.info.server.title, 'Helper')
   assert.equal((await run(s, mine.access!, 'query', { query: 'count(*[_type == "post"])' })).result, 1)
   assert.equal((await rpc(path(s), mine.access, 'tools/call', { name: 'edit_document', arguments: { id: 'a', set: { title: 'x' } } })).json.error?.data?.code, 'unknown_tool', 'a viewer writes nothing')
-  assert.ok((await connect(s.url, other, MPW)).refused, 'not on the list')
+  assert.deepEqual(mine.info.server.typeTitles, { post: null, memo: null })
+  const stranger = await connect(s.url, other, MPW)
+  assert.ok(stranger.refused, 'not on the list')
+  assert.deepEqual([stranger.info.server.allowed, stranger.info.server.types, stranger.info.server.summary], [false, [], ''], 'and told nothing about the content')
   // The token of a server is refused at the project's MCP server and the API, and the other way round.
   assert.equal((await rpc('/mcp', mine.access, 'tools/list')).status, 401)
   assert.equal((await call('GET', `/p/${pid}/v1/data/query/production?query=*`, { token: mine.access })).status, 401)

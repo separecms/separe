@@ -87,5 +87,6 @@ test('the consent screen names the types so that people can read them', () => {
   const summary = (types: string[], write: string[] = []) => ({ types, summary: describeServer({ access: write.length ? 'draft' : 'read', perspective: write.length ? 'drafts' : 'published', approval: write.length ? 'writes' : 'none', types: Object.fromEntries(types.map((t) => [t, { write: write.includes(t), filter: null, private: false }])) } as Any) })
   assert.equal(m.readableSummary(summary(['siteSettings', 'post'])), 'Reads published Site settings and Post')
   assert.equal(m.readableSummary(summary(['post', 'page', 'pressRelease'], ['post', 'pressRelease'])), 'Reads Post, Page and Press release; writes drafts of Post, Press release after a person approves')
+  assert.equal(m.readableSummary({ ...summary(['post']), typeTitles: { post: 'Blog post' } }), 'Reads published Blog post')
   assert.equal(m.readableSummary(summary(['a', 'b', 'c', 'd', 'e', 'f'])), 'Reads published A, B, C, D and 2 more')
 })

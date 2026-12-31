@@ -170,11 +170,11 @@ export function describeDefinition(d: ServerDefinition, title: (type: string) =>
 }
 
 /**
- * The server's own summary for the consent screen, which has no schema: the types by readable names, a long list cut
+ * The server's own summary for the consent screen, which has no schema: the types by their titles in the project, else by readable names, a long list cut
  * short ("Reads published Post, Page, Guide and 10 more").
  */
-export function readableSummary(s: { summary: string; types: string[] }): string {
-  const label = (t: string) => typeLabel(undefined, t)
+export function readableSummary(s: { summary: string; types: string[]; typeTitles?: Record<string, string | null> }): string {
+  const label = (t: string) => s.typeTitles?.[t] || typeLabel(undefined, t)
   const short = s.types.length > 5 ? `${s.types.slice(0, 4).map(label).join(', ')} and ${s.types.length - 4} more` : andList(s.types.map(label))
   const all = s.types.join(', '), at = s.summary.indexOf(all)
   if (at < 0) return s.summary
