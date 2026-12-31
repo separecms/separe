@@ -49,6 +49,7 @@ The SEO plugin applies the **SEO › Sitemap** settings to all three, through th
 - **Types left out**: the switch **In the sitemap** of a type in **Settings › Languages & URLs** (`permalinks.<type>.sitemap.include: false` of the project's `i18n`). The type keeps its URLs and its SEO.
 - **Per type**: `sitemap.types: [{ type, priority, changefreq }]`, the table on the tool page's **Sitemap** tab. A stored `exclude: true` leaves the type out too: **Settings › Languages & URLs** then says **left out by the SEO settings**, and **Move here** turns the rule into its own switch. The type's `options.seo.sitemap` in the schema wins, and the table shows it locked.
 - **Documents left out**: `seo.noIndex` (also adds robots `noindex`), `seo.excludeFromSitemap`, or a `seo.canonical` that points to another URL.
+- **Content types left out**: `types[].noIndex` (the type's pages) and `types[].noIndexArchive` (its archive) in the [site defaults](../seo.md#site-defaults-and-the-homepage). A homepage stays.
 - **App routes added**: each plain path of `pages[]` that no document, archive, root or `pathnames` route owns (`/search`), in every language of the site under its language root (`/search`, `/de/search`), with `hreflang` alternates. A route with parameters (`/shop/{id}`) cannot be listed. `pathnames` routes are in the core sitemap already.
 - **App routes left out**: `pages[].noIndex` in the site defaults ([App routes](../seo.md#app-routes)).
 - **`lastmod`**: the published document's `_updatedAt`. An archive (`/blog`) gets the newest `lastmod` of the listed documents of its type and language. A language root without a front page, and a plain path of `pages[]`, get the `_updatedAt` of the site settings document, since their title and description come from it. Without site defaults they have none. Each file of an index gets the newest `lastmod` of its URLs.
@@ -258,6 +259,7 @@ It lists:
   - `seo_off`: SEO does not apply to the type;
   - `type_excluded`: the type's sitemap rule leaves it out;
   - `noindex`, `excluded` or `canonical_elsewhere`: the document's own settings;
+  - `type_noindex`: the site defaults hide the content type from search engines;
 - **warnings**:
   - `noindex_linked`: a noindex page that other pages still link to (references and internal links);
   - `canonical_mismatch`: a canonical URL that is not in the sitemap (noindex, missing or on another site);

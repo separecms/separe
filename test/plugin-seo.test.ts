@@ -934,7 +934,8 @@ test('sitemap: the core endpoints apply noindex, excludeFromSitemap, canonical, 
   assert.ok(urls.includes('https://coffee.test/blog/coffee-brewing'), urls.join(' '))
   assert.ok(urls.includes('https://coffee.test/sk/clanky/priprava-kavy'))
   assert.ok(urls.includes('https://coffee.test/about'))
-  assert.ok(urls.includes('https://coffee.test/tags/espresso'))
+  // A content type the site defaults hide (types[].noIndex) is noindex on its pages, so its URLs are not listed.
+  assert.ok(!urls.includes('https://coffee.test/tags/espresso'), urls.join(' '))
   for (const gone of ['/hidden', '/quiet', 'https://coffee.test/dupe', 'secret-lead']) assert.ok(!urls.some((u: string) => u.includes(gone)), `${gone} must not be listed`)
   // 0.44 (TES-421): the canonical URL is per language: the English one points elsewhere, the Slovak page has none.
   assert.ok(urls.includes('https://coffee.test/sk/dupe'), urls.join(' '))
@@ -1640,11 +1641,17 @@ test('MCP: seo_configure switches types for every SEO feature once a person appr
   const dry = (await run({ types: { tag: false }, dryRun: true })).structuredContent
   assert.deepEqual([dry.dryRun, dry.changed, dry.appliesTo], [true, ['appliesTo'], { on: [], off: ['tag'] }])
   assert.equal(dry.types.find((t: any) => t.type === 'tag').on, false)
-  assert.ok((await sitemapJson('?site=main')).json.some((e: any) => e.url.includes('/tags/')), 'nothing saved yet')
+  // Tags are out of the sitemap either way (the site defaults hide the type); the reason says whether SEO applies.
+  const tagReason = async () => {
+    const r = (await mcp(readToken, 'tools/call', { name: 'seo_sitemap_check', arguments: { site: 'main' } })).result.structuredContent
+    assert.ok(!r.warnings.some((w: any) => w.code === 'noindex_linked' && w.url.includes('/tags/')), 'a link to a page of a hidden type is no mistake')
+    return r.excluded.find((x: any) => x.type === 'tag')?.reason
+  }
+  assert.equal(await tagReason(), 'type_noindex', 'nothing saved yet')
   // Saved: the tag pages leave the sitemap and the audit; the settings check lists the type as turned off.
   const saved = (await run({ types: { tag: false } })).structuredContent
   assert.deepEqual([saved.dryRun, saved.appliesTo], [false, { on: [], off: ['tag'] }])
-  assert.ok(!(await sitemapJson('?site=main')).json.some((e: any) => e.url.includes('/tags/')))
+  assert.equal(await tagReason(), 'seo_off')
   const check = (await mcp(readToken, 'tools/call', { name: 'seo_settings_check', arguments: { site: 'main' } })).result.structuredContent
   assert.deepEqual(check.types.find((t: any) => t.type === 'tag'), { type: 'tag', title: 'tag', on: false, source: 'settings', reason: 'turned_off', locked: false, hasUrl: true })
   const audit = (await mcp(readToken, 'tools/call', { name: 'seo_audit', arguments: { id: 'espresso' } })).result
@@ -1661,7 +1668,7 @@ test('MCP: seo_configure switches types for every SEO feature once a person appr
   assert.deepEqual(Object.keys(listed.inputSchema.properties).sort(), ['dryRun', 'types'])
   const back = (await run({ types: { tag: null } })).structuredContent
   assert.deepEqual(back.appliesTo, { on: [], off: [] })
-  assert.ok((await sitemapJson('?site=main')).json.some((e: any) => e.url.includes('/tags/')))
+  assert.equal(await tagReason(), 'type_noindex')
 })
 
 test('Next.js helper: metadata, robots and sitemap over HTTP with a client config', async () => {

@@ -742,7 +742,7 @@ function SitemapPreview({ site, siteName, settingsLink }) {
   if (q.isLoading) return h('div', { className: 'space-y-3' }, h(Skeleton, { className: 'h-40 rounded-xl' }), h(Skeleton, { className: 'h-64 rounded-xl' }))
   if (q.error) return h(ErrorState, { error: q.error, onRetry: () => q.refetch() })
   const r = q.data
-  const reason = { seo_off: 'no SEO for the type', type_excluded: 'type left out', noindex: 'noindex', excluded: 'left out', canonical_elsewhere: 'canonical elsewhere' }
+  const reason = { seo_off: 'no SEO for the type', type_excluded: 'type left out', noindex: 'noindex', type_noindex: 'noindex for the type', excluded: 'left out', canonical_elsewhere: 'canonical elsewhere' }
   return h('section', { className: 'space-y-6', 'aria-label': siteName ? `Sitemap of ${siteName}` : 'Sitemap', 'data-testid': 'seo-sitemap-preview', 'data-site': r.site ?? '' },
     siteName ? h('h2', { className: 'text-sm font-medium text-muted-foreground' }, `Preview: ${siteName}`) : null,
     h('div', { className: 'grid grid-cols-2 gap-3 sm:grid-cols-4' },
