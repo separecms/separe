@@ -4,8 +4,8 @@ import { blockText, isBlock, isLocaleMap, isPortableText, localized, normalizeSp
 
 /**
  * Fields that look like the document's own title or summary when there is no SEO field. `titleField` (extract()), the
- * field the schema names the type's documents by, comes after them: a type may name its documents by a label for
- * editors, and a page that has a title keeps it.
+ * field the schema names the type's documents by, comes before them, as everywhere in Separe (TES-1020); these are for a
+ * document whose title field is empty in the language, and for a caller without a schema.
  */
 export const TITLE_KEYS = ['title', 'name', 'headline', 'heading']
 const SUMMARY_KEYS = ['excerpt', 'summary', 'description', 'intro', 'lead']
@@ -52,8 +52,11 @@ export function firstString(doc, keys, locale) {
   return { value: '', path: null }
 }
 
-/** The title of a document in `locale`: `{ value, path }`, from the usual title fields, else from the type's title field. */
-export const titleOf = (doc, locale, titleField) => firstString(doc, titleField && !TITLE_KEYS.includes(titleField) ? [...TITLE_KEYS, titleField] : TITLE_KEYS, locale)
+/** Where the title of a document is looked for: the type's title field, then the usual ones. */
+export const titleKeys = (titleField) => (titleField ? [titleField, ...TITLE_KEYS.filter((k) => k !== titleField)] : TITLE_KEYS)
+
+/** The title of a document in `locale`: `{ value, path }`. */
+export const titleOf = (doc, locale, titleField) => firstString(doc, titleKeys(titleField), locale)
 
 /** Slug of the document in `locale` (`slug.current`, a localized slug, or a string). */
 export function slugOf(doc, locale) {
@@ -90,8 +93,8 @@ export function seoPerLanguage(typeDef, seoField = 'seo') {
  * page-builder items that `separe::visible()` drops (`_hidden`, outside their `_visibleFrom`/`_visibleUntil` window at
  * `now`) are skipped. Without a `locale` every language is read (indexes of images and links across languages).
  *
- * `titleField`: the type's title field by the core's rule (ctx.schema.titleField), for a document without text in the usual
- * title fields.
+ * `titleField`: the type's title field by the core's rule (ctx.schema.titleField). A document without text in it takes the
+ * usual title fields.
  */
 export function extract(doc, { seoField = 'seo', locale: askedLocale, defaultLocale, fallbacks, perLanguage, titleField, now = Date.now() } = {}) {
   const locale = askedLocale ?? 'en'

@@ -104,36 +104,42 @@ export function status(pctx) {
     defaultStyle: s.defaultStyle,
     aspectRatios: p?.capabilities(o).aspectRatios ?? ASPECT_RATIOS,
     canWrite: pctx.dataset && typeof pctx.can === 'function' ? canWriteAssets(pctx) : false,
+    // May this caller generate (TES-1019)? `reason` and `hint` say why not.
+    generate: generateAvailability(pctx),
     // TES-547: the Studio's "Edit with AI": a provider that edits, a person who may use AI (ai:use), and media the
     // project may send (a private dataset only with settings.ai.privateMedia).
     edit: editAvailability(pctx, p, o),
   }
 }
 
+function generateAvailability(pctx) {
+  const no = aiRefusal(pctx)
+  return { available: !no, reason: no?.message ?? null, hint: no?.hint ?? null }
+}
+
 function editAvailability(pctx, p, o) {
   const operations = p ? p.capabilities(o).edit : []
-  const refusal = aiEditRefusal(pctx)
+  const refusal = aiRefusal(pctx)
   const reason = !operations.length ? 'The image provider cannot edit images' : refusal ? refusal.message
     : !mediaAllowed(pctx) ? `Dataset "${pctx.dataset.name}" is private: AI does not send its files. A project admin allows it in Settings › AI › Advanced.` : null
   return { available: !reason, operations, canUseAi: !refusal, privateDataset: pctx.dataset?.visibility === 'private', reason }
 }
 
 /**
- * TES-547: who may edit images with AI, the same rule for the Studio (status.edit) and the server (edit and the MCP
- * tool). Never while the project's AI module is off. With an LLM in Server admin › AI, the caller needs ai:use (the project's
- * AI roles); a server without an LLM has no ai:use at all, so there assets:write is enough, as before 0.82.
+ * Who may make and edit images with AI (TES-547, TES-1019): one rule for the Studio (status.generate, status.edit), the
+ * server and the MCP tools. Never while the project's AI module is off. With an LLM in Server admin › AI, the caller needs
+ * ai:use (the project's AI roles); a server without an LLM has no ai:use at all, so there assets:write is enough.
  * Returns the refusal (an error to throw) or null.
  */
-export function aiEditRefusal(pctx) {
-  if (!pctx.dataset || typeof pctx.can !== 'function') return fail(403, 'forbidden', 'AI edits need a dataset and a signed-in caller')
+export function aiRefusal(pctx) {
+  if (!pctx.dataset || typeof pctx.can !== 'function') return fail(403, 'forbidden', 'AI images need a dataset and a signed-in caller')
   if (pctx.project?.modules?.ai === false) {
     return fail(403, 'ai_disabled', 'AI is switched off in this project', { hint: 'A project admin turns the AI module on in Settings › Modules & plugins' })
   }
+  if (!canWriteAssets(pctx)) return fail(403, 'forbidden', 'Missing permission: assets:write', { details: { required: 'assets:write' } })
   const hasLlm = pctx.llm?.model != null || pctx.llm?.provider != null
-  if (hasLlm ? pctx.can('ai:use') : canWriteAssets(pctx)) return null
-  return hasLlm
-    ? fail(403, 'ai_forbidden', 'You may not use AI in this project (the Use AI permission)', { details: { required: 'ai:use' }, hint: 'A project admin adds your role to Settings › AI › Access, or gives the token ai:use' })
-    : fail(403, 'forbidden', 'Missing permission: assets:write', { details: { required: 'assets:write' } })
+  if (!hasLlm || pctx.can('ai:use')) return null
+  return fail(403, 'ai_forbidden', 'You may not use AI in this project (the Use AI permission)', { details: { required: 'ai:use' }, hint: 'A project admin adds your role to Settings › AI › Access, or gives the token ai:use' })
 }
 
 // ------------------------------------------------------------------------------------------------ generation
@@ -291,6 +297,8 @@ const summary = (d) => ({
  */
 export async function generate(pctx, input = {}) {
   const o = pctx.options
+  const refusal = aiRefusal(pctx) // before the provider, a dry run too
+  if (refusal) throw refusal
   const p = requireProvider(o)
   const req = generationRequest(input, o, p)
   const caps = p.capabilities(o)
@@ -299,8 +307,6 @@ export async function generate(pctx, input = {}) {
     negativePromptApplied: !!req.negativePrompt && caps.negativePrompt, estimatedCostUsd: estimate(p, o, req),
   }
   if (input.dryRun) {
-    const core = coreOf(pctx)
-    if (!canWriteAssets(core)) throw fail(403, 'forbidden', 'Missing permission: assets:write', { details: { required: 'assets:write' } })
     const u = usageToday(pctx)
     const fits = !u.limit || u.remaining >= req.n
     const budget = pctx.llm?.budgetRefusal
@@ -396,7 +402,7 @@ export async function edit(pctx, input = {}) {
   }
   if (op === 'extend' && !ASPECT_RATIOS.includes(input.aspectRatio)) throw fail(400, 'bad_request', 'extend needs an aspectRatio', { hint: `Aspect ratios: ${ASPECT_RATIOS.join(', ')}` })
   const prompt = checkPrompt(input.prompt, false)
-  const refusal = aiEditRefusal(pctx) // TES-547: ai:use on the server, not only in the Studio
+  const refusal = aiRefusal(pctx) // on the server, not only in the Studio
   if (refusal) throw refusal
   const asset = imageAsset(core, input.assetId)
   const req = { n: 1, aspectRatio: input.aspectRatio }

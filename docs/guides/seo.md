@@ -259,7 +259,7 @@ How each output is resolved. Arrows read "else".
 - **`<title>`**
   - Homepage: front page `seo.metaTitle` (as written) → `{siteName} {sep} {tagline}` → `{siteName}`.
   - Other pages: `seo.metaTitle` (as written) → the type's template → the site template, around the document title.
-    The document title is `title`, `name`, `headline` or `heading`, else the field the type names its documents by (`preview.select.title`, or the title field of its editor).
+    The document title is the field the type names its documents by: the title field of its editor, else the one `preview.select.title` names, else the first of `title`, `name`, `label`, `heading`, `headline` and `siteName` that the type has. When it is empty: `title`, `name`, `headline` or `heading`.
   - Archive (`/blog`): the site template around `archiveTitle`, else the type's title.
   - App route (`/contact`): `pages[].title` (as written) → the site template around the route name.
   - A language root without a front page: like the homepage.

@@ -417,15 +417,31 @@ test('TES-547: an AI edit saved as the next version through replace; ai:use, sco
     const r1 = await call('POST', plug('/edit'), { assetId: m.structuredContent.newId, operation: 'variation' }, noAiToken)
     assert.deepEqual([r1.status, r1.json.error.code], [403, 'ai_forbidden'])
     assert.equal((await mcp(noAiToken, 'ai_assets_edit_image', { assetId: m.structuredContent.newId, operation: 'variation' })).isError, true)
-    assert.equal((await call('GET', plug('/status'), undefined, token(['content:read', 'assets:write', 'ai:use']))).json.edit.available, true)
+    const aiToken = token(['content:read', 'assets:write', 'ai:use'])
+    assert.equal((await call('GET', plug('/status'), undefined, aiToken)).json.edit.available, true)
+    // TES-1019: generating follows the same rule, a dry run too, and nothing reaches the provider.
+    const st = (await call('GET', plug('/status'), undefined, noAiToken)).json
+    assert.deepEqual([st.canWrite, st.generate.available], [true, false])
+    assert.match(st.generate.hint, /Settings › AI › Access/)
+    for (const body of [{ prompt: 'A red bicycle' }, { prompt: 'A red bicycle', dryRun: true }, { prompt: 'A red bicycle', save: true }]) {
+      const g = await call('POST', plug('/generate'), body, noAiToken)
+      assert.deepEqual([g.status, g.json.error?.code], [403, 'ai_forbidden'], JSON.stringify(body))
+    }
+    assert.equal((await mcp(noAiToken, 'ai_assets_generate_image', { prompt: 'A red bicycle' })).isError, true)
+    assert.equal((await call('GET', plug('/status'))).json.usage.images, st.usage.images, 'no image was made')
+    assert.equal((await call('GET', plug('/status'), undefined, aiToken)).json.generate.available, true)
+    assert.equal((await call('POST', plug('/generate'), { prompt: 'A red bicycle', dryRun: true }, aiToken)).status, 200)
   } finally { agents(app).setProvider(null) }
-  // With the AI module off, nobody edits with AI.
+  // With the AI module off, nobody edits or generates with AI, an administrator neither.
   const ps = app.admin.project(pid)!.settings as any
   app.admin.updateProject(pid, { settings: { ...ps, modules: { ...(ps.modules ?? {}), ai: false } } })
   try {
     assert.equal((await call('GET', plug('/status'))).json.edit.available, false)
     const off = await call('POST', plug('/edit'), { assetId: m.structuredContent.newId, operation: 'variation' })
     assert.deepEqual([off.status, off.json.error.code], [403, 'ai_disabled'])
+    const g = await call('POST', plug('/generate'), { prompt: 'A red bicycle' })
+    assert.deepEqual([g.status, g.json.error.code], [403, 'ai_disabled'])
+    assert.deepEqual((await call('GET', plug('/status'))).json.generate, { available: false, reason: 'AI is switched off in this project', hint: 'A project admin turns the AI module on in Settings › Modules & plugins' })
   } finally { app.admin.updateProject(pid, { settings: { ...ps, modules: ps.modules ?? {} } }) }
   // A private dataset: its images are not sent unless the project allows it (settings.ai.privateMedia).
   assert.equal((await call('POST', `/v1/projects/${pid}/datasets`, { name: 'vault', visibility: 'private' })).status, 201)

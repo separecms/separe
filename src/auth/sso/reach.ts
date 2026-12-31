@@ -202,6 +202,8 @@ const LIMITED: readonly [RegExp, RegExp][] = [
   // The Studio's own material: documentation, field types, skills, plugin pages, brand files, places on a map.
   [/^GET$/, /^\/v1\/(docs|skills|plugins|brand)(\/|$)/],
   [/^GET$/, /^\/v1\/(field-types|geocode|agent\/tool-groups)$/],
+  // Which modules exist and are on, as every signed-in person reads it: Modules & plugins of the organization and its projects.
+  [/^GET$/, /^\/v1\/instance\/modules$/],
   [/^GET$/, /^\/v1\/ai\/assistant\/status$/],
 ]
 
