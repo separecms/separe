@@ -247,6 +247,15 @@ test.describe('organization settings', () => {
     await expect(dialog).toContainText('Invitation link')
     await dialog.getByRole('button', { name: 'Done' }).click()
     await expect(page.getByTestId('org-invitations')).toContainText(invitee)
+    // TES-952: an open invitation is revoked in the list, after a question.
+    const revoke = page.getByRole('button', { name: `Revoke the invitation for ${invitee}` })
+    await revoke.click()
+    await page.getByRole('alertdialog').getByRole('button', { name: 'Cancel' }).click()
+    await expect(revoke).toBeVisible()
+    await revoke.click()
+    await page.getByRole('alertdialog').getByRole('button', { name: 'Revoke invitation' }).click()
+    await expect(page.getByText('Invitation revoked')).toBeVisible()
+    await expect(page.getByTestId('org-invitations')).toHaveCount(0)
 
     await page.getByRole('combobox', { name: `Role of ${v.name}` }).click()
     await page.getByRole('option', { name: 'Developer' }).click()

@@ -16,6 +16,7 @@ import type { AgentTag } from '../store/types.ts'
 import type { FieldDef, TypeDef, ValidationIssue } from '../schema/types.ts'
 import type { SchemaIndex } from '../schema/builtins.ts'
 import { fieldTitle, primitiveJsType } from '../schema/builtins.ts'
+import { documentTitle } from '../schema/title.ts'
 import { rangeBounds } from '../schema/fields/types/number.ts'
 import { describeField } from '../schema/digest.ts'
 import { parsePath, getPath } from '../content/paths.ts'
@@ -556,8 +557,7 @@ export class AgentActions {
     const raw = this.app.store.load(ctx.ds)
     const d = (raw.get(`drafts.${id}`) ?? raw.get(id)) as Obj | undefined
     if (!d || !this.app.content.canRead(ctx, d as never)) return id
-    const t = d.title ?? d.name
-    return typeof t === 'string' ? t : isObj(t) ? String(Object.values(t).find((x) => typeof x === 'string') ?? id) : id
+    return documentTitle(this.#schema(ctx).get(String(d._type)), d, ctx.project.settings.i18n.defaultLanguage) || id
   }
 
   /** Explicit paths → targets (localized fields get the locale appended). */

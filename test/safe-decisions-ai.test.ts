@@ -82,7 +82,8 @@ const openOf = async (kind: string) => (await call('GET', `${T}?kind=${kind}`, a
 before(async () => {
   app.admin.updateProject(pid, { settings: { ai: { enabled: true, roles: ['owner', 'admin', 'editor'] } } } as never)
   setBuiltin(app, pid, 'assistant', { enabled: true, name: 'Ada' })
-  const schema = { types: [{ name: 'post', type: 'document', title: 'Post', fields: [{ name: 'title', type: 'string', validation: { required: true } }, { name: 'intro', type: 'string' }] }] }
+  const schema = { types: [{ name: 'post', type: 'document', title: 'Post', fields: [{ name: 'title', type: 'string', validation: { required: true } }, { name: 'intro', type: 'string' }] },
+    { name: 'story', type: 'document', title: 'Story', fields: [{ name: 'headline', type: 'string', localized: true }, { name: 'intro', type: 'string' }] }] }
   assert.equal((await call('POST', `/v1/projects/${pid}/schema/deploy`, { body: { schema } })).status, 200)
   const docs = ['c1', 'c2', 'c3', 'c4', 'r1', 'r2', 'r3', 'r4'].map((id) => ({ createOrReplace: { _id: id, _type: 'post', title: `Old ${id}` } }))
   assert.equal((await call('POST', `/p/${pid}/v1/data/mutate/production`, { body: { mutations: docs } })).status, 200)
@@ -174,6 +175,14 @@ test('a corrected proposal for one new document replaces the first; two differen
   const named = await ask([say(create({ title: 'A better title' }, c.proposals[1].id))], c.conversationId)
   assert.deepEqual(named.proposals[0].replaces, [c.proposals[1].id])
   assert.equal((await stored(c.conversationId)).filter((p) => p.status === 'pending').length, 2)
+})
+
+test('a new document is named by its type\'s title field, and a corrected proposal is found by it', async () => {
+  const create = (attributes: Record<string, unknown>): Call => ({ name: 'propose_create', args: { type: 'story', attributes, summary: 'A story' } })
+  const c = await ask([say(create({ headline: { en: 'Harbour opens' } })), say(create({ headline: { en: 'Harbour opens' }, intro: 'Fixed' })), say(create({ intro: 'No headline yet' }))])
+  assert.deepEqual(c.proposals.map((p: any) => p.title), ['Harbour opens', 'Harbour opens', 'New Story'])
+  assert.equal(c.proposals[1].documentId, c.proposals[0].documentId, 'the same new document')
+  assert.notEqual(c.proposals[2].documentId, c.proposals[0].documentId)
 })
 
 test('a run: a replaced proposal closes its task, and a held publish waits for the run\'s proposal', async () => {

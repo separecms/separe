@@ -15,6 +15,7 @@ import type { App } from '../server/context.ts'
 import type { Dataset } from '../store/types.ts'
 import { inJson, stmt } from '../store/sqlite/db.ts'
 import { baseOf } from '../lib/names.ts'
+import { isObj } from '../lib/json.ts'
 
 export type HolderKind = 'waiting' | 'trash' | 'history'
 export interface Holder {
@@ -34,11 +35,15 @@ export const PRIVATE_ASSET_ID = /private-(?:image|file)-[a-f0-9]{40}(?:-\d{1,6}x
 /** A document id without its `drafts.` or `versions.<release>.` prefix (not `baseOf`: release versions count too). */
 const rootId = (id: string) => id.replace(/^drafts\./, '').replace(/^versions\.[^.]+\./, '')
 
-/** The private file ids a stored JSON text references: `_ref` values only, never an id written as text. */
-export function referencedPrivateIds(text: string): Set<string> {
+/**
+ * What a stored JSON text holds: the private file ids it references (`_ref` values only, never an id written as text)
+ * and the type of the document itself. The first `_type` of the text is often that of a file field: keys keep the order
+ * they were written in.
+ */
+function readStored(text: string): { ids: Set<string>; type?: string } {
   const out = new Set<string>()
   let v: unknown
-  try { v = JSON.parse(text) } catch { return out }
+  try { v = JSON.parse(text) } catch { return { ids: out } }
   const walk = (x: unknown, depth: number) => {
     if (depth > 40 || x === null || typeof x !== 'object') return
     if (Array.isArray(x)) { for (const y of x) walk(y, depth + 1); return }
@@ -47,11 +52,8 @@ export function referencedPrivateIds(text: string): Set<string> {
     for (const k in o) if (k !== '_ref') walk(o[k], depth + 1)
   }
   walk(v, 0)
-  return out
+  return { ids: out, ...(isObj(v) && typeof v._type === 'string' ? { type: v._type } : {}) }
 }
-
-/** The document type a stored revision names (the first `_type` of its JSON). */
-const revisionType = (snapshot: unknown): string | undefined => /"_type"\s*:\s*"([^"]+)"/.exec(String(snapshot ?? ''))?.[1]
 
 type Row = Record<string, unknown>
 function rows(app: App, sql: string, ...args: unknown[]): Row[] {
@@ -73,7 +75,10 @@ export function privateAssetHolders(app: App, projectId: string, datasetId: stri
   const DOCS = new Set<Holder['place']>(['release', 'revision', 'trash', 'ai-run'])
   const add = (text: unknown, h: Holder) => {
     if (typeof text !== 'string' || !text.includes('private-')) return
-    for (const id of DOCS.has(h.place) ? referencedPrivateIds(text) : new Set(text.match(PRIVATE_ASSET_ID) ?? [])) {
+    hold(DOCS.has(h.place) ? readStored(text).ids : new Set(text.match(PRIVATE_ASSET_ID) ?? []), h)
+  }
+  const hold = (ids: Iterable<string>, h: Holder) => {
+    for (const id of ids) {
       if (h.documentId && rootId(h.documentId) === id) continue
       const l = out.get(id) ?? []
       if (!l.some((x) => x.place === h.place && x.documentId === h.documentId && x.kind === h.kind)) l.push(h)
@@ -86,8 +91,10 @@ export function privateAssetHolders(app: App, projectId: string, datasetId: stri
     add(r.doc, { kind: waiting ? 'waiting' : 'history', place: 'release', documentId: String(r.document_id), documentType: String(r.doc_type), datasetId, label: `Release “${String(r.title ?? '').slice(0, 80)}”` })
   }
   for (const r of rows(app, `SELECT document_id, snapshot FROM revisions WHERE dataset_id = ? AND snapshot LIKE ?${ESC}`, datasetId, P)) {
-    const type = revisionType(r.snapshot)
-    add(r.snapshot, { kind: 'history', place: 'revision', documentId: rootId(String(r.document_id)), ...(type ? { documentType: type } : {}), datasetId, label: 'An earlier version' })
+    // A revision stores no type of its own. Its text is read for the references anyway, so the type comes from the same
+    // read: a json_extract in the statement would parse every snapshot once more, and be written once per engine.
+    const { ids, type } = readStored(String(r.snapshot))
+    hold(ids, { kind: 'history', place: 'revision', documentId: rootId(String(r.document_id)), ...(type ? { documentType: type } : {}), datasetId, label: 'An earlier version' })
   }
   for (const r of rows(app, `SELECT document_id, type, published, draft, release_versions FROM trash WHERE dataset_id = ?`, datasetId)) {
     const h: Holder = { kind: 'trash', place: 'trash', documentId: String(r.document_id), documentType: String(r.type), datasetId, label: 'A document in the Trash' }
@@ -117,7 +124,11 @@ export function privateAssetHolders(app: App, projectId: string, datasetId: stri
 export function assetsHeldByTypes(app: App, projectId: string, ds: Dataset, types: ReadonlySet<string>, ids: ReadonlySet<string>): Set<string> {
   const out = new Set<string>()
   if (!ids.size || !types.size) return out
-  const add = (text: unknown) => { if (typeof text === 'string' && text.includes('private-')) for (const id of referencedPrivateIds(text)) if (ids.has(id)) out.add(id) }
+  const add = (text: unknown, of?: ReadonlySet<string>) => {
+    if (typeof text !== 'string' || !text.includes('private-')) return
+    const stored = readStored(text)
+    if (!of || of.has(stored.type ?? '')) for (const id of stored.ids) if (ids.has(id)) out.add(id)
+  }
   const db = app.admin.db, T = JSON.stringify([...types]), P = like('private-')
   for (const r of rows(app, `SELECT published, draft, release_versions FROM trash WHERE dataset_id = ? AND ${inJson(db, 'type')}`, ds.id, T)) { add(r.published); add(r.draft); add(r.release_versions) }
   for (const r of rows(app, `SELECT doc FROM release_documents WHERE dataset_id = ? AND ${inJson(db, 'doc_type')} AND doc LIKE ?${ESC}`, ds.id, T, P)) add(r.doc)
@@ -132,7 +143,7 @@ export function assetsHeldByTypes(app: App, projectId: string, ds: Dataset, type
   }
   for (let i = 0; i < read.length && out.size < ids.size; i += 500) {
     for (const r of rows(app, `SELECT snapshot FROM revisions WHERE dataset_id = ? AND ${inJson(db, 'document_id')} AND snapshot LIKE ?${ESC}`, ds.id, JSON.stringify(read.slice(i, i + 500)), P)) {
-      if (types.has(revisionType(r.snapshot) ?? '')) add(r.snapshot)
+      add(r.snapshot, types)
     }
   }
   return out

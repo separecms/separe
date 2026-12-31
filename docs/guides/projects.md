@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-22
+updated: 2026-12-31
 ---
 
 # Projects
@@ -154,6 +154,8 @@ Each project dashboard opens with a **Getting started** card until everything is
 - **Your part** under an open step lists what only a person does, by the [agent boundaries](../reference/permissions.md#agent-boundaries), with a link to the screen. Each part is labelled:
   - **Only a person**: no agent can do it, such as creating a token or inviting people.
   - **Agent asks, you approve**: an agent's request waits for a person in **All tasks**, such as allowing the website's origin.
+
+  A part gets a tick as soon as it is taken, also while the step itself is still open: a read token exists, but no website has used it yet.
 - **Hide** dismisses the card for you in this project. The dashboard header then shows **Getting started 4/7** to bring it back. The card disappears for good once every item is done.
 
 The items, and when each one is done:
@@ -191,11 +193,11 @@ The response:
   - `email`: `get_settings`, `send_test_email`;
   - `backups`: `create_snapshot`, `call_api`;
   - `agent`: none.
-- **`person`** lists the parts of the item that are a person's by the [agent boundaries](../reference/permissions.md#agent-boundaries), and `person.url` is the Studio screen to open. Each step has a `tier`: `studio` means no agent can do it, `approval` means an agent's call waits for a person in All tasks. An agent tells the user these steps and gives them the link.
-  - `website`: the read token (`studio`) and the CORS origin (`approval`);
+- **`person`** lists the parts of the item that are a person's by the [agent boundaries](../reference/permissions.md#agent-boundaries), and `person.url` is the Studio screen to open. Each step has a `tier`: `studio` means no agent can do it, `approval` means an agent's call waits for a person in All tasks. `done` says whether the step is taken. An agent tells the user the steps that are not done and gives them the link.
+  - `website`: the read token (`studio`; done when the project has one, used or not) and the CORS origin (`approval`);
   - `team`: inviting people (`studio`);
-  - `email`: the transport and its credentials (`studio`);
-  - `agent`: connecting the agent with your account on the consent screen (`studio`), and a project agent token for CI, builds and shared bots (`studio`).
+  - `email`: the transport and its credentials (`studio`; done in sandbox mode too, and not while the last email failed);
+  - `agent`: connecting the agent with your account on the consent screen (`studio`), and a project agent token for CI, builds and shared bots (`studio`; done when the project has one, used or not).
 - **The `email` item** also has `email`, the [delivery status](../self-hosting/email.md#delivery-status).
 - **`health`** (admins only) is described under [Projects home](#projects-home).
 

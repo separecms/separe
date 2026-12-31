@@ -12,6 +12,7 @@ import { can } from '../../auth/permissions.ts'
 import { parsePath, getPath } from '../../content/paths.ts'
 import { pathTitle } from '../../schema/builtins.ts'
 import { documentTitle } from '../../schema/title.ts'
+import type { TypeDef } from '../../schema/types.ts'
 import { baseOf } from '../../lib/names.ts'
 import { SepareError } from '../../lib/errors.ts'
 import { isObj, type Obj } from '../../lib/json.ts'
@@ -358,7 +359,7 @@ async function propose(tc: ToolContext, ctx: Ctx, env: ToolRunEnv, name: string,
     type = schema.get(String(a.type ?? ''))
     if (!type || type.type !== 'document' || type.name.startsWith('separe.')) throw new SepareError(422, 'unknown_type', `"${String(a.type)}" is not a document type`, { hint: `Document types: ${schema.documentTypes().filter((t) => !t.name.startsWith('separe.')).map((t) => t.name).join(', ')}` })
     for (const [k, v] of Object.entries(isObj(a.attributes) ? a.attributes : {})) if (!k.startsWith('_')) set[k] = v
-    docId = type.singleton ? type.name : (earlierCreate(app, env, ctx.ds.name, type.name, set, a.replaces) ?? randomUUID())
+    docId = type.singleton ? type.name : (earlierCreate(app, env, ctx.ds.name, type, set, a.replaces, locale) ?? randomUUID())
     created = true
     action = { actionType: 'create', type: type.name, id: docId, attributes: set }
   }
@@ -373,7 +374,7 @@ async function propose(tc: ToolContext, ctx: Ctx, env: ToolRunEnv, name: string,
     ...Object.entries(set).map(([path, after]) => ({ path, label: label(path), before: displayValue(current ? safeGet(current, path) : undefined) ?? null, after: displayValue(written ? withReferences(after, safeGet(written, path)) : after) })),
     ...unset.map((path) => ({ path, label: label(path), before: displayValue(current ? safeGet(current, path) : undefined) ?? null, after: null })),
   ]
-  const title = current ? documentTitle(type, current as never, locale) : typeof set.title === 'string' ? set.title : isObj(set.title) && typeof set.title[locale] === 'string' ? String(set.title[locale]) : ''
+  const title = documentTitle(type, current ?? set, locale)
   const made = env.propose({ documentId: docId, actions: [action], idempotencyKey: env.idempotencyKey, view: { documentId: docId, dataset: ctx.ds.name, type: type.name, typeTitle: type.title ?? type.name,
     title: title || (created ? `New ${type.title ?? type.name}` : docId), created, changes, summary, valid: v.valid, errors: v.errors.length } })
   const view = await env.settle?.(made.id) ?? made // TES-945: applied at once when the person said Do it
@@ -398,14 +399,14 @@ const pathsOf = (p: StoredProposal): string[] => {
  * the model says it corrects (`replaces`), else one of the same type with the same title. The corrected proposal takes
  * its id, so it replaces it as a newer proposal for the same document does.
  */
-function earlierCreate(app: ToolContext['app'], env: ToolRunEnv, dataset: string, type: string, attributes: Obj, replaces: unknown): string | null {
+function earlierCreate(app: ToolContext['app'], env: ToolRunEnv, dataset: string, type: TypeDef, attributes: Obj, replaces: unknown, locale: string): string | null {
   const run = new RunStore(app.admin.db).get(env.runId)
   const scope = env.surface === 'assistant' ? (run?.threadId ? { conversationId: run.threadId } : null) : { runId: env.runId }
   if (!scope) return null
-  const key = (o: Obj | undefined) => { const t = o?.title ?? o?.name; return t === undefined || t === '' ? null : JSON.stringify(t).toLowerCase() }
-  const created = proposalStore(app.admin.db).undecided(scope).filter((p) => { const a = p.actions[0] as unknown as Obj | undefined; return p.dataset === dataset && a?.actionType === 'create' && a.type === type })
+  const key = (o: Obj | undefined) => documentTitle(type, o, locale).toLowerCase()
+  const created = proposalStore(app.admin.db).undecided(scope).filter((p) => { const a = p.actions[0] as unknown as Obj | undefined; return p.dataset === dataset && a?.actionType === 'create' && a.type === type.name })
   const attrs = (p: StoredProposal) => (p.actions[0] as unknown as { attributes?: Obj }).attributes
-  return (created.find((p) => p.id === replaces) ?? created.find((p) => key(attributes) !== null && key(attrs(p)) === key(attributes)))?.documentId ?? null
+  return (created.find((p) => p.id === replaces) ?? created.find((p) => key(attributes) !== '' && key(attrs(p)) === key(attributes)))?.documentId ?? null
 }
 
 function safeGet(doc: Obj, path: string): unknown {

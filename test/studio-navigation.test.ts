@@ -160,7 +160,7 @@ const actual = JSON.parse(JSON.stringify({
   })),
   serverAdminStates: each(Object.entries(ADMIN_STATES), (e) => ({ groups: adminSeen(e), ...(e.on !== MODULE_STATES.some && { goTo: adminGoTo(e).filter((_, i) => e.one || i === 0) }), answers: answers(ADMIN_ADDRESSES, (a) => adminAt(e, a)) })),
   organizationPeople: Object.fromEntries(Object.entries(ORG_PEOPLE).flatMap(([who, a]) => Object.entries(MODULE_STATES).map(([m, on]) => [`${who}, modules ${m}`, { sections: orgSeen(a, on), answers: answers(ORG_ADDRESSES, (s) => orgAt(a, on, s)) }]))),
-  accountStates: each([['several organizations', { single: false, chat: true }], ['one organization, no chat', { single: true, chat: false }]], (e: Any) => ({ groups: accountSeen(e), answers: answers(['', 'nothing', ...accountList().map((s) => s.id)], (s) => accountAt(e, s)) })),
+  accountStates: each([['several organizations', { single: false, chat: true }], ['one organization, no chat', { single: true, chat: false }], ['signed in with single sign-on', { single: false, chat: true, limited: true }]], (e: Any) => ({ groups: accountSeen(e), answers: answers(['', 'nothing', ...accountList().map((s) => s.id)], (s) => accountAt(e, s)) })),
 }))
 
 test('the navigation of the Studio per role, module state and level', () => {

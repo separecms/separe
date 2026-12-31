@@ -694,7 +694,7 @@ describe('instance doctor route, MCP tools, setup and the checklist', () => {
     assert.equal(status.items.find((i: { id: string }) => i.id === 'content_model').done, true)
     // TES-875: the steps the agent boundaries keep from agents are marked as a person's, with the Studio screen to open,
     // and the agent's tools for them name nothing an agent cannot use.
-    type Item = { id: string; tools: string[]; person?: { steps: { what: string; tier: string }[]; url: string } }
+    type Item = { id: string; tools: string[]; person?: { steps: { what: string; tier: string; done: boolean }[]; url: string } }
     const item = (id: string) => status.items.find((i: Item) => i.id === id) as Item
     assert.deepEqual(item('website').person!.steps.map((s) => s.tier), ['studio', 'approval'], 'the read token is the Studio\'s, the origin waits for approval')
     assert.match(item('website').person!.url, new RegExp(`/admin/p/${pid}/[^/]+/settings/websites$`))
@@ -704,6 +704,9 @@ describe('instance doctor route, MCP tools, setup and the checklist', () => {
     assert.match(item('team').person!.url, /\/settings\/members$/)
     assert.ok(!item('email').tools.includes('update_settings') && item('email').person!.steps[0].tier === 'studio', 'the email transport is the Studio\'s')
     assert.equal(item('agent').person!.steps[0].tier, 'studio')
+    // TES-913: each step says whether it is taken. The tokens made above are unused, so their items stay open.
+    const steps = (id: string) => item(id).person!.steps.map((s) => s.done)
+    assert.deepEqual([steps('website'), steps('team'), steps('email'), steps('agent')], [[false, false], [false], [false], [false, true]])
     // TES-905: a person connects with their account (the consent screen); the project token is the robots' step, second.
     assert.deepEqual(item('agent').person!.steps.map((s) => s.tier), ['studio', 'studio'])
     assert.match(item('agent').person!.steps[0].what, /with your account/)
@@ -733,12 +736,31 @@ describe('instance doctor route, MCP tools, setup and the checklist', () => {
     serverBackups(app).updateSettings({ frequency: 'off' })
     s = (await call('GET', `/v1/projects/${pid}/onboarding`)).json
     assert.equal(done('backups'), false)
+    // TES-913: a read token that no website uses yet ticks its step; the item waits for the website.
+    const stepsOf = (id: string) => s.items.find((i: { id: string }) => i.id === id).person.steps.map((x: { done: boolean }) => x.done)
+    assert.deepEqual(stepsOf('website'), [false, false])
+    const early = await call('POST', `/v1/projects/${pid}/tokens`, { body: { currentPassword: 'orbit-lantern-quiet-maple7', label: 'early', permissions: ['content:read'] } })
+    s = (await call('GET', `/v1/projects/${pid}/onboarding`)).json
+    assert.deepEqual([done('website'), stepsOf('website')], [false, [true, false]])
+    assert.equal((await call('DELETE', `/v1/projects/${pid}/tokens/${early.json.token.id}`)).status < 300, true)
+    s = (await call('GET', `/v1/projects/${pid}/onboarding`)).json
+    assert.deepEqual(stepsOf('website'), [false, false], 'a revoked token is no token')
     await call('POST', `/v1/projects/${pid}/cors`, { body: { origin: 'http://localhost:3000' } })
     await call('POST', `/v1/projects/${pid}/members`, { body: { email: 'new@ob.test', role: 'editor' } })
     s = (await call('GET', `/v1/projects/${pid}/onboarding`)).json
     assert.equal(done('website'), true)
     assert.equal(done('team'), true)
+    assert.deepEqual([stepsOf('website'), stepsOf('team')], [[false, true], [true]])
     assert.equal(s.dismissed, false)
+    // Email: the transport is set while the sandbox still redirects everything, and not after a failure.
+    const real = app.email.deliveryStatus.bind(app.email)
+    try {
+      for (const [mode, want] of [['sandbox', true], ['failing', false], ['dev_inbox', false], ['not_configured', false]] as const) {
+        app.email.deliveryStatus = (id: string) => ({ ...real(id), ok: false, mode })
+        s = (await call('GET', `/v1/projects/${pid}/onboarding`)).json
+        assert.deepEqual([done('email'), stepsOf('email')], [false, [want]], mode)
+      }
+    } finally { app.email.deliveryStatus = real }
     s = (await call('PUT', `/v1/projects/${pid}/onboarding`, { body: { dismissed: true } })).json
     assert.equal(s.dismissed, true)
     assert.equal((await call('GET', `/v1/projects/${pid}/onboarding`)).json.dismissed, true)

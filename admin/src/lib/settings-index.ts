@@ -16,6 +16,7 @@ import { documentTypes } from './schema'
 import { typeLink } from './sites'
 import { useProjectTools } from '@/components/plugins/useProjectTools'
 import { useProject, type ProjectCtxValue } from './project'
+import { useAuth } from './auth'
 
 /** A place a search finds. `to` is its address in the Studio. */
 export interface Place extends Findable { key: string; icon: LucideIcon; to: string }
@@ -73,9 +74,10 @@ export function useSettingsPlaces(enabled = true): Place[] {
 /** The pages of the person's own account. */
 export function useAccountPlaces(enabled = true): Place[] {
   const { single } = useSingleOrganization()
+  const limited = !!useAuth().me?.sso?.only
   const modules = useInstanceModules(enabled).data?.modules
   const chat = ['notifications', 'ai'].every((n) => modules?.find((m) => m.name === n)?.enabled)
-  return useMemo(() => visible(ACCOUNT, accountEnv({ single, chat })).map((n): Place => ({ key: `account/${n.id}`, label: n.label, trail: ACCOUNT.label, icon: n.icon, hint: n.hint, keywords: `${n.id} ${n.keywords ?? ''}`, to: accountPath(n.id) })), [single, chat])
+  return useMemo(() => visible(ACCOUNT, accountEnv({ single, chat, limited })).map((n): Place => ({ key: `account/${n.id}`, label: n.label, trail: ACCOUNT.label, icon: n.icon, hint: n.hint, keywords: `${n.id} ${n.keywords ?? ''}`, to: accountPath(n.id) })), [single, chat, limited])
 }
 
 /**
