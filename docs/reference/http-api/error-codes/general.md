@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-24
+updated: 2026-12-31
 ---
 
 # Error codes: general, content and delivery
@@ -77,7 +77,7 @@ Every code, with the page it is on, is listed on [Error codes](../error-codes.md
 | 401 | `token_requires_mcp` | A valid personal agent token (`tsu_…`) or an OAuth token issued for the MCP server, sent to the HTTP API. Use it on `/mcp` (`details.mcpUrl`; `call_api` there reaches the HTTP routes), sign in with `npx separe login --url <server>` for the HTTP API, or send a project token. |
 | 400 | `expiry_required` | Creating an instance token without `expiresInDays` (1 to 365). |
 | 400 | `unknown_scope` | Creating an instance token with a scope that is not `read` or `ops` (`details.allowed`). |
-| 403 | `ip_not_allowed` | An instance token used from an address outside its IP allowlist. Add the address (a new token), or call from an allowed address. |
+| 403 | `ip_not_allowed` | An instance token, or a token of a custom MCP server, used from an address outside its IP allowlist. Add the address (a new token), or call from an allowed address. |
 | 403 | `human_required` | Any route: an agent or token tries an action reserved for people. For `decide_task`, see [Agents](ai-and-mcp.md#agents-ai-actions-and-mcp). |
 | 403 | `self_modification` | A credential changing its own policy or limits. |
 | 400 | `unknown_role` | Creating a token with a role that is not `viewer`, `contributor`, `editor`, `developer` or `admin`. |
@@ -253,7 +253,8 @@ Every code, with the page it is on, is listed on [Error codes](../error-codes.md
 - **`human_required`**: the actions for people only:
   - approving or rejecting an agent's tool call ([Tasks](../automations-and-webhooks.md#tasks));
   - suspending organizations;
-  - marking a document's AI content as reviewed.
+  - marking a document's AI content as reviewed;
+  - making a token of a [custom MCP server](../../../guides/mcp-servers.md#tokens).
   - Tokens, members, users, deleting organizations and the other [Studio-only areas](../../permissions.md#agent-boundaries) answer `403 studio_only` to agents first.
 - **`schema_managed_in_code`**: a live schema or Structure write while the schema is managed in code.
   - The writes: `PUT` and `PATCH …/schema`, `PUT`/`DELETE …/schema/types/:name`, `POST …/forms`, field changes with `PATCH …/forms/:type`, `PUT`/`DELETE …/structure`, a rename with `schema`, and the MCP tools `upsert_type`, `delete_type`, `add_field_member`, `create_form` and `update_structure`.

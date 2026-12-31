@@ -27,6 +27,7 @@ import { LOGGING_LIMIT_DEFAULTS } from '../src/activity/limits.ts'
 import { ANALYTICS_TUNING } from '../src/analytics/settings.ts'
 import { READER_LIMITS } from '../src/analytics/sqlite/reader.ts'
 import { OUTBOX_LIMITS } from '../src/analytics/outbox.ts'
+import { SERVER_LIMITS } from '../src/mcp-servers/model.ts'
 
 const { MAX_TEMPLATES } = await import('../plugins/seo/studio/lib/templates.js' as string)
 const { RENDER_LIMITS } = await import('../plugins/seo/cards/draw.js' as string)
@@ -93,6 +94,13 @@ const LIMITS: Record<string, string> = {
   'Reports in line': `${READER_LIMITS.queue}, nobody longer than ${READER_LIMITS.waitMs / 1000} s`,
   'Request log kept in memory while Postgres is away': `${OUTBOX_LIMITS.logSize / 1024 ** 2} MB`,
   'Rows of counts kept in memory while Postgres is away': n(OUTBOX_LIMITS.rows),
+  'Custom MCP servers of a project': n(SERVER_LIMITS.perProject),
+  'Tokens of one custom MCP server': n(SERVER_LIMITS.tokens),
+  'Life of a token of a custom MCP server': `${SERVER_LIMITS.tokenDefaultDays} days, set from 1 to ${SERVER_LIMITS.tokenDays}`,
+  'Requests of one token or connection to a custom MCP server': `${SERVER_LIMITS.perMinute.default} a minute, set from ${SERVER_LIMITS.perMinute.min} to ${SERVER_LIMITS.perMinute.max}`,
+  'Document types of one custom MCP server': n(SERVER_LIMITS.types),
+  'Condition on a type of a custom MCP server': `${n(SERVER_LIMITS.filter)} characters`,
+  'People named on one custom MCP server': n(SERVER_LIMITS.people),
 }
 
 test('known limits: every limit on the page is the one the code applies', () => {

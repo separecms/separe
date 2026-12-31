@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-24
+updated: 2026-12-31
 ---
 
 # Permissions reference
@@ -53,6 +53,7 @@ Separe turns the principal into a set of permission strings for the project, opt
 | `discussions:read` | Read the project's discussions (module `discussions`) | – |
 | `discussions:write` | Start discussions, reply, react, follow (module `discussions`) | `discussions:read` |
 | `preview:share` | Make and manage preview links (within the project's Who can share) | – |
+| `mcp:manage` | Make and change custom MCP servers and their tokens that read (module `mcp_servers`) | – |
 | `dictionary:register` | Write-only: register missing UI dictionary keys | – |
 
 ### What each permission covers
@@ -92,13 +93,17 @@ Separe turns the principal into a set of permission strings for the project, opt
 - **`discussions:read`**: read the project's [discussions](../guides/discussions.md): the list, the posts, the categories, the people to mention and the history. Follow and unfollow them. A person needs only this; a project token without a person also needs `discussions:write`, so a website's read token never reads them. See [Discussions](#discussions).
 - **`discussions:write`**: start discussions, reply, edit and trash your own posts, react and upload files. Moderation (pin, lock, categories, other people's posts) needs `admin`.
 - **`preview:share`**: make, change and revoke [preview links](../guides/preview-links.md) to the documents, releases and files you read, and list them. See [Preview links](#preview-links).
+- **`mcp:manage`**: list, make, change and delete the project's [custom MCP servers](../guides/mcp-servers.md), make tokens for them that read, and disconnect people. Also the MCP tools `list_mcp_servers` and `upsert_mcp_server`. See [Custom MCP servers](#custom-mcp-servers).
+  - Owners and admins have it. Grant it to others with a custom role.
+  - It gives no content away that its holder cannot read or change (`403 mcp_server_beyond_access`).
+  - A token that can write needs `admin`.
 - **`dictionary:register`**: register UI dictionary keys a website uses but the dictionary lacks, with `POST /p/:projectId/v1/i18n/dictionary/missing` or MCP `register_dictionary_keys`. It creates new keys marked "new" and nothing else. It never changes an existing key and reads nothing, not even `content:read`. For a website's [development token](../guides/localization.md#the-token). `content:publish` includes it.
 
 ### How permissions combine
 
 - `content:write`, `content:publish`, `assets:write` and `schema:write` include `content:read`. No other permission does.
 - `content:private-fields` includes nothing, and nothing includes it except `admin`. It works with the read and write permissions a credential has: it widens what they reach, never what they may do.
-- The module permissions (`analytics:read`, `firewall:write`, `automations:*`, `email:*`, `activity:read`, `files:manage`, `ai:use`, `discussions:*`, `preview:share`) cover their own area only. A credential that holds only such permissions reads content like an anonymous visitor: published documents of public datasets. Drafts, private datasets, history, the schema and the project need `content:read` (`403 forbidden` with `required: "content:read"`).
+- The module permissions (`analytics:read`, `firewall:write`, `automations:*`, `email:*`, `activity:read`, `files:manage`, `ai:use`, `discussions:*`, `preview:share`, `mcp:manage`) cover their own area only. A credential that holds only such permissions reads content like an anonymous visitor: published documents of public datasets. Drafts, private datasets, history, the schema and the project need `content:read` (`403 forbidden` with `required: "content:read"`).
 - Give a token `content:read` as well when it needs to read content, for example an automations or email token whose work refers to documents. Enabling an automation whose steps read content needs it too.
 - Over MCP, such a credential lists the tools of its permissions (for example `get_analytics_overview`), `whoami`, `list_projects` and the tools that check each call themselves: `call_api`, `call_tool`, `describe_api` and `get_settings`. The server instructions leave out the content model, and resources and prompts need `content:read`.
 - `content:publish` includes `dictionary:register`.
@@ -165,9 +170,9 @@ Users get permissions through their role in a project, and API tokens through th
 
 The columns are the permissions `content:read`, `content:write`, `content:publish`, `assets:write`, `schema:write`, `automations:read` with `automations:run`, `automations:write`, `discussions:read` and `discussions:write`, and `admin`. **Modules** stands for `analytics:read`, `firewall:write`, `email:read` and `email:manage`.
 
-- **owner** and **admin** hold every permission, including `activity:read`, `files:manage` and the write-only `content:create` and `dictionary:register`. Both may delete the project. Only an owner manages owners ([Rules of the members API](#rules-of-the-members-api)).
+- **owner** and **admin** hold every permission, including `activity:read`, `files:manage`, `mcp:manage` and the write-only `content:create` and `dictionary:register`. Both may delete the project. Only an owner manages owners ([Rules of the members API](#rules-of-the-members-api)).
 - **`ai:use`** is not part of any role. By default, owners and admins may use AI once the project may use the server's models ([Server AI](../guides/ai/projects.md#who-may-use-ai-aiuse)).
-- **developer** holds everything except `admin`, `content:create`, `dictionary:register`, `activity:read` and `files:manage`. It may still register dictionary keys, because `content:publish` implies `dictionary:register`.
+- **developer** holds everything except `admin`, `content:create`, `dictionary:register`, `activity:read`, `files:manage` and `mcp:manage`. It may still register dictionary keys, because `content:publish` implies `dictionary:register`.
 - **contributor** is the usual role for agent tokens: agents draft, people publish.
 - **`content:private-fields`** belongs to owner, admin, developer, editor and contributor. Viewers do not read private fields or form submissions. See [Private fields](#private-fields) and [Form submissions](#form-submissions).
 - **The discussion permissions** grant nothing while the [discussions](../guides/discussions.md) module is off.
@@ -394,6 +399,18 @@ OAuth connections and personal agent tokens do not read private types (form subm
 - personal tokens with **Read private data**;
 - one-project connections by editing their token under **Settings › API › Connections**.
 
+### Tokens of custom MCP servers
+
+A [custom MCP server](../guides/mcp-servers.md) has tokens of its own, `tsm_<43 base64url characters>`. They are not project tokens:
+
+- A token opens one server at its address, `/mcp/<address>`. Everywhere else it gets `401 invalid_token`.
+- It has no role and no permissions of its own. It reads and writes what the server allows, inside what the server's owner and the token's maker may do today.
+- `access` is `read` (never writes) or `server` (what the server allows).
+- It always ends: after 1 to 365 days, 90 by default. It can have a list of IP addresses (`403 ip_not_allowed`).
+- Only its hash is stored. Deleting it stops it at once.
+
+An OAuth token (`tso_…`) issued for a custom server opens only that server, too.
+
 ### Recommended token shapes
 
 | Use | Role or permissions | Datasets |
@@ -513,6 +530,7 @@ An approval-tier call over MCP answers `status: "approval_required"` with the re
 **Access**
 
 - API tokens of every kind: create, change and revoke. Agent connections of people and organizations.
+- The tokens and connections of [custom MCP servers](../guides/mcp-servers.md), and deleting a server.
 - Members, invitations, roles and custom roles, for projects, organizations and the server. Who sees the members' emails (`settings.members`).
 - Approval rules, sign-in methods, single sign-on, sessions settings and two-factor policies.
 - Project transfers between organizations, and the settings of an organization (name, slug, agent access).
@@ -549,6 +567,7 @@ These calls wait for a person whatever the agent's policy says. [Approval rules]
 - Turning modules and plugins on and off, for projects, organizations and the server.
 - Installing and uninstalling plugins; plugin settings without secrets (the bundled plugins' `seo_card_types`, `seo_card_template`, `seo_card_font`, `seo_configure` and `seo_llms_txt_update` too).
 - Webhooks and CORS origins.
+- Making and changing a [custom MCP server](../guides/mcp-servers.md) (`upsert_mcp_server`). Turning one off and a preview run at once.
 - `promote_dataset`, `import_project_settings` (`PUT …/settings-file`) and copying a project to another server.
 - Allowing more preview link sharing: **Who can share** set to `editors` or `admins` (`PATCH …/preview-links/settings`, `update_settings` section `previewLinks`). Setting it to `nobody` is agent work.
 - Recording more client details: an area (`forms`, `security`) set to `true`, or to `null` to follow the level above again, at any level (`PATCH …/client-details`, `update_settings` section `clientDetails`). Turning an area off and the IP mode are agent work.
@@ -900,6 +919,18 @@ Other rules:
 - **Who can share** (`share` in the settings): `editors` (the default) lets every holder of `preview:share` make links, `admins` only project admins, `nobody` nobody, and links already made do not open. A credential it leaves out gets `403 preview_sharing_not_allowed` when it makes a link; listing and revoking stay open.
 - **Open a link:** no credential. The link reads its one document, release or list of files with the read scope its maker had when it was made, and only while the maker still reads that content: it never shows more than its maker could read.
 - **Tokens and agents:** a token or an agent credential with `preview:share` makes links like a person. For AI agents `create_preview_link` and `update_preview_link` are in the policy group `content.publish`, `revoke_preview_links` in `content.write` ([Agent policy](mcp-tools/policies.md)).
+
+### Custom MCP servers
+
+[Custom MCP servers](../guides/mcp-servers.md) (module `mcp_servers`) show a part of the project to an AI.
+
+- **List servers, turn one off, change its texts, delete it, disconnect people, delete tokens:** `mcp:manage`.
+- **Make a server, change its definition, turn it on, take it over:** `mcp:manage`, and everything the server gives: the dataset, reading each type (private documents and private fields too, when it shows them), writing and publishing when it does (`403 mcp_server_beyond_access`). The caller is a person, or an agent that acts for one (`403 person_required`).
+- **Make a token that reads:** the same, by a person signed in to the Studio (`403 human_required`).
+- **Make a token that can write** (`access: "server"`): project `admin`, confirmed with a [step-up](../self-hosting/security.md#step-up-confirmation).
+- **Connect with an account:** `content:read` in the project, and a place in the server's `people`. The organization must allow personal agent access.
+- **Use a server:** what it allows, inside what its owner may do today, inside what the person behind the credential may do today. For a token that is who made it, for a connection who signed in.
+- **Restricted documents:** a token reads none. A connected person reads those that they and the owner may both open.
 
 ### Notes
 

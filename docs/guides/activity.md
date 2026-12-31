@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-24
+updated: 2026-12-31
 ---
 
 # Activity log
@@ -123,7 +123,7 @@ Each event has a category:
   - `ai.proposal_sent_to_tasks`: a schema change from the assistant sent to All tasks for approval;
   - `ai.conversation_viewed`: an admin read someone else's conversation; `ai.conversation_deleted`;
   - `mcp.read`: an agent's MCP read call, only when the project [records agents' reads](#what-is-recorded-settings-and-limits).
-- **`system`**: anything else, such as `template.default_set` (the [default template](notion-style-pages/templates.md#default-templates) of a type changed).
+- **`system`**: anything else, such as `template.default_set` (the [default template](notion-style-pages/templates.md#default-templates) of a type changed). Also `mcp_server.*`: a [custom MCP server](mcp-servers.md) was made, changed or deleted, a token of it was made or deleted, or a person was disconnected.
 
 Reads are not events. Queries, document reads and MCP read tools are in [Analytics](../self-hosting/analytics.md). Exports and downloads are events (`data`).
 
