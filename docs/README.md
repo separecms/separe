@@ -87,6 +87,7 @@ For the people who write, check and publish. Short pages, one task each, no code
 | [Ask the assistant](manual/assistant.md) | Ask questions about your content and let the AI assistant prepare changes. It sees and does only what you may. |
 | [Build with Craft](manual/craft.md) | Describe what you want to have, and Craft plans it, prepares it and shows you every change before it happens. |
 | [Check what an AI agent wrote](manual/check-ai-work.md) | AI agents can prepare drafts and suggest changes. A person reads them before visitors do. |
+| [Give an AI a part of your content](manual/mcp-servers.md) | Let a chat on your website, a support assistant or a partner's AI use the content you choose, and nothing else. |
 
 ### Running the project
 

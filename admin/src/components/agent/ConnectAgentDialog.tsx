@@ -18,7 +18,7 @@ import { CodeBlock } from '@/components/app/common'
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible'
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
 import { Skeleton } from '@/components/ui/skeleton'
-import { AGENT_CLIENTS, accessKeys, accountConnection, agentAccessApi, agentClientSetup, type AgentClientId } from '@/lib/agent' // TES-446; TES-713: the toolsets; TES-778: by client
+import { AGENT_CLIENTS, accessKeys, accountConnection, agentAccessApi, agentClientSetup, connectionSnippets, type AgentClientId, type McpTarget } from '@/lib/agent' // TES-446; TES-713: the toolsets; TES-778: by client
 import { cn } from '@/lib/utils'
 import { ErrorState } from '@/components/app/StateScreen' // TES-808
 import { AgentCredentialsNotice } from '@/components/identity/TwoFactorPolicy' // TES-846
@@ -28,13 +28,7 @@ export const AGENT_PERMISSIONS = ['content:read', 'content:write', 'assets:write
 /** The MCP endpoint of this instance (the Studio is served by the same server). */
 export const mcpUrl = () => `${location.origin}/mcp`
 /** Claude Code command and MCP JSON config for a token, as the server returns them when it creates one. */
-export function mcpSnippets(secret: string) {
-  const url = mcpUrl()
-  return {
-    claudeCode: `claude mcp add --transport http separe ${url} --header "Authorization: Bearer ${secret}"`,
-    json: JSON.stringify({ mcpServers: { separe: { type: 'http', url, headers: { Authorization: `Bearer ${secret}` } } } }, null, 2),
-  }
-}
+export const mcpSnippets = (secret: string, server?: McpTarget) => connectionSnippets(server ?? { url: mcpUrl(), name: 'separe' }, '', secret)
 
 /** Where a robot's token is created from here: the project's token dialog with the agent kind, or a personal agent token. */
 export const NEW_PROJECT_AGENT_TOKEN = 'new=agent'
@@ -45,11 +39,12 @@ export const NEW_PERSONAL_AGENT_TOKEN = '/account/connections?agent-token=new'
  * Codex, ChatGPT or another MCP client and get its exact snippet or one-click link (lib/agent.ts agentClientSetup;
  * Other has the `npx separe agents mcp` command that sets up any client). One connection per server reaches all the
  * projects you choose on the consent screen; with `projectId` that project is the default (a repository's agent works
- * there unless asked otherwise). `toolsets` adds "More tools in the list" (the dialog).
+ * there unless asked otherwise). `toolsets` adds "More tools in the list" (the dialog). TES-1012: `server` is a custom
+ * MCP server, which has nothing to choose on the consent screen but whether it may write.
  */
-export function ConnectAgentClients({ projectId, className, toolsets = false }: { projectId?: string; className?: string; toolsets?: boolean }) {
+export function ConnectAgentClients({ projectId, className, toolsets = false, server }: { projectId?: string; className?: string; toolsets?: boolean; server?: McpTarget }) {
   const [client, setClient] = useState<AgentClientId>('claude')
-  const setup = agentClientSetup(client, location.origin, projectId)
+  const setup = agentClientSetup(client, location.origin, projectId, server)
   const local = location.hostname === 'localhost' || location.hostname === '127.0.0.1'
   return (
     <div className={cn('min-w-0 space-y-3', className)} data-testid="connect-clients">
@@ -63,7 +58,7 @@ export function ConnectAgentClients({ projectId, className, toolsets = false }: 
         <p className="text-xs text-muted-foreground">{setup.note}</p>
         {setup.remote && local && <Alert><AlertTriangle /><AlertTitle>This needs a public HTTPS address</AlertTitle><AlertDescription>The client connects from its own servers. Deploy Separe or use a tunnel; Claude Code, Cursor and Codex work with localhost.</AlertDescription></Alert>}
       </div>
-      <p className="text-xs text-muted-foreground">The first use opens Separe in your browser. You choose the projects and the permissions on the consent screen (read and drafts by default), and manage the connection under Account › Connections.</p>
+      <p className="text-xs text-muted-foreground">{server ? 'The first use opens Separe in the browser: the person signs in and allows the access.' : 'The first use opens Separe in your browser. You choose the projects and the permissions on the consent screen (read and drafts by default), and manage the connection under Account › Connections.'}</p>
       {toolsets && <ToolsetPicker url={accountConnection(location.origin, projectId).url} />}
     </div>
   )

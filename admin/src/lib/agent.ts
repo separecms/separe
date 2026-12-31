@@ -142,14 +142,20 @@ export const orgAgentApi = {
   revoke: (oid: string, id: string) => api(`/v1/organizations/${encodeURIComponent(oid)}/agent-connections/${encodeURIComponent(id)}`, { method: 'DELETE' }),
   setAllowed: (oid: string, allowed: boolean) => api(`/v1/organizations/${encodeURIComponent(oid)}`, { method: 'PATCH', body: { settings: { personalAgentAccess: allowed } } }),
 }
+/** TES-1012: another MCP server than the whole one: a custom server's address and its name in a client's settings. */
+export interface McpTarget { url: string; name: string }
 /** TES-446: the account connection for coding agents: one MCP server per Separe server, optionally with a default project. */
 export function accountConnection(origin: string, projectId?: string) {
   const url = `${origin}/mcp${projectId ? `?project=${encodeURIComponent(projectId)}` : ''}`
+  return { ...connectionSnippets({ url, name: 'separe' }, projectId ? ' --scope project' : ''), configure: `npx separe agents mcp --url ${origin}${projectId ? ` --scope project --project ${projectId}` : ''}` }
+}
+/** The Claude Code command and the JSON config of an MCP server; `secret`: with a token instead of a person's sign-in. */
+export function connectionSnippets({ url, name }: McpTarget, flags = '', secret?: string) {
+  const headers = secret ? { headers: { Authorization: `Bearer ${secret}` } } : {}
   return {
     url,
-    configure: `npx separe agents mcp --url ${origin}${projectId ? ` --scope project --project ${projectId}` : ''}`,
-    claudeCode: `claude mcp add --transport http${projectId ? ' --scope project' : ''} separe ${url}`,
-    json: JSON.stringify({ mcpServers: { separe: { type: 'http', url } } }, null, 2),
+    claudeCode: `claude mcp add --transport http${flags} ${name} ${url}${secret ? ` --header "Authorization: Bearer ${secret}"` : ''}`,
+    json: JSON.stringify({ mcpServers: { [name]: { type: 'http', url, ...headers } } }, null, 2),
   }
 }
 /** TES-778: the clients the "Connect your agent" step offers, in its order. */
@@ -163,10 +169,13 @@ export type AgentClientPart = { kind: 'code'; label: string; code: string; lang?
 /**
  * TES-778: the exact setup per client, from the same account connection as accountConnection() (OAuth, no secret), and
  * the formats `separe agents mcp` writes (sdk/cli/mcp-configure.ts). `remote`: the client connects from its own
- * servers, so the MCP URL must be public HTTPS.
+ * servers, so the MCP URL must be public HTTPS. TES-1012: `server` is a custom MCP server instead of the whole one; the
+ * `separe agents mcp` command sets up only the whole one, so it is left out there.
  */
-export function agentClientSetup(id: AgentClientId, origin: string, projectId?: string): { parts: AgentClientPart[]; note: string; remote: boolean } {
-  const c = accountConnection(origin, projectId)
+export function agentClientSetup(id: AgentClientId, origin: string, projectId?: string, server?: McpTarget): { parts: AgentClientPart[]; note: string; remote: boolean } {
+  const name = server?.name ?? 'separe'
+  const own = accountConnection(origin, projectId)
+  const c = server ? connectionSnippets(server) : own
   switch (id) {
     case 'claude': return {
       parts: [{ kind: 'code', label: 'Claude Code, in a terminal', code: c.claudeCode, lang: 'bash' }, { kind: 'code', label: 'claude.ai and Claude Desktop: MCP server URL', code: c.url }],
@@ -174,15 +183,15 @@ export function agentClientSetup(id: AgentClientId, origin: string, projectId?: 
     }
     case 'cursor': return {
       parts: [
-        { kind: 'link', label: 'Add to Cursor', href: `cursor://anysphere.cursor-deeplink/mcp/install?name=separe&config=${btoa(JSON.stringify({ type: 'http', url: c.url }))}` },
-        { kind: 'code', label: '.cursor/mcp.json', code: JSON.stringify({ mcpServers: { separe: { type: 'http', url: c.url } } }, null, 2), lang: 'json' },
+        { kind: 'link', label: 'Add to Cursor', href: `cursor://anysphere.cursor-deeplink/mcp/install?name=${name}&config=${btoa(JSON.stringify({ type: 'http', url: c.url }))}` },
+        { kind: 'code', label: '.cursor/mcp.json', code: c.json, lang: 'json' },
       ],
       note: 'The link opens Cursor and asks to add the server. Or add the JSON to .cursor/mcp.json in your project.', remote: false,
     }
     case 'codex': return {
       // Codex has no project scope (sdk/cli/mcp-configure.ts): the URL's ?project= makes this project the default.
-      parts: [{ kind: 'code', label: 'In a terminal', code: `npx separe agents mcp --url ${origin} --client codex`, lang: 'bash' }, { kind: 'code', label: '~/.codex/config.toml', code: `[mcp_servers.separe]\nurl = "${c.url}"`, lang: 'toml' }],
-      note: 'Then sign in once with: codex mcp login separe', remote: false,
+      parts: [...(server ? [] : [{ kind: 'code' as const, label: 'In a terminal', code: `npx separe agents mcp --url ${origin} --client codex`, lang: 'bash' }]), { kind: 'code', label: '~/.codex/config.toml', code: `[mcp_servers.${name}]\nurl = "${c.url}"`, lang: 'toml' }],
+      note: `Then sign in once with: codex mcp login ${name}`, remote: false,
     }
     case 'chatgpt': return {
       parts: [{ kind: 'code', label: 'MCP server URL', code: c.url }],
@@ -190,7 +199,7 @@ export function agentClientSetup(id: AgentClientId, origin: string, projectId?: 
     }
     default: return {
       parts: [
-        { kind: 'code', label: 'In a terminal: sets up Claude Code, Cursor, VS Code, Codex and others', code: c.configure, lang: 'bash' },
+        ...(server ? [] : [{ kind: 'code' as const, label: 'In a terminal: sets up Claude Code, Cursor, VS Code, Codex and others', code: own.configure, lang: 'bash' }]),
         { kind: 'code', label: 'MCP server URL', code: c.url }, { kind: 'code', label: 'JSON config (.mcp.json, .cursor/mcp.json and similar)', code: c.json, lang: 'json' },
       ],
       note: `${projectId ? 'Run the command in the website\'s repository. ' : ''}Any client that speaks MCP over HTTP with OAuth works. Most take the URL; some read the JSON. No secret to copy.`, remote: false,
@@ -296,6 +305,8 @@ export interface ConsentInfo {
     datasets: string[] | null; projectDatasets: Record<string, string[]> | null; requireApproval: boolean; replaces: number
     /** TES-583: the limit the person set on the app; a new connection keeps it. */ writeScope?: WriteScope | null
   } | null
+  /** TES-1012: the custom MCP server the app connects to: the only thing it opens. `allowed`: whether this person may connect. */
+  server?: { id: string; title: string; description: string; projectId: string; summary: string; access: 'read' | 'draft' | 'publish'; types: string[]; allowed: boolean } | null
   /** TES-899: the request asks for scopes the existing connection lacks: `added` (marked), `needed` (ticked). */
   stepUp: { added: string[]; needed: string[] } | null
 }

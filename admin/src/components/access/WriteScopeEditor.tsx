@@ -11,7 +11,7 @@ import { ApiError } from '@/lib/api'
 import { permissionLabel } from '@/lib/identity'
 import { useDebounced } from '@/lib/hooks'
 import { cn } from '@/lib/utils'
-import type { FieldDef, Locale, TypeDef, TypeScope, WriteScope, WriteScopeCheck } from '@/lib/types'
+import type { FieldDef, Locale, Site, TypeDef, TypeScope, WriteScope, WriteScopeCheck } from '@/lib/types'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Checkbox } from '@/components/ui/checkbox'
@@ -163,10 +163,6 @@ function LimitFields({ value, onChange, permissions, types, subject, idPrefix, p
 
   const conflict = value.scope || docs !== 'all' || fields || locales ? conflictNames(permissions) : ''
   const sites = project?.sites ?? []
-  const kinds: { kind: Kind; label: string }[] = [
-    { kind: 'value', label: 'A field has a value' },
-    ...(sites.length ? [{ kind: 'site' as const, label: 'They belong to one website' }] : []), { kind: 'filter', label: 'Custom filter' },
-  ]
   // One language is no choice; a limit that is already there stays in sight.
   const languages = project ? project.locales : null
   const offerLanguages = !languages || languages.length > 1 || !!locales
@@ -198,23 +194,7 @@ function LimitFields({ value, onChange, permissions, types, subject, idPrefix, p
           </CollapsibleTrigger>
           <CollapsibleContent className="border-t">
             <Start id={`${idPrefix}-match`} title="Only documents that match" hint="One website, one office, one section, or a filter you write." on={docs === 'match'} onToggle={(on) => pickDocs(on ? 'match' : 'all')}>
-              <div className="grid gap-3 sm:grid-cols-2">
-                <Labelled label="Which documents" className="sm:col-span-2">{(id) => (
-                  <Select value={c.kind} onValueChange={(v) => pickKind(v as Kind)}>
-                    <SelectTrigger id={id} className="w-full" data-testid="write-limit-kind"><SelectValue /></SelectTrigger>
-                    <SelectContent>{kinds.map((k) => <SelectItem key={k.kind} value={k.kind}>{k.label}</SelectItem>)}</SelectContent>
-                  </Select>)}
-                </Labelled>
-                {c.kind === 'value' && <FieldSelect choices={choices?.value} value={c.field} onChange={(field) => condition({ field, value: '' })} person={false} />}
-                {c.kind === 'value' && <ValueInput choice={choices?.value.find((x) => x.name === c.field)} disabled={!c.field} value={c.value} onChange={(v) => condition({ value: v })} />}
-                {c.kind === 'site' && <Labelled label="Website" className="sm:col-span-2">{(id) => (
-                  <Select value={c.value} onValueChange={(v) => condition({ value: v })}>
-                    <SelectTrigger id={id} className="w-full"><SelectValue placeholder="Pick a website" /></SelectTrigger>
-                    <SelectContent>{sites.map((s) => <SelectItem key={s.id} value={s.id}>{s.name || s.id}</SelectItem>)}</SelectContent>
-                  </Select>)}
-                </Labelled>}
-              </div>
-              {c.kind === 'filter' && <FilterInput value={c.filter} onChange={(filter) => condition({ filter })} person={!!who.own} />}
+              <ConditionFields c={c} choices={choices?.value} sites={sites} onChange={condition} onKind={pickKind} person={!!who.own} examples={EXAMPLES} />
             </Start>
           </CollapsibleContent>
         </Collapsible>
@@ -222,6 +202,60 @@ function LimitFields({ value, onChange, permissions, types, subject, idPrefix, p
 
       {project && value.scope && !value.problem && <Meaning project={project} scope={value.scope} types={types} they={who.they} own={!!who.own} />}
     </fieldset>
+  )
+}
+
+/** The fields of one condition: what it compares, the field and its value, a website, or a filter by hand. */
+function ConditionFields({ c, choices, sites, onChange, onKind, person, examples }: {
+  c: Condition; choices: FieldChoice[] | undefined; sites: Site[]; onChange: (patch: Partial<Condition>) => void; onKind: (kind: Kind) => void; person: boolean; examples: typeof EXAMPLES
+}) {
+  const kinds: { kind: Kind; label: string }[] = [
+    { kind: 'value', label: 'A field has a value' },
+    ...(sites.length || c.kind === 'site' ? [{ kind: 'site' as const, label: 'They belong to one website' }] : []), { kind: 'filter', label: 'Custom filter' },
+  ]
+  return (
+    <>
+      <div className="grid gap-3 sm:grid-cols-2">
+        <Labelled label="Which documents" className="sm:col-span-2">{(id) => (
+          <Select value={c.kind} onValueChange={(v) => onKind(v as Kind)}>
+            <SelectTrigger id={id} className="w-full" data-testid="write-limit-kind"><SelectValue /></SelectTrigger>
+            <SelectContent>{kinds.map((k) => <SelectItem key={k.kind} value={k.kind}>{k.label}</SelectItem>)}</SelectContent>
+          </Select>)}
+        </Labelled>
+        {c.kind === 'value' && <FieldSelect choices={choices} value={c.field} onChange={(field) => onChange({ field, value: '' })} person={false} />}
+        {c.kind === 'value' && <ValueInput choice={choices?.find((x) => x.name === c.field)} disabled={!c.field} value={c.value} onChange={(v) => onChange({ value: v })} />}
+        {c.kind === 'site' && <Labelled label="Website" className="sm:col-span-2">{(id) => (
+          <Select value={c.value} onValueChange={(v) => onChange({ value: v })}>
+            <SelectTrigger id={id} className="w-full"><SelectValue placeholder="Pick a website" /></SelectTrigger>
+            <SelectContent>{sites.map((s) => <SelectItem key={s.id} value={s.id}>{s.name || s.id}</SelectItem>)}</SelectContent>
+          </Select>)}
+        </Labelled>}
+      </div>
+      {c.kind === 'filter' && <FilterInput value={c.filter} onChange={(filter) => onChange({ filter })} person={person} examples={examples} />}
+    </>
+  )
+}
+
+/**
+ * TES-1012: the same condition on its own, for the documents of one type (an MCP server shows only those). `filter` is
+ * read when it mounts (a `key` starts it again); `onChange` gives null while something is not picked yet.
+ */
+export function ConditionEditor({ type, filter, onChange, keep = () => true, sites = [] }: {
+  type: TypeDef; filter: string | null; onChange: (filter: string | null) => void
+  /** Fields it may offer (private ones only where they are readable). */ keep?: (f: FieldDef) => boolean
+  sites?: Site[]
+}) {
+  const choices = fieldChoices([type], (f) => shapeOf(f) !== null && keep(f)).map((x) => ({ ...x, types: [] })) // one type: its name says nothing
+  const [c, setC] = useState<Condition>(() => {
+    const at = filter ? fromFilter(filter, choices) : { ...EMPTY, kind: choices.length ? 'value' as const : 'filter' as const }
+    return filter && at.kind === 'value' && !choices.some((x) => x.name === at.field) ? { ...EMPTY, kind: 'filter', filter } : at
+  })
+  const change = (next: Condition) => { setC(next); onChange(toFilter(next, choices.find((x) => x.name === next.field))) }
+  return (
+    <div className="space-y-3" data-testid="condition-editor">
+      <ConditionFields c={c} choices={choices} sites={sites} person={false} examples={[]} onChange={(patch) => change({ ...c, ...patch })}
+        onKind={(kind) => change({ ...EMPTY, kind, filter: kind === 'filter' ? toFilter(c, choices.find((x) => x.name === c.field)) ?? '' : '' })} />
+    </div>
   )
 }
 
@@ -281,7 +315,7 @@ function FieldSelect({ choices, value, onChange, person }: { choices: FieldChoic
               <CommandGroup>{choices.map((c) => (
                 <CommandItem key={c.name} value={`${c.title} ${c.name} ${c.types.join(' ')}`} onSelect={() => { if (c.name !== value) onChange(c.name); setOpen(false) }}>
                   <Check className={cn('size-3.5 shrink-0', c.name === value ? 'opacity-100' : 'opacity-0')} />
-                  <span className="min-w-0"><span className="block truncate">{c.title}</span><span className="block truncate text-xs text-muted-foreground">{inTypes(c)}</span></span>
+                  <span className="min-w-0"><span className="block truncate">{c.title}</span>{c.types.length > 0 && <span className="block truncate text-xs text-muted-foreground">{inTypes(c)}</span>}</span>
                 </CommandItem>))}
               </CommandGroup>
             </CommandList>
@@ -310,15 +344,15 @@ function ValueInput({ choice, disabled, value, onChange }: { choice: FieldChoice
   )
 }
 
-function FilterInput({ value, onChange, person }: { value: string; onChange: (v: string) => void; person: boolean }) {
+function FilterInput({ value, onChange, person, examples }: { value: string; onChange: (v: string) => void; person: boolean; examples: typeof EXAMPLES }) {
   const id = useId()
   return (
     <div className="space-y-2">
       <Label htmlFor={id} className="text-xs font-normal text-muted-foreground">Filter</Label>
-      <Textarea id={id} rows={3} maxLength={1000} spellCheck={false} value={value} onChange={(e) => onChange(e.target.value)} className="font-mono text-sm" placeholder={'office._ref == "office-north"'} data-testid="write-limit-filter" />
-      <div className="flex flex-wrap items-center gap-1.5 text-xs text-muted-foreground"><span>Start from:</span>
-        {EXAMPLES.map((e) => <Button key={e.label} type="button" size="sm" variant="outline" className="h-6 px-2 text-xs" onClick={() => onChange(e.filter)}>{e.label}</Button>)}
-      </div>
+      <Textarea id={id} rows={3} maxLength={1000} spellCheck={false} value={value} onChange={(e) => onChange(e.target.value)} className="font-mono text-sm" placeholder={examples.length ? 'office._ref == "office-north"' : 'status == "active"'} data-testid="write-limit-filter" />
+      {examples.length > 0 && <div className="flex flex-wrap items-center gap-1.5 text-xs text-muted-foreground"><span>Start from:</span>
+        {examples.map((e) => <Button key={e.label} type="button" size="sm" variant="outline" className="h-6 px-2 text-xs" onClick={() => onChange(e.filter)}>{e.label}</Button>)}
+      </div>}
       <p className="text-xs text-muted-foreground">A GROQ condition on the document's own fields. It cannot follow references to other documents.{person && <> <code className="font-mono">identity()</code> is the person.</>}</p>
     </div>
   )

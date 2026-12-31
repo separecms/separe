@@ -5,7 +5,7 @@
 //   - a title, then a sentence; at most MAX_WORDS words
 //   - the last line is "For developers and admins:" with at least one technical page
 //   - each of those pages links back with a line "In the Studio: [task](…manual/…)"
-//   - no code, API path, tool name or error code
+//   - no code, API path, tool name or error code (a label of the Studio in bold may say API or MCP: **MCP servers**)
 //   - a sentence that says which roles can do something names real roles
 import { existsSync, readFileSync, readdirSync } from 'node:fs'
 import { join, posix, resolve } from 'node:path'
@@ -37,7 +37,7 @@ export function manualProblems(path, md, read) {
 
   const prose = body.replace(/\]\([^)]*\)/g, ']') // file names in links are not text
   if (/`|^( {4}|\t)\S/m.test(prose)) out.push('has code: write the words of the Studio in bold')
-  const technicalWord = /\b\w+_\w+\b|\/v1\/|\/p\/|\b(?:GET|POST|PUT|PATCH|DELETE) \/|\b(?:MCP|JSON|GROQ|API)\b/.exec(prose)
+  const technicalWord = /\b\w+_\w+\b|\/v1\/|\/p\/|\b(?:GET|POST|PUT|PATCH|DELETE) \/|\b(?:MCP|JSON|GROQ|API)\b/.exec(prose.replace(/\*\*[^*\n]*\b(?:API|MCP)\b[^*\n]*\*\*/g, (label) => label.replace(/\b(?:API|MCP)\b/g, '')))
   if (technicalWord) out.push(`has the technical word "${technicalWord[0]}": it belongs on a technical page`)
 
   // "Only admins and owners can …", "Everybody except viewers can …", "Editors, developers and owners can publish."

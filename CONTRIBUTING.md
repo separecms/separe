@@ -904,7 +904,7 @@ A page is one task and has this shape:
 Rules:
 
 - Short sentences and plain words. Many readers are not technical, and English is not their first language. Say "post", not "document of type post".
-- No code, JSON, API paths, MCP or error codes. The page links to the technical page that has them.
+- No code, JSON, API paths, MCP or error codes. Only a label of the screen in bold may say API or MCP (**MCP servers**). The page links to the technical page that has them.
 - One fact in one place: a limit or a rule is on the technical page. The manual repeats only what a person needs for the task.
 - About 500 words, at most 700. A longer page is two tasks.
 - A screenshot only where the screen is hard to describe: light mode, demo content, a description in `alt` and no caption.

@@ -19,6 +19,9 @@
 // TES-899: an app this person connected before (`existing`): its reach, datasets and choices are preselected, and the left
 // column says Allow replaces that connection. A step-up (it asks for scopes the connection lacks) opens on Custom with
 // what it has and what it needs ticked, the new requests marked "Newly requested". First connections are unchanged.
+// TES-1012: an app that connects to a custom MCP server (`server`) opens that server and nothing else: the screen says which
+// one and what it shows and changes, and asks only whether the app may write. Who is not on the server's list gets no
+// Allow, and is told who can add them.
 import { useEffect, useMemo, useState, type ReactNode } from 'react'
 import { useLocation } from 'react-router'
 import { useSearchParams } from '@/lib/search-params'
@@ -90,7 +93,7 @@ export function OAuthConsent() {
       const r = reachOfExisting(e.reach, info.organizations, info.projects)
       const ds = datasetsOfExisting(e, info.projects)
       const inReach = reachProjects(r, info.projects)
-      setReach(r); setPerms(info.defaults); setCustom(!!info.stepUp); setAskAdmin(e.requireApproval); setLimitDs(ds.limit); setDsByProject(ds.chosen)
+      setReach(r); setPerms(info.defaults); setCustom(!!info.stepUp && !info.server); setAskAdmin(e.requireApproval); setLimitDs(ds.limit); setDsByProject(ds.chosen)
       // What is no longer there (an organization turned access off, a project left) is not replaced by more: Where opens.
       setWhereOpen(!reachValid(r) || (!inReach.length && !!info.projects.length) || (ds.limit && inReach.some((p) => !ds.chosen[p.id]?.length)))
       return
@@ -116,10 +119,10 @@ export function OAuthConsent() {
   const finish = async (kind: 'allow' | 'deny', chosen?: PresetId) => {
     setBusy(kind); setError(null)
     try {
-      const target = single ? { projectId: single.id } : { organizations: reachInput(reach) }
+      const target = info?.server ? { projectId: info.server.projectId } : single ? { projectId: single.id } : { organizations: reachInput(reach) }
       const body = approveBody(target, perms, available, datasetChoice(limitDs, scoped, dsByProject, single?.id), askAdmin)
       const r = kind === 'allow'
-        ? await stepUp.run({ action: 'agent-access', title: `Give ${info?.client.name ?? 'this app'} instance-wide access?`, confirmLabel: 'Allow access',
+        ? await stepUp.run(info?.server ? { action: 'agent-access', title: `Connect ${info.client.name} to “${info.server.title}”?`, confirmLabel: 'Allow access', description: 'It acts as you there, until you disconnect it.' } : { action: 'agent-access', title: `Give ${info?.client.name ?? 'this app'} instance-wide access?`, confirmLabel: 'Allow access',
           description: 'It acts as you, an instance admin, on every project of this server. Every instance admin gets an email notice.' }, (proof) => oauthApi.approve(requestId, { ...body, ...proof }))
         : await oauthApi.deny(requestId)
       if (!r) { setBusy(null); return }
@@ -132,6 +135,10 @@ export function OAuthConsent() {
   if (!requestId) return <Problem title="Missing authorization request" message="Open this page from your MCP client's connect flow." />
   if (q.error) return <Problem title={describeError(q.error).title} message={describeError(q.error).description ?? 'Start connecting again from your MCP client.'} />
   if (!info) return <Loading />
+  if (info.server && !info.server.allowed) return (
+    <Problem title={`You cannot connect to “${info.server.title}”`} message="This MCP server is open to chosen people, or to people with access to its project. Whoever manages it can add you. Then connect again from your app."
+      after={<Button type="button" variant="ghost" size="lg" className="w-full" disabled={leaving} onClick={signOut} data-testid="consent-sign-out"><LogOut />Not {me?.user.email ?? 'you'}? Sign out</Button>} />
+  )
   if (!info.projects.length && !canStart) return (
     <Problem title="No projects yet" message="You are not a member of any project on this server, so there is nothing to connect. Ask an admin to invite you to a project, then connect again."
       // TES-805: often the wrong account: sign in as another one and come back to this request.
@@ -175,16 +182,18 @@ export function OAuthConsent() {
 
           <div className="flex min-w-0 flex-col">
             <div className="flex-1 space-y-7 p-6 sm:p-8">
+              {info.server && <ServerScope server={info.server} />}
               <section aria-labelledby="consent-perms-title" data-testid="consent-permissions">
                 <h2 id="consent-perms-title" className={H2}>What it can do</h2>
                 <p className="mt-0.5 mb-3 text-sm text-muted-foreground" data-testid="consent-perms-lead">
-                  {!info.stepUp ? 'It never gets more than your role allows in a project.'
+                  {info.server ? 'It never gets more than the server gives, nor more than your role allows.'
+                    : !info.stepUp ? 'It never gets more than your role allows in a project.'
                     : info.stepUp.needed.length ? 'What the connection has now stays ticked, and so does what the app needs. New requests are marked. It never gets more than your role allows in a project.'
                     : 'What the connection has now stays ticked. New requests are marked: tick the ones it should have. It never gets more than your role allows in a project.'}
                 </p>
                 <RadioGroup value={mode} onValueChange={choose} aria-labelledby="consent-perms-title" className="gap-0 divide-y overflow-hidden rounded-lg border" data-testid="consent-presets">
-                  {presets.map((p) => <PresetOption key={p.id} preset={p} usable={presetUsable(p, shown)} checked={mode === p.id} />)}
-                  {offersCustom(info.requested) && (
+                  {presets.map((p) => <PresetOption key={p.id} preset={info.server ? { ...p, ...SERVER_PRESET[p.id] } : p} usable={presetUsable(p, shown)} checked={mode === p.id} />)}
+                  {!info.server && offersCustom(info.requested) && (
                     <OptionRow id="consent-preset-custom" value="custom" checked={mode === 'custom'} title="Custom" hint="Choose each permission, such as schema changes or managing the project." />
                   )}
                 </RadioGroup>
@@ -204,7 +213,7 @@ export function OAuthConsent() {
                 )}
               </section>
 
-              <section aria-labelledby="consent-where-title" data-testid="consent-where">
+              {!info.server && <section aria-labelledby="consent-where-title" data-testid="consent-where">
                 <div className="flex items-start gap-3">
                   <div className="min-w-0 flex-1">
                     <h2 id="consent-where-title" className={H2}>Where</h2>
@@ -263,7 +272,7 @@ export function OAuthConsent() {
                     )}
                   </div>
                 )}
-              </section>
+              </section>}
             </div>
 
             {/* The answer: in view at the bottom of the window while the column above scrolls with the page. */}
@@ -285,6 +294,27 @@ export function OAuthConsent() {
   )
 }
 
+/** TES-1012: the presets in the words of a custom MCP server, which has no uploads and shows only its own content. */
+const SERVER_PRESET: Record<ConsentPreset['id'], { title: string; hint: string }> = {
+  read: { title: 'Only read', hint: 'Reads what the server shows. Changes nothing.' },
+  drafts: { title: 'Read and write drafts', hint: 'Also writes drafts where the server allows it. A person publishes them.' },
+  publish: { title: 'Read, write and publish', hint: 'Also publishes and takes down documents where the server allows it.' },
+}
+
+/** TES-1012: the custom MCP server the app connects to: the only thing the connection opens. */
+function ServerScope({ server: s }: { server: NonNullable<ConsentInfo['server']> }) {
+  return (
+    <section aria-labelledby="consent-server-title" data-testid="consent-server">
+      <h2 id="consent-server-title" className={H2}>What it opens</h2>
+      <div className="mt-3 space-y-1.5 rounded-lg border bg-muted/30 px-3.5 py-3 text-sm">
+        <p className="font-medium [overflow-wrap:anywhere]">{s.title}</p>
+        {s.description && <p className="[overflow-wrap:anywhere]">{s.description}</p>}
+        <p className="text-muted-foreground [overflow-wrap:anywhere]" data-testid="consent-server-summary">{s.summary}. The app sees nothing else of the project.</p>
+      </div>
+    </section>
+  )
+}
+
 /** Who asks: the app, the account it acts as, verified or not, and where the answer goes. */
 function ClientPanel({ info, email, onSignOut, leaving }: { info: ConsentInfo; email?: string; onSignOut: () => void; leaving: boolean }) {
   const c = info.client
@@ -297,7 +327,7 @@ function ClientPanel({ info, email, onSignOut, leaving }: { info: ConsentInfo; e
           {c.logoUri ? <img src={c.logoUri} alt="" className="size-full object-cover" /> : letter}
         </div>
         <h1 id="consent-title" className="mt-5 text-2xl leading-tight font-semibold tracking-tight text-balance [overflow-wrap:anywhere]">{c.name} <span className="font-normal text-muted-foreground">{info.stepUp ? 'asks for more access' : info.existing ? 'wants to connect again' : 'wants access'}</span></h1>
-        <p className="mt-2 text-sm text-pretty text-muted-foreground">{info.existing ? 'to your Separe content, for the connection you gave it before' : 'to your Separe content'}. It acts as <span className="font-medium text-foreground [overflow-wrap:anywhere]">{email}</span>.</p>
+        <p className="mt-2 text-sm text-pretty text-muted-foreground">{info.server ? <>to <span className="font-medium text-foreground [overflow-wrap:anywhere]">“{info.server.title}”</span>, an MCP server of your team</> : info.existing ? 'to your Separe content, for the connection you gave it before' : 'to your Separe content'}. It acts as <span className="font-medium text-foreground [overflow-wrap:anywhere]">{email}</span>.</p>
         {/* TES-805: the wrong account signed in: sign out, sign in again, and this request opens again. */}
         <Button type="button" variant="link" size="sm" className="mt-1 h-auto gap-1.5 px-0 py-1 text-muted-foreground hover:text-foreground" disabled={leaving} onClick={onSignOut} data-testid="consent-sign-out">
           <LogOut aria-hidden />Not you? Sign out

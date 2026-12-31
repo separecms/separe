@@ -26,6 +26,8 @@ test('code, API paths, tool names, error codes and long pages are refused', () =
   for (const bad of ['Run `separe`.', '```\nx\n```', '    indented code', 'Open /v1/docs.', 'It calls publish_release.', 'It answers validation_failed.', 'Ask over MCP.']) {
     assert.equal(check(page(bad)).length >= 1, true, bad)
   }
+  assert.deepEqual(check(page('Open **API**, then **MCP servers**.')), [], 'a label of the Studio in bold')
+  assert.match(check(page('Click **publish_release**.'))[0], /technical word/)
   assert.match(check(page('word '.repeat(MAX_WORDS + 1)))[0], /at most 700/)
   assert.match(manualProblems('manual/together.md', page('Text.').replace('\nEverything goes live at once.\n', '\n- a list\n'), () => technical)[0], /starts with the title/)
 })
