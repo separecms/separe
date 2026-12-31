@@ -425,7 +425,7 @@ registerToolProvider(({ app, project, access, credential, toolsets = new Set(['c
             'Destructive tools need confirm: true; run them with dryRun: true first when they support it.',
             ...(approval.length ? ['Tools in requireApproval return status "approval_required": a person decides in the Studio\'s Inbox (All tasks); check with list_tasks.'] : []),
             // TES-875: setup steps an agent cannot take (agent boundaries).
-            ...(setup && setup.items.some((i) => !i.done && i.person) ? ['A setup step with "person" is a person\'s (studio: agents cannot do it; approval: your call waits for a person): tell the user what to do and give them its url, instead of trying.'] : []),
+            ...(setup && setup.items.some((i) => !i.done && i.person?.steps.some((s) => !s.done)) ? ['A setup step with "person" is a person\'s (studio: agents cannot do it; approval: your call waits for a person): tell the user what is not done yet and give them its url, instead of trying.'] : []),
           ],
         }
       },

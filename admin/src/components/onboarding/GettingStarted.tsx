@@ -10,7 +10,8 @@
 // TES-517 (B15): the card itself is ChecklistCard, shared with the server's checklist on the organization dashboard
 // (ServerGettingStarted: site address, email, first project and backups, which the first-run wizard used to ask).
 // TES-905: an open step with a `person` part (TES-875: what the agent boundaries keep for a person) lists those steps
-// under "Your part", each labelled "Only a person" or "Agent asks, you approve", with a link to the step's screen.
+// under "Your part", each labelled "Only a person" or "Agent asks, you approve", with a link to the step's screen, and
+// ticked on its own once it is taken (TES-913).
 import { useState, type ReactNode } from 'react'
 import { Link } from 'react-router'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
@@ -31,7 +32,7 @@ import { SETTINGS } from '@/lib/nav'
 import { locate } from '@/lib/nav-tree'
 
 /** TES-875: a person's part of a step: `studio` no agent can do, `approval` an agent's call waits for a person. */
-export interface PersonPart { steps: { what: string; tier: 'studio' | 'approval' }[]; url: string }
+export interface PersonPart { steps: { what: string; tier: 'studio' | 'approval'; /** TES-913 */ done: boolean }[]; url: string }
 export interface ChecklistItem { id: string; title: string; description: string; done: boolean; detail: string; href: string; docs: string; adminOnly?: boolean; person?: PersonPart }
 export interface OnboardingStatus { items: ChecklistItem[]; done: number; total: number; complete: boolean; dismissed: boolean; dismissedAt: string | null }
 
@@ -39,7 +40,7 @@ export const onboardingKey = (pid: string) => ['onboarding', pid] as const
 
 export function useOnboarding() {
   const p = useProject()
-  return useQuery({ queryKey: onboardingKey(p.pid), queryFn: () => p.papi.get<OnboardingStatus>('/onboarding'), staleTime: 30_000 })
+  return useQuery({ queryKey: onboardingKey(p.pid), queryFn: () => p.papi.get<OnboardingStatus>('/onboarding'), staleTime: 30_000, refetchOnMount: 'always' }) // back from a step's screen: tick it now
 }
 
 function useDismiss() {
@@ -104,9 +105,9 @@ function PersonSteps({ item }: { item: ChecklistItem }) {
       </p>
       <ul className="mt-1 space-y-1" aria-label={`Your part of “${item.title}”`}>
         {item.person.steps.map((s) => (
-          <li key={s.what} className="flex items-start gap-2 text-xs text-muted-foreground" data-tier={s.tier}>
-            <Circle className="mt-0.5 size-3 shrink-0" aria-hidden />
-            <span className="min-w-0"><span className="sr-only">To do: </span>{s.what}<Badge variant={s.tier === 'approval' ? 'secondary' : 'outline'} className="ml-2 align-middle">{TIER[s.tier]}</Badge></span>
+          <li key={s.what} className="flex items-start gap-2 text-xs text-muted-foreground" data-tier={s.tier} data-done={s.done || undefined}>
+            {s.done ? <Check strokeWidth={3} className="mt-0.5 size-3 shrink-0 text-emerald-600 dark:text-emerald-400" aria-hidden /> : <Circle className="mt-0.5 size-3 shrink-0" aria-hidden />}
+            <span className="min-w-0"><span className="sr-only">{s.done ? 'Done: ' : 'To do: '}</span>{s.what}<Badge variant={s.tier === 'approval' ? 'secondary' : 'outline'} className="ml-2 align-middle">{TIER[s.tier]}</Badge></span>
           </li>
         ))}
       </ul>
