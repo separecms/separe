@@ -264,16 +264,17 @@ export const sameAsProposed = (edited: unknown, after: unknown) => (typeof edite
  * TES-771: edit before approve. `values`: the edited value per key (text as a string; TES-843: references and images as
  * their value), absent: as proposed; `open`: the list shows the editors of the editable fields; `set(key, undefined)`
  * takes the proposed value back. `picked`: titles and thumbnails of what the person picked (the server's `refs` name
- * only what the proposal refers to).
+ * only what the proposal refers to). `private`: the document is private, so the image picker says which files stay
+ * public and uploads private ones (AssetPickerDialog, as in the editor).
  */
-export interface FieldEditing { open: boolean; values: Readonly<Record<string, unknown>>; set: (key: string, value: unknown, picked?: DiffRefs) => void; picked?: DiffRefs; disabled?: boolean }
+export interface FieldEditing { open: boolean; values: Readonly<Record<string, unknown>>; set: (key: string, value: unknown, picked?: DiffRefs) => void; picked?: DiffRefs; disabled?: boolean; private?: boolean }
 
 /**
  * TES-843: references or images being edited: each chip can be removed; one value is replaced with Change, a list gets
  * Add. Documents come from the document picker (of `types`), images from the media library. Items keep their keys.
  */
-function RefsEditor({ value, kind, many, types, refs, label, disabled, onChange }: {
-  value: unknown; kind: 'ref' | 'image'; many: boolean; types: string[]; refs?: DiffRefs; label: string; disabled?: boolean
+function RefsEditor({ value, kind, many, types, refs, label, disabled, private: isPrivate, onChange }: {
+  value: unknown; kind: 'ref' | 'image'; many: boolean; types: string[]; refs?: DiffRefs; label: string; disabled?: boolean; private?: boolean
   onChange: (value: unknown, picked?: DiffRefs) => void
 }) {
   const [library, setLibrary] = useState(false)
@@ -307,7 +308,7 @@ function RefsEditor({ value, kind, many, types, refs, label, disabled, onChange 
           : <DocumentPicker types={types.length ? types : undefined} value="" label={`${many || !list.length ? 'Add to' : 'Change'} ${label}`} emptyLabel={many || !list.length ? 'Add a document…' : 'Change to…'} className="h-7 w-auto max-w-64 text-xs"
               onChange={(id, doc) => { if (id && doc) add(id, { title: doc.title, type: doc.type }) }} />}
       </div>
-      {kind === 'image' && <AssetPickerDialog open={library} onOpenChange={setLibrary} kind="image"
+      {kind === 'image' && <AssetPickerDialog private={isPrivate} open={library} onOpenChange={setLibrary} kind="image"
         onSelect={(a) => { add(a._id, { title: a.title || a.originalFilename || a._id, type: a._type, ...(a.url ? { url: a.url } : {}) }); setLibrary(false) }} />}
     </div>
   )
@@ -394,7 +395,7 @@ export function FieldChangeList({ changes, selection, notApplied, edited, editin
                 data-testid="proposal-edit-reset"><RotateCcw className="size-3" aria-hidden />As proposed</Button>}
             </div>
             {editOpen && refKind
-              ? <RefsEditor value={editing!.values[c.key] !== undefined ? editing!.values[c.key] : c.after} kind={refKind.kind} many={refKind.many} label={c.label} refs={allRefs} disabled={editing!.disabled}
+              ? <RefsEditor value={editing!.values[c.key] !== undefined ? editing!.values[c.key] : c.after} kind={refKind.kind} many={refKind.many} label={c.label} refs={allRefs} disabled={editing!.disabled} private={editing!.private}
                   types={c.refTypes ?? [...new Set([...(asRefs(c.before) ?? []), ...(asRefs(c.after) ?? [])].map((r) => refs?.[r.id]?.type).filter((t): t is string => !!t))]}
                   onChange={(v, picked) => editing!.set(c.key, v, picked)} />
               : editOpen

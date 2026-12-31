@@ -179,6 +179,35 @@ test('writes wait for a person when the server says so, and run later with the l
   assert.equal((app.store.load(app.admin.dataset(pid, 'production')!).get('a') as { title?: string }).title, 'Three', 'the server no longer shows the document')
 })
 
+test('a token whose maker left works again when the server is taken over, by its owner too; one of somebody who stayed stays theirs', async () => {
+  const s = ok(await make({ types: { post: {} } })).server
+  const gone = await h.member('gone@mcp.test', 'admin'), stays = await h.member('stays@mcp.test', 'admin')
+  const t = ok(await newToken(s.id, {}, gone, MPW)).secret as string; ok(await newToken(s.id, { label: 'Theirs' }, stays, MPW))
+  ok(await call('DELETE', `/v1/projects/${pid}/members/${gone.user.id}`, { body: { currentPassword: PW } }))
+  assert.equal(await works(s, t), false)
+  const next = ok(await call('PATCH', `${S}/${s.id}`, { body: { takeOver: true } })).server
+  assert.ok(await works(s, t))
+  assert.equal(next.tokens.find((x: { label: string }) => x.label === 'Theirs').createdBy.id, stays.user.id)
+})
+
+test('answers name what helps at a server; a call that cannot run waits for nobody', async () => {
+  const s = ok(await make({ perMinute: 1, types: { post: {} } })).server
+  assert.match((await rpc(path(s), undefined, 'tools/list')).json.error.data.hint, /token of this very server/)
+  const t = ok(await newToken(s.id)).secret as string
+  await rpc(path(s), t, 'tools/list')
+  const limited = await rpc(path(s), t, 'tools/list')
+  assert.equal(limited.status, 429); assert.match(limited.text, /MCP servers/)
+  const wrong = await make({ types: { post: { filter: 'owner == identity()' } } })
+  assert.ok(!/write filter|identity\(\) *$/.test(wrong.json.error.message + wrong.json.error.hint), wrong.text)
+  // A project token is nobody, so its call is refused now and not after a person approved it.
+  const admin = await h.token(['admin'])
+  const body = { title: 'x', definition: { types: { post: {} } } }
+  no(await call('POST', S, { token: admin, body }), 403, 'person_required')
+  const tool = await call('POST', '/mcp?toolsets=all', { token: admin, body: { jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name: 'upsert_mcp_server', arguments: body } } })
+  assert.equal(tool.json.result.structuredContent.error.code, 'person_required', tool.text)
+  assert.equal((app.admin.db.prepare("SELECT category FROM audit_log WHERE action = 'mcp_server.created' LIMIT 1").get() as { category: string }).category, 'access')
+})
+
 test('two people editing: the second save is refused; calls are counted; agents propose, people decide', async () => {
   const s = ok(await make({ types: { post: {} } })).server
   ok(await call('PATCH', `${S}/${s.id}`, { body: { title: 'First', revision: s.revision } }))

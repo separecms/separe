@@ -26,9 +26,9 @@ export function deriveKey(purpose: 'credentials' | 'snapshots' | 'snapshot-comme
   return Buffer.from(hkdfSync('sha256', material, salt, `separe:${purpose}:v1`, 32))
 }
 
-export const missingKey = () => new SepareError(400, 'secret_key_missing',
+export const missingKey = (o: { envRefs?: boolean } = {}) => new SepareError(400, 'secret_key_missing',
   'Refusing to store a credential: SEPARE_SECRET_KEY is not set on the server', {
-    hint: 'Set SEPARE_SECRET_KEY (e.g. `openssl rand -base64 32`) and restart, or reference an environment variable instead: "env:AWS_SECRET_ACCESS_KEY"',
+    hint: `Set SEPARE_SECRET_KEY (e.g. \`openssl rand -base64 32\`) and restart${o.envRefs === false ? '' : ', or reference an environment variable instead: "env:AWS_SECRET_ACCESS_KEY"'}`,
   })
 
 /** Environment variables that are never resolved for targets (Separe's own credentials). */
@@ -126,12 +126,12 @@ export function secretHint(v: string): string | null {
   return v.length >= 16 ? `…${v.slice(-4)}` : null
 }
 
-/** Seal new credential values (null removes one). Needs SEPARE_SECRET_KEY. */
-export function sealSecrets(stored: StoredSecrets, changes: Record<string, string | null>, now = new Date().toISOString()): StoredSecrets {
+/** Seal new credential values (null removes one). Needs SEPARE_SECRET_KEY; `envRefs`: the hint without it offers an env: reference. */
+export function sealSecrets(stored: StoredSecrets, changes: Record<string, string | null>, now = new Date().toISOString(), o: { envRefs?: boolean } = {}): StoredSecrets {
   const out = { ...stored }
   for (const [k, v] of Object.entries(changes)) {
     if (v === null) { delete out[k]; continue }
-    if (!secretKeyMaterial()) throw missingKey()
+    if (!secretKeyMaterial()) throw missingKey({ envRefs: !!o.envRefs })
     out[k] = { value: encryptSecret(v), hint: secretHint(v), updatedAt: now }
   }
   return out

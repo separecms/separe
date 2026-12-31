@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-24
+updated: 2026-12-31
 ---
 
 # Known limits
@@ -18,6 +18,7 @@ What one Separe server can hold, what its design does not do, and the limits it 
 - [Live connections](#live-connections)
 - [Analytics](#analytics)
 - [Single sign-on](#single-sign-on)
+- [Custom MCP servers](#custom-mcp-servers)
 
 ## Capacity
 
@@ -140,3 +141,17 @@ A limit with a variable next to it can be changed ([Configuration](../reference/
 - **Sign in at the provider again after:** 30 days, set per organization from 1 to 90
 - **Somebody blocked at the provider** keeps an open session until then at the longest. Remove them in Separe to end it at once.
 - **Google Workspace, Microsoft Entra ID and Okta** are built from their documentation and tested against a stand-in provider, not with a live tenant.
+
+## Custom MCP servers
+
+[Custom MCP servers](../guides/mcp-servers.md) show a part of one project to an AI.
+
+- **Custom MCP servers of a project:** 20
+- **Tokens of one custom MCP server:** 50
+- **Life of a token of a custom MCP server:** 90 days, set from 1 to 365
+- **Requests of one token or connection to a custom MCP server:** 60 a minute, set from 1 to 600
+- **Document types of one custom MCP server:** 100
+- **Condition on a type of a custom MCP server:** 1,000 characters
+- **People named on one custom MCP server:** 100
+
+One server shows one dataset of one project. A reference to a hidden document keeps its id, and public files stay public on their address ([Security](../guides/mcp-servers.md#security)).

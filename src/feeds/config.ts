@@ -16,6 +16,7 @@ import { isObj, type Obj } from '../lib/json.ts'
 import { stampKey } from '../cache/computed.ts'
 import { servedFromOf, type ServedFrom } from '../i18n/sitemap.ts'
 import { featuredImageField } from '../schema/featured.ts'
+import { documentTitle, titleField } from '../schema/title.ts'
 import { publishDates } from '../schema/dates.ts'
 import { isPrivateType } from '../content/visibility.ts'
 import { authorIds, authorsOf, authorshipField } from '../schema/byline.ts' // TES-569
@@ -208,10 +209,10 @@ const refTargets = (f: FieldDef): string[] => {
 const isStringList = (f: FieldDef) => f.type === 'array' && (f.of ?? []).length > 0 && (f.of ?? []).every((m) => m.type === 'string')
 
 /** The fields of an item: `options.feed.fields`, else what the type's fields suggest. */
-export function resolveFields(t: TypeDef, schema: SchemaIndex, opt?: FeedFields, titleField?: string): ResolvedFields {
+export function resolveFields(t: TypeDef, schema: SchemaIndex, opt?: FeedFields): ResolvedFields {
   const fields = (t.fields ?? []).filter(Boolean)
   const first = (names: string[], kinds?: string[]) => names.find((n) => has(t, n, kinds))
-  const title = opt?.title ?? titleField ?? first(['title', 'name', 'heading'], ['string', 'text'])
+  const title = opt?.title ?? titleField(t)
   const summary = opt?.summary ?? first(['excerpt', 'summary', 'description', 'lead', 'intro', 'standfirst', 'subtitle'], ['string', 'text'])
   const blocks = fields.filter(isBlocks)
   const content = opt?.content ?? (blocks.find((f) => ['body', 'content', 'text'].includes(f.name)) ?? blocks[0])?.name
@@ -236,6 +237,10 @@ export function itemAuthorIds(doc: Obj | null | undefined, t: Pick<TypeDef, 'fie
   return name && t ? authorIds(authorsOf(doc, { fields: t.fields, options: { byline: name } })) : []
 }
 
+/** TES-1004: how a feed names a term, an author or a linked document: its title in the feed's language, else in the default one; '' when it has none. */
+export const feedDocTitle = (schema: SchemaIndex, d: Obj | undefined, lang: string, defaultLang: string): string =>
+  documentTitle(d && schema.get(String(d._type)), d, [lang, defaultLang])
+
 /** The types an author or category field points at (term and author feeds are of these types). */
 export function targetTypes(t: TypeDef, names: string[]): string[] {
   return [...new Set((t.fields ?? []).filter((f) => f && names.includes(f.name)).flatMap(refTargets))]
@@ -248,9 +253,9 @@ export function feedCandidates(schema: SchemaIndex): TypeDef[] {
 
 /**
  * The feeds of one site: the project's settings with the site's overrides over the schema's options.feed. `routed`
- * are the types with a permalink (only they have item links). `titleFields` the title field the route engine uses.
+ * are the types with a permalink (only they have item links).
  */
-export function siteFeedConfig(settings: Partial<ProjectSettings>, schema: SchemaIndex, site: string, routed: Set<string>, titleFields: Map<string, string | undefined> = new Map()): SiteFeedConfig {
+export function siteFeedConfig(settings: Partial<ProjectSettings>, schema: SchemaIndex, site: string, routed: Set<string>): SiteFeedConfig {
   const f = feedSettingsOf(settings)
   const s = (f.sites ?? []).find((x) => x.site === site)
   const limit = clampLimit(f.limit)
@@ -273,7 +278,7 @@ export function siteFeedConfig(settings: Partial<ProjectSettings>, schema: Schem
       fullContent: own?.fullContent ?? project?.fullContent ?? opt?.fullContent ?? fullContent,
       ...pick('title', own?.title ?? project?.title ?? opt?.title), ...pick('description', own?.description ?? project?.description ?? opt?.description),
       schema: schemaOpt === undefined ? null : schemaOpt,
-      fields: resolveFields(t, schema, opt?.fields, titleFields.get(t.name)),
+      fields: resolveFields(t, schema, opt?.fields),
     }
   })
   return {

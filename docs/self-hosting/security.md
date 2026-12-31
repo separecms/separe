@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-24
+updated: 2026-12-31
 ---
 
 # Security
@@ -245,6 +245,7 @@ Every sign-in, refusal, connection and change is in the activity log with its re
 - another account's address, password, reset link and two-factor reset (your own address and reset link are only in Account);
 - a new instance admin (an account, an invitation or a new link of one, a promotion), re-enabling a disabled instance admin, and a new instance token. Every instance admin gets a notice of a new instance admin;
 - a lasting credential that can administer, or more for one: a personal agent token or an OAuth app with admin (or the instance scope), an organization token with the administrator role, a project API token with admin. Agents never create these, and the administrators of what it reaches get a notice ([HTTP API: Credentials that can administer](../reference/http-api/ai.md#credentials-that-can-administer)). Personal tokens and OAuth apps without admin need no step-up; their person gets a notice ([Account recovery](#account-recovery));
+- a token of a [custom MCP server](../guides/mcp-servers.md#tokens) that can write (`access: "server"`);
 - a role that administers: owner or admin in a project, or administrator of an organization (also by invitation, a new link of one, in bulk, or as a new organization's administrator). Its holder can create lasting credentials, so it is confirmed like one. Agents never give these roles, dry runs ask nothing, and the people in charge get a notice;
 - the server's email transport, with the password or a code only (never a link: the change could redirect it), after which every instance admin gets a notice through the old transport;
 - the site address and the base domain, and turning password sign-in off;
@@ -500,6 +501,7 @@ HTTP: `GET` and `PATCH /v1/instance/search-engines` ([reference](../reference/ht
 - **Default agent tokens have the `contributor` role** (`content:read`, `content:write`, `assets:write`). Agents can draft, but not publish or change the schema.
 - **An agent policy can make tools wait for a person** (`requireApproval`). Approving or rejecting an agent's tool call needs a person signed in to the Studio. Agents and tokens get `403 human_required`. The approver needs the tool's permission too.
 - **Tokens can be limited** to datasets, to document types (`types: { read, write }`) and by rate (`rateLimit`). Exceeding the rate returns `429` with `Retry-After`.
+- **A custom MCP server shows a part of the project** and nothing else, with tokens that open only it. Use one for a chat on a website and for an AI outside your team ([Custom MCP servers: security](../guides/mcp-servers.md#security)).
 - **Agent writes are visible.** They are tagged in history, wait in the Studio's **All tasks** as drafts, and appear in the activity feed.
 - **AI actions write drafts only.** Their output is validated against the schema before it is stored.
 - **The MCP endpoint is stateless** and does not set cookies. Browser-originated calls must come from a CORS origin with **Allow credentials**.

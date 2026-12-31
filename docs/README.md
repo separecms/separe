@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-24
+updated: 2026-12-31
 ---
 
 # Separe documentation
@@ -231,6 +231,7 @@ For the people who write, check and publish. Short pages, one task each, no code
 
 | Page | What it covers |
 |---|---|
+| [Custom MCP servers](guides/mcp-servers.md) | Give an AI a part of your content and nothing else: a named doorway with an address, chosen documents, a few tools and its own tokens. For a chat on a website, support knowledge, a partner's or a writer's AI. |
 | [Agent policies, AI actions and Tasks](guides/ai-agents.md) | Managing projects with agents, approvals, the ✨ AI actions, the task queue, rate limits and security. |
 | [Approvals](guides/approvals.md) | What waits for a person and who may approve it: the approval rules of a project, an organization and the server, agents' calls, held calls of agent runs, automation approval steps. |
 | [Custom AI agents and background runs](guides/custom-agents.md) | Agents with their own instructions, tools, role, autonomy and budget that work in the background: runs, approvals, limits, kill switches, revert, the `ai.agent` step. |
@@ -378,7 +379,7 @@ For the people who write, check and publish. Short pages, one task each, no code
 |---|---|
 | [HTTP API](reference/http-api.md) | Every route with auth, permission, request and response, and every error code: where routes live, conventions, authentication, errors, rate limits and paging, with one page per area. |
 | [Accounts and users](reference/http-api/accounts.md) | Sign-in, sessions, two-factor authentication, your account, the users of the server and seeing the Studio as another user. |
-| [Projects, members and tokens](reference/http-api/projects.md) | Projects and their settings, members and invitations, API tokens, instance tokens, CORS origins and user profiles. |
+| [Projects, members and tokens](reference/http-api/projects.md) | Projects and their settings, members and invitations, API tokens, custom MCP servers, instance tokens, CORS origins and user profiles. |
 | [Organizations and dashboards](reference/http-api/organizations.md) | Organizations with their members, projects, tokens, usage and transfers, and the dashboards. |
 | [Datasets and data operations](reference/http-api/datasets.md) | Datasets, saved views, copying, promoting and freezing, and project snapshots, imports, exports and field renames. |
 | [Schema and structure](reference/http-api/schema-and-structure.md) | The schema, field types, embeds and geocoding, the Structure, plugins and taxonomies. |
@@ -397,7 +398,7 @@ For the people who write, check and publish. Short pages, one task each, no code
 | [Error codes](reference/http-api/error-codes.md) | Every error code, by area. |
 | [Error codes: general, content and delivery](reference/http-api/error-codes/general.md) | Settings, datasets, tokens, documents, publishing, queries and the schema. |
 | [Error codes: accounts, organizations and sessions](reference/http-api/error-codes/accounts.md) | Accounts, two-factor authentication, organizations and sessions. |
-| [Error codes: agents, AI and MCP](reference/http-api/error-codes/ai-and-mcp.md) | Agents, AI actions, MCP and OAuth. |
+| [Error codes: agents, AI and MCP](reference/http-api/error-codes/ai-and-mcp.md) | Agents, AI actions, MCP, custom MCP servers and OAuth. |
 | [Error codes: taxonomies, calendar, feeds, GraphQL, templates, preview links](reference/http-api/error-codes/content-features.md) | Taxonomies, the calendar, corrections, feeds, templates and preview links. |
 | [Error codes: comments, discussions and notes](reference/http-api/error-codes/collaboration.md) | Comments, discussions and notes. |
 | [Error codes: media, files and forms](reference/http-api/error-codes/media-and-forms.md) | Forms, transcripts, media and attachments. |
@@ -420,6 +421,7 @@ For the people who write, check and publish. Short pages, one task each, no code
 | [AI tools](reference/mcp-tools/ai.md) | AI settings and usage, instructions, agents and runs, memory, feedback and evals, saved AI actions and the assistant's tools. |
 | [Automations, analytics and email](reference/mcp-tools/automations-and-analytics.md) | Automations, request analytics, the activity log and email. |
 | [Organizations and the instance](reference/mcp-tools/instance.md) | Organizations, dashboards, the firewall, server backups and the instance tools. |
+| [Custom MCP servers](reference/mcp-tools/mcp-servers.md) | `list_mcp_servers`, `upsert_mcp_server`, and the tools a custom MCP server offers. |
 | [Plugin tools](reference/mcp-tools/plugins.md) | The tools that plugins add, transcripts, and adding a tool to the server. |
 | [Credentials, projects and policies](reference/mcp-tools/policies.md) | Which credential reaches which projects, agent policies, approvals, dry runs, audit, and the coverage matrix. |
 

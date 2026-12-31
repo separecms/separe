@@ -12,13 +12,14 @@ import { can } from '../../auth/permissions.ts'
 import { parsePath, getPath } from '../../content/paths.ts'
 import { pathTitle } from '../../schema/builtins.ts'
 import { documentTitle } from '../../schema/title.ts'
+import { baseOf } from '../../lib/names.ts'
 import { SepareError } from '../../lib/errors.ts'
 import { isObj, type Obj } from '../../lib/json.ts'
 import { registerToolProvider, ANN, type Tool, type ToolContext, type ToolRunEnv } from '../../mcp/registry.ts'
 import { knowledgeSources, pageTree, readPage, searchDocsSections, searchKnowledge, studioPath, DOCS_HITS, KNOWLEDGE_HITS, MAX_KNOWLEDGE_HITS, NOT_FOUND_NOTE, PAGE_TREE_MAX_PAGE_SIZE } from '../knowledge.ts'
 import { search, readSearchInput, SORTS, MAX_QUERY_CHARS, MAX_EXPRESSION_CHARS } from '../../search/service.ts' // TES-675
 import { ToolOutput } from '../runtime/output.ts'
-import { cleanDoc, displayValue, schemaSummary } from './prompt.ts'
+import { cleanDoc, displayValue, schemaSummary, withReferences } from './prompt.ts'
 import { DOCS_DATASET, type Citation, type ProposalView } from './store.ts'
 import { buildSchemaProposal, MAX_SCHEMA_OPS, SCHEMA_OPS, withoutImpact, type SchemaCard, type SchemaOp } from '../schema-change.ts'
 import { BUILD_FIELD_KINDS, BUILD_KINDS } from '../schema-build.ts'
@@ -366,9 +367,10 @@ async function propose(tc: ToolContext, ctx: Ctx, env: ToolRunEnv, name: string,
   if (!can(ctx.access, 'content:write', ctx.ds.name, type.name)) throw new SepareError(403, 'type_not_allowed', `This person may not write "${type.name}" documents`)
   const dry = app.content.actions(ctx, [action], { dryRun: true, strict: false, agent: env.tag })
   const v = dry.validation[0] ?? { valid: true, errors: [], warnings: [] }
+  const written = dry.documents?.find((d) => baseOf(d._id) === docId) as Obj | undefined
   const label = (path: string) => pathTitle(schema, type!.fields, path)
   const changes = [
-    ...Object.entries(set).map(([path, after]) => ({ path, label: label(path), before: displayValue(current ? safeGet(current, path) : undefined) ?? null, after: displayValue(after) })),
+    ...Object.entries(set).map(([path, after]) => ({ path, label: label(path), before: displayValue(current ? safeGet(current, path) : undefined) ?? null, after: displayValue(written ? withReferences(after, safeGet(written, path)) : after) })),
     ...unset.map((path) => ({ path, label: label(path), before: displayValue(current ? safeGet(current, path) : undefined) ?? null, after: null })),
   ]
   const title = current ? documentTitle(type, current as never, locale) : typeof set.title === 'string' ? set.title : isObj(set.title) && typeof set.title[locale] === 'string' ? String(set.title[locale]) : ''

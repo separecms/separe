@@ -29,7 +29,8 @@ import { typeIcon } from '@/lib/icons'
 import { cn } from '@/lib/utils'
 import { useForm, issuesUnder, type WidgetProps } from '@/fields/context'
 import { IssueList } from '@/fields/Field'
-import { LEVEL_LIMIT, usePageMedia, filterQuery, indexPages, invalidatePageTree, newPageAttributes, titleFieldOf, treeSite, usePageNodes, type PageNode } from './api'
+import { LEVEL_LIMIT, usePageMedia, filterQuery, indexPages, invalidatePageTree, newPageAttributes, treeSite, usePageNodes, type PageNode } from './api'
+import { textTitleFieldOf } from '@/lib/preview'
 import { toastError } from '@/lib/toast'
 import { ErrorState } from '@/components/app/StateScreen' // TES-808
 
@@ -146,7 +147,7 @@ export function PagesInput({ field, value, onChange, id, readOnly, path }: Widge
   }
 
   // Create a page in place: a draft in this document's language (and site), placed last among its new siblings.
-  const titleField = typeDef ? titleFieldOf(typeDef) : null
+  const titleField = typeDef ? textTitleFieldOf(typeDef) : null
   const canCreate = !readOnly && !!typeDef && !!titleField && !!project?.can('content:write') && project.canCreateType(type)
   const maxDepth = typeDef?.tree?.maxDepth ?? null
   // The highlighted item (cmdk reports it only when controlled) and the last highlighted page while browsing.

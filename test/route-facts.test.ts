@@ -35,7 +35,7 @@ const tiers = (f: (body: unknown) => Boundary | null) => [...new Set(PROBES.map(
 const PARAMS: Record<string, string> = { pid, projectId: pid, oid, ver: 'v1', dataset: 'production' }
 const concrete = (path: string) => path.replace(/:([a-zA-Z]+)(\{[^}]*\})?\??/g, (_, k: string) => PARAMS[k] ?? 'x').replace(/\*$/, 'x')
 /** Paths of optional areas: with the modules off, the owner asks (their own check may come after the permission). */
-const AREA = /\/(ai|agents?|digests?|digest-sources|notification-[a-z]+|chat[a-z-]*|analytics|firewall|security|translation|profiles|comments|notes|discussions|feeds|forms|automation[a-z-]*)(\/|$)/
+const AREA = /\/(ai|agents?|digests?|digest-sources|notification-[a-z]+|chat[a-z-]*|analytics|firewall|security|translation|profiles|comments|notes|discussions|feeds|forms|automation[a-z-]*|mcp-servers)(\/|$)/
 
 const table = [...new Map(http.routes.filter((r) => r.method !== 'ALL').map((r) => [`${r.method} ${r.path}`, r])).values()]
   .sort((a, b) => (a.path === b.path ? a.method.localeCompare(b.method) : a.path < b.path ? -1 : 1))

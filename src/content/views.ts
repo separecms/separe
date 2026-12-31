@@ -16,7 +16,7 @@ import { SepareError, documentNotFound, forbidden, unauthorized } from '../lib/e
 import { eachRef, stableStringify, type Obj } from '../lib/json.ts'
 import { privateFolders } from '../media/visibility.ts' // TES-982
 import { PRIVATE_MEDIA, scopeReads, limitsTypes, limitsReads, isSystemType, namedTypes, typesKey, isWriteOnly, type Access } from '../auth/permissions.ts'
-import { publicView, canReadPrivate, canReadTypeIn, scopeReadsIn, hidesForms, readsSubmissions, privacyOf, isPrivateDoc, isPrivateAsset, isPrivateLibraryFile, hasDocumentVisibility, ownVisibility, visibilityOf, withoutTemplates, type Privacy } from './visibility.ts' // WS-I; TES-455; TES-477
+import { publicView, publicValuesView, canReadPrivate, canReadTypeIn, scopeReadsIn, hidesForms, readsSubmissions, privacyOf, isPrivateDoc, isPrivateAsset, isPrivateLibraryFile, hasDocumentVisibility, ownVisibility, visibilityOf, withoutTemplates, type Privacy } from './visibility.ts' // WS-I; TES-455; TES-477
 import { isTemplate } from './templates.ts' // TES-482 (N1)
 import { privateFieldFreeView, readsPrivateFields, redactFor } from './private-fields.ts' // TES-858
 import { NOTE_TYPE, NOTE_TYPES, isNoteDoc, isNoteType } from '../notes/model.ts' // TES-586
@@ -410,17 +410,17 @@ export class ContentViews {
   }
 
   /** TES-1012: the documents a read limit leaves out, by dataset and limit, for one content generation and schema. */
-  #limited = new Map<string, { gen: number; schema: SchemaIndex; ids: ReadonlySet<string> }>()
+  #limited = new Map<string, Limited>()
   /**
    * TES-1012: the base ids outside the caller's read limit, for readers that filter by a list. A document is judged as a
    * whole: published content by its published version, else every stored version has to be inside. Files are not in it.
    */
-  #outsideLimit(ctx: Pick<Ctx, 'access' | 'project' | 'ds'>): ReadonlySet<string> {
+  #outsideLimit(ctx: Pick<Ctx, 'access' | 'project' | 'ds'>): Limited {
     const l = ctx.access.readLimit!
     const raw = this.store.load(ctx.ds), gen = this.store.generation(ctx.ds), schema = this.schemas.get(ctx.project.id)
     const key = `${ctx.ds.id}|${l.key}`
     const hit = this.#limited.get(key)
-    if (hit && hit.gen === gen && hit.schema === schema) return hit.ids
+    if (hit && hit.gen === gen && hit.schema === schema) return hit
     const priv = privacyOf(schema)
     const outside = (id: string): boolean => {
       const versions = l.published ? [raw.get(id)] : [raw.get(id), raw.get(draftOf(id))].filter((d) => !!d)
@@ -428,14 +428,29 @@ export class ContentViews {
     }
     // After a write only the documents it changed are asked again.
     const changes = hit && hit.schema === schema ? this.store.changesSince(ctx.ds, hit.gen) : undefined
-    const ids = new Set<string>(changes ? hit!.ids : undefined)
-    const check = (id: string) => { if ((raw.has(id) || raw.has(draftOf(id))) && outside(id)) ids.add(id); else ids.delete(id) }
+    const ids = new Set<string>(changes ? hit!.ids : undefined), named = new Set<string>(changes ? hit!.named : undefined)
+    const check = (id: string) => {
+      const d = raw.get(id) ?? raw.get(draftOf(id))
+      const out = !!d && outside(id)
+      if (out) ids.add(id); else ids.delete(id)
+      if (out && [raw.get(id), raw.get(draftOf(id))].some((x) => x && l.types.has(x._type))) named.add(id); else named.delete(id)
+    }
     if (changes) for (const m of changes) for (const id of m.keys()) check(baseOf(id))
     else for (const id of raw.keys()) check(baseOf(id))
     this.#limited.delete(key)
-    this.#limited.set(key, { gen, schema, ids })
+    const entry: Limited = { gen, schema, ids, named }
+    this.#limited.set(key, entry)
     while (this.#limited.size > LIMITED_ENTRIES) this.#limited.delete(this.#limited.keys().next().value as string)
-    return ids
+    return entry
+  }
+  /**
+   * TES-1012: of hiddenIn under a read limit, the documents of the types the limit names, in order: a reader that names
+   * the types it wants (search) has to leave out only these, which are none for a server without conditions.
+   */
+  hiddenOfNamedTypes(ctx: Pick<Ctx, 'access' | 'project' | 'ds'>): readonly string[] {
+    const e = this.#outsideLimit(ctx), restricted = this.#restrictedIn(ctx)
+    const own = e.sorted ??= [...e.named].sort()
+    return restricted.size ? [...new Set([...own, ...restricted])].sort() : own
   }
 
   /**
@@ -467,7 +482,7 @@ export class ContentViews {
   hiddenIn(ctx: Pick<Ctx, 'access' | 'project' | 'ds'>): ReadonlySet<string> {
     const restricted = this.#restrictedIn(ctx)
     if (!ctx.access.readLimit) return restricted
-    const outside = this.#outsideLimit(ctx) // TES-1012
+    const outside = this.#outsideLimit(ctx).ids // TES-1012
     return restricted.size ? new Set([...outside, ...restricted]) : outside
   }
   /** hiddenIn without the read limit, which the views apply to each version by itself (#typeView). */
@@ -593,6 +608,8 @@ export class ContentViews {
     // TES-858: readers of private content without content:private-fields read every document without its private
     // fields (the public view already leaves them out). One view per view it maps, so readers share it and its indexes.
     if (!canReadPrivate(ctx.access, ctx.ds.name) || readsPrivateFields(ctx.access, ctx.ds.name)) return v
+    // TES-1012: published content through a custom MCP server has the values a website's visitor gets.
+    if (ctx.access.readLimit?.published) return publicValuesView(v, this.schemas.get(ctx.project.id))
     return privateFieldFreeView(v, this.schemas.get(ctx.project.id))
   }
   /** The documents a principal may read (viewFor before private fields). */
@@ -1203,6 +1220,8 @@ const memos = new WeakMap<DatasetView, Map<string, Memo>>()
 const MEMO_CHANGES = 2_000
 /** Entries per view (least recently used first out). */
 const MEMO_ENTRIES = 64
+/** TES-1012: what a read limit leaves out: every document, and the ones of the types it names. */
+interface Limited { gen: number; schema: SchemaIndex; ids: ReadonlySet<string>; named: ReadonlySet<string>; sorted?: readonly string[] }
 /** TES-1012: read limits whose left-out ids are kept (one per dataset and limit). */
 const LIMITED_ENTRIES = 200
 onViewCarry((from, to, delta) => {

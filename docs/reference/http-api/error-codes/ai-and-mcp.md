@@ -1,10 +1,10 @@
 ---
-updated: 2026-12-24
+updated: 2026-12-31
 ---
 
 # Error codes: agents, AI and MCP
 
-The error codes of agents, AI actions, MCP and OAuth for MCP clients.
+The error codes of agents, AI actions, MCP, custom MCP servers and OAuth for MCP clients.
 
 Every code, with the page it is on, is listed on [Error codes](../error-codes.md). Credentials, errors, paging and the other conventions of every route are on the [HTTP API reference](../../http-api.md) page.
 
@@ -226,6 +226,30 @@ AI actions (`POST /p/:projectId/v1/agent/action/:dataset`, the `run_agent_action
 - **`persona_disabled`**: Pick another persona, or switch it on: Settings › AI › Personas.
 - **`invalid_persona`**: Fix the field the message names; the hint shows the shape.
 - **`human_required`**: Tell the user to decide it under **All tasks**.
+
+## Custom MCP servers
+
+The [custom MCP servers](../../../guides/mcp-servers.md) of a project: the routes under `/v1/projects/:projectId/mcp-servers`, and the servers at `/mcp/:address`.
+
+| Status | Code | When it happens · what to do |
+|---|---|---|
+| 422 | `invalid_mcp_server` | A title, text or definition does not fit. `details.field` names the place, such as `types.post.filter`; the hint lists what is possible. |
+| 403 | `mcp_server_beyond_access` | The server would give something you do not have yourself (`details`). Leave it out, or ask a project admin to set the server up. |
+| 403 | `person_required` | A project token tried to make or take over a server. A server belongs to a person: use the Studio, a personal agent token or an OAuth connection. |
+| 409 | `mcp_server_changed` | Somebody saved the server since you read it (`details.revision`). Read it again and repeat your change. |
+| 409 | `mcp_server_stopped` | A dry run of a change to a server that shows nothing, because its owner cannot read the content. Take it over (`takeOver: true`), or choose other content. |
+| 409 | `too_many_mcp_servers` | The project has 20 servers (`details.max`). Delete one. |
+| 409 | `too_many_tokens` | The server has 50 tokens. Delete the ones nobody uses. |
+| 404 | `mcp_server_not_found` | No server answers at this address: it was deleted or turned off, the module is off, or the address is mistyped. |
+| 422 | `reference_not_visible` | A write points at a document or file the server does not show, or that does not exist (`details.ids`). Search for one that is there. |
+| 403 | `published_only` | Something other than published content was asked of a connection that reads published content only. Leave `perspective` out. |
+
+At a server's address `401 invalid_token` means one of four things. The message says which:
+
+- the token is unknown, or belongs to another server;
+- it has expired;
+- the server is stopped: its owner, or whoever made the token, lost access to the project;
+- the OAuth connection has expired, or its person may not use the server any more.
 
 ## Chat app
 

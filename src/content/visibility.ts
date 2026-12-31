@@ -306,6 +306,16 @@ const withoutPersonIds = (d: Doc): Doc => {
   return m
 }
 
+/** TES-1012: publicValues of a reader's own view, one per view: what a custom MCP server of published content shows of its documents. */
+export function publicValuesView(base: DatasetView, schema: SchemaIndex): DatasetView {
+  const hit = publicValueViews.get(base)
+  if (hit?.schema === schema) return hit.view
+  const view = publicValues(base, linkedViewTypes(schema), schema)
+  publicValueViews.set(base, { schema, view })
+  return view
+}
+const publicValueViews = new WeakMap<DatasetView, { schema: SchemaIndex; view: DatasetView }>()
+
 /**
  * The public values of `base`: every document without person ids and without private fields (TES-858), and the
  * `linked` types without linked views.

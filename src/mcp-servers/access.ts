@@ -19,6 +19,7 @@ import { seesAllRestricted } from '../sharing/service.ts'
 import { describeServer, type McpServer, type ServerDefinition } from './model.ts'
 import { McpServerStore, SERVER_TOKEN_PREFIX, type ServerToken } from './store.ts'
 import { offeredTools } from './tool-names.ts'
+import { routePathOf } from '../lib/route-path.ts'
 
 const stores = new WeakMap<App, McpServerStore>()
 export const mcpServers = (app: App): McpServerStore => { let s = stores.get(app); if (!s) stores.set(app, (s = new McpServerStore(app.admin.db))); return s }
@@ -62,7 +63,10 @@ export function serverToken(app: App, s: McpServer, who: Who): ApiToken | null {
   const owner = personIn(app, s.projectId, s.ownerId)
   const people = [...new Set(who.people)].map((id) => personIn(app, s.projectId, id))
   if (!owner || people.some((p) => !p)) return null
-  const all = [owner, ...(people as NonNullable<typeof owner>[]).filter((p) => p.user.id !== owner.user.id)]
+  return boundToken(s, who, [owner, ...(people as NonNullable<typeof owner>[]).filter((p) => p.user.id !== owner.user.id)].map((p) => ({ access: p.access, person: p.user.id })))
+}
+/** The same bound by these accesses alone: a preview is what the server shows inside what its author may read. */
+export function boundToken(s: McpServer, who: Who, all: { access: Access; person: string | null }[]): ApiToken | null {
   const d = who.readOnly ? { ...s.definition, access: 'read' as const } : s.definition
   if (all.some((p) => p.access.datasets && !p.access.datasets.includes(d.dataset))) return null
   const given = who.permissions ? expand([...who.permissions]) : null
@@ -79,7 +83,7 @@ export function serverToken(app: App, s: McpServer, who: Who): ApiToken | null {
     extraTypes: all.flatMap((p) => [p.access.types, ...(p.access.userTypes ? [p.access.userTypes] : []), ...(p.access.extraTypes ?? [])]),
     writeScope: null, userWriteScopes: joinWriteScopes(filters, languages, ...all.map((p) => p.access.writeScopes)),
     // A restricted document takes everybody behind the credential; a token acts for nobody, so it reads none.
-    sharingCap: all.map((p) => ({ admin: seesAllRestricted(p.access), person: p.user.id })),
+    sharingCap: all.map((p) => ({ admin: seesAllRestricted(p.access), person: p.person })),
     readLimit: readLimit({ published: s.definition.perspective === 'published', media: s.definition.media, types: new Map(types.map(([n, t]) => [n, { filter: t.filter, private: t.private }])) }),
     agentPolicy: policyOf(s.definition), mcpServer: s.id, ...(who.actsFor ? { userId: who.actsFor } : {}),
   }
@@ -103,7 +107,7 @@ export function serverPrincipal(app: App, s: McpServer, secret: string, ip: stri
   if (t.expiresAt <= new Date().toISOString()) throw refused('This token has expired', 'Make a new one in Settings › API › MCP servers')
   if (!ipAllowed(t, ip)) throw new SepareError(403, 'ip_not_allowed', 'This token may not be used from this address', { hint: 'The token has a list of addresses it works from: call from one of them, or make a token without the list' })
   const token = tokenOf(app, s, t)
-  if (!token) throw refused('This MCP server is stopped: its owner, or whoever made this token, has no access to the project any more', 'Somebody who manages MCP servers takes the server over in Settings › API › MCP servers')
+  if (!token) throw refused('This token does not work any more: the owner of the MCP server, or whoever made the token, has no access to its content', 'Somebody who manages MCP servers takes the server over in Settings › API › MCP servers: they then answer for its tokens too')
   mcpServers(app).touchToken(t)
   return { kind: 'token', token, via: 'mcp' }
 }
@@ -150,6 +154,20 @@ export function serverCredential(app: App, token: ApiToken): McpCredential | nul
     organizationId: app.admin.project(s.projectId)?.organizationId ?? null,
     ref: { kind: 'token', id: token.id },
   }
+}
+
+/** 403 `person_required`: a server is owned by a person, whose access bounds it; a project token is nobody. */
+export const personRequired = (): SepareError => new SepareError(403, 'person_required', 'An MCP server belongs to a person, whose access bounds it', { hint: 'Do it signed in to the Studio, or with a personal agent token or an OAuth connection: a project token is nobody' })
+/** Does this tool call make a server (which needs a person behind the credential)? Asked before the call waits for an approval. */
+export const makesServer = (tool: string, args: Record<string, unknown>): boolean =>
+  (tool === 'upsert_mcp_server' && !args.id) || (tool === 'call_api' && String(args.method).toUpperCase() === 'POST' && /^\/v1\/projects\/[^/]+\/mcp-servers\/?$/.test(routePathOf(args.path)))
+
+/**
+ * Whoever takes a server over answers for its tokens too: the ones of the owner before, and of anybody else who lost
+ * their access. A token of somebody who still has it stays theirs.
+ */
+export function adoptTokens(app: App, s: McpServer, to: string): void {
+  for (const t of mcpServers(app).tokens(s.id)) if (t.createdBy !== to && (t.createdBy === s.ownerId || !personIn(app, s.projectId, t.createdBy))) mcpServers(app).adoptToken(t.id, to)
 }
 
 /**

@@ -123,6 +123,7 @@ list_digests  module=notifications tier=agent group=admin.integrations perm=admi
 list_discussions  module=workspace.discussions tier=agent group=content.read perm=discussions:read toolset=collaboration read
 list_email_messages  tier=agent group=email.read perm=email:read toolset=email read
 list_inbox  tier=agent group=reviews perm=content:read toolset=collaboration read
+list_mcp_servers  module=mcp_servers tier=agent group=admin perm=mcp:manage toolset=admin read
 list_members  tier=agent group=admin.members perm=admin toolset=admin read
 list_mentionable_people  tier=agent group=content.read perm=content:write toolset=collaboration read
 list_my_ai_preferences  tier=agent group=ai perm=content:read toolset=ai read
@@ -273,6 +274,7 @@ upsert_ai_action  module=ai tier=agent group=content.write perm=content:write to
 upsert_automation  module=automations tier=agent group=automations.write perm=automations:write toolset=automations dry
 upsert_digest  module=notifications tier=agent group=admin.integrations perm=admin toolset=email dry
 upsert_documents  tier=agent group=content.write perm=content:write toolset=data dry
+upsert_mcp_server  module=mcp_servers tier=agent|approval:mcp-servers group=admin.tokens perm=mcp:manage toolset=admin dry
 upsert_notification_rule  module=notifications tier=agent group=admin.integrations perm=admin toolset=automations dry
 upsert_terms  tier=agent group=content.write perm=content:write toolset=pages dry destructive
 upsert_type  tier=agent group=schema perm=schema:write toolset=schema dry destructive

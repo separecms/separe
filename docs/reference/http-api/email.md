@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-23
+updated: 2026-12-31
 ---
 
 # HTTP API: email
@@ -73,7 +73,8 @@ Every message goes to at most 50 recipients. Sends with more (an automation, a p
   - `provider`: `inherit`, `capture`, `log`, `smtp`, `resend`, `postmark`, `ses`, `mailgun`, `sendgrid` or `brevo`.
   - Other fields: `from`, `replyTo`, `smtp`, `postmark`, `ses`, `mailgun`, `sendgrid`, `sandbox`, `debug: { minutes }` (0–1440), `log`, `rateLimitPerHour`, `branding: { accentColor, footer }` and `domain`.
   - The name and logo of emails are the project's [brand](projects.md#brand). `branding.name` and `branding.logoUrl` are in the answer only when an earlier version stored them. They can be sent back unchanged or removed with `null`; another value is `422 invalid_email_settings`.
-  - Credentials go inline (`resend: { apiKey }`), or in `secrets: { "resend.apiKey": "…" | null }`. `env:` references are refused.
+  - Credentials go inline (`resend: { apiKey }`), or in `secrets: { "resend.apiKey": "…" | null }`. A line break or an `env:` reference in one is `422 invalid_email_settings`.
+  - `smtp.host` is never a link-local address (`422 invalid_email_settings`), also with `SEPARE_ALLOW_PRIVATE_NETWORK`.
   - Control fields, as for the [server's email](#server-email):
     - `verify: true` checks the project's own transport that the change leads to, before saving: for SMTP, connect, `EHLO`, `STARTTLS`, `AUTH` and `QUIT`; for API providers, one authenticated `GET`. It never sends. A failed check saves nothing.
     - `dryRun`, also `?dryRun=true`: validate (and with `verify`, check) and save nothing. The answer adds `dryRun: true` and `preview: { settings }`.
@@ -163,7 +164,8 @@ The server's transport, as set in **Server admin › Email**. It sends account e
 - **PATCH `/v1/instance/email`**: merges over the current setting. Fields you leave out keep their value. A saved change applies at once. The transport, credentials, sender, branding and `organizations` are Studio only for agents and tokens (`403 studio_only`); the other fields stay open to them (MCP `update_settings { scope: "instance", section: "email" }`).
   - `organizations: false` turns organization transports off for the whole server, `true` allows them again ([Turning organization email off](../../self-hosting/email.md#turning-organization-email-off)). Sent alone, it changes nothing else; it asks for the same confirmation and notifies the instance admins like a transport change.
   - The body holds the fields of `settings`. `smtp`, `postmark`, `ses` and `mailgun` are objects. `resend`, `sendgrid` and `brevo` take only their key.
-  - Credentials go inline (`smtp: { password }`, `resend: { apiKey }`, `postmark: { serverToken }`, `ses: { secretAccessKey }`, `mailgun: { apiKey }`, `sendgrid: { apiKey }`, `brevo: { apiKey }`), or as `secrets: { "smtp.password": "…" | null }`. `null` removes one.
+  - Credentials go inline (`smtp: { password }`, `resend: { apiKey }`, `postmark: { serverToken }`, `ses: { secretAccessKey }`, `mailgun: { apiKey }`, `sendgrid: { apiKey }`, `brevo: { apiKey }`), or as `secrets: { "smtp.password": "…" | null }`. `null` removes one. A line break or an `env:` reference in one is `422 invalid_email_settings`.
+  - `smtp.host` may be a private address, never a link-local one (`422 invalid_email_settings`).
 
   Control fields:
   - `dryRun`, also `?dryRun=true`: validate and verify, save nothing.
@@ -298,10 +300,10 @@ Precedence: a project's own provider, then the organization's transport, then th
   - `privateNetwork`: whether SMTP hosts on private networks are allowed (`SEPARE_ALLOW_PRIVATE_NETWORK`).
 - **PATCH `/v1/organizations/:oid/email`**: the body is as for [`PATCH /v1/instance/email`](#server-email). The transport, credentials, sender and branding are Studio only for agents and tokens (`403 studio_only`); `DELETE` too.
   - Fields: `kind` (`smtp`, `resend`, `postmark`, `ses`, `mailgun`, `sendgrid`, `brevo`), `fromName`, `fromAddress` (required), `replyTo`, `smtp`, `postmark`, `ses` and `mailgun`.
-  - Credentials go inline, or in `secrets`.
+  - Credentials go inline, or in `secrets`, with the same rules.
   - Control fields: `dryRun` (also `?dryRun=true`), `verify` and `testTo`.
   - The answer is the `GET` view plus `verify` and `test`. A dry run adds `dryRun: true` and `preview`.
-  - SMTP hosts must be public. Literal private or loopback addresses and `localhost` are `422 email_host_blocked`, unless `SEPARE_ALLOW_PRIVATE_NETWORK`. Connections go through the outbound guard.
+  - SMTP hosts must be public. Literal private or loopback addresses and `localhost` are `422 email_host_blocked`, unless `SEPARE_ALLOW_PRIVATE_NETWORK`. Link-local addresses are always `422 invalid_email_settings`. Connections go through the outbound guard.
   - Errors: `422 invalid_email_settings`, `422 email_transport_invalid`, `422 email_host_blocked`, `422 invalid_email` (`testTo`), `400 secret_key_missing`, `409 organization_email_locked`, `423 organization_suspended` and `429 rate_limited` (10 test emails per organization in 10 minutes).
   - Audited as `organization.email_updated` (credential names only) and `email.test_sent`.
 - **DELETE `/v1/organizations/:oid/email`**: → the `GET` view. Allowed while organization transports are locked. Audited as `organization.email_reset`.

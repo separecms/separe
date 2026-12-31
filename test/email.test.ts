@@ -156,6 +156,7 @@ test('settings: validation, write-only credentials, no secrets in the audit log,
     const nokey = await put({ postmark: { serverToken: 'pm-token-123' } })
     assert.equal(nokey.status, 400)
     assert.equal(nokey.json.error.code, 'secret_key_missing')
+    assert.doesNotMatch(nokey.json.error.hint, /env:/, 'email takes no environment references, so the hint does not offer one')
   } finally { process.env.SEPARE_SECRET_KEY = prev }
   const removed = await put({ secrets: { 'resend.apiKey': null } })
   assert.equal(removed.json.secrets['resend.apiKey'].set, false)

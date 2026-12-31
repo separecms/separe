@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-21
+updated: 2026-12-31
 ---
 
 # MCP: connecting and protocol
@@ -55,6 +55,7 @@ http://localhost:4400/mcp?toolsets=core,forms,releases
 - **An account connection**: an OAuth grant from `npx separe agents mcp` or a connector, or a personal agent token (`tsu_…`) from **Account › Connections**. It lets one agent work across several projects, in all the person's [organizations](../../guides/organizations.md#connections) or the chosen ones, as that person, narrowed by its own permissions, projects and policy. Tools then take a `project` argument, unless the URL names a default project (`?project=`).
 - **An organization token** (`tsg_…`) is created by an organization administrator. It reaches every project of its organization, and creates projects there.
 - **An instance token** (`tsi_…`) is created by an instance admin. Scope `read` gets the read tools in every project of its reach; scope `ops` gets the instance operations tools and no project ([Instance tokens](policies.md#instance-tokens)).
+- **A token of a custom MCP server** (`tsm_…`) opens that one server at its own address, `/mcp/<address>`. `/mcp` refuses it ([Custom MCP servers](mcp-servers.md)).
 
 See [Credentials, projects and policies](policies.md#credentials-projects-and-policies).
 

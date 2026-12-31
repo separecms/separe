@@ -4,6 +4,7 @@
 // 0.54: the operators and the conditions they write live in src/query/filter-ops.ts, shared with saved database views.
 import { filterCondition, filterOpsFor, opNeedsValue, sortableKind, type FilterKind, type FilterOp } from '../../../../src/query/filter-ops.ts' // relative: test/ imports this file under Node
 import { sentenceCase } from '../../lib/labels.ts' // TES-472
+import { TITLE_FIELDS } from '../../lib/title-field.ts'
 
 /** The parts of a schema field the builder reads (admin/src/lib/types.ts FieldDef / MemberDef). */
 export interface FieldLike {
@@ -149,10 +150,10 @@ export function fieldsOf(typeName: string, ctx: BuilderContext): BuilderField[] 
   return [...out, ...timestamps()]
 }
 
-/** The field a document is usually named by (title, name, heading, label), else its first text field. */
+/** The field a document is usually named by (the first title-like one: lib/title-field.ts), else its first text field. */
 export function titleField(fields: BuilderField[]): BuilderField | undefined {
   const top = fields.filter((f) => f.top && !f.system && f.kind === 'string')
-  return ['title', 'name', 'heading', 'label'].map((n) => top.find((f) => f.path === n)).find(Boolean) ?? top[0]
+  return TITLE_FIELDS.map((n) => top.find((f) => f.path === n)).find(Boolean) ?? top[0]
 }
 
 /** Operators for a field kind, in menu order. */

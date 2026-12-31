@@ -13,10 +13,10 @@ import type { RouteIndex, RouteRow, RoutingConfig, ResolvedLanguage } from '../i
 import { hasPrefix, patternFor, permalinkBase, queryParamOf, queryValue } from '../i18n/permalinks.ts'
 import { matchHost, urlsFor } from '../i18n/resolver.ts'
 import { servedUrl } from '../i18n/sitemap.ts'
-import { termIndex, ancestorIds, localeValue } from '../taxonomy/hierarchy.ts'
+import { termIndex, ancestorIds } from '../taxonomy/hierarchy.ts'
 import { imageUrl } from '../query/image-url.ts'
 import { isObj, type Obj } from '../lib/json.ts'
-import { FEED_EXT, FEED_FORMATS, itemAuthorIds, targetTypes, type FeedFormat, type SiteFeedConfig, type TypeFeedState } from './config.ts'
+import { FEED_EXT, FEED_FORMATS, feedDocTitle, itemAuthorIds, targetTypes, type FeedFormat, type SiteFeedConfig, type TypeFeedState } from './config.ts'
 import { feedHtml, plainText, shorten, type HtmlContext, type ImageInfo } from './html.ts'
 import type { FeedItemModel, FeedModel } from './render.ts'
 
@@ -96,15 +96,6 @@ function underPage(rowPath: string): { path: string; query: string } {
   return { path: `${p.replace(/\/+$/, '')}/${FILE}`.replace(/\/{2,}/g, '/'), query: q ? `?${q}` : '' }
 }
 
-const docTitle = (d: Doc | undefined, lang: string, def: string): string => {
-  if (!d) return ''
-  for (const k of ['title', 'name', 'heading']) {
-    const v = localeValue(d[k], lang, def)
-    if (typeof v === 'string' && v.trim()) return v.trim()
-  }
-  return ''
-}
-
 export function feedCatalog(input: CatalogInput): FeedCatalog {
   const { config, index, schema, view } = input
   const cfg = index.configs.get(config.site) ?? index.config()
@@ -141,7 +132,7 @@ export function feedCatalog(input: CatalogInput): FeedCatalog {
         const scope: FeedScope | null = termTypes.has(r.type) ? 'term' : authorTypes.has(r.type) ? 'author' : null
         if (!scope) continue
         const placed = underPage(r.path)
-        const name = docTitle(view.byId(r.docId), lang.id, cfg.defaultLanguage) || r.docId
+        const name = feedDocTitle(schema, view.byId(r.docId), lang.id, cfg.defaultLanguage) || r.docId
         feeds.push({ ...base, key: `${scope}:${r.docId}:${lang.id}`, scope, type: r.type, ref: r.docId, itemTypes, originKey: r.origin, ...placed, origin: originOf(r.origin),
           homeUrl: `${originOf(r.origin)}${r.path}`, title: `${name} – ${config.title ?? input.siteTitle}` })
       }
@@ -352,7 +343,7 @@ export function feedModel(m: ModelInput): FeedModel {
     if (!u) return null
     const url = /^https?:/i.test(u.url) ? u.url : feed.origin ? feed.origin + u.url : ''
     if (!url) return null
-    return { url, title: docTitle(view.byId(id), feed.lang, def) || url }
+    return { url, title: feedDocTitle(schema, view.byId(id), feed.lang, def) || url }
   }
   // An author without a page of their own: the first `url` field of their document (a website or a profile), if set.
   const ownUrl = (a: Doc | undefined): string | undefined => {
@@ -372,7 +363,7 @@ export function feedModel(m: ModelInput): FeedModel {
     if (!doc || !t) continue
     const rel = index.url(e.row)
     const itemUrl = /^https?:/i.test(rel) ? rel : `${feed.origin}${rel}`
-    const title = plainText(fieldValue(doc, tdef, t.fields.title, feed.lang)).trim() || docTitle(doc, feed.lang, def) || e.docId
+    const title = plainText(fieldValue(doc, tdef, t.fields.title, feed.lang)).trim() || feedDocTitle(schema, doc, feed.lang, def) || e.docId
     const content = t.fields.content ? fieldValue(doc, tdef, t.fields.content, feed.lang) : undefined
     const summaryRaw = plainText(fieldValue(doc, tdef, t.fields.summary, feed.lang)).trim()
     const summary = summaryRaw ? shorten(summaryRaw, 1000) : content ? shorten(plainText(content), 300) : ''
@@ -381,7 +372,7 @@ export function feedModel(m: ModelInput): FeedModel {
     const modified = Math.max(Number.isFinite(updatedRaw) ? updatedRaw : 0, timeOf(doc._updatedAt) || 0, e.published)
     const authors = itemAuthorIds(doc, tdef, t.fields).map((id) => { // TES-569: every author, lead author first
       const a = view.byId(id)
-      const name = docTitle(a, feed.lang, def)
+      const name = feedDocTitle(schema, a, feed.lang, def)
       const url = link(id)?.url ?? ownUrl(a)
       return name ? { name, ...(url ? { url } : {}) } : null
     }).filter((x): x is { name: string; url?: string } => !!x)
@@ -390,7 +381,7 @@ export function feedModel(m: ModelInput): FeedModel {
       const v = fieldValue(doc, tdef, f, feed.lang)
       if (Array.isArray(v) && v.every((x) => typeof x === 'string')) { for (const s of v as string[]) if (s.trim()) categories.push({ label: s.trim() }); continue }
       for (const id of refsIn(v)) {
-        const label = docTitle(view.byId(id), feed.lang, def)
+        const label = feedDocTitle(schema, view.byId(id), feed.lang, def)
         if (label) categories.push({ label, ...(link(id) ? { url: link(id)!.url } : {}) })
       }
     }

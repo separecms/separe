@@ -10,22 +10,20 @@
 // server (EHLO, STARTTLS, AUTH, QUIT) or calls the provider's cheapest authenticated endpoint; it never sends mail.
 // SMTP hosts typed by an instance admin may be private (a relay on localhost is common); link-local addresses
 // (cloud metadata) are always refused. Provider calls go through the outbound guard (src/lib/outbound.ts).
-import { lookup as dnsLookup } from 'node:dns'
-import { isIP } from 'node:net'
 import type { App } from '../server/context.ts'
 import { SepareError } from '../lib/errors.ts'
 import { isObj } from '../lib/json.ts'
 import { nowIso } from '../lib/ids.ts'
 import { decryptSecret, isEncrypted } from '../lib/secrets.ts'
-import { guardedFetch } from '../lib/outbound.ts'
+import { guardedFetch, linkLocalGuardedLookup } from '../lib/outbound.ts'
 import { signV4, sha256hex } from '../dataops/targets/sigv4.ts'
 import {
   type EmailTransport, EmailSendError, CaptureTransport, LogTransport, SmtpTransport, ResendTransport, PostmarkTransport, SesTransport,
   MailgunTransport, SendgridTransport, BrevoTransport, API_TRANSPORTS, testApiUrl, formatFrom,
 } from './mailer.ts'
-import { smtpVerify, SmtpError, newSmtpProgress, type SmtpOptions } from './smtp.ts'
+import { smtpVerify, newSmtpProgress, type SmtpOptions } from './smtp.ts'
 import { KIND_LABEL, domainOfAddress, explainSmtpError, localSteps, providerVerifySteps, smtpSteps, verdictOf, type CheckStep } from './check.ts'
-import { checkAddress } from './settings.ts'
+import { SettingsReader, bareHost, isLinkLocalHost, mergeStored, missingProviderFields, type ProviderFields } from './provider-settings.ts'
 import { senderProvenAt } from './store.ts'
 import { sealSecrets, type StoredSecrets } from '../lib/secrets.ts'
 
@@ -36,16 +34,13 @@ const SMTP_SECURITY = ['starttls', 'tls', 'none'] as const
 export type SmtpSecurity = (typeof SMTP_SECURITY)[number]
 const DEFAULT_FROM = 'Separe <no-reply@localhost>'
 
-export interface InstanceEmailSettings {
+export interface InstanceEmailSettings extends ProviderFields {
   kind: InstanceKind
   /** Display name of the sender ("Acme CMS"). */
   fromName: string | null
   fromAddress: string | null
   replyTo: string | null
   smtp: { host: string | null; port: number | null; security: SmtpSecurity; username: string | null; timeoutSeconds: number; authMethod: 'PLAIN' | 'LOGIN' | null }
-  postmark: { stream: string }
-  ses: { region: string; accessKeyId: string | null; configurationSet: string | null }
-  mailgun: { domain: string | null; region: 'us' | 'eu' }
 }
 
 /** Credentials per kind, stored sealed under "<kind>.<field>"; write-only. */
@@ -53,7 +48,6 @@ export const INSTANCE_SECRET_FIELDS: Record<string, string[]> = {
   smtp: ['password'], resend: ['apiKey'], postmark: ['serverToken'], ses: ['secretAccessKey'], mailgun: ['apiKey'], sendgrid: ['apiKey'], brevo: ['apiKey'],
 }
 const INSTANCE_SECRET_KEYS = Object.entries(INSTANCE_SECRET_FIELDS).flatMap(([k, fs]) => fs.map((f) => `${k}.${f}`))
-const REQUIRED_SECRET: Record<string, string> = { resend: 'resend.apiKey', postmark: 'postmark.serverToken', ses: 'ses.secretAccessKey', mailgun: 'mailgun.apiKey', sendgrid: 'sendgrid.apiKey', brevo: 'brevo.apiKey' }
 
 export { KIND_LABEL } from './check.ts'
 
@@ -69,15 +63,7 @@ export function defaultSettings(kind: InstanceKind = 'log'): InstanceEmailSettin
 }
 
 /** Stored JSON merged over the defaults. */
-export function withInstanceDefaults(stored: unknown, kind: InstanceKind = 'log'): InstanceEmailSettings {
-  const d = defaultSettings(kind) as unknown as Record<string, unknown>
-  if (!isObj(stored)) return d as unknown as InstanceEmailSettings
-  for (const [k, v] of Object.entries(stored)) {
-    if (!(k in d)) continue
-    d[k] = isObj(d[k]) && isObj(v) ? { ...(d[k] as object), ...v } : v
-  }
-  return d as unknown as InstanceEmailSettings
-}
+export const withInstanceDefaults = (stored: unknown, kind: InstanceKind = 'log'): InstanceEmailSettings => mergeStored(defaultSettings(kind), stored)
 
 // ------------------------------------------------------------------------------------------------ storage
 interface StoredInstanceEmail { settings: InstanceEmailSettings; secrets: StoredSecrets; updatedAt: string; updatedBy: string | null }
@@ -166,171 +152,74 @@ export function plainSecrets(stored: StoredSecrets): Record<string, string> {
 }
 
 // ------------------------------------------------------------------------------------------------ validation
-const invalid = (field: string, message: string, hint?: string) =>
-  new SepareError(422, 'invalid_email_settings', `${field}: ${message}`, { details: { field }, hint: hint ?? 'GET /v1/instance/email shows the current settings; docs/self-hosting/email.md explains each field' })
-const str = (field: string, v: unknown, max = 500): string | null => {
-  if (v === null || v === undefined || v === '') return null
-  if (typeof v !== 'string') throw invalid(field, 'must be a string')
-  if (/[\r\n]/.test(v)) throw invalid(field, 'must not contain line breaks')
-  if (v.length > max) throw invalid(field, `is longer than ${max} characters`)
-  return v.trim() || null
-}
-const only = (name: string, v: Record<string, unknown>, keys: string[]) => {
-  for (const k of Object.keys(v)) if (!keys.includes(k)) throw invalid(`${name}.${k}`, 'is not a setting', `${name} takes ${keys.join(', ')}`)
-}
-const isMetadataAddress = (ip: string) => /^169\.254\./.test(ip) || /^fe[89ab][0-9a-f]:/i.test(ip) || ip === '0.0.0.0' || /^fd00:ec2::/i.test(ip)
-
 /**
  * Apply a PUT body to the current settings. Credentials come inline (`smtp: { password }`, `resend: { apiKey }`) or in
  * `secrets: { "smtp.password": "…" | null }`; they are returned apart, to be sealed.
  */
-export function applyInstancePatch(current: InstanceEmailSettings, body: unknown): { settings: InstanceEmailSettings; secrets: Record<string, string | null>; fields: string[] } {
-  if (!isObj(body)) throw invalid('(body)', 'send a JSON object')
+export function applyInstancePatch(current: InstanceEmailSettings, raw: unknown): { settings: InstanceEmailSettings; secrets: Record<string, string | null>; fields: string[] } {
+  const r = new SettingsReader(raw, { secretFields: INSTANCE_SECRET_FIELDS, hint: 'GET /v1/instance/email' })
+  const { body } = r
   const s = JSON.parse(JSON.stringify(current)) as InstanceEmailSettings
-  const secrets: Record<string, string | null> = {}
   const known = ['kind', 'fromName', 'fromAddress', 'replyTo', 'smtp', 'postmark', 'ses', 'mailgun', 'resend', 'sendgrid', 'brevo', 'secrets']
-  for (const k of Object.keys(body)) if (!known.includes(k)) throw invalid(k, 'is not an email setting', `Settings: ${known.join(', ')} (and dryRun, verify, testTo)`)
+  for (const k of Object.keys(body)) if (!known.includes(k)) throw r.invalid(k, 'is not an email setting', `Settings: ${known.join(', ')} (and dryRun, verify, testTo)`)
   if (body.kind !== undefined) {
-    if (!(INSTANCE_KINDS as readonly string[]).includes(body.kind as string)) throw invalid('kind', `must be one of ${INSTANCE_KINDS.join(', ')}`)
+    if (!(INSTANCE_KINDS as readonly string[]).includes(body.kind as string)) throw r.invalid('kind', `must be one of ${INSTANCE_KINDS.join(', ')}`)
     s.kind = body.kind as InstanceKind
   }
   if (body.fromName !== undefined) {
-    const n = str('fromName', body.fromName, 100)
-    if (n && /[<>"@]/.test(n)) throw invalid('fromName', 'must not contain <, >, " or @', 'The display name only, e.g. Acme CMS; the address goes in fromAddress')
+    const n = r.str('fromName', body.fromName, 100)
+    if (n && /[<>"@]/.test(n)) throw r.invalid('fromName', 'must not contain <, >, " or @', 'The display name only, e.g. Acme CMS; the address goes in fromAddress')
     s.fromName = n
   }
   if (body.fromAddress !== undefined) {
-    const a = checkAddress('fromAddress', body.fromAddress)
-    if (a && /[<>]/.test(a)) throw invalid('fromAddress', 'must be a bare address', 'e.g. cms@example.com; the name goes in fromName')
+    const a = r.address('fromAddress', body.fromAddress)
+    if (a && /[<>]/.test(a)) throw r.invalid('fromAddress', 'must be a bare address', 'e.g. cms@example.com; the name goes in fromName')
     s.fromAddress = a
   }
-  if (body.replyTo !== undefined) s.replyTo = checkAddress('replyTo', body.replyTo)
-  const section = (name: string): Record<string, unknown> | undefined => {
-    const v = body[name]
-    if (v === undefined) return undefined
-    if (!isObj(v)) throw invalid(name, 'must be an object')
-    const copy = { ...v }
-    for (const f of INSTANCE_SECRET_FIELDS[name] ?? []) if (f in copy) { secrets[`${name}.${f}`] = copy[f] === null || copy[f] === '' ? null : (copy[f] as string); delete copy[f] }
-    return copy
+  if (body.replyTo !== undefined) s.replyTo = r.address('replyTo', body.replyTo)
+  const smtp = r.smtp(s.smtp, ['security', 'username', 'timeoutSeconds'])
+  if (smtp?.security !== undefined) {
+    if (!(SMTP_SECURITY as readonly string[]).includes(smtp.security as string)) throw r.invalid('smtp.security', `must be one of ${SMTP_SECURITY.join(', ')}`, 'starttls for port 587, tls for port 465, none for a relay on a trusted network')
+    s.smtp.security = smtp.security as SmtpSecurity
   }
-  const smtp = section('smtp')
-  if (smtp) {
-    only('smtp', smtp, ['host', 'port', 'security', 'username', 'timeoutSeconds', 'authMethod'])
-    if (smtp.host !== undefined) {
-      const h = str('smtp.host', smtp.host, 253)
-      if (h && !/^[A-Za-z0-9.-]+$|^\[?[0-9a-fA-F:.]+\]?$/.test(h)) throw invalid('smtp.host', 'must be a host name or an IP address', 'e.g. smtp.example.com (no scheme, no port)')
-      if (h && isIP(h.replace(/^\[|\]$/g, '')) && isMetadataAddress(h.replace(/^\[|\]$/g, ''))) throw invalid('smtp.host', 'is a link-local address (cloud metadata)', 'Use the address of a mail server')
-      s.smtp.host = h
-    }
-    if (smtp.port !== undefined) {
-      if (smtp.port !== null && (typeof smtp.port !== 'number' || !Number.isInteger(smtp.port) || smtp.port < 1 || smtp.port > 65535)) throw invalid('smtp.port', 'must be an integer from 1 to 65535', '587 (STARTTLS), 465 (TLS), 25 or 1025 (local relay)')
-      s.smtp.port = smtp.port as number | null
-    }
-    if (smtp.security !== undefined) {
-      if (!(SMTP_SECURITY as readonly string[]).includes(smtp.security as string)) throw invalid('smtp.security', `must be one of ${SMTP_SECURITY.join(', ')}`, 'starttls for port 587, tls for port 465, none for a relay on a trusted network')
-      s.smtp.security = smtp.security as SmtpSecurity
-    }
-    if (smtp.username !== undefined) s.smtp.username = str('smtp.username', smtp.username, 320)
-    if (smtp.timeoutSeconds !== undefined) {
-      if (typeof smtp.timeoutSeconds !== 'number' || !Number.isInteger(smtp.timeoutSeconds) || smtp.timeoutSeconds < 1 || smtp.timeoutSeconds > 120) throw invalid('smtp.timeoutSeconds', 'must be an integer from 1 to 120')
-      s.smtp.timeoutSeconds = smtp.timeoutSeconds
-    }
-    if (smtp.authMethod !== undefined) {
-      if (smtp.authMethod !== null && smtp.authMethod !== 'PLAIN' && smtp.authMethod !== 'LOGIN') throw invalid('smtp.authMethod', 'must be PLAIN, LOGIN or null')
-      s.smtp.authMethod = smtp.authMethod as InstanceEmailSettings['smtp']['authMethod']
-    }
-  }
-  for (const p of ['resend', 'sendgrid', 'brevo']) { const v = section(p); if (v) only(p, v, []) }
-  const postmark = section('postmark')
-  if (postmark) {
-    only('postmark', postmark, ['stream'])
-    if (postmark.stream !== undefined) s.postmark.stream = str('postmark.stream', postmark.stream, 100) ?? 'outbound'
-  }
-  const ses = section('ses')
-  if (ses) {
-    only('ses', ses, ['region', 'accessKeyId', 'configurationSet'])
-    if (ses.region !== undefined) {
-      const r = str('ses.region', ses.region, 40)
-      if (!r || !/^[a-z]{2}(-[a-z]+)+-\d$/.test(r)) throw invalid('ses.region', 'must be an AWS region', 'e.g. eu-central-1')
-      s.ses.region = r
-    }
-    if (ses.accessKeyId !== undefined) s.ses.accessKeyId = str('ses.accessKeyId', ses.accessKeyId, 128)
-    if (ses.configurationSet !== undefined) s.ses.configurationSet = str('ses.configurationSet', ses.configurationSet, 64)
-  }
-  const mailgun = section('mailgun')
-  if (mailgun) {
-    only('mailgun', mailgun, ['domain', 'region'])
-    if (mailgun.domain !== undefined) {
-      const d = str('mailgun.domain', mailgun.domain, 253)
-      if (d && !/^[A-Za-z0-9.-]+\.[A-Za-z]{2,}$/.test(d)) throw invalid('mailgun.domain', 'must be a domain name', 'e.g. mg.example.com')
-      s.mailgun.domain = d
-    }
-    if (mailgun.region !== undefined) {
-      if (mailgun.region !== 'us' && mailgun.region !== 'eu') throw invalid('mailgun.region', 'must be "us" or "eu"')
-      s.mailgun.region = mailgun.region
-    }
-  }
-  if (body.secrets !== undefined) {
-    if (!isObj(body.secrets)) throw invalid('secrets', 'must be an object of credential names', `Credentials: ${INSTANCE_SECRET_KEYS.join(', ')}`)
-    for (const [k, v] of Object.entries(body.secrets)) {
-      if (!INSTANCE_SECRET_KEYS.includes(k)) throw invalid(`secrets.${k}`, 'is not a credential', `Credentials: ${INSTANCE_SECRET_KEYS.join(', ')}`)
-      secrets[k] = v === null || v === '' ? null : (v as string)
-    }
-  }
-  for (const [k, v] of Object.entries(secrets)) {
-    if (v === null) continue
-    if (typeof v !== 'string') throw invalid(`secrets.${k}`, 'must be a string (or null to remove it)')
-    if (v.length > 8192) throw invalid(`secrets.${k}`, 'is longer than 8192 characters')
-    if (/[\r\n]/.test(v)) throw invalid(`secrets.${k}`, 'must not contain line breaks')
-  }
-  // The stored SMTP password goes only to the host it was saved for: pointing smtp.host elsewhere without sending the
-  // password again removes it (a stolen admin session cannot redirect it to a server of its own).
-  if (current.smtp.host && s.smtp.host !== current.smtp.host && !('smtp.password' in secrets)) secrets['smtp.password'] = null
-  const fields = Object.keys(body).filter((k) => k !== 'secrets')
-  return { settings: s, secrets, fields }
+  if (smtp?.username !== undefined) s.smtp.username = r.str('smtp.username', smtp.username, 320)
+  if (smtp?.timeoutSeconds !== undefined) s.smtp.timeoutSeconds = r.int('smtp.timeoutSeconds', smtp.timeoutSeconds, 1, 120)
+  if (s.kind === 'smtp') r.host('smtp.host', s.smtp.host) // also a stored host the patch leaves alone: nothing sends through it
+  r.providers(s)
+  r.section('sendgrid', [])
+  r.credentials()
+  r.dropPasswordOfOtherHost('smtp.password', current.smtp.host, s.smtp.host)
+  return { settings: s, secrets: r.secrets, fields: Object.keys(body).filter((k) => k !== 'secrets') }
 }
 
 /** What the kind cannot send without (empty = complete). `plain` = the credentials that will be in effect. */
 export function missingFor(s: InstanceEmailSettings, plain: Record<string, string>): string[] {
-  const out: string[] = []
-  const need = REQUIRED_SECRET[s.kind]
-  if (need && !plain[need]) out.push(need)
-  if (s.kind === 'smtp' && !s.smtp.host) out.push('smtp.host')
-  if (s.kind === 'smtp' && s.smtp.username && !plain['smtp.password']) out.push('smtp.password')
-  if (s.kind === 'ses' && !s.ses.accessKeyId) out.push('ses.accessKeyId')
-  if (s.kind === 'mailgun' && !s.mailgun.domain) out.push('mailgun.domain')
+  const out = missingProviderFields(s.kind, s, { user: s.smtp.username, secret: 'smtp.password' }, plain)
   if (API_TRANSPORTS.includes(s.kind) && !s.fromAddress) out.push('fromAddress')
   return out
 }
 
 // ------------------------------------------------------------------------------------------------ transports
-/** DNS lookup for admin-typed SMTP hosts: private addresses are fine (local relays), link-local ones are not. */
-function adminSmtpLookup(hostname: string, options: any, callback: (err: Error | null, address?: any, family?: number) => void) {
-  dnsLookup(hostname, options, (err, address, family) => {
-    if (err) return callback(err)
-    const list = Array.isArray(address) ? address : [{ address, family }]
-    const bad = list.find((a: { address: string }) => isMetadataAddress(a.address))
-    if (bad) return callback(new SmtpError(`The SMTP host ${hostname} resolves to ${bad.address}, a link-local address; refusing to connect`))
-    callback(null, address, family)
-  })
-}
-
-/** 0.22 (TES-333): `net.lookup` replaces the admin lookup (organization transports pass the SSRF guard). */
+/** 0.22 (TES-333): `net.lookup` replaces the lookup that refuses only link-local addresses (organization transports pass the SSRF guard). */
 export interface NetOptions { lookup?: SmtpOptions['lookup'] }
 
 function smtpOptions(s: InstanceEmailSettings, plain: Record<string, string>, net: NetOptions = {}): SmtpOptions {
   const tls = s.smtp.security === 'tls'
   return {
-    host: s.smtp.host!.replace(/^\[|\]$/g, ''), port: s.smtp.port ?? (tls ? 465 : 587), secure: tls, starttls: s.smtp.security === 'starttls', requireTls: s.smtp.security !== 'none',
+    host: bareHost(s.smtp.host!), port: s.smtp.port ?? (tls ? 465 : 587), secure: tls, starttls: s.smtp.security === 'starttls', requireTls: s.smtp.security !== 'none',
     user: s.smtp.username ?? undefined, pass: plain['smtp.password'], ...(s.smtp.authMethod ? { authMethod: s.smtp.authMethod } : {}),
-    timeoutMs: s.smtp.timeoutSeconds * 1000, lookup: net.lookup ?? adminSmtpLookup,
+    timeoutMs: s.smtp.timeoutSeconds * 1000, lookup: net.lookup ?? linkLocalGuardedLookup,
   }
 }
+
+/** A stored host saved before link-local addresses were refused on every level: it is never connected to. */
+export const linkLocalHostError = (host: string) => new EmailSendError(`The SMTP host ${host} is a link-local address (cloud metadata)`, { code: 'email_host_blocked', permanent: true, hint: 'Link-local addresses are never reachable. Use the address of a mail server' })
 
 /** The transport a complete setting describes. Throws EmailSendError (`email_not_configured`) when something is missing. */
 export function buildTransport(s: InstanceEmailSettings, plain: Record<string, string>, net: NetOptions = {}, where = 'Server admin › Email'): EmailTransport {
   const missing = missingFor(s, plain)
   if (missing.length) throw new EmailSendError(`The ${KIND_LABEL[s.kind] ?? s.kind} settings are incomplete: ${missing.join(', ')}`, { code: 'email_not_configured', permanent: true, hint: `Set ${missing.join(', ')} in ${where}` })
+  if (s.kind === 'smtp' && isLinkLocalHost(s.smtp.host!)) throw linkLocalHostError(s.smtp.host!)
   const api = testApiUrl()
   switch (s.kind) {
     case 'capture': return new CaptureTransport()

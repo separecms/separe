@@ -42,6 +42,8 @@ export function explainSmtpError(e: unknown, o: { host: string; port: number; se
   const mismatch = (o.security === 'tls' && o.port !== 465) || (o.security !== 'tls' && o.port === 465)
   const portHint = 'Port 587 uses STARTTLS, port 465 TLS from the first byte, port 25 (and 1025 for Mailpit) usually a plain relay'
   // 0.22 (TES-333): organization transports connect through the SSRF guard (src/lib/outbound.ts guardedLookup).
+  // A link-local address is refused on every level: allowing private networks does not help.
+  if (code === 'private_address' && /link-local address \(cloud metadata\)/.test(msg)) return { stage: 'connect', cause: 'private_address', smtpCode, message: `The SMTP host ${o.host} resolves to a link-local address (cloud metadata)`, hint: 'Link-local addresses are never reachable. Use the address of a mail server' }
   if (code === 'private_address') return { stage: 'connect', cause: 'private_address', smtpCode, message: `The SMTP host ${o.host} resolves to a private, loopback or link-local address`, hint: 'Organization and project transports send through public mail servers. Self-hosted setups can allow private addresses with SEPARE_ALLOW_PRIVATE_NETWORK=1' }
   if (code === 'ENOTFOUND' || code === 'EAI_AGAIN' || code === 'EAI_NONAME') return { stage: 'connect', cause: 'host_not_found', smtpCode, message: `The SMTP host ${o.host} was not found`, hint: 'Check the host name (no scheme, no port), e.g. smtp.gmail.com, smtp.office365.com or smtp.mailgun.org' }
   if (code === 'ECONNREFUSED') return { stage: 'connect', cause: 'connection_refused', smtpCode, message: `Nothing accepts connections on ${at}`, hint: `Check the host and the port. ${portHint}` }

@@ -116,6 +116,7 @@ const MEANT: [file: string, starts: string, why: string][] = [
   ['src/files/holders.ts', 'SELECT 1 AS x FROM', 'the datasets are in the statement (inSets)'],
   ['src/i18n/routeIndex.ts', 'SELECT site_id, origin', 'the caller adds the dataset'],
   ['src/i18n/translation/store.ts', 'SELECT * FROM translation_jobs WHERE status IN', 'marks jobs a restart interrupted; starts none'],
+  ['src/mcp-servers/store.ts', 'DELETE FROM mcp_server_usage', 'counts older than a year, whosever they are'],
   ['src/notifications/store.ts', 'SELECT * FROM notification_rules WHERE channels LIKE', 'the rules of one channel'],
   ['src/plugins/jobs.ts', "UPDATE plugin_jobs SET status = 'cancelled'", 'the plugin was uninstalled from the server'],
   ['src/search/sqlite.ts', 'SELECT MAX(rowid) AS n FROM search_docs', 'the size of the index'],

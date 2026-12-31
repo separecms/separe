@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-24
+updated: 2026-12-31
 ---
 
 # Connect an agent
@@ -189,6 +189,8 @@ Token roles:
 - **editor**: also publishes, unpublishes and deletes. A bot you trust to publish.
 - **developer**: also changes the schema and the optional modules. Schema work, CI.
 - **admin**: everything, including members, tokens and webhooks. Only with an agent policy that asks first.
+
+An AI that should see only a part of the content, such as a chat on your website, gets a [custom MCP server](../guides/mcp-servers.md) with tokens of its own instead.
 
 A client that cannot do OAuth but should act as you uses a **personal agent token** (`tsu_…`) instead: **Account › Connections › New agent token**. It reaches the same organizations and projects as an OAuth connection and shows its secret once.
 
