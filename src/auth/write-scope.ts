@@ -22,7 +22,7 @@ export type { WriteScope }
  * A write scope as an access carries it. `identity` is who identity() is in its filter: the person the scope belongs
  * to, bound when the access is resolved, so a scope keeps its own person when a credential adds up several.
  */
-export interface BoundWriteScope extends WriteScope { identity: string | null; /** The stored value could not be read: nothing may be written. */ unreadable?: true }
+export interface BoundWriteScope extends WriteScope { identity: string | null; /** TES-1012: the limit is about documents of this type only; the others are left to the other scopes */ type?: string; /** The stored value could not be read: nothing may be written. */ unreadable?: true }
 
 /** An access without a write limit. */
 export const NO_WRITE_SCOPES: readonly BoundWriteScope[] = Object.freeze([])
@@ -148,8 +148,8 @@ const NO_DOCUMENTS: DatasetView = { all: () => [], byType: () => [], byId: () =>
 const baseId = (id: unknown) => (typeof id === 'string' ? id.replace(/^drafts\./, '') : id)
 
 /** Does the filter of `s` match this version of a document? No filter matches every document; an error matches none. */
-export function matchesWriteFilter(s: Pick<BoundWriteScope, 'filter' | 'identity'>, doc: Record<string, unknown>): boolean {
-  if (s.filter === null) return true
+export function matchesWriteFilter(s: Pick<BoundWriteScope, 'filter' | 'identity' | 'type'>, doc: Record<string, unknown>): boolean {
+  if (s.filter === null || (s.type !== undefined && s.type !== doc._type)) return true
   const c = compiledOrNull(s.filter)
   if (!c) return false
   // Nobody is identity(): it would equal every missing field.
@@ -159,8 +159,8 @@ export function matchesWriteFilter(s: Pick<BoundWriteScope, 'filter' | 'identity
   } catch { return false }
 }
 
-/** The fields a scope's filter reads: frozen on an existing document. */
-export const filterReads = (s: Pick<BoundWriteScope, 'filter'>): string[] => (s.filter === null ? [] : compiledOrNull(s.filter)?.fields ?? [])
+/** The fields a scope's filter reads: frozen on an existing document (of `type`, when the limit is about one type). */
+export const filterReads = (s: Pick<BoundWriteScope, 'filter' | 'type'>, type?: string): string[] => (s.filter === null || (s.type !== undefined && s.type !== type) ? [] : compiledOrNull(s.filter)?.fields ?? [])
 
 // ---------------------------------------------------------------- the plain parts of a filter
 /** A path of a document field: `office._ref`, `_sites[0]`, `authors[].id` ("[]": any item). */
@@ -228,8 +228,8 @@ const typeFits = (parts: FilterPart[], type: string): boolean => parts.every((p)
  * The values a new document of `type` starts with to be inside the filter, from its plain `field == value` and
  * `value in field` parts; null when no alternative of the filter is about the type.
  */
-export function filterStart(s: Pick<BoundWriteScope, 'filter' | 'identity'>, type: string): Record<string, unknown> | null {
-  if (s.filter === null) return {}
+export function filterStart(s: Pick<BoundWriteScope, 'filter' | 'identity' | 'type'>, type: string): Record<string, unknown> | null {
+  if (s.filter === null || (s.type !== undefined && s.type !== type)) return {}
   const parts = filterParts(s.filter).find((alt) => typeFits(alt, type))
   if (!parts) return null
   const out: Record<string, unknown> = {}
@@ -374,12 +374,12 @@ export const writableLocales = (scopes: readonly WriteScope[]): string[] | null 
  * (for the same person, when it asks who that is) is within; anything else is not.
  */
 export function writeScopesWithin(inner: readonly BoundWriteScope[], outer: readonly BoundWriteScope[]): boolean {
-  if (inner.some((s) => s.filter === 'false' || s.fields?.length === 0 || s.locales?.length === 0)) return true
+  if (inner.some((s) => (s.filter === 'false' && s.type === undefined) || s.fields?.length === 0 || s.locales?.length === 0)) return true
   const fields = writableFields(inner), locales = writableLocales(inner)
   const within = (mine: string[] | null, theirs: string[] | null) => !theirs || (!!mine && mine.every((x) => theirs.includes(x)))
   return outer.every((o) => {
     if (!within(fields, o.fields) || !within(locales, o.locales)) return false
-    return o.filter === null || inner.some((i) => i.filter === o.filter && (i.identity === o.identity || !compiledOrNull(o.filter!)?.usesIdentity))
+    return o.filter === null || inner.some((i) => i.filter === o.filter && (i.type === undefined || i.type === o.type) && (i.identity === o.identity || !compiledOrNull(o.filter!)?.usesIdentity))
   })
 }
 

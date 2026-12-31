@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-25
+updated: 2026-12-31
 ---
 
 # What the demo shows
@@ -252,6 +252,9 @@ Both websites have German under `/de`. What is not translated yet shows in Engli
 ## Agents and AI
 
 - **Agent token:** **Settings › API › Connections** has *Demo agent* ([Connect an agent](../connect-an-agent.md)).
+- **Custom MCP servers** ([the guide](../../guides/mcp-servers.md)): **Settings › API › MCP servers** has two, each with an address of its own.
+  - *Website assistant* is for the chat on the website. It reads published posts, pages and guide pages, and nothing else: no drafts, no handbook, no submissions. Its condition `isAccessibleForFree != false` leaves out the members-only story *Members' briefing: what editors asked at the summit*. `separe demo` prints its token under **MCP server**.
+  - *Draft writer* is for a writer's AI. It writes drafts of blog posts, reads authors, categories and topics, and picks pictures from the media library. Every change waits in **All tasks**. It has no token yet: make one, or connect with your account.
 - **Tasks:** the Inbox's **All tasks** has three open items ([Agent policies, AI actions and Tasks](../../guides/ai-agents.md)):
   - the Demo agent's draft *An alt text checklist for editors*, waiting for review. **Approve** keeps it as a draft, **Reject** moves it to the Trash (the agent created it), and **Publish…** makes it live;
   - Mira's request to publish her changes of the client project *Track gauges for a regional railway*, in **Reviews before publishing**. **Approve and publish** makes them live ([Review before publishing](../../guides/approvals.md#review-before-publishing));
@@ -519,6 +522,7 @@ The private support knowledge of Tillbook, an invented invoicing app, for its su
 - **Cited passages:** each heading starts a passage. An agent calls `search_documents` with `passages: true` and cites `body#annual-plans` of the refund policy.
 - **House rules for agents:** an always-on instruction (search the published text, cite, never promise a refund the policy does not give), an on-request refund checklist and style rules for policies and articles ([AI instructions](../../guides/ai-instructions.md)).
 - **A read-only agent token:** *Support agent (read-only)* reads only the knowledge types. Its secret is not kept: make a new one in **Settings › API › Tokens**.
+- **A custom MCP server:** *Customer answers* is for the chat in the Tillbook app. It shows the published help articles and FAQ entries with the audience *Customers*. Policies, procedures and everything for the support team do not exist there ([Custom MCP servers](../../guides/mcp-servers.md)).
 - **A custom agent, off:** *Freshness reviewer* drafts fixes to articles not checked for 120 days, with a budget of one dollar a day ([Custom agents](../../guides/custom-agents.md)).
 - **Drafts waiting:** version 3.3 of the refund policy waits for its approver, and the rewritten reconciliation article for review.
 - **Articles and policies in the article editor,** with ownership and review in the sidebar and related pages below.

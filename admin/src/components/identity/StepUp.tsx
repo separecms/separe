@@ -201,7 +201,8 @@ export function StepUpDialog({ request, onClose }: { request: StepUpRequest | nu
   const submit = (e: FormEvent) => { e.preventDefault(); e.stopPropagation(); void go() } // React events cross the portal
   return (
     <Dialog open={!!request} onOpenChange={(o) => { if (!o && !busy) onClose() }}>
-      <DialogContent className="sm:max-w-md" data-testid="reauth-dialog">
+      {/* TES-1012: the change may have put something new in place of the button that asked (a token's secret): the focus goes there. */}
+      <DialogContent className="sm:max-w-md" data-testid="reauth-dialog" onCloseAutoFocus={(e) => { const next = done.current ? document.querySelector<HTMLElement>('[data-autofocus]') : null; if (next) { e.preventDefault(); next.focus() } }}>
         <form className="space-y-5" onSubmit={submit}>
           <DialogHeader>
             <DialogTitle>{request?.title}</DialogTitle>

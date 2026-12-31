@@ -15,6 +15,7 @@ import { ai } from './ai.ts'
 import { analytics } from './analytics.ts'
 import { automations } from './automations.ts'
 import { craft } from './craft.ts'
+import { mcpServersModule } from './mcp-servers.ts'
 import { feeds } from './feeds.ts'
 import { firewall } from './firewall.ts'
 import { forms } from './forms.ts'
@@ -25,7 +26,7 @@ import { translation } from './translation.ts'
 import { workspace } from './workspace.ts'
 
 export const MODULE_DEFINITIONS: ModuleDefinition[] = [
-  notifications, feeds, graphql, forms, profiles, workspace, ai, agents, craft, automations, firewall, translation, analytics,
+  notifications, feeds, graphql, mcpServersModule, forms, profiles, workspace, ai, agents, craft, automations, firewall, translation, analytics,
 ]
 /** Every module and every part of one (a part has its own switch, routes and jobs). */
 const definitions = (): ModuleDefinition[] => MODULE_DEFINITIONS.flatMap((m) => [m, ...(m.parts ?? [])])

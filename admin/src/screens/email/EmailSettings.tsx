@@ -24,7 +24,7 @@ import { Skeleton } from '@/components/ui/skeleton'
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
-import { CopyButton, ErrorState, SectionCard } from '@/components/app/common'
+import { CopyButton, ErrorState, SecretField, SectionCard } from '@/components/app/common'
 import { SettingRow, KeptFor } from '@/screens/settings/shared'
 import { noAutofill } from '@/lib/autofill'
 import { toastError } from '@/lib/toast'
@@ -368,13 +368,8 @@ function EventsCard({ view, events, provider, sec, draft, setSendgridKey, ro }: 
       )}
       <Dialog open={!!token} onOpenChange={(o) => { if (!o) setToken(null) }}>
         <DialogContent>
-          <DialogHeader><DialogTitle>Events token</DialogTitle><DialogDescription>Copy the URL into the provider's webhook settings now. The token is not shown again; a new token replaces this one.</DialogDescription></DialogHeader>
-          {token && active && (
-            <div className="space-y-2">
-              <code className="block rounded-md border bg-muted/40 p-2 font-mono text-xs break-all">{token.urls[active]}</code>
-              <CopyButton text={token.urls[active]} label="Copy URL" />
-            </div>
-          )}
+          <DialogHeader><DialogTitle>Events token</DialogTitle><DialogDescription>Paste this URL into the provider’s webhook settings.</DialogDescription></DialogHeader>
+          {token && active && <SecretField label="URL with the events token" secret={token.urls[active]} autoFocus note="A new token replaces this one." />}
           <DialogFooter><Button onClick={() => setToken(null)}>Done</Button></DialogFooter>
         </DialogContent>
       </Dialog>

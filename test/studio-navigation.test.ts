@@ -26,7 +26,7 @@ const { ACCOUNT, accountEnv, accountPath } = await studioModule('lib/account-nav
 const icon = (i: Any) => i?.displayName ?? i?.name ?? null
 
 // ------------------------------------------------------------------------------------------------ the people
-const MODULES = ['forms', 'workspace', 'workspace.notes', 'workspace.discussions', 'automations', 'analytics', 'ai', 'craft', 'feeds', 'profiles', 'notifications', 'firewall']
+const MODULES = ['forms', 'workspace', 'workspace.notes', 'workspace.discussions', 'automations', 'analytics', 'ai', 'craft', 'feeds', 'profiles', 'notifications', 'firewall', 'mcp_servers']
 const MODULE_STATES: Record<string, string[]> = { all: MODULES, none: [], some: ['forms', 'ai', 'notifications'] }
 const FORM = { name: 'contact', type: 'document', visibility: 'private', form: {}, fields: [] }
 /** A project as ProjectLayout gives it to the navigation. */
@@ -143,7 +143,7 @@ const actual = JSON.parse(JSON.stringify({
   projectSections: ['dashboard', 'content', 'inbox', 'query', 'settings', 'help', 'plugins', 'tasks', 'nothing'].filter(isProjectSection),
   help: Object.fromEntries(['settings', 'plugins', 'help', 'nothing'].map((s) => [s, sectionHelp(s)])),
   // TES-862: screens inside a section with a page of their own in the user manual
-  screenHelp: Object.fromEntries(['content/post?view=drafts', 'content/post/p1', 'content/post/p1?history=revisions', 'content/post/p1?comments=', 'media/a1', 'settings/members', 'settings/members/approvals', 'settings/notifications', 'settings/ai', 'inbox/tasks/t1']
+  screenHelp: Object.fromEntries(['content/post?view=drafts', 'content/post/p1', 'content/post/p1?history=revisions', 'content/post/p1?comments=', 'media/a1', 'settings/members', 'settings/api/mcp-servers', 'settings/members/approvals', 'settings/notifications', 'settings/ai', 'inbox/tasks/t1']
     .map((a) => [a, sectionHelp(a.split('/')[0], a.slice(a.indexOf('/') + 1))])),
   tabsOfSeo: [plugin(PLUGINS[2]), ...plugin(PLUGINS[2]).tabs].map((t: Any) => t.id),
   settings: settingsList(),

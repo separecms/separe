@@ -17,7 +17,7 @@ import { Label } from '@/components/ui/label'
 import { RadioGroup, RadioGroupItem } from '@/components/ui/radio-group'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
-import { CodeBlock, SecretOnce } from '@/components/app/common'
+import { CodeBlock, OnceNote } from '@/components/app/common'
 import { FormError, useBusy } from '@/components/project-setup/parts'
 import { onboardingKey } from '@/components/onboarding/GettingStarted'
 import { connectCase, connectedPreview, draftPreviewUrl, isLocalOrigin, originOf, separeUrlFor, urlPatterns, websiteOrigin } from '@/lib/connect-website'
@@ -240,11 +240,13 @@ function Done({ done, framework, onDone }: { done: Connected; framework: string;
       <ul className="space-y-1.5 text-sm">
         <li className="flex gap-2"><Check className="mt-0.5 size-4 shrink-0 text-emerald-600" /><span className="min-w-0">Requests from <span className="font-medium break-all">{done.origin}</span> are allowed (CORS){done.replaced && <>. {done.replaced} is still allowed too: remove it in <Link className={link} to={p.to('settings', 'api', 'cors')} onClick={onDone}>CORS origins</Link> when nothing runs there</>}</span></li>
         {done.previewUrl && <li className="flex gap-2"><Eye className="mt-0.5 size-4 shrink-0 text-emerald-600" /><span className="min-w-0">Draft previews open <code className="font-mono text-xs break-all">{done.previewUrl}</code> (change it in <Link className={link} to={p.to('settings', 'websites')} onClick={onDone}>Websites</Link>)</span></li>}
-        <li className="flex gap-2"><KeyRound className="mt-0.5 size-4 shrink-0 text-muted-foreground" />{token ? 'Read token created (shown once below)' : 'The website needs a read token for drafts and private datasets'}</li>
+        <li className="flex gap-2"><KeyRound className="mt-0.5 size-4 shrink-0 text-muted-foreground" />{token ? 'Read token created, in the values below' : 'The website needs a read token for drafts and private datasets'}</li>
       </ul>
       {!token && <Button type="button" onClick={createToken} disabled={busy}>{busy ? <Loader2 className="animate-spin" /> : <KeyRound />}Create a read token</Button>}
-      {token && <SecretOnce title="Copy these values now" description="The read token is shown only once." />}
-      <CodeBlock label={f.envFile} code={env} lang="env" />
+      <div className="space-y-2">
+        <CodeBlock label={f.envFile} code={env} lang="env" />
+        {token && <OnceNote lead="Copy these values now, the read token is not shown again." />}
+      </div>
       <FormError error={error} />
       {done.added && (
         <div className="space-y-1 text-sm" data-testid="connect-site-filter">

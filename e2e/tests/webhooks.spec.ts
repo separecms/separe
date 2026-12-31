@@ -35,8 +35,8 @@ test('webhooks: create, test, edit, deliveries with the receiver\'s answer, dele
   await dialog.getByRole('button', { name: 'Create webhook' }).click()
   // TES-242: the signing secret is shown once, then only its last four characters.
   const created = page.getByRole('dialog', { name: 'Webhook created' })
-  await expect(created.getByText('Copy the secret now')).toBeVisible()
-  const secret = (await created.locator('pre').first().innerText()).trim()
+  await expect(created).toContainText('Copy it now, it is not shown again')
+  const secret = await created.getByTestId('webhook-secret-value').inputValue()
   expect(secret.length).toBeGreaterThan(20)
   await created.getByRole('button', { name: 'Done' }).click()
   await expect(created).toBeHidden()

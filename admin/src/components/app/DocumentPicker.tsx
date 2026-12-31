@@ -94,6 +94,18 @@ interface Single { value: string; onChange: (id: string, doc: PickedDocument | n
 interface Multiple { multiple: { selected: ReadonlySet<string>; onToggle: (doc: PickedDocument) => void }; value?: undefined; onChange?: undefined }
 export type DocumentPickerProps = Common & (Single | Multiple)
 
+/** The title of one document of these types, in the language: undefined while it loads, null when there is none. */
+export function useDocumentTitle({ dataset, types, id, lang, enabled = true }: { dataset: string; types: TypeDef[]; id: string; lang?: string; enabled?: boolean }): string | null | undefined {
+  const p = useProject()
+  const language = lang ?? p.defaultLocale, names = types.map((t) => t.name)
+  const q = useQuery({
+    queryKey: ['document-picker-value', p.pid, dataset, names.join(','), language, id],
+    queryFn: () => p.papi.query<Row[]>(dataset, `*[_type in $types && _id == $id][0...1]{_id, _type, "title": ${titleSelectExpr(types)}}`, { types: names, id, lang: language }, 'drafts', 'studio.document-picker'),
+    enabled: enabled && !!id && types.length > 0, staleTime: 60_000, retry: false,
+  })
+  return q.data ? (q.data[0] ? toPicked(q.data[0], language).title : null) : undefined
+}
+
 export function DocumentPicker({ types, value = '', onChange, multiple, label, lang, dataset, special, inline, placeholder, emptyLabel, className, marked, status }: DocumentPickerProps) {
   const p = useProject()
   const ds = dataset ?? p.ds
@@ -112,12 +124,8 @@ export function DocumentPicker({ types, value = '', onChange, multiple, label, l
     enabled: defs.length > 0 && (inline || open), staleTime: 30_000, retry: false, placeholderData: keepPreviousData,
   })
   // The picked document's title, wherever it is in the list (or not in it at all).
-  const picked = useQuery({
-    queryKey: ['document-picker-value', p.pid, ds, key, language, value],
-    queryFn: () => p.papi.query<Row[]>(ds, `*[_type in $types && _id == $id][0...1]{_id, _type, "title": ${titleSelectExpr(defs)}}`, { types: defs.map((t) => t.name), id: value, lang: language }, 'drafts', 'studio.document-picker'),
-    enabled: !inline && !!value && value !== special?.value && defs.length > 0, staleTime: 60_000, retry: false,
-  })
-  const current = special && value === special.value ? special.label : picked.data?.[0] ? toPicked(picked.data[0], language).title : value
+  const picked = useDocumentTitle({ dataset: ds, types: defs, id: value, lang: language, enabled: !inline && value !== special?.value })
+  const current = special && value === special.value ? special.label : picked ?? value
   const rows = found.data?.docs ?? []
   const searching = found.isFetching && (found.isPlaceholderData || found.isLoading) || text.trim() !== q
   const pick = (id: string, doc: PickedDocument | null) => {

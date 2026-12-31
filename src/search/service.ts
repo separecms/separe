@@ -746,6 +746,10 @@ export class SearchService {
   /** Which rows the caller may read: ContentService.canRead as an SQL filter. */
   accessFilter(ctx: Ctx, perspective: 'published' | 'drafts'): AccessFilter {
     if (!canReadPrivate(ctx.access, ctx.ds.name)) return { kind: 'public' }
+    if (ctx.access.readLimit) { // TES-1012: the types it names, without the documents of them that it leaves out (every other type needs no list)
+      const named = indexedTypes(this.app.schemas.get(ctx.project.id)).map((t) => t.name).filter((t) => this.app.content.canReadType(ctx, t)), out = this.app.content.hiddenOfNamedTypes(ctx)
+      return { kind: 'scoped', anyContent: named, privateContent: named.filter((t) => this.app.content.canReadType(ctx, t, 'private')), ...(out.length ? { hidden: [...out] } : {}) }
+    }
     // TES-556: restricted documents the caller is not invited to are left out of every statement (hits, totals,
     // facets, typo checks), and so are part of the match cache's key.
     const hidden = this.app.content.hiddenIn(ctx)

@@ -1,10 +1,10 @@
 ---
-updated: 2026-12-24
+updated: 2026-12-31
 ---
 
 # HTTP API: projects, members and tokens
 
-Projects and their settings, members and invitations, API tokens, instance tokens, CORS origins and user profiles.
+Projects and their settings, members and invitations, API tokens, custom MCP servers, instance tokens, CORS origins and user profiles.
 Credentials, errors, paging and the other conventions of every route are on the [HTTP API reference](../http-api.md) page.
 
 **On this page**
@@ -13,6 +13,7 @@ Credentials, errors, paging and the other conventions of every route are on the 
 - [Deleted projects](#deleted-projects)
 - [Members](#members)
 - [Tokens](#tokens)
+- [MCP servers](#mcp-servers)
 - [Instance tokens](#instance-tokens)
 - [CORS origins](#cors-origins)
 - [Profiles](#profiles)
@@ -509,6 +510,63 @@ curl -X POST "$SEPARE/v1/projects/$PROJECT/tokens" -H "Authorization: Bearer $AD
 ```
 
 `400 unknown_role` lists the allowed roles in `details.allowed` when you send an unknown role; `400 bad_request` lists the allowed permissions when you send an unknown permission, or when you send both `role` and `permissions`.
+
+## MCP servers
+
+The [custom MCP servers](../../guides/mcp-servers.md) of a project (module `mcp_servers`): smaller MCP servers with an address of their own, chosen content, chosen tools and their own tokens. The servers themselves answer at [`/mcp/:address`](meta-and-mcp.md#custom-mcp-servers).
+
+| Method | Path | Permission | Description |
+|---|---|---|---|
+| GET | `/v1/projects/:projectId/mcp-servers` | `mcp:manage` | `{ servers, global, toolGroups, limits }`. |
+| POST | `/v1/projects/:projectId/mcp-servers` | `mcp:manage` | Make a server → `201 { server }`. |
+| POST | `/v1/projects/:projectId/mcp-servers/preview` | `mcp:manage` | `{ definition }` → what it would show. Saves nothing. |
+| GET | `/v1/projects/:projectId/mcp-servers/:id` | `mcp:manage` | `{ server }`. |
+| PATCH | `/v1/projects/:projectId/mcp-servers/:id` | `mcp:manage` | Change a server → `{ server }`. |
+| DELETE | `/v1/projects/:projectId/mcp-servers/:id` | `mcp:manage` | Delete it with its tokens and connections. |
+| POST | `/v1/projects/:projectId/mcp-servers/:id/tokens` | `mcp:manage`, or `admin` | Make a token → `201 { token, secret, url }`. |
+| DELETE | `/v1/projects/:projectId/mcp-servers/:id/tokens/:tokenId` | `mcp:manage` | Delete a token. |
+| DELETE | `/v1/projects/:projectId/mcp-servers/:id/connections/:grantId` | `mcp:manage` | Disconnect a person's client. |
+
+What each needs besides the permission: [Permissions: custom MCP servers](../permissions.md#custom-mcp-servers).
+
+- **POST and PATCH** take `{ title, description?, instructions?, enabled?, definition }`.
+  - `definition` is described in [The definition](../../guides/mcp-servers.md#the-definition). On `PATCH`, keys you leave out keep their value, in `definition` too. `types` replaces the whole list.
+  - `title` has at most 80 characters, `description` 500 and `instructions` 4,000.
+  - `dryRun: true` answers `{ dryRun, server, preview }` and saves nothing.
+  - `PATCH` also takes `revision`, the one you read: `409 mcp_server_changed` when somebody saved in between.
+  - `PATCH` with `takeOver: true` makes the caller the owner. The tokens of the previous owner go with it.
+  - An agent's call waits for a person's approval: `202` with the held request. A dry run and `{ "enabled": false }` run at once.
+- **A server** in an answer has:
+  - `id`, `title`, `description`, `instructions`, `enabled`, `revision`, `createdAt`, `updatedAt`;
+  - `url`, its address, and `owner`;
+  - `state`: `on`, `off` or `stopped`. A stopped server says why in `stopped`: `owner_gone`, `owner_access` or `no_types`;
+  - `definition`, `summary` (the definition in a sentence) and `tools`;
+  - `problems`: what no longer fits the schema, such as a type that was deleted (`{ field, message, hint }`);
+  - `usage` (`{ days: 7, calls, errors }`) and `lastUsedAt`;
+  - `tokens` without their secrets, and `connections` (`{ id, client, user, createdAt, lastUsedAt }`).
+- **A preview** is `{ summary, tools, types }`. Each type has `documents` (what the server shows), `of` (what you see of the type) and up to three `samples`.
+- **POST `…/tokens`** takes `{ label, access?, expiresInDays?, allowedIps? }`.
+  - `access` is `read` (the default) or `server`. `server` also takes the step-up proof: `currentPassword`, `code` or `recoveryCode` (`403 reauth_required` without one).
+  - `expiresInDays` is 1 to 365, 90 by default.
+  - `allowedIps` is a list of at most 50 addresses or CIDR ranges.
+  - `secret` (`tsm_…`) is shown once.
+- **Tokens, connections and deleting a server** are Studio only for agents and tokens (`403 studio_only`).
+
+Check a definition against the demo project before you save it:
+
+```bash
+curl -X POST "$SEPARE/v1/projects/$PROJECT/mcp-servers/preview" \
+  -b cookies.txt -H "X-CSRF-Token: $CSRF" -H 'content-type: application/json' \
+  -d '{ "definition": { "types": { "post": { "filter": "isAccessibleForFree != false" } } } }'
+```
+
+```json
+{
+  "summary": "Reads published post",
+  "tools": ["get_project_context", "get_schema", "query", "search_documents", "get_document", "list_assets"],
+  "types": [ { "type": "post", "documents": 11, "of": 13, "samples": [ { "id": "connect-an-agent", "title": "Connect an AI agent" }, … ] } ]
+}
+```
 
 ## Instance tokens
 

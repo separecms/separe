@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-23
+updated: 2026-12-31
 ---
 
 # MCP: schema and project administration
@@ -158,6 +158,8 @@ Load them with the `schema` toolset. See [Content modeling](../../guides/content
   - `scope: "instance"`: every instance token, newest first, with its access (`read` or `ops`), `status` (`active`, `expired`, `revoked`), `expiresAt`, `organizations`, `types`, `allowedIps`, `rateLimit`, who created it, `lastUsedAt` and `lastUsedIp`.
 
 Creating, changing and revoking tokens of every kind is Studio only: the token routes answer agents `403 studio_only` with the Studio link in `details.url` ([Agent boundaries](../permissions.md#agent-boundaries)). A person creates a token in Settings › API › Tokens (Server admin › Security › API for instance tokens) and gives its secret to the website or the agent.
+
+The tokens of [custom MCP servers](mcp-servers.md) (`tsm_…`) are not in this list. `list_mcp_servers` shows them with their server.
 
 ## Members and roles
 

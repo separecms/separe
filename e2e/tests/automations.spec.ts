@@ -219,7 +219,7 @@ test('automations: an incoming hook shows its key once and New key replaces it',
   await builder.getByTestId('builder-enabled').click()
   const dialog = page.getByTestId('hook-key-dialog')
   await expect(dialog).toBeVisible({ timeout: 15_000 })
-  const hookUrl = async () => (await dialog.innerText()).match(/https?:\/\/\S+\/hooks\/[\w-]+/)?.[0] ?? ''
+  const hookUrl = () => dialog.getByTestId('hook-url').inputValue()
   const first = await hookUrl()
   expect(first).toMatch(/\/hooks\/[\w-]{20,}$/)
   await dialog.getByRole('button', { name: 'I copied it' }).click()

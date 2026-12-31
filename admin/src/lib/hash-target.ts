@@ -16,7 +16,7 @@ function find(hash: string): HTMLElement | null {
 const frameOf = (el: HTMLElement) => el.closest<HTMLElement>('[data-setting]') ?? el.closest<HTMLElement>('section') ?? el
 
 /** Scrolls the page's own scroller only: scrollIntoView() also moves the app's frame, which hides the top bar. */
-function scrollToFrame(frame: HTMLElement) {
+export function scrollToFrame(frame: HTMLElement) {
   let box = frame.parentElement
   while (box && !(/auto|scroll/.test(getComputedStyle(box).overflowY) && box.scrollHeight > box.clientHeight)) box = box.parentElement
   const top = frame.getBoundingClientRect().top

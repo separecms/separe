@@ -35,6 +35,7 @@ const TokensSettings = named(() => import('./Tokens'), 'TokensSettings')
 const CorsSettings = named(() => import('./Cors'), 'CorsSettings')
 const WebhooksSettings = named(() => import('./Webhooks'), 'WebhooksSettings')
 const ConnectionsSettings = named(() => import('./Connections'), 'ConnectionsSettings') // TES-628: Settings › API › Connections
+const McpServersSettings = named(() => import('./mcp-servers/McpServers'), 'McpServersSettings') // TES-1012: Settings › API › MCP servers
 const RolesSettings = named(() => import('../identity/RolesSettings'), 'RolesSettings') // WS-B
 const PluginsSettings = named(() => import('@/screens/plugins/PluginsSettings'), 'PluginsSettings') // WS-A
 const LanguagesUrlsSettings = named(() => import('@/screens/i18n/LanguagesUrls'), 'LanguagesUrlsSettings') // WS-K: supersedes the WS-C Languages tab
@@ -88,6 +89,7 @@ const SCREENS: Record<string, (sub?: string, item?: string) => React.ReactElemen
   'members/profiles': (_sub, item) => (item ? <MemberPage key={item} uid={item} from="profiles" /> : <ProfilesSettings />), // TES-483: settings/members/profiles/<user id>
   'api/tokens': () => <TokensSettings />, // WS-C owns the screen
   'api/connections': () => <ConnectionsSettings />, // TES-628
+  'api/mcp-servers': (_sub, item) => <McpServersSettings item={item} />, // TES-1012: settings/api/mcp-servers/<id> is one server (new: make one)
   'api/cors': () => <CorsSettings />,
   'api/webhooks': () => <WebhooksSettings />,
   email: () => <EmailSettingsSection />, // TES-517: delivery only; the log and suppressions are Insights › Email log

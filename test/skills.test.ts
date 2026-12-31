@@ -16,6 +16,7 @@ import { createHttpApp } from '../src/server/http.ts'
 import { resolveAccess } from '../src/auth/permissions.ts'
 import { catalogFor, handleMcp } from '../src/mcp/server.ts'
 import { CLI_COMMANDS, clientCommands } from '../sdk/cli/commands.ts'
+import { MODULES } from '../src/modules.ts'
 import { loadSkills, parseSkill, installSkills, renderSkillFile, minVersionOf, stampedRange, audienceOf, SKILLS_DIR } from '../src/skills/index.ts'
 import { VERSION } from '../src/version.ts'
 import { headingsOf } from '../src/server/routes/docs.ts'
@@ -54,6 +55,7 @@ const SRC = [...srcFiles(join(ROOT, 'src')), ...srcFiles(join(ROOT, 'sdk/cli'))]
 /** snake_case string literals the server uses (error and validation codes, statuses), minus tool names. */
 const toolDefs = new Set(SRC.flatMap(({ text }) => [...text.matchAll(/\bname:\s*'([a-z][a-z0-9_]*)'/g)].map((m) => m[1])))
 const CODES = new Set(SRC.flatMap(({ text }) => [...text.matchAll(/'([a-z][a-z0-9]*(?:_[a-z0-9]+)+)'/g)].map((m) => m[1])).filter((c) => !toolDefs.has(c)))
+for (const m of MODULES) CODES.add(m) // a module's definition has a `name` like a tool's (mcp_servers)
 /** Every `--flag` any CLI module declares to parseArgs. */
 const cliSources = [join(ROOT, 'src/cli.ts'), ...['src/cli', 'sdk/cli'].flatMap((d) => readdirSync(join(ROOT, d)).filter((f) => f.endsWith('.ts')).map((f) => join(ROOT, d, f)))].map((f) => readFileSync(f, 'utf8'))
 const FLAGS = new Set(cliSources.flatMap((t) => [...t.matchAll(/'?([a-z][a-z-]*)'?:\s*\{\s*type:\s*'(?:string|boolean)'/g)].map((m) => m[1])))

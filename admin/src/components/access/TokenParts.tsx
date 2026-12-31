@@ -11,7 +11,9 @@ import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { RadioGroupItem } from '@/components/ui/radio-group'
 import { Switch } from '@/components/ui/switch'
-import { CodeBlock, SecretOnce } from '@/components/app/common'
+import { SecretField } from '@/components/app/common'
+import { ConnectAgentClients } from '@/components/agent/ConnectAgentDialog'
+import type { McpTarget } from '@/lib/agent'
 import { confirmDialog } from '@/components/app/confirm'
 import { useStepUpRetry } from '@/components/identity/StepUp'
 import { toastError } from '@/lib/toast'
@@ -70,7 +72,7 @@ export function TokenDialog<R>({ title, description, action = 'Create token', va
   return (
     <>
       <Dialog open onOpenChange={(o) => { if (!o) onClose() }}>
-        <DialogContent className={cn('max-h-[90svh] overflow-y-auto [&>*]:min-w-0', className)}>
+        <DialogContent className={cn('max-h-[90svh] overflow-y-auto [&>*]:min-w-0', result !== null && created ? 'sm:max-w-[40rem]' : className)}>
           {result !== null && created ? created(result) : (
             <form className="space-y-6" onSubmit={onSubmit} data-testid={testId}>
               <DialogHeader><DialogTitle>{title}</DialogTitle><DialogDescription>{description}</DialogDescription></DialogHeader>
@@ -114,17 +116,19 @@ export function RateLimitField({ state, id, hint, testId }: { state: ReturnType<
   )
 }
 
-/** The dialog's second step: the secret, shown once, the MCP command and what else the scope adds (`children`), Done. */
-export function TokenCreatedView({ title = 'Token created', description, once, secret, mcp, onDone, children, testId, secretTestId, doneTestId }: {
-  title?: string; description: ReactNode; /** Under "shown once": what the secret is good for. */ once?: string; secret: string; mcp?: string | null; onDone: () => void; children?: ReactNode
+/**
+ * The dialog's second step, the same for every token: the secret, shown once, then how to connect an AI client with it
+ * (`connect`: the MCP server it opens; without one nothing about MCP), what else the scope adds (`children`), Done.
+ */
+export function TokenCreatedView({ title = 'Token created', description, note = 'Keep it on your server, never in a web page.', secret, connect, onDone, children, testId, secretTestId, doneTestId }: {
+  title?: string; description: ReactNode; /** Under the secret: where to keep it, what it is good for. */ note?: ReactNode; secret: string; connect?: McpTarget | null; onDone: () => void; children?: ReactNode
   testId?: string; secretTestId?: string; doneTestId?: string
 }) {
   return (
     <div className="space-y-6" data-testid={testId}>
       <DialogHeader><DialogTitle>{title}</DialogTitle><DialogDescription>{description}</DialogDescription></DialogHeader>
-      <SecretOnce description={once} />
-      <CodeBlock label="Secret" code={secret} testId={secretTestId} />
-      {mcp && <CodeBlock label="Claude Code (MCP)" lang="bash" code={mcp} />}
+      <SecretField secret={secret} note={note} autoFocus testId={secretTestId} />
+      {connect && <section className="space-y-3 border-t pt-5" aria-label="Connect a client"><h3 className="text-sm font-medium">Connect a client</h3><ConnectAgentClients server={connect} secret={secret} /></section>}
       {children}
       <DialogFooter><Button onClick={onDone} data-testid={doneTestId}>Done</Button></DialogFooter>
     </div>

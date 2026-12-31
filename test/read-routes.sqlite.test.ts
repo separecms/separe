@@ -42,6 +42,7 @@ const READS: [route: string, path: string, body: Record<string, unknown>, holds:
   ['/p/:pid/:ver/structure/:dataset/resolve', `${D}/structure/production/resolve`, {}, /post/],
   ['/p/:pid/:ver/routes/:dataset/urls', `${D}/routes/production/urls`, { ids: ['p1'] }, /urls/],
   ['/p/:pid/:ver/assets/:dataset/zip', `${D}/assets/production/zip`, { ids: [asset] }, /dot\.png/],
+  ['/v1/projects/:pid/mcp-servers/preview', `${P}/mcp-servers/preview`, { definition: { types: { post: {} } } }, /First post/],
   ['/v1/projects/:pid/files/zip', `${P}/files/zip`, { ids: [fileId] }, /note\.txt/],
   ['/v1/projects/:pid/datasets/:dataset/views/:id/rows', `${V}/posts/rows`, {}, /First post/],
   ['/v1/projects/:pid/datasets/:dataset/views/:id/export', `${V}/posts/export`, {}, /First post/],
@@ -121,9 +122,9 @@ test('a token with an agent policy: reads answer over HTTP, every write asks for
   for (const [route, path, body] of READS) if (closed(route)) assert.equal((await call('POST', path, { token, body })).status, 403, route)
   const wrong: string[] = []
   for (const r of others) {
-    if (r.path === '/mcp' || factsOf(r)!.ownCredential) continue
+    if (r.path === '/mcp' || r.path === '/mcp/:address' || factsOf(r)!.ownCredential) continue
     const x = await call(r.method, at(r.path), { token, body: {} })
-    if (!(x.status === 403 && ['agent_policy_requires_mcp', 'studio_only', ...(r.path.startsWith('/v1/instance') ? ['path_not_allowed'] : [])].includes(codeOf(x)!)) && !(x.status === 202 && x.json.status === 'approval_required')) wrong.push(`${r.method} ${r.path}: ${x.status} ${codeOf(x)}`)
+    if (!(x.status === 403 && ['agent_policy_requires_mcp', 'studio_only', ...(r.path.endsWith('/mcp-servers') ? ['person_required'] : []), ...(r.path.startsWith('/v1/instance') ? ['path_not_allowed'] : [])].includes(codeOf(x)!)) && !(x.status === 202 && x.json.status === 'approval_required')) wrong.push(`${r.method} ${r.path}: ${x.status} ${codeOf(x)}`)
   }
   assert.deepEqual(wrong, [])
 })

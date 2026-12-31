@@ -182,7 +182,7 @@ export function assertChangeInScope(svc: ContentService, ctx: Ctx, change: Docum
       if (gone || change.recreated || each(after).some((d) => d._type !== type)) throw wholeRefused(ctx, id, type, s, 'delete')
       if (before.published && !after.published) throw wholeRefused(ctx, id, type, s, 'unpublish')
     }
-    const frozen = new Set(filterReads(s))
+    const frozen = new Set(filterReads(s, type))
     const allowed = s.fields ? new Set(s.fields) : null
     for (const p of pairs) {
       // The type and the creation date are the server's, but a delete and a create in one write can change them.
@@ -244,7 +244,7 @@ export function assertFieldsInScope(svc: ContentService, ctx: Ctx, id: string, t
   const top = (p: string) => /^\w+/.exec(p)?.[0] ?? p
   const fields = [...new Set(paths.map(top))]
   for (const s of ctx.access.writeScopes) {
-    const reads = filterReads(s)
+    const reads = filterReads(s, type)
     const frozen = fields.filter((f) => reads.includes(f)), outside = s.fields ? fields.filter((f) => !s.fields!.includes(f)) : []
     if (frozen.length) throw fieldsRefused(ctx, schema, baseOf(id), type, s, frozen, { frozen: true })
     if (outside.length) throw fieldsRefused(ctx, schema, baseOf(id), type, s, outside, {})
@@ -390,7 +390,7 @@ export function documentWriteInfo(svc: ContentService, ctx: Ctx, id: string, v: 
   const allowed = writableFields(scopes), locales = isDocI18n(def) ? null : writableLocales(scopes)
   const languages = new Set(locales && def?.fields.filter((f) => holdsLocalized(f, schema)).map((f) => f.name))
   const canEdit = !attempt(() => assertInWriteScope(schema, ctx, id, each(v))) && allowed?.length !== 0 && !(locales && (!locales.length || !languages.size))
-  const frozen = new Set(scopes.flatMap((s) => filterReads(s)))
+  const frozen = new Set(scopes.flatMap((s) => filterReads(s, type)))
   const names = [...(def?.fields ?? []).map((f) => f.name), ...(def && isSiteScoped(def) ? ['_sites'] : []), ...(def && isDocI18n(def) ? ['_lang'] : [])]
   const readOnlyFields = names.filter((f) => !canEdit || frozen.has(f) || (allowed && !allowed.includes(f)) || (locales && !languages.has(f)))
   const refused = canEdit ? attempt(() => assertPublishInScope(svc, ctx, id)) : null

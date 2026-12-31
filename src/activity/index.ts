@@ -71,6 +71,6 @@ function authorActor(app: App, projectId: string, author: string) {
     const u = app.admin.userById(author)
     return { kind: 'user' as const, id: author, label: u?.email ?? null }
   }
-  if (author.startsWith('tok_') || author.startsWith('pat_')) return { kind: 'token' as const, id: author, label: authorLabels(app, projectId)(author).name } // 0.121: the one author resolver
+  if (author.startsWith('tok_') || author.startsWith('mst_') || author.startsWith('pat_')) return { kind: 'token' as const, id: author, label: authorLabels(app, projectId)(author).name } // 0.121: the one author resolver
   return { kind: 'system' as const, id: author || null, label: author || null }
 }

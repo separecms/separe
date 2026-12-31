@@ -14,7 +14,7 @@ export type OrgRole = 'administrator' | 'developer' | 'member'
 export const ALL_PERMISSIONS = [
   'activity:read', 'admin', 'analytics:read', 'assets:write', 'automations:read', 'automations:run', 'automations:write', 'content:create',
   'content:private-fields', 'content:publish', 'content:read', 'content:write', 'dictionary:register', 'discussions:read', 'discussions:write',
-  'email:manage', 'email:read', 'files:manage', 'firewall:write', 'preview:share', 'schema:write',
+  'email:manage', 'email:read', 'files:manage', 'firewall:write', 'mcp:manage', 'preview:share', 'schema:write',
 ] as const
 export type Perm = (typeof ALL_PERMISSIONS)[number]
 
@@ -25,7 +25,7 @@ export type Perm = (typeof ALL_PERMISSIONS)[number]
 export const GRANTS: Record<string, readonly Perm[]> = {
   owner: ALL_PERMISSIONS,
   admin: ALL_PERMISSIONS,
-  developer: ALL_PERMISSIONS.filter((p) => !['admin', 'activity:read', 'content:create', 'files:manage'].includes(p)),
+  developer: ALL_PERMISSIONS.filter((p) => !['admin', 'activity:read', 'content:create', 'files:manage', 'mcp:manage'].includes(p)),
   editor: ['assets:write', 'automations:read', 'automations:run', 'content:private-fields', 'content:publish', 'content:read', 'content:write', 'dictionary:register', 'discussions:read', 'discussions:write', 'preview:share'],
   contributor: ['assets:write', 'content:private-fields', 'content:read', 'content:write', 'discussions:read', 'discussions:write'],
   viewer: ['content:read', 'discussions:read'],

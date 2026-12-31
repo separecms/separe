@@ -42,8 +42,8 @@ test('create an ops token with an expiry, copy it once, use it, revoke it', asyn
   // The secret, once, with a copy button and the MCP command.
   const created = page.getByTestId('instance-token-created')
   await expect(created).toBeVisible()
-  await expect(created).toContainText('Copy the secret now')
-  const secret = (await created.getByTestId('instance-token-secret').locator('code, pre').first().innerText()).trim()
+  await expect(created).toContainText('Copy it now, it is not shown again')
+  const secret = await created.getByTestId('instance-token-secret').getByRole('textbox').inputValue()
   expect(secret).toMatch(/^tsi_[A-Za-z0-9_-]{40,}$/)
   await created.getByTestId('instance-token-secret').getByRole('button', { name: 'Copy' }).click()
   expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(secret)

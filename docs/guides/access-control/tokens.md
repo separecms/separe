@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-24
+updated: 2026-12-31
 ---
 
 # Access control: tokens and CORS
@@ -30,6 +30,7 @@ A token can never do more than the person who creates it. To revoke a token, del
 - **A website reading published content of a public dataset**: no token needed.
 - **A website with draft mode, previews or a private dataset**: `viewer`. Keep it in a server-side variable (`SEPARE_READ_TOKEN`), never in the browser bundle.
 - **Schema deploys** (`npx separe schema deploy`, CI): `developer`. Keep it in `SEPARE_TOKEN` (or the `api.tokenEnv` of `separe.config.ts`) and in CI secrets.
+- **A chat on the website, or an AI that may see only a part of the content**: a token of a [custom MCP server](../mcp-servers.md) (`tsm_…`). It opens that server and nothing else.
 - **An AI agent that drafts**: `contributor`, the default of **Connect an agent**. It lives in the MCP client's config ([Connect an agent](../../getting-started/connect-an-agent.md)).
 - **A form on the website**: the write-only form submissions token (`content:create` for the form types). Keep it in a server-side variable of the site ([Forms](../forms.md)).
 - **Import scripts and bots**: `contributor` or `editor`, in the script's environment.

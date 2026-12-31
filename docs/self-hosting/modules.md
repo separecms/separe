@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-24
+updated: 2026-12-31
 ---
 
 # Modules
@@ -25,7 +25,7 @@ Modules ship with the server and follow its version. Nothing is installed: you s
 
 ## The modules
 
-There are 13 modules. **AI**, **Forms and submissions** and **Workspace** (with its part Discussions) are on until an admin turns them off. Every other module is off until an instance admin turns it on.
+There are 14 modules. **AI**, **Forms and submissions** and **Workspace** (with its part Discussions) are on until an admin turns them off. Every other module is off until an instance admin turns it on.
 
 ### AI (`ai`), on by default
 
@@ -269,6 +269,19 @@ The GraphQL schema is made from the content model for each caller, with only wha
 
 When off: GROQ queries, the SDK and the content model work as before. The routes answer `404 module_disabled`, the query screen has no GraphQL mode, and the server does not load the GraphQL library. There is nothing to keep.
 
+### MCP servers (`mcp_servers`)
+
+Smaller MCP servers next to the one of the project, each with an address of its own, chosen content, chosen tools and its own tokens. Off by default. See [Custom MCP servers](../guides/mcp-servers.md). It adds:
+
+- **Settings › API › MCP servers**: the servers, a preview of what each shows, their tokens and the people connected;
+- the addresses of the servers, `/mcp/<address>`, for tokens (`tsm_…`) and OAuth;
+- the routes `/v1/projects/:projectId/mcp-servers`;
+- the tools `list_mcp_servers` and `upsert_mcp_server`.
+
+The permission `mcp:manage` decides who makes them. It belongs to project owners and admins, and a custom role can grant it.
+
+When off: the project's own MCP server (`/mcp`), its tokens and connected apps keep working. The addresses of the custom servers answer `404 mcp_server_not_found`. Their screens and tools are hidden, and their routes answer `404 module_disabled`. The servers and their tokens are kept.
+
 ### Not modules
 
 These areas look optional but are core. They have no module switch; where they have a choice, it is a setting on their own page:
@@ -293,7 +306,7 @@ A switch write that names one of them (`comments`, `discussions`, `notes`, `dige
 
 Every module has a `category`. The Studio groups the Modules tab by it, and `get_instance_status` (`modules`) and `GET /v1/instance/modules` return it with the list of categories in display order (`categories`). The set is small and stable: a new module joins one of these groups.
 
-- **AI** (`ai`): AI, AI agents, Craft.
+- **AI** (`ai`): AI, AI agents, Craft, MCP servers.
 - **Content and workflow** (`content`): Automations, Translation workflow.
 - **Collaboration** (`collaboration`): Notifications, Workspace.
 - **Website and forms** (`website`): Forms and submissions, User profiles, Feeds, GraphQL API.

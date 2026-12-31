@@ -1,6 +1,6 @@
 ---
 name: separe-admin
-description: Administer a Separe CMS server over MCP with least privilege and dry runs - project settings, modules and plugins, members, roles, profiles and organizations, tokens (project, organization, instance), agent policies and approvals, webhooks, CORS, chat and SMS notifications, chat apps, digests, email, the server LLM, the firewall, the activity log, dashboards, snapshots, server backups, storage, health checks, the site address, updates, analytics, and a live schema or website forms for projects without a repository. Use when the user asks to set up, configure, archive or transfer a project, invite someone or change a role, create or revoke a token, restrict an agent, connect a website (preview, webhook, CORS), turn a module or plugin on, set up email or AI, block AI crawlers, back up or restore, check health or set the domain, upgrade, decide what is logged, or asks why an agent or token is forbidden. Triggers: get_settings, update_settings, call_api, whoami, approval_required, studio_only, module_disabled.
+description: Administer a Separe server over MCP with least privilege and dry runs - project settings, modules and plugins, members, roles, profiles and organizations, tokens (project, organization, instance), MCP servers, agent policies and approvals, webhooks, CORS, chat and SMS notifications, chat apps, digests, email, the server LLM, the firewall, the activity log, dashboards, snapshots, server backups, storage, health checks, the site address, updates, analytics, and a live schema or forms for projects without a repository. Use when the user asks to set up, configure, archive or transfer a project, invite someone or change a role, create or revoke a token, restrict an agent, connect a website (preview, webhook, CORS), turn a module or plugin on, set up email or AI, block AI crawlers, back up or restore, check health or set the domain, upgrade, decide what is logged, or asks why an agent or token is forbidden. Triggers: get_settings, update_settings, call_api, whoami, approval_required, studio_only, module_disabled.
 metadata:
   audience: server
   separe-version: ">=0.97.0"
@@ -61,6 +61,7 @@ Content work (writing, publishing, releases) is `separe-content-ops`; languages,
 - [people-and-roles](references/people-and-roles.md) - built-in roles, members, invitations, custom roles, instance users (reads; changes are Studio only), sign-in methods (password, magic link, links only and its lock-out guard), required two-factor authentication, what a person may do, "See as another user" (people only), member profiles, discussion permissions and moderation, approval rules
 - [organizations](references/organizations.md) - organization roles, members, creating and transferring projects, quotas, organization modules, suspension
 - [tokens-and-agents](references/tokens-and-agents.md) - `whoami`, picking a role, token shapes (tokens are Studio only), agent policies, approvals and the always-approval calls, people-only credentials, instance tokens (`read` and `ops`), connecting another agent
+- [mcp-servers](references/mcp-servers.md) - custom MCP servers: chosen content, tools and tokens for a chat or a partner's AI
 
 ### Instance and operations
 
@@ -81,6 +82,6 @@ Content work (writing, publishing, releases) is `separe-content-ops`; languages,
 ## How to Use
 
 1. Apply the Global Rules to every call.
-2. Read the one reference that matches the request; read a second only when the task crosses areas (a new site touches project-settings and tokens-and-agents).
-3. Each reference names its tools, the dry run and confirmation for each change, and links the docs page for depth. When a reference and the server disagree, the server wins: check with `search_docs` and tell the user.
+2. Read the one reference that matches the request; read a second only when the task crosses areas.
+3. Each reference names its tools, dry runs and confirmations, and links the docs page. When one disagrees with the server, the server wins: tell the user.
 4. Finish by telling the user what changed, what you left for them (secrets to store, Studio links for Studio-only changes, requests waiting in the Inbox, host changes), and the next open item of `setup` from `get_project_context`. A step with `person` is the user's: give them `person.url`.

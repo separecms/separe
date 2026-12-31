@@ -20,7 +20,7 @@ import { Badge } from '@/components/ui/badge'
 import { RadioGroup } from '@/components/ui/radio-group'
 import { DataTable, type Column } from '@/components/app/data-table'
 import { EmptyState } from '@/components/app/common'
-import { ConnectAgentDialog, mcpSnippets } from '@/components/agent/ConnectAgentDialog'
+import { ConnectAgentDialog, mcpUrl } from '@/components/agent/ConnectAgentDialog'
 import { OrgAgentAccess } from './OrgAgentAccess'
 import { SettingsHeader } from '@/screens/settings/shared'
 import { useOrg } from './context'
@@ -94,7 +94,7 @@ function NewOrgTokenDialog({ onClose, onCreated }: { onClose: () => void; onCrea
   return (
     <TokenDialog title="New organization token" description={<>It works only inside {org.name}. A token can never do more than you can.</>}
       valid={rate.valid} submit={submit} onClose={onClose} actionTestId="org-create-token"
-      created={(r: OrgTokenCreated) => <TokenCreatedView description={r.token.label} secret={r.secret} mcp={r.mcp?.claudeCode ?? mcpSnippets(r.secret).claudeCode} onDone={onClose} />}>
+      created={(r: OrgTokenCreated) => <TokenCreatedView description={r.token.label} secret={r.secret} connect={{ url: r.mcp?.url ?? mcpUrl(), name: 'separe' }} onDone={onClose} />}>
       <div className="space-y-2"><Label htmlFor="org-tok-label">Name</Label><Input id="org-tok-label" autoFocus value={label} onChange={(e) => setLabel(e.target.value)} placeholder="Claude Code (project setup)" /></div>
       <fieldset className="space-y-2"><legend className="mb-2 text-sm font-medium">Role</legend>
         <RadioGroup value={role} onValueChange={(v) => setRole(v as OrgToken['role'])} aria-label="Token role" className="gap-2" data-testid="org-token-role">

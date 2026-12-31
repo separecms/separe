@@ -27,7 +27,7 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
-import { ActionError, CopyButton, EmptyState, ErrorState, SecretOnce } from '@/components/app/common'
+import { ActionError, CopyButton, EmptyState, ErrorState, OnceNote } from '@/components/app/common'
 import { TimeAgo } from '@/components/app/TimeAgo'
 import { confirmDialog } from '@/components/app/confirm'
 import { Notice } from '@/components/app/Notice'
@@ -89,7 +89,6 @@ function DownloadField({ id, checked, onChange, disabled, noPreview = 0 }: { id:
 export function LinkResult({ url, shownOnce, what = 'read the preview' }: { url: string; shownOnce?: boolean; /** What whoever has it can do. */ what?: string }) {
   return (
     <div className="space-y-3" data-testid="preview-link-result">
-      {shownOnce && <SecretOnce title="Copy the link now" description="This server does not keep links (no SEPARE_SECRET_KEY), so it cannot show this one again. You can always make a new link." />}
       <div className="flex flex-col gap-4 sm:flex-row sm:items-start">
         <QrCode value={url} size={148} label="QR code of the preview link" className="mx-auto shrink-0 sm:mx-0" />
         <div className="min-w-0 flex-1 space-y-2">
@@ -99,6 +98,7 @@ export function LinkResult({ url, shownOnce, what = 'read the preview' }: { url:
             <CopyButton text={url} label="Copy link" />
             <Button asChild variant="outline" size="sm"><a href={url} target="_blank" rel="noreferrer"><ExternalLink />Open</a></Button>
           </div>
+          {shownOnce && <OnceNote lead="Copy the link now, it is not shown again.">This server does not keep links (no SEPARE_SECRET_KEY). You can always make a new one.</OnceNote>}
           <p className="text-xs text-muted-foreground">Anyone with this link can {what} until it expires or you revoke it. Send it only to the person it is for.</p>
         </div>
       </div>

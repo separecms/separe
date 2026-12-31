@@ -23,7 +23,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { EmptyState, ErrorState } from '@/components/app/common'
 import { confirmDialog } from '@/components/app/confirm'
 import { PolicyEditor } from '@/components/agent/PolicyEditor'
-import { ConnectAgentCard } from '@/components/agent/ConnectAgentDialog' // TES-517 (B13); TES-824: the compact card
+import { ConnectAgentCard, mcpUrl } from '@/components/agent/ConnectAgentDialog' // TES-517 (B13); TES-824: the compact card
 import { ChoiceOption, PERMISSION_IDS, PermissionBadges, PermissionList, ReachChooser, reachAll, reachInput, reachProjects, reachValid, type Reach } from '@/components/agent/AccessChooser' // TES-758: the consent screen's choosers
 import { Section } from './Shell'
 import { toastError } from '@/lib/toast'
@@ -294,8 +294,8 @@ function PersonalTokenDialog({ data, state, onClose }: { data: AgentAccess; stat
       description="The agent never gets more than you have: in each project it uses your role, narrowed by what you choose here."
       action={cur ? 'Save' : 'Create token'} stickyFooter valid={valid} submit={submit} onClose={onClose}
       created={cur ? undefined : (r) => r && (
-        <TokenCreatedView title="Agent token created" description={label} once="It will not be shown again. It works only on the MCP endpoint and acts as you."
-          secret={r.secret} mcp={r.mcp.claudeCode} onDone={onClose} />
+        <TokenCreatedView title="Agent token created" description={label} note="It works only on the MCP endpoint and acts as you."
+          secret={r.secret} connect={{ url: mcpUrl(), name: 'separe' }} onDone={onClose} />
       )}>
       {!oauth && (
         <>

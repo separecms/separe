@@ -1,9 +1,10 @@
 // Small shared building blocks: status badge, copy button, code block, thumbnails.
 // Page layout (Page, PageHeader, EmptyState, SectionCard, Toolbar) lives in ./layout and is re-exported here.
-import { type ComponentProps, useMemo, useState, type CSSProperties, type ReactNode } from 'react'
-import { Check, Copy, type LucideIcon } from 'lucide-react'
-import { Notice } from '@/components/app/Notice'
+import { type ComponentProps, useId, useMemo, useState, type CSSProperties, type ReactNode } from 'react'
+import { Check, Copy, TriangleAlert, type LucideIcon } from 'lucide-react'
 import { Button } from '@/components/ui/button'
+import { Input } from '@/components/ui/input'
+import { Label } from '@/components/ui/label'
 import { ToneBadge, TONE_DOT, type Tone } from './ToneBadge'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { cn } from '@/lib/utils'
@@ -49,19 +50,29 @@ export function StatusDot({ status, label, className, ...rest }: Omit<ComponentP
   return <span role={label ? 'img' : undefined} aria-label={label} aria-hidden={label ? undefined : true} {...rest} className={cn('size-1.5 shrink-0 rounded-full', statusDot(status), className)} />
 }
 
+/** The quiet line under something the server shows only now. `children`: what else to know, after the first sentence. */
+export function OnceNote({ lead = 'Copy it now, it is not shown again.', children, id, className }: { lead?: ReactNode; children?: ReactNode; id?: string; className?: string }) {
+  return <p id={id} className={cn('flex items-start gap-1.5 text-sm text-muted-foreground', className)}><TriangleAlert className="mt-0.5 size-4 shrink-0 text-amber-600 dark:text-amber-400" aria-hidden /><span className="min-w-0">{lead}{children && <> {children}</>}</span></p>
+}
 /**
- * The warning above a secret the server shows only once (tokens, signing secrets, feed addresses). `title: null` for a
- * single sentence; `children` go inside the panel below the description (the values themselves, in compact places such
- * as a chat card, with `compact`).
+ * TES-1012: a secret that is shown only now (a token, a signing secret, an address with a key in it), the same everywhere:
+ * one line that never wraps (it scrolls inside the field), a clear Copy, and a quiet warning under it. Copy always gives
+ * the whole value. Two in one dialog: `note={null}` on the first, so the warning is said once.
  */
-export function SecretOnce({ title = 'Copy the secret now', description = 'It will not be shown again.', children, compact, className, testId }: {
-  title?: ReactNode | null; description?: ReactNode; children?: ReactNode; compact?: boolean; className?: string; testId?: string
+export function SecretField({ label = 'Secret', secret, lead, note, autoFocus, testId, valueTestId }: {
+  label?: string; secret: string; /** Instead of "Copy it now, it is not shown again." */ lead?: ReactNode
+  /** After that sentence: what it is good for, where to keep it. null: no warning here. */ note?: ReactNode; autoFocus?: boolean; testId?: string; valueTestId?: string
 }) {
+  const id = useId()
   return (
-    <Notice size={compact ? 'sm' : 'default'} title={title ?? undefined} className={className} data-testid={testId}>
-      {description}
-      {children && <div className="mt-1.5 min-w-0 text-foreground">{children}</div>}
-    </Notice>
+    <div className="min-w-0 space-y-2" data-testid={testId}>
+      <Label htmlFor={id}>{label}</Label>
+      <div className="flex min-w-0 items-center gap-2">
+        <Input id={id} readOnly value={secret} spellCheck={false} autoComplete="off" aria-describedby={note === null ? undefined : `${id}-note`} onFocus={(e) => e.target.select()} className="h-10 bg-muted/40 font-mono text-ellipsis md:text-sm" data-testid={valueTestId} />
+        <CopyButton text={secret} size="lg" variant="default" autoFocus={autoFocus} toast={`${label} copied`} className="h-10 min-w-28 shrink-0" />
+      </div>
+      {note !== null && <OnceNote id={`${id}-note`} lead={lead}>{note}</OnceNote>}
+    </div>
   )
 }
 /**
@@ -69,15 +80,15 @@ export function SecretOnce({ title = 'Copy the secret now', description = 'It wi
  * moment ("Copied" on a button with text). Icon-only sizes (`icon-sm`, `icon-xs`) get a tooltip with `label`, which is
  * also their accessible name; `ariaLabel` names a button with text more precisely ("Copy code" for "Copy").
  */
-export function CopyButton({ text, label = 'Copy', copiedLabel = 'Copied', ariaLabel, toast: message, size = 'sm', variant = 'outline', className, disabled, testId }: {
+export function CopyButton({ text, label = 'Copy', copiedLabel = 'Copied', ariaLabel, toast: message, size = 'sm', variant = 'outline', className, disabled, autoFocus, testId }: {
   text: string; label?: string; copiedLabel?: string; ariaLabel?: string
   /** The toast after copying (default "Copied to clipboard"). */ toast?: string
-  size?: 'sm' | 'xs' | 'icon-sm' | 'icon-xs'; variant?: 'outline' | 'ghost' | 'secondary'; className?: string; disabled?: boolean; testId?: string
+  size?: 'sm' | 'xs' | 'lg' | 'icon-sm' | 'icon-xs'; variant?: 'default' | 'outline' | 'ghost' | 'secondary'; className?: string; disabled?: boolean; autoFocus?: boolean; testId?: string
 }) {
   const [done, setDone] = useState(false)
   const icon = size === 'icon-sm' || size === 'icon-xs'
   const button = (
-    <Button type="button" size={size} variant={variant} className={className} disabled={disabled} data-testid={testId}
+    <Button type="button" size={size} variant={variant} className={className} disabled={disabled} autoFocus={autoFocus} data-autofocus={autoFocus || undefined} data-testid={testId}
       aria-label={done ? copiedLabel : icon ? label : ariaLabel ?? label}
       onClick={async () => { if (await copy(text, message)) { setDone(true); setTimeout(() => setDone(false), 1500) } }}>
       {done ? <Check /> : <Copy />}{!icon && (done ? copiedLabel : label)}
@@ -95,9 +106,9 @@ export function CopyButton({ text, label = 'Copy', copiedLabel = 'Copied', ariaL
  * language's name. `lineNumbers` adds a gutter; `wrap` overrides the line wrapping. `size="doc"` is the block of a
  * documentation page: larger text, its full height and unwrapped lines. Plugins import it from @separecms/studio.
  */
-export function CodeBlock({ code, label, lang, lineNumbers, wrap, className, tall, fill, size, copyLabel = 'Copy', testId }: {
+export function CodeBlock({ code, label, lang, lineNumbers, wrap, className, tall, fill, size, copyLabel = 'Copy', copyText, testId }: {
   code: string; label?: ReactNode; lang?: string; lineNumbers?: boolean; wrap?: boolean; className?: string; tall?: boolean; fill?: boolean; size?: 'doc'
-  /** The Copy button's text (and accessible name). */ copyLabel?: string; testId?: string
+  /** The Copy button's text (and accessible name). */ copyLabel?: string; /** What Copy gives when it is not the shown code (a secret that is shortened on the screen). */ copyText?: string; testId?: string
 }) {
   const hl = useHighlighter(code.length <= HIGHLIGHT_LIMIT ? lang : undefined)
   const html = useMemo(() => (hl.status === 'ready' ? hl.html(code) : null), [hl, code])
@@ -110,7 +121,7 @@ export function CodeBlock({ code, label, lang, lineNumbers, wrap, className, tal
       className={cn('min-w-0 overflow-hidden rounded-lg border bg-muted/40', fill && 'flex min-h-0 flex-col', className)}>
       <div className="flex min-h-9 items-center justify-between gap-2 border-b bg-muted/40 py-1 pr-1 pl-3">
         <div className="min-w-0 truncate text-xs font-medium text-muted-foreground">{heading}</div>
-        <CopyButton text={code} size="xs" variant="ghost" className="shrink-0" label={copyLabel} ariaLabel={doc ? 'Copy code' : undefined} toast={doc ? 'Code copied' : undefined} />
+        <CopyButton text={copyText ?? code} size="xs" variant="ghost" className="shrink-0" label={copyLabel} ariaLabel={doc ? 'Copy code' : undefined} toast={doc ? 'Code copied' : undefined} />
       </div>
       {/* Focusable, so keyboard users can scroll a long block. */}
       <pre tabIndex={0} aria-label={typeof heading === 'string' && heading ? heading : 'Code'}

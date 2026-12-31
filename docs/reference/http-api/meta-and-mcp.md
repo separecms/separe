@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-23
+updated: 2026-12-31
 ---
 
 # HTTP API: meta, docs and MCP
@@ -14,6 +14,7 @@ Credentials, errors, paging and the other conventions of every route are on the 
 - [Self-description for agents](#self-description-for-agents)
 - [Agent skills](#agent-skills)
 - [MCP](#mcp)
+- [Custom MCP servers](#custom-mcp-servers)
 
 ## Meta
 
@@ -60,7 +61,7 @@ The Studio's Help page reads the server's own `docs/` folder through these route
 
 Remote MCP clients such as claude.ai connectors and Claude Desktop connect with only the server URL through OAuth 2.1 (authorization code with PKCE, dynamic client registration). Full details: [AI agents: connect a client](../../getting-started/connect-an-agent.md#1-connect-with-your-account).
 
-**Two resources (RFC 8707).** A client asks for tokens for one of them with `resource`:
+**Resources (RFC 8707).** A client says with `resource` what its tokens are for:
 
 - `<public URL>/mcp` (the default, also for `resource` = the public URL): the tokens work on `/mcp` only. Every MCP client uses this.
 - `<public URL>/v1`, the HTTP API (used by [`separe login`](../cli/login-and-agents.md#login)). The tokens work on the project routes of the API (`/v1/projects/:projectId/…` and `/p/:projectId/…`) and on `/mcp`.
@@ -69,11 +70,15 @@ Remote MCP clients such as claude.ai connectors and Claude Desktop connect with 
   - Other routes see no user.
   - The `admin` scope cannot be requested for this resource (`invalid_scope`).
   - A grant that carries an agent policy is refused on the API with `403 agent_policy_requires_mcp`, because approvals exist only on MCP.
+- `<public URL>/mcp/<address>`, a [custom MCP server](#custom-mcp-servers). The tokens work at that address only.
+  - The server decides the project, the dataset and the content. The person chooses only among its scopes: `content:read`, and `content:write` and `content:publish` when the server does that.
+  - A person who may not connect to it gets `403 access_denied`, a server that is gone or off `invalid_target`.
 
 | Method | Path | Auth | Description |
 |---|---|---|---|
 | GET | `/.well-known/oauth-protected-resource[/mcp]` | A | Protected resource metadata (RFC 9728). |
 | GET | `/.well-known/oauth-protected-resource/v1` | A | Protected resource metadata of the HTTP API resource (`resource: <public URL>/v1`, scopes without `admin`). |
+| GET | `/.well-known/oauth-protected-resource/mcp/:address` | A | Protected resource metadata of a custom MCP server. `404` when it is off or gone. |
 | GET | `/.well-known/oauth-authorization-server[/mcp]` | A | Authorization server metadata (RFC 8414). |
 | POST | `/oauth/register` | A | Dynamic client registration (RFC 7591). `application_type` is `native` or `web` and is returned. Disable with `SEPARE_OAUTH_DCR=0`. |
 | GET | `/oauth/authorize` | browser | Authorization endpoint; redirects to the Studio consent screen. |
@@ -104,6 +109,7 @@ Remote MCP clients such as claude.ai connectors and Claude Desktop connect with 
     - `registeredAt` is when the client was registered (ISO 8601). The consent screen shows it next to the unverified notice, such as *Registered itself 3 minutes ago*: an app that registered long before you started connecting deserves a second look.
   - Only a signed-in person's session reads it: without one, or with an API token, the answer is `401 unauthorized`.
   - Projects of organizations without personal agent access are left out.
+  - `server` is the custom MCP server the app connects to, or `null`: `{ id, title, description, projectId, summary, access, types, allowed }`. `allowed: false`: the signed-in person may not connect to it.
   - `requested` is the scope the client asked for (all of them when it named none). `defaults` is what the consent screen preselects: the requested scopes within read and drafts (`content:read`, `content:write`, `assets:write`). Publishing, `schema:write` and `admin` are ticked by the person.
   - `existing` is the connection the signed-in person already gave this app (the same client id and resource), or `null`:
     - `{ id, createdAt, lastUsedAt, permissions, reach, datasets, projectDatasets, requireApproval, replaces }`;
@@ -173,3 +179,27 @@ curl -X POST "$SEPARE/mcp" \
 ```
 
 Methods, tools and their arguments are in the [MCP tools reference](../mcp-tools.md).
+
+## Custom MCP servers
+
+A [custom MCP server](../../guides/mcp-servers.md) of a project answers at an address of its own (module `mcp_servers`).
+
+| Method | Path | Auth | Description |
+|---|---|---|---|
+| POST | `/mcp/:address` | A token of the server (`tsm_`) or OAuth (`tso_`) issued for it | MCP Streamable HTTP, stateless JSON-RPC 2.0. |
+| GET, DELETE | `/mcp/:address` | – | `405`: no server-sent events, no sessions. |
+
+- **Only its own credentials.** A project token, a personal agent token, an OAuth token for `/mcp` and a Studio session get `401`. The `WWW-Authenticate` header points at the server's own OAuth metadata.
+- **`404 mcp_server_not_found`**: no server has this address, it is off, or the module is off.
+- **`403 cors`**: a browser on another origin, unless the project's [CORS origins](projects.md#cors-origins) list it with `allowCredentials`.
+- **`429 rate_limited`**: more requests than the server's `perMinute` for this token or connection.
+- `?toolsets=` and `?project=` have no meaning here. The tools are in [MCP: custom MCP servers](../mcp-tools/mcp-servers.md#the-tools-of-a-server).
+
+```bash
+curl -X POST "$SERVER_URL" \
+  -H "Authorization: Bearer $SERVER_TOKEN" \
+  -H 'Content-Type: application/json' \
+  -d '{ "jsonrpc": "2.0", "id": 1, "method": "tools/list" }'
+```
+
+Making and changing servers: [HTTP API: MCP servers](projects.md#mcp-servers).

@@ -24,7 +24,7 @@ import { Skeleton } from '@/components/ui/skeleton'
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
-import { ActionError, CodeBlock, ErrorState } from '@/components/app/common'
+import { ActionError, CodeBlock, ErrorState, SecretField } from '@/components/app/common'
 import { confirmDialog } from '@/components/app/confirm'
 import { toastError } from '@/lib/toast'
 import { LeadStorageNote } from './LeadStorageNote'
@@ -413,10 +413,7 @@ function WriteOnlyToken({ type }: { type: string }) {
   }
   if (secret) {
     return (
-      <div className="space-y-1.5">
-        <CodeBlock label="SEPARE_FORMS_TOKEN (shown once: put it in your server's environment)" code={secret} />
-        <p className="text-xs text-muted-foreground">It can only add “{type}” submissions. Revoke it under Settings › API › Tokens.</p>
-      </div>
+      <SecretField label="SEPARE_FORMS_TOKEN" secret={secret} note={<>Put it in your server’s environment. It can only add “{type}” submissions. Revoke it under Settings › API › Tokens.</>} />
     )
   }
   return <Button type="button" variant="outline" size="sm" onClick={create} disabled={busy}>{busy ? <Loader2 className="animate-spin" /> : <KeyRound />}Create a write-only token</Button>

@@ -17,7 +17,9 @@ const BASE = '/admin'
 const DEFAULT_TITLE = 'Leave without saving?'
 const DEFAULT_MESSAGE = 'Your changes on this page are not saved yet. Leave without saving?'
 // One guard for the page, however many dirty forms it holds: the message of the newest one is asked.
-const dirtyForms = new Set<{ message: string; within: boolean; title: string }>()
+const dirtyForms = new Set<{ message: string; within: boolean; title: string; under?: string }>()
+/** TES-1012: every dirty form keeps its changes at this path (tabs of one page with addresses of their own). */
+const keptAt = (path: string) => dirtyForms.size > 0 && [...dirtyForms].every((f) => !!f.under && (path === f.under || path.startsWith(`${f.under}/`)))
 let asking = false
 /** Set while a navigation the person confirmed (or the guard's own step back) passes through. */
 let passing = false
@@ -61,7 +63,7 @@ if (typeof window !== 'undefined') {
  * code (useNavigate, <Navigate>, <Link>) passes here. While a form is dirty, a navigation to another path asks first.
  */
 export function guardNavigator<T extends Nav>(nav: T): T {
-  const leaves = (to: never) => new URL(nav.createHref(to), location.href).pathname !== location.pathname
+  const leaves = (to: never) => { const path = new URL(nav.createHref(to), location.href).pathname; return path !== location.pathname && !keptAt(path) }
   const guarded = (go: () => void, leaving: boolean) => {
     if (passing || !dirtyForms.size || !leaving || !gesture) { go(); here = idxNow(); return }
     void ask().then((ok) => { if (ok) pass(() => { go(); here = idxNow() }) })
@@ -85,7 +87,7 @@ if (typeof window !== 'undefined') {
     const idx = idxNow()
     if (back > 0) { back--; herePath = window.location.pathname; e.stopImmediatePropagation(); return }
     // A step between the views of one page (its query string) keeps the work of a form that says so.
-    const within = window.location.pathname === herePath && [...dirtyForms].every((f) => f.within)
+    const within = (window.location.pathname === herePath && [...dirtyForms].every((f) => f.within)) || keptAt(window.location.pathname)
     herePath = window.location.pathname
     if (passing || !dirtyForms.size || within) { here = idx; return }
     const delta = here !== null && idx !== null ? here - idx : 0
@@ -99,13 +101,15 @@ if (typeof window !== 'undefined') {
 
 /**
  * While `dirty`, leaving asks first. `within`: the form keeps its changes while only the query string of the page changes
- * (a page with views at one path, whose state lives above them), so such a step does not ask.
+ * (a page with views at one path, whose state lives above them), so such a step does not ask. `under`: the page's own
+ * address, for a page whose tabs have addresses below it: a step between them does not ask either.
  */
-export function useUnsavedChangesGuard(dirty: boolean, message = DEFAULT_MESSAGE, { within = false, title = DEFAULT_TITLE }: { within?: boolean; /** Of the question, when the work at risk is not a form. */ title?: string } = {}) {
+export function useUnsavedChangesGuard(dirty: boolean, message = DEFAULT_MESSAGE, { within = false, title = DEFAULT_TITLE, under }: { within?: boolean; under?: string; /** Of the question, when the work at risk is not a form. */ title?: string } = {}) {
   const navigate = useNavigate()
-  const entry = useRef({ message, within, title })
+  const entry = useRef<{ message: string; within: boolean; title: string; under?: string }>({ message, within, title })
   entry.current.message = message
   entry.current.title = title
+  entry.current.under = under && `${BASE}${under}`
   useEffect(() => {
     if (!dirty) return
     const mine = entry.current
@@ -119,6 +123,7 @@ export function useUnsavedChangesGuard(dirty: boolean, message = DEFAULT_MESSAGE
       const url = new URL(a.href, location.href)
       if (url.origin !== location.origin || !url.pathname.startsWith(BASE)) return
       if (url.pathname === location.pathname && (url.search === location.search || within)) return // an anchor or another view of this page
+      if (keptAt(url.pathname)) return
       e.preventDefault()
       e.stopPropagation()
       void ask().then((ok) => { if (ok) pass(() => navigate(url.pathname.slice(BASE.length) + url.search + url.hash)) })

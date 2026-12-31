@@ -77,7 +77,7 @@ export const PRINCIPAL_KINDS = KINDS
 export const DIM_CAP = 200
 
 export function groupOf(route: string): string {
-  if (route === '/mcp') return 'mcp'
+  if (route === '/mcp' || route.startsWith('/mcp/')) return 'mcp'
   if (route.startsWith('/p/')) {
     if (route.includes('/data/query/') || route.includes('/data/graphql/')) return 'query'
     if (route.includes('/data/mutate/') || route.includes('/data/actions/') || route.includes('/agent/action/')) return 'mutations'
@@ -236,7 +236,7 @@ export class Collector {
     if (p) {
       if (p.kind === 'user') { rec.principal = 'user'; rec.actor = p.user.id; rec.actorLabel = p.user.email }
       else if (p.kind === 'token') {
-        rec.principal = path === '/mcp' ? 'agent' : 'token'; rec.actor = p.token.id; rec.actorLabel = p.token.label
+        rec.principal = path === '/mcp' || p.token.mcpServer ? 'agent' : 'token'; rec.actor = p.token.id; rec.actorLabel = p.token.label
         rec.project ??= p.token.projectId
       } else if (p.kind === 'personal') { rec.principal = 'agent'; rec.actor = p.credential.id; rec.actorLabel = p.credential.label ?? p.user.email }
       else if (p.kind === 'organization') { rec.principal = path === '/mcp' ? 'agent' : 'token'; rec.actor = p.token.id; rec.actorLabel = p.token.label } // 0.18 (WS-O1)

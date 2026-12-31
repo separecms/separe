@@ -2,6 +2,7 @@ import type { TypeScope } from '../store/types.ts'
 import type { AgentTag, ApiToken, Permission, Role, TokenRole, User } from '../store/types.ts'
 import { PERMISSIONS, TOKEN_ROLES } from '../store/types.ts'
 import { NO_WRITE_SCOPES, WRITE_SCOPE_EXCLUDES, bindWriteScope, joinWriteScopes, reportedWriteScopesOf, writeScopesWithin, type BoundWriteScope, type WriteScope } from './write-scope.ts'
+import type { ReadLimit } from './read-limit.ts' // TES-1012
 import { SepareError, forbidden, unauthorized } from '../lib/errors.ts'
 import type { PersonalToken } from '../agent/credentials.ts'
 import type { OrganizationRole, OrganizationToken } from '../organizations/store.ts'
@@ -58,7 +59,7 @@ export const ROLE_PERMISSIONS: Record<Role, Permission[]> = {
   // 0.17 (WS-C): everything but `admin` (members, tokens, webhooks, CORS, datasets and project settings stay with admins).
   // The write-only permissions (form intake, dictionary registration) are for special tokens, not roles.
   // 0.34 (TES-365): the activity log (activity:read) stays with admins unless a custom role grants it.
-  developer: ROLE_BASE.filter((p) => p !== 'admin' && p !== 'content:create' && p !== 'dictionary:register' && p !== 'activity:read' && p !== 'files:manage'), // TES-587: Attachments stays with admins too
+  developer: ROLE_BASE.filter((p) => p !== 'admin' && p !== 'content:create' && p !== 'dictionary:register' && p !== 'activity:read' && p !== 'files:manage' && p !== 'mcp:manage'), // TES-587: Attachments stays with admins too
   editor: ['content:read', 'content:write', 'content:publish', 'assets:write', 'automations:read', 'automations:run', 'discussions:read', 'discussions:write', 'preview:share', 'content:private-fields'], // TES-281: editors see and start automations; TES-561: whoever may publish may share a preview
   // 0.17 (WS-C): Sanity's contributor: drafts and assets, never publish (agents draft, humans publish).
   // TES-585: project members take part in the project's discussions; viewers read them.
@@ -241,6 +242,8 @@ export interface Access {
   writeScopes: readonly BoundWriteScope[]
   /** TES-534: more type scopes that also apply (a plugin job never reads or writes more than the context that scheduled it). */
   extraTypes?: TypeScope[]
+  /** TES-1012: the documents that exist for the callers of a custom MCP server (src/auth/read-limit.ts); absent = no such limit. */
+  readLimit?: ReadLimit
   /**
    * TES-850: more principals whose restricted documents also bound this access (an agent run reads and changes no
    * restricted or locked document its starter could not): `admin` sees every one, else `person` (null: a token
@@ -315,7 +318,7 @@ export function resolveAccess(principal: Principal, projectId: string, roleOf: (
     return { principal, projectId, role, perms: withAi(expand(role ? ROLE_PERMISSIONS[role] : []), ai, { role: role ?? null }), datasets: null, types: UNRESTRICTED, writeScopes: NO_WRITE_SCOPES, author: principal.user.id }
   }
   if (principal.kind === 'token') {
-    if (principal.token.projectId !== projectId) return { principal, projectId, perms: new Set(), datasets: [], types: UNRESTRICTED, writeScopes: NO_WRITE_SCOPES, author: principal.token.id }
+    if (principal.token.projectId !== projectId || (principal.token.mcpServer && !principal.token.readLimit)) return { principal, projectId, perms: new Set(), datasets: [], types: UNRESTRICTED, writeScopes: NO_WRITE_SCOPES, author: principal.token.id }
     const listed = tokenPermissions(principal.token)
     const writeScopes = joinWriteScopes(bindWriteScope(principal.token.writeScope, principal.token.userId ?? principal.token.id), principal.token.userWriteScopes ?? NO_WRITE_SCOPES)
     const perms = withoutExcluded(withAi(expand(listed), ai, {
@@ -327,6 +330,8 @@ export function resolveAccess(principal: Principal, projectId: string, roleOf: (
       // WS-S (TES-217 R-01): tokens read private content only of the types their scope names; admin tokens are
       // project-wide (they can download backups anyway), so their "*" reads private content too.
       types: perms.has('admin') && own.read?.includes(ANY_TYPE) ? { read: null, write: own.write } : own, ...(user ? { userTypes: user } : {}), writeScopes,
+      ...(principal.token.readLimit ? { readLimit: principal.token.readLimit } : {}), ...(principal.token.extraTypes?.length ? { extraTypes: principal.token.extraTypes.map(normalizeTypes) } : {}),
+      ...(principal.token.sharingCap?.length ? { sharingCap: principal.token.sharingCap } : {}), // TES-1012
       agent: { kind: 'token', tokenId: principal.token.id, label: principal.token.label, via: principal.via ?? 'api', ...(principal.token.userId ? { userId: principal.token.userId } : {}) } }
   }
   return { principal, projectId, perms: new Set(), datasets: null, types: UNRESTRICTED, writeScopes: NO_WRITE_SCOPES, author: 'anonymous' }

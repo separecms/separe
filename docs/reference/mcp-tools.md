@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-22
+updated: 2026-12-31
 ---
 
 # MCP tools reference
@@ -36,6 +36,7 @@ Separe includes a [Model Context Protocol](https://modelcontextprotocol.io) serv
 - [AI tools](mcp-tools/ai.md): AI settings and usage, instructions, agents and runs, memory, feedback and evals, saved AI actions and the assistant's tools.
 - [Automations, analytics and email](mcp-tools/automations-and-analytics.md): automations, request analytics, the activity log and email.
 - [Organizations and the instance](mcp-tools/instance.md): organizations, dashboards, server backups and the instance tools.
+- [Custom MCP servers](mcp-tools/mcp-servers.md): `list_mcp_servers`, `upsert_mcp_server`, and the tools a custom MCP server offers.
 - [Plugin tools](mcp-tools/plugins.md): the tools that plugins add, transcripts, and adding a tool to the server.
 - [Credentials, projects and policies](mcp-tools/policies.md): which credential reaches which projects, agent policies, approvals, dry runs, audit, and the coverage matrix.
 
@@ -78,7 +79,7 @@ Every tool is in exactly one toolset. A core tool is listed with `core` and with
 - **`email`** (Email): the email log, suppressions, the domain check, test emails and resending, and the digests administrators define.
 - **`analytics`** (Analytics and dashboards): request analytics, usage and alerts, and the dashboards.
 - **`ai`** (AI): the AI configuration to read (agents, instructions, goals, eval cases), proposed instructions, AI actions, runs, goal checks and evals, feedback, preferences and the AI log.
-- **`admin`** (Project administration): the lists of members, roles and tokens, datasets, project settings and archiving, the activity log, snapshots and promotion, the search index, plugin settings and jobs.
+- **`admin`** (Project administration): the lists of members, roles and tokens, datasets, project settings and archiving, the activity log, snapshots and promotion, the search index, plugin settings and jobs, custom MCP servers.
 - **`instance`** (Server administration): server backups, the server status, the plugin catalog and AI models. Instance admins only.
 - **`organizations`** (Organizations): organizations, creating and transferring projects, agent connections.
 - **A plugin name**, such as `seo` or `ai-assets` (Plugin seo, …): the MCP tools of that plugin, while it is enabled in the project.
@@ -117,7 +118,7 @@ Most clients (Claude Code, claude.ai, Cursor) only offer the model the listed to
 
 Other rules:
 
-- **Modules.** The tools of AI, forms, automations, the translation workflow, analytics, user profiles, comments, discussions, notes, notifications and digests are offered only while their module is on for the project ([Modules](../self-hosting/modules.md)).
+- **Modules.** The tools of AI, forms, automations, the translation workflow, analytics, user profiles, comments, discussions, notes, notifications, digests and custom MCP servers are offered only while their module is on for the project ([Modules](../self-hosting/modules.md)).
 - **One project.** A credential for one project gets no `project` argument. A credential for several projects gets a required `project` on every project tool, and `list_projects` joins the core set.
 - **Accounts.** A personal agent token, an account connection and an organization token always list `list_projects`, `list_organizations` and `create_project` (when they may create projects), also with one project or a default project: they can still find and create others. A project token lists none of them.
 - **Permissions first.** A tool the credential's permissions do not allow is never listed and fails when called (`403 forbidden`).
@@ -145,7 +146,7 @@ Load a toolset to list these tools, or call them by name. A tool of an optional 
 - **`email`**: `delete_digest`, `get_email_message`, `list_digest_sources`, `list_digests`, `list_email_messages`, `preview_digest`, `send_digest`, `send_test_email`, `set_email_suppression`, `upsert_digest`.
 - **`analytics`**: `apply_dashboard_template`, `get_analytics_overview`, `get_analytics_usage`, `get_dashboard`, `get_widget_data`, `list_analytics_alerts`, `list_analytics_queries`, `list_analytics_requests`, `list_dashboard_templates`, `query_analytics`.
 - **`ai`**: `add_ai_feedback`, `cancel_ai_run`, `delete_ai_action`, `delete_my_ai_preference`, `get_ai_eval_run`, `get_ai_usage`, `list_ai_actions`, `list_ai_agents`, `list_ai_calls`, `list_ai_eval_cases`, `list_ai_feedback`, `list_ai_instructions`, `list_ai_runs`, `list_my_ai_preferences`, `preview_ai_prompt`, `propose_instruction`, `revert_ai_run`, `run_agent_action`, `run_ai_action`, `run_ai_evals`, `set_ai_agents_paused`, `start_ai_run`, `test_ai`, `update_ai_run`, `upsert_ai_action`.
-- **`admin`**: `copy_dataset`, `create_snapshot`, `get_activity_event`, `get_plugin_settings`, `get_snapshot`, `import_project_settings`, `list_activity`, `list_members`, `list_roles`, `list_snapshots`, `list_tokens`, `promote_dataset`, `refresh_search_index`, `set_project_archived`, `update_dataset`, `update_plugin_settings`.
+- **`admin`**: `copy_dataset`, `create_snapshot`, `get_activity_event`, `get_plugin_settings`, `get_snapshot`, `import_project_settings`, `list_activity`, `list_mcp_servers`, `list_members`, `list_roles`, `list_snapshots`, `list_tokens`, `promote_dataset`, `refresh_search_index`, `set_project_archived`, `update_dataset`, `update_plugin_settings`, `upsert_mcp_server`.
   Core tools in it: `update_settings`.
 - **`instance`**: `get_instance_status`, `get_plugin`, `get_server_backups`, `list_ai_models`, `list_plugin_catalog`, `preview_server_backup_retention`, `run_server_backup`, `verify_server_backup`.
 - **`organizations`**: `create_organization`, `create_project`, `get_organization`, `list_organizations`.

@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-24
+updated: 2026-12-31
 ---
 
 # HTTP API reference
@@ -30,7 +30,7 @@ Fields marked `?` are optional.
 ## Pages
 
 - [Accounts and users](http-api/accounts.md): sign-in, sessions, two-factor authentication, your account, the users of the server and seeing the Studio as another user.
-- [Projects, members and tokens](http-api/projects.md): projects and their settings, members and invitations, API tokens, instance tokens, CORS origins and user profiles.
+- [Projects, members and tokens](http-api/projects.md): projects and their settings, members and invitations, API tokens, custom MCP servers, instance tokens, CORS origins and user profiles.
 - [Organizations and dashboards](http-api/organizations.md): organizations with their members, projects, tokens, usage and transfers, and the dashboards.
 - [Datasets and data operations](http-api/datasets.md): datasets, saved views, copying, promoting and freezing, and project snapshots, imports, exports and field renames.
 - [Schema and structure](http-api/schema-and-structure.md): the schema, field types, embeds and geocoding, the Structure, plugins and taxonomies.
@@ -81,6 +81,7 @@ Each area below names its path prefixes (every route of the area starts with one
 - **A person's Inbox** (core, [Inbox](http-api/collaboration.md#inbox)): `/v1/projects/:projectId/inbox`. A person with `content:read`. The agent calls that wait outside projects: `/v1/inbox/tasks` ([Approvals outside projects](http-api/organizations.md#approvals-outside-projects)).
 - **Approval rules** (core, [Approval rules](http-api/collaboration.md#approval-rules)): `/v1/projects/:projectId/approval-rules`, `/v1/organizations/:oid/approval-rules`, `/v1/instance/approval-rules`. Members read a project's; changing them needs the administrators of the level.
 - **Feeds: RSS, Atom and JSON Feed of a site, and their settings** (module `feeds`, [Feeds](http-api/sites-and-localization.md#feeds)): `/p/:projectId/:version/feeds`, `/v1/projects/:projectId/feeds`. None for public datasets (feeds); members read and admins change the settings.
+- **Custom MCP servers** (module `mcp_servers`): `/v1/projects/:projectId/mcp-servers` manages them with `mcp:manage` ([MCP servers](http-api/projects.md#mcp-servers)). `/mcp/:address` is a server itself, with its own tokens or OAuth ([Custom MCP servers](http-api/meta-and-mcp.md#custom-mcp-servers)).
 - **GraphQL** (module `graphql`, [GraphQL](http-api/querying.md#graphql)): `/p/:projectId/:version/data/graphql`. As for queries: none for published content of a public dataset, else `content:read`.
 - **Site address, project hosts, first-run wizard and setup checklist, TLS ask, reachability check** ([Site address](http-api/operations.md#site-address)): `/v1/instance/site-address`, `/v1/instance/setup`, `/internal/tls/ask`, `/.well-known/separe-check`. An instance admin; the last two none.
 
@@ -221,7 +222,7 @@ Some reads send their question in the body, because it is too long for an addres
 - **Views and search:** `/v1/projects/:projectId/datasets/:dataset/views/:id/rows` and `…/export`, `/p/:projectId/v1/search/:dataset`, `/v1/search`.
 - **Comments, structure and addresses:** `/p/:projectId/v1/comments/:dataset/counts`, `…/structure/:dataset/resolve`, `…/routes/:dataset/urls`.
 - **Downloads as ZIP:** `/p/:projectId/v1/assets/:dataset/zip`, `/v1/projects/:projectId/files/zip`.
-- **Previews and checks of something unsaved:** `/v1/projects/:projectId/schema/types/:name/computed-preview`, `…/schema/typescript/queries`, `…/forms/from-html`, `…/automations/validate`, `…/roles/check`, `…/firewall/test`, `/v1/instance/firewall/test`, `/v1/instance/backups/settings/preview`.
+- **Previews and checks of something unsaved:** `/v1/projects/:projectId/schema/types/:name/computed-preview`, `…/schema/typescript/queries`, `…/forms/from-html`, `…/automations/validate`, `…/roles/check`, `…/mcp-servers/preview`, `…/firewall/test`, `/v1/instance/firewall/test`, `/v1/instance/backups/settings/preview`.
 
 ## Authentication
 
@@ -230,6 +231,8 @@ Some reads send their question in the body, because it is too long for an addres
 - **O** (Organization token): `Authorization: Bearer tsg_...`. Valid in one [organization](http-api/organizations.md#organizations): on its routes, and on the project routes of its projects, where it acts as a project token of its role (`admin` or `developer`).
 - **I** (Instance token): `Authorization: Bearer tsi_...`. Created by an instance admin, scope `read` or `ops`. Valid on the whole instance ([Instance tokens](http-api/projects.md#instance-tokens)). Scope `read` acts as a read token (`content:read`) on the project routes of every project in its reach. Scope `ops` reads the instance operations routes marked **I** in the route tables and nothing else. Expired and revoked tokens get `401 invalid_token`; a request from outside the token's IP allowlist gets `403 ip_not_allowed`.
 - **A** (Anonymous): No credentials. Allowed only for published reads of public datasets, asset downloads and meta routes.
+
+Tokens of a [custom MCP server](http-api/meta-and-mcp.md#custom-mcp-servers) (`tsm_…`) work only at that server's address.
 
 Personal agent tokens (`tsu_…`) and OAuth tokens issued for the MCP server work only on `/mcp`; the HTTP API answers them with `401 token_requires_mcp`. For the HTTP API, sign in with `npx separe login` or use a project token.
 
@@ -282,7 +285,7 @@ X-Separe-Client: <name>/<version>
 
 A request over a limit gets `429` with `Retry-After`. The limits:
 
-- **Tokens and agent connections**: requests per minute, set on each token (`rateLimit`). Agent tokens from the Connect dialog and OAuth connections get 120 per minute ([Rate limits](../guides/ai-agents.md#rate-limits)). Over it: `429 rate_limited`.
+- **Tokens and agent connections**: requests per minute, set on each token (`rateLimit`). Agent tokens from the Connect dialog and OAuth connections get 120 per minute ([Rate limits](../guides/ai-agents.md#rate-limits)). Each token of a custom MCP server gets the server's `perMinute`, 60 by default. Over it: `429 rate_limited`.
 - **Failed logins** per client and email, per email and per network, and **embed and geocode lookups**: `429 rate_limited`.
 - **Anonymous queries**: each network has a budget of evaluation time for uncached queries ([Querying](http-api/querying.md#querying)). Over it: `429 query_rate_limited`.
 - **Live connections**: open [live content](http-api/querying.md#live-content) streams and waiting `wait_for_changes` calls per token, user, client IP and instance. Over it: `429 too_many_connections`.

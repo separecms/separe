@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-24
+updated: 2026-12-31
 ---
 
 # CLI: setting up and running a server
@@ -248,6 +248,9 @@ Tokens
   Read:           tsk_…
                   for Next.js draft mode
   …
+  MCP server:     tsm_…
+                  opens only the MCP server "Website assistant" (published
+                  content): http://localhost:4400/mcp/website-assistant-…
   Schema agent:   a token that also changes the schema, as the AI coding agents
                   quickstart needs; prints its MCP command; --role admin for
                   settings

@@ -64,10 +64,12 @@ export const SETTINGS: NavTree<ProjectCtxValue> = {
       pages: [{ id: 'links', label: 'Links' }, { id: 'settings', label: 'Settings', perm: 'admin', hint: 'Who can share, and how long a link is valid', keywords: 'preview links expiry', parts: [{ id: 'pl-default', label: 'Default expiry', keywords: 'expiration days' }] }] },
     // TES-628: Connections connects external MCP clients; "Agents" is only Separe's own AI agents (Settings › AI › Agents).
     // TES-885: it stays here because it works without the ai module; both pages link to each other, and "agent" finds both.
-    { id: 'api', label: 'API', icon: KeyRound, group: 'People and access', hint: 'Tokens, connections of MCP clients, the public API description (schema and llms.txt), CORS origins and webhooks',
+    { id: 'api', label: 'API', icon: KeyRound, group: 'People and access', hint: 'Tokens, connections of MCP clients, MCP servers, the public API description (schema and llms.txt), CORS origins and webhooks',
       pages: [{ id: 'tokens', label: 'Tokens', use: 'admin', hint: 'Access of websites, scripts, robots and forms', keywords: 'api key secret bearer credentials' },
         { id: 'connections', label: 'Connections', hint: 'MCP clients and the public API description (schema.json and llms.txt)', parts: [
           { id: 'connect-agent', label: 'Connect an agent', hint: 'Claude Code, Cursor or any MCP client', keywords: 'ai agents mcp server chatgpt codex oauth' }, { id: 'api-public-description', label: 'Public API description', hint: 'Who can read the schema and the guide for agents', keywords: 'schema.json llms.txt openapi' }] },
+        // TES-1012: also for people without the admin role who may manage them (a role with mcp:manage).
+        { id: 'mcp-servers', label: 'MCP servers', module: 'mcp_servers', perm: 'mcp:manage', items: true, hint: 'Give an AI a part of the content: chosen document types, read only or drafts, with tokens of its own', keywords: 'mcp server ai agent chat assistant token website partner limited' },
         { id: 'cors', label: 'CORS origins', use: 'admin', hint: 'Which websites may call the API from a browser', keywords: 'cross-origin domain' }, { id: 'webhooks', label: 'Webhooks', use: 'admin', hint: 'HTTP requests when content changes', keywords: 'hook http post rebuild revalidate deploy event' }] },
     // TES-517 (A3): delivery only. The log and the suppression list are Insights › Email log (lib/tools.ts).
     { id: 'email', label: 'Email', icon: Mail, group: 'Delivery and extensions', perm: 'email:read', hint: 'How this project sends email: provider, sender, brand and look of emails, domain check and DKIM selector, sandbox, debug mode and the hourly limit', keywords: 'smtp mail',

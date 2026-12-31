@@ -344,7 +344,7 @@ test.describe('organization settings', () => {
     await page.getByRole('dialog').getByLabel('Name', { exact: true }).fill('CI agent')
     await page.getByTestId('org-create-token').click()
     await expect(page.getByRole('dialog')).toContainText('tsg_')
-    await expect(page.getByRole('dialog')).toContainText('It will not be shown again.')
+    await expect(page.getByRole('dialog')).toContainText('it is not shown again')
   })
 
   test('an organization token can require approval and have a rate limit, set when created and changed later', async ({ page, api }) => {
