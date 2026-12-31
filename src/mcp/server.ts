@@ -88,6 +88,8 @@ const NO_CONTENT = 'This credential does not read content (no content:read): too
 const ROUTER_TOOLS: ReadonlySet<string> = new Set(['call_api', 'call_tool', 'get_settings', 'describe_api'])
 /** May this access call the tool (its permission, or any reading permission for a router tool)? */
 const mayUse = (a: Access, t: { name: string; perm?: string }): boolean => ROUTER_TOOLS.has(t.name) ? readsAnything(a) : can(a, (t.perm ?? 'content:read') as never)
+/** What every MCP server of an instance calls itself; the title says which one it is. */
+const SERVER_NAME = 'separe'
 /** SIZE-1: the most characters of the admins' instructions that initialize carries itself. */
 const INSTRUCTIONS_INLINE = 1_200
 /** SIZE-1: the most characters of the initialize instructions (Claude Code cuts at 4,096). */
@@ -1022,7 +1024,7 @@ export function defaultProjectError(cred: McpCredential, projectId: string): Sep
 function describeServer(app: App, cred: McpCredential, toolsets: Set<string>): { serverInfo: { name: string; title: string; version: string }; instructions: string; full: boolean } {
   if (cred.server) { // TES-1012: what the server is for, in the words of whoever made it
     const s = cred.server
-    return { serverInfo: { name: 'separe', title: s.title, version: VERSION }, full: false,
+    return { serverInfo: { name: SERVER_NAME, title: s.title, version: VERSION }, full: false,
       instructions: `${[s.title, s.description, `${s.summary}. Call get_project_context first.`, s.instructions].filter(Boolean).join('\n')}`.slice(0, INSTRUCTIONS_MAX) }
   }
   const projects = cred.projects()
@@ -1030,7 +1032,7 @@ function describeServer(app: App, cred: McpCredential, toolsets: Set<string>): {
   const project = defaultPid ? app.project(defaultPid) : null
   const access = defaultPid ? cred.access(defaultPid) : null
   const reader = !!access && can(access, 'content:read')
-  const serverInfo = { name: 'separe', title: projects.length > 1 && !cred.pinned ? `Separe CMS · ${projects.length} projects` : `Separe CMS · ${project?.name ?? 'no project'}`, version: VERSION }
+  const serverInfo = { name: SERVER_NAME, title: projects.length > 1 && !cred.pinned ? `Separe CMS · ${projects.length} projects` : `Separe CMS · ${project?.name ?? 'no project'}`, version: VERSION }
   if (!project || !access) {
     const off = (cred.organizations?.() ?? []).filter((o) => o.status !== 'active')
     return { serverInfo, full: false,

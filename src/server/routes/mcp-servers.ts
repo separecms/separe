@@ -123,7 +123,7 @@ export function registerMcpServers(http: Http, app: App, h: Helpers) {
     noStore(c)
     return c.json({ servers: store().list(a.projectId).map((s) => serverOut(s, usage)), global: { url: app.mcpUrl }, toolGroups: SERVER_TOOL_GROUPS, limits: SERVER_LIMITS })
   })
-  http.post(base, async (c) => {
+  http.post(base, { dryRun: true }, async (c) => {
     const a = caller(c), me = personBehind(c, a)
     const { dry, rest } = dryRunOf(c, await h.body<Record<string, unknown>>(c))
     const f = read(a, rest)
@@ -142,7 +142,7 @@ export function registerMcpServers(http: Http, app: App, h: Helpers) {
     return c.json(preview(a, f.definition, me.id))
   })
   http.get(`${base}/:id`, (c) => { const a = caller(c); noStore(c); return c.json({ server: serverOut(one(c, a)) }) })
-  http.patch(`${base}/:id`, async (c) => {
+  http.patch(`${base}/:id`, { dryRun: true }, async (c) => {
     const a = caller(c), s = one(c, a)
     const { dry, rest: { revision, takeOver, ...b } } = dryRunOf(c, await h.body<Record<string, unknown>>(c))
     if (takeOver !== undefined && typeof takeOver !== 'boolean') throw badRequest('takeOver must be true or false')
