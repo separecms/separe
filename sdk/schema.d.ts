@@ -714,6 +714,11 @@ export interface PluginSchemaApi {
   types(): TypeDef[]
   type(name: string): TypeDef | null
   /**
+   * The field that names documents of a type, by the rule the whole of Separe uses: the editor's title field, else the field
+   * `preview.select.title` names, else the first of title, name, label, heading, headline and siteName. Null without one.
+   */
+  titleField(type: string): string | null
+  /**
    * TES-569: the authorship field of a type: `options.byline`, else its first byline field, else `fallback`, else a
    * reference (or list of references) named `author` or `authors`. Null when the type has none.
    */
@@ -947,6 +952,8 @@ export interface ValidatorContext<O = Record<string, unknown>> {
   project: { id: string; locales: string[]; defaultLocale: string | null; routedTypes: string[] }
   /** 0.54: the document's type (expanded, a copy), or null; a validator can follow the type's own options. */
   type: TypeDef | null
+  /** The field that names documents of this type (`ctx.schema.titleField`), or null. */
+  titleField: string | null
   /** True while publishing (stricter checks are allowed). */
   forPublish: boolean
 }

@@ -10,7 +10,7 @@
 import { SeoError } from '../server/error.js'
 import { hiddenTypes, siteMeta } from '../server/service.js'
 import { loadSiteDefaults } from '../server/site.js'
-import { robotsOf, seoOf } from '../studio/lib/extract.js'
+import { TITLE_KEYS, robotsOf, seoOf } from '../studio/lib/extract.js'
 import { resolveSettings } from '../studio/lib/settings.js'
 import { correctionsMarkdown, documentToMarkdown, escapeMarkdown } from './markdown.js'
 import { decodeEntities } from '../studio/ai/lib/llms.js'
@@ -233,11 +233,11 @@ function linkResolver(ctx, doc, site, perspective) {
   const titles = new Map()
   if (refs.size) {
     // The published, public view: a mentioned document the website may not show has no row, so no title and no URL.
-    const rows = query(ctx, '*[_id in $ids]{ _id, title, name, "u": separe::url(_id, $lang, $site) }', { ids: [...refs], lang: site.lang, site: site.id }, perspective)
+    const rows = query(ctx, '*[_id in $ids]{ ..., "u": separe::url(_id, $lang, $site) }', { ids: [...refs], lang: site.lang, site: site.id }, perspective)
     for (const r of Array.isArray(rows) ? rows : []) {
       if (r?.u) urls.set(r._id, absolute(site, r.u))
-      const title = oneLine(plainText(localized(r?.title ?? r?.name, site.lang, loc(site)) ?? ''))
-      if (title && r?.u) titles.set(r._id, title) // only pages with a public URL: a title never leaves the CMS for a document the website does not show
+      const title = r?.u ? titleText(ctx, r, site) : ''
+      if (title) titles.set(r._id, title) // only pages with a public URL: a title never leaves the CMS for a document the website does not show
     }
   }
   const resolve = (def) => {
@@ -264,12 +264,21 @@ const fieldOpts = (ctx) => ({
   authorField: ctx.options?.authorField || 'author',
 })
 
+/** The title of a document in the site's language as one line of text ('' when it has none): the SEO part's rule (titleOf()). */
+function titleText(ctx, doc, site) {
+  for (const k of [...TITLE_KEYS, ctx.schema?.titleField?.(doc._type)]) {
+    const t = k ? oneLine(plainText(localized(doc[k], site.lang, loc(site)) ?? '')) : ''
+    if (t) return t
+  }
+  return ''
+}
+
 /** Title, summary and dates of a document in the site's language. */
 export function basics(ctx, doc, site) {
   const o = loc(site)
   const f = fieldOpts(ctx)
   // Titles and summaries are plain text: HTML entities from imports (`&amp;`) are decoded.
-  const title = oneLine(decodeEntities(plainText(localized(doc.title ?? doc.name ?? doc.heading, site.lang, o) ?? ''))) || doc._id
+  const title = oneLine(decodeEntities(titleText(ctx, doc, site))) || doc._id
   const summary = oneLine(plainText(pick(doc, f.summaryField, site.lang, o) ?? '') || plainText(pick(doc, 'excerpt', site.lang, o) ?? '') || plainText(pick(doc, 'description', site.lang, o) ?? '') || plainText(pick(doc, 'seo.metaDescription', site.lang, o) ?? ''))
   const published = pick(doc, f.publishedField, site.lang, o) ?? doc._createdAt
   return { title, summary: decodeEntities(summary), datePublished: typeof published === 'string' ? published : undefined, dateModified: doc._updatedAt }

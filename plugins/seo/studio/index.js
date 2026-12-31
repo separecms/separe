@@ -124,7 +124,7 @@ function useSeoAnalysis({ id, document, typeDef, locale }) {
   const assetAlts = useMemo(() => Object.fromEntries(Object.entries(c?.assets ?? {}).map(([k, a]) => [k, a.alt])), [c])
   const featuredImage = useMemo(() => featuredImageField(typeDef), [typeDef]) // 0.43 (TES-413): the share image after seo.ogImage
   // 0.44 (TES-421): the SEO texts of the editing language, read like the website reads them.
-  const i18n = useMemo(() => ({ defaultLocale: c?.i18n?.defaultLocale ?? undefined, fallbacks: c?.i18n?.fallbacks, perLanguage: seoPerLanguage(typeDef, settings.seoField) }), [c, typeDef, settings])
+  const i18n = useMemo(() => ({ defaultLocale: c?.i18n?.defaultLocale ?? undefined, fallbacks: c?.i18n?.fallbacks, perLanguage: seoPerLanguage(typeDef, settings.seoField), titleField: c?.i18n?.titleField ?? undefined }), [c, typeDef, settings])
   // TES-688: who wrote the page, read from the live document like the server reads it (the core's authorsOf).
   const authorship = useMemo(() => {
     const at = authorshipField?.(typeDef)

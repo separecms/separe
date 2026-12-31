@@ -2,8 +2,12 @@
 // (paragraphs, headings, links) and every image. Shared by the server, the Studio and the tests.
 import { blockText, isBlock, isLocaleMap, isPortableText, localized, normalizeSpace, seoText } from './text.js'
 
-/** Fields that look like the document's own title or summary when there is no SEO field. */
-const TITLE_KEYS = ['title', 'name', 'headline', 'heading']
+/**
+ * Fields that look like the document's own title or summary when there is no SEO field. `titleField` (extract()), the
+ * field the schema names the type's documents by, comes after them: a type may name its documents by a label for
+ * editors, and a page that has a title keeps it.
+ */
+export const TITLE_KEYS = ['title', 'name', 'headline', 'heading']
 const SUMMARY_KEYS = ['excerpt', 'summary', 'description', 'intro', 'lead']
 const SKIP = new Set(['_id', '_type', '_rev', '_createdAt', '_updatedAt', '_key', '_ref', '_weak', '_translationOf', '_lang', '_sites'])
 
@@ -48,6 +52,9 @@ export function firstString(doc, keys, locale) {
   return { value: '', path: null }
 }
 
+/** The title of a document in `locale`: `{ value, path }`, from the usual title fields, else from the type's title field. */
+export const titleOf = (doc, locale, titleField) => firstString(doc, titleField && !TITLE_KEYS.includes(titleField) ? [...TITLE_KEYS, titleField] : TITLE_KEYS, locale)
+
 /** Slug of the document in `locale` (`slug.current`, a localized slug, or a string). */
 export function slugOf(doc, locale) {
   const s = localized(doc?.slug, locale)
@@ -82,8 +89,11 @@ export function seoPerLanguage(typeDef, seoField = 'seo') {
  * in `locale`, then its `fallbacks`, then `defaultLocale` (like `separe::locale()`), never all of its languages; and
  * page-builder items that `separe::visible()` drops (`_hidden`, outside their `_visibleFrom`/`_visibleUntil` window at
  * `now`) are skipped. Without a `locale` every language is read (indexes of images and links across languages).
+ *
+ * `titleField`: the type's title field by the core's rule (ctx.schema.titleField), for a document without text in the usual
+ * title fields.
  */
-export function extract(doc, { seoField = 'seo', locale: askedLocale, defaultLocale, fallbacks, perLanguage, now = Date.now() } = {}) {
+export function extract(doc, { seoField = 'seo', locale: askedLocale, defaultLocale, fallbacks, perLanguage, titleField, now = Date.now() } = {}) {
   const locale = askedLocale ?? 'en'
   const seo = seoOf(doc, seoField)
   const seoPath = seoPathOf(doc, seoField)
@@ -143,7 +153,7 @@ export function extract(doc, { seoField = 'seo', locale: askedLocale, defaultLoc
   walk(doc ?? {}, '', false)
   const paragraphs = blocks.map((b, order) => ({ b, order })).filter(({ b }) => !b.style || b.style === 'normal' || b.style === 'blockquote').map(({ b, order }) => ({ text: normalizeSpace(blockText(b)), path: b._path, list: !!b.listItem, order })).filter((p) => p.text)
   const headings = blocks.map((b, order) => ({ b, order })).filter(({ b }) => /^h[1-6]$/.test(b.style ?? '')).map(({ b, order }) => ({ level: Number(b.style.slice(1)), text: normalizeSpace(blockText(b)), path: b._path, order }))
-  const title = firstString(doc, TITLE_KEYS, locale)
+  const title = titleOf(doc, locale, titleField)
   const summary = firstString(doc, SUMMARY_KEYS, locale)
   const text = blocks.map((b) => blockText(b)).join('\n')
   return {

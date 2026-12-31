@@ -28,6 +28,7 @@ import { visibleIndex } from '../i18n/routeIndex.ts'
 import { resolve as resolveRoute, docUrls, listRoutes, sitemapRows } from '../i18n/resolver.ts'
 import { ASSET_EDITABLE, ASSET_TYPES } from '../schema/builtins.ts'
 import { authorsOf, authorshipField, authorshipTargets, bylineRoles } from '../schema/byline.ts' // TES-569
+import { titleField } from '../schema/title.ts'
 import { blobLocalPath } from '../media/media.ts'
 import { mediaLibrary } from '../media/library.ts' // TES-547: ctx.assets.replace
 import { privateBlobKey } from '../forms/signed.ts'
@@ -453,6 +454,8 @@ export function buildApis(host: ApiHost, lp: ApiPlugin, project: Project, ds: Da
     get version() { return app.schemas.get(pid).version },
     types: () => structuredClone(schemaFor().expanded.types),
     type: (typeName: string) => { const t = schemaFor().expanded.types.find((x) => x.name === typeName); return t ? structuredClone(t) : null },
+    // The field that names documents of a type, by the core's one rule (src/schema/title.ts); null for a type without one.
+    titleField: (typeName: string) => titleField(schemaFor().expanded.types.find((x) => x.name === typeName)) ?? null,
     // TES-569: who wrote a document, read like the core reads it (feeds, archives): the byline, else the single author field.
     authorship: (typeName: string, opts?: { fallback?: string }) => {
       const t = schemaFor().expanded.types.find((x) => x.name === typeName)

@@ -189,7 +189,7 @@ export function resolvePage(o = {}) {
   const { kind = 'document', isHome = false, doc = null, settings = {}, site = EMPTY_SITE, locale = 'en', assets = {}, alternates = {} } = o
   const seoField = settings.seoField ?? 'seo'
   // 0.44 (TES-421): the SEO texts in `locale` (and its `fallbacks`); a one-value text is the `defaultLocale`'s.
-  const x = doc ? extract(doc, { seoField, locale, defaultLocale: o.defaultLocale, fallbacks: o.fallbacks, perLanguage: o.perLanguage }) : null
+  const x = doc ? extract(doc, { seoField, locale, defaultLocale: o.defaultLocale, fallbacks: o.fallbacks, perLanguage: o.perLanguage, titleField: o.titleField }) : null
   const type = o.type ?? x?.type ?? null
   const typeDefaults = !isHome && type ? site.types?.[type] : undefined
   const sources = {}

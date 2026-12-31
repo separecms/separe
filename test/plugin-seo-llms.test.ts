@@ -625,7 +625,7 @@ test('llms.txt follows the page\'s robots tag: the SEO switch of the document an
   assert.equal(w.status, 200, JSON.stringify(w.json))
   const test = async () => (await call('POST', g('/llms/section-test'), { token: readToken, body: { section: { types: ['guide'] } } })).json
   const indexable = async (id: string) => (await call('GET', g(`/ai/audit?id=${id}`), { token: readToken })).json.checks.find((c: any) => c.id === 'indexable')?.status
-  const robots = async (path: string) => (await call('GET', g(`/meta?path=${path}`), { token: null })).json.robots.index
+  const robots = async (path: string) => (await call('GET', g(`/meta?path=${path}`))).json.robots.index
   const before = await test()
   assert.equal(before.excluded.noindex, 1, JSON.stringify(before))
   assert.ok(before.sample.some((x: any) => x.id === 'prune') && !before.sample.some((x: any) => x.id === 'offers'), JSON.stringify(before))

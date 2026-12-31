@@ -227,6 +227,8 @@ The project's schema with plugin types, as the content pipeline uses it, with su
 
 Use the last two for what a plugin draws or sends in public, such as a picture: an admin who opens the preview then sees what a visitor gets.
 
+`titleField(type)` names the field that holds the title of a type's documents: the title field of its editor, else the field `preview.select.title` names, else the first of `title`, `name`, `label`, `heading`, `headline` and `siteName`. `null` for a type without one. Use it instead of a list of your own, so your plugin names documents like the Studio does.
+
 Callers without `content:read` in the dataset, such as anonymous callers of public routes, get the public schema: no private types and no references to them.
 
 Who wrote a document, read as the core reads it (feeds, author archives) from the type's [byline](../schema/field-types.md#byline), else its single author field:

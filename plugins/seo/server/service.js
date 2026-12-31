@@ -46,7 +46,8 @@ function needApplies(ctx, type) {
 
 /**
  * 0.44 (TES-421): how a document's per-language SEO texts are read (extract(), analyze(), resolvePage()): the project's
- * default language (a one-value text is its), the configured fallbacks, and whether the type stores them per language.
+ * default language (a one-value text is its), the configured fallbacks, whether the type stores them per language, and
+ * the field its documents are named by.
  */
 export function textOpts(ctx, doc, settings) {
   const st = ctx.project.settings ?? {}
@@ -54,6 +55,7 @@ export function textOpts(ctx, doc, settings) {
     defaultLocale: st.i18n?.defaultLanguage,
     fallbacks: isObj(st.i18n?.fallbacks) ? st.i18n.fallbacks : undefined,
     perLanguage: doc ? seoPerLanguage(ctx.schema?.type?.(doc._type), settings?.seoField ?? 'seo') : undefined,
+    titleField: doc ? ctx.schema?.titleField?.(doc._type) ?? undefined : undefined,
   }
 }
 
@@ -877,7 +879,7 @@ export async function panelContext(ctx, { id, locale, site }) {
     },
     typeTitle: typeTitleOf(ctx, type),
     // 0.44 (TES-421): how the Studio reads the per-language SEO texts (as on the website).
-    i18n: { defaultLocale: textOpts(ctx, null).defaultLocale ?? null, fallbacks: textOpts(ctx, null).fallbacks ?? {} },
+    i18n: { defaultLocale: textOpts(ctx, null).defaultLocale ?? null, fallbacks: textOpts(ctx, null).fallbacks ?? {}, titleField: (type && ctx.schema?.titleField?.(type)) || null },
     otherKeyphrases: settings.keyphrase ? keyphrases(ctx, settings.seoField, appliesOf(ctx).applies).filter((k) => k.id !== base) : [],
     // TES-742: the Share images card for the type ({ prefer, template }), or null: the analysis counts it.
     card: doc ? typeCards(ctx, [doc]).get(doc._type) ?? null : null,
