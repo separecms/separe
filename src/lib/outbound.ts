@@ -145,7 +145,7 @@ const lookupRefusing = (refused: (ip: string) => boolean, error: (host: string) 
 /** A `lookup` for http(s).request / net.connect that refuses private addresses (runs for every connection). */
 export const guardedLookup = lookupRefusing(isPrivateAddress, blocked)
 /** The same for callers that may reach private networks: only link-local addresses are refused. */
-const linkLocalGuardedLookup = lookupRefusing(isLinkLocalAddress, blockedLinkLocal)
+export const linkLocalGuardedLookup = lookupRefusing(isLinkLocalAddress, blockedLinkLocal)
 
 /**
  * Which addresses guardedFetch() may connect to. Nothing set: public addresses only. `allowPrivate`: every address.

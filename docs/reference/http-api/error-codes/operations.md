@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-24
+updated: 2026-12-31
 ---
 
 # Error codes: operations
@@ -261,10 +261,10 @@ A finished job carries its own code in `updater.job.error`: `installer_failed` (
 
 | Status | Code | When it happens · what to do |
 |---|---|---|
-| 422 | `invalid_email_settings` | A setting is invalid (project settings or `PATCH /v1/instance/email`); `details.field` names it and `hint` lists the accepted values. |
+| 422 | `invalid_email_settings` | A setting of the server, an organization or a project is invalid (`PATCH /v1/instance/email`, `/v1/organizations/:oid/email`, `/v1/projects/:pid/email`); `details.field` names it and `hint` lists the accepted values. |
 | 422 | `email_transport_invalid` | `PATCH /v1/instance/email`, `/v1/organizations/:oid/email` or `/v1/projects/:pid/email` with `verify: true`: the SMTP server or the provider refused the setting, and nothing was saved. |
 | 409 | `organization_email_locked` | `PATCH /v1/organizations/:oid/email` while an instance admin turned organization transports off (Server admin › Email; `PATCH /v1/instance/email` with `{ "organizations": false }`). |
-| 422 | `email_host_blocked` | An organization's SMTP host is a private, loopback or link-local address or `localhost` (`details.field: "smtp.host"`). |
+| 422 | `email_host_blocked` | An organization's SMTP host is a private or loopback address or `localhost` (`details.field: "smtp.host"`). |
 | – | `organization_suspended` | Email log, in an entry's `error`: the message belongs to a suspended organization, which sends no email. As an HTTP error: [Organizations](accounts.md#organization-error-codes). |
 | 422 | `invalid_email` | A recipient (test email, suppression, a message) is not an email address. |
 | 422 | `invalid_domain` | The domain check got something that is not a domain, or there is no From address to take one from. |
@@ -277,7 +277,7 @@ A finished job carries its own code in `updater.job.error`: `installer_failed` (
 | – | `email_demo_seed` | In a log entry's `error`: the demo seed wrote the content that caused this email. The demo sends no email. |
 | – | `email_reserved_address` | In a log entry's `error`: the recipient is in a domain reserved for examples and tests (`example.com`, `.test`, `.invalid`). Nothing was sent. |
 
-- **`invalid_email_settings`**: An incomplete server setting (a provider without its key, SMTP without a host, an API provider without `fromAddress`) also lists `details.missing`.
+- **`invalid_email_settings`**: An incomplete server setting (a provider without its key, SMTP without a host, an API provider without `fromAddress`) also lists `details.missing`. A credential with a line break or an environment reference (`env:NAME`) is refused: paste the value itself. So is a link-local `smtp.host`.
 - **`email_transport_invalid`**: `details` has `kind`, `stage` (`connect`, `tls`, `auth`, `api`, `smtp`), `cause` (`port_blocked`, `auth_failed`, `tls`, `host_not_found`, `connection_refused`, `private_address`, `rejected`, `unreachable` or `other`), `response` (the server's answer), `smtpCode` or `status`, `steps` (each `{ id, title, status, message, hint? }`: the failing step marked, the later ones `skipped`; [Steps of a check](../email.md#steps-of-a-check)) and `transcript`. See [Check connection and test email](../../../self-hosting/email.md#check-connection-and-test-email). The `hint` names the likely fix:
   - the port and security combination: 587 with STARTTLS, 465 with TLS;
   - an app password for Gmail and Google Workspace;
@@ -285,7 +285,7 @@ A finished job carries its own code in `updater.job.error`: `installer_failed` (
   - an unreachable host or a blocked port;
   - an untrusted certificate.
 - **`organization_email_locked`**: `details.reason` is `off`. Projects use the server's transport, or their own in Settings › Email.
-- **`email_host_blocked`**: In a log entry's `error`: a project or organization SMTP host that is (or resolves to) a private address. Use a public mail server, or allow private networks with `SEPARE_ALLOW_PRIVATE_NETWORK=1` on a self-hosted server.
+- **`email_host_blocked`**: In a log entry's `error`: a project or organization SMTP host that is (or resolves to) a private address. Use a public mail server, or allow private networks with `SEPARE_ALLOW_PRIVATE_NETWORK=1` on a self-hosted server. A link-local address is blocked on every level, whatever that variable says.
 - **`email_not_resendable`**: in the account-email log (`POST /v1/instance/email/messages/:id/resend`), the message did not fail. Only failed account emails can be sent again.
 - **`email_body_not_stored`**:
   - Project log: turn on `log.storeBodies` (or use the dev inbox) for future messages.

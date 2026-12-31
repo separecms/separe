@@ -10,7 +10,7 @@ import type { Access } from '../auth/permissions.ts'
 import { SepareError } from '../lib/errors.ts'
 import { newId, randomSecret, sha256 } from '../lib/ids.ts'
 import { decryptSecret, isEncrypted } from '../lib/secrets.ts'
-import { guardedLookup, allowPrivateNetwork, isPrivateAddress } from '../lib/outbound.ts'
+import { guardedLookup, linkLocalGuardedLookup, allowPrivateNetwork, isPrivateAddress } from '../lib/outbound.ts'
 import {
   type EmailMessage, type EmailTransport, type Mailer, type MailMeta, type SendResult, type SendProgress, EmailSendError, isEmail, recipientsOf, deliversVia, MAX_EMAIL_RECIPIENTS,
   CaptureTransport, LogTransport, SmtpTransport, ResendTransport, PostmarkTransport, SesTransport, MailgunTransport, SendgridTransport, BrevoTransport, testApiUrl, emailLogLine,
@@ -27,9 +27,10 @@ import { checkDomain, domainOf, type DomainCheck } from './domain.ts'
 import { testEmail, type Brand } from './templates.ts'
 import { accountDetails } from './details.ts' // 2026-12-01
 import { emailDeliveryStatus, outcomeFromRow, type EmailDeliveryStatus } from './status.ts'
+import { bareHost, isLinkLocalHost } from './provider-settings.ts'
 import { organizationTransport, transportSummary } from './organization.ts'
 import type { TransportLevel } from './store.ts'
-import { KIND_LABEL, defaultSettings, verifyLocal, verifyProvider, verifySmtp, type InstanceEmailSettings, type InstanceKind, type VerifyResult } from './instance.ts'
+import { KIND_LABEL, defaultSettings, linkLocalHostError, verifyLocal, verifyProvider, verifySmtp, type InstanceEmailSettings, type InstanceKind, type VerifyResult } from './instance.ts'
 import { isObj } from '../lib/json.ts'
 import { escapeHtml } from '../lib/text.ts'
 import { redactBody, redactUnsubscribeLinks } from './redact.ts' // TES-530; TES-537: secret links
@@ -172,12 +173,13 @@ export class EmailService {
         case 'smtp': {
           const host = s.smtp.host!
           const allowPrivate = allowPrivateNetwork(this.app.config.publicUrl)
-          const bare = host.replace(/^\[|\]$/g, '')
+          const bare = bareHost(host)
+          if (isLinkLocalHost(host)) throw linkLocalHostError(host)
           if (!allowPrivate && ((isIP(bare) && isPrivateAddress(bare)) || bare === 'localhost' || bare.endsWith('.localhost'))) {
             throw new EmailSendError(`The SMTP host ${host} is a private address`, { code: 'email_host_blocked', permanent: true, hint: 'Projects send through public mail servers. Self-hosted setups can allow private addresses with SEPARE_ALLOW_PRIVATE_NETWORK=1' })
           }
-          transport = new SmtpTransport({ host, port: s.smtp.port ?? (s.smtp.secure ? 465 : 587), secure: s.smtp.secure, user: s.smtp.user ?? undefined, pass: plain['smtp.pass'],
-            requireTls: s.smtp.requireTls ?? undefined, authMethod: s.smtp.authMethod ?? undefined, ...(allowPrivate ? {} : { lookup: guardedLookup }) })
+          transport = new SmtpTransport({ host: bare, port: s.smtp.port ?? (s.smtp.secure ? 465 : 587), secure: s.smtp.secure, user: s.smtp.user ?? undefined, pass: plain['smtp.pass'],
+            requireTls: s.smtp.requireTls ?? undefined, authMethod: s.smtp.authMethod ?? undefined, lookup: allowPrivate ? linkLocalGuardedLookup : guardedLookup })
           break
         }
         case 'resend': transport = new ResendTransport(plain['resend.apiKey'], api); break
@@ -568,7 +570,7 @@ export class EmailService {
     let settings = c.settings, secrets = c.secrets
     const plain: Record<string, string> = {}
     if (draft !== undefined) {
-      const r = applyPatch(c.settings, structuredClone(draft), this.now()) // applyPatch moves inline credentials out of the body
+      const r = applyPatch(c.settings, draft, this.now())
       settings = r.settings
       for (const [k, v] of Object.entries(r.secrets)) if (typeof v === 'string') plain[k] = v
       secrets = Object.fromEntries(Object.entries(c.secrets).filter(([k]) => r.secrets[k] !== null))
@@ -602,7 +604,7 @@ export class EmailService {
    */
   async saveSettings(projectId: string, body: unknown, access: Access, o: { dryRun: boolean; verify: boolean }) {
     if (o.dryRun) {
-      const { settings } = applyPatch(this.config(projectId).settings, structuredClone(body), this.now())
+      const { settings } = applyPatch(this.config(projectId).settings, body, this.now())
       const verify = o.verify ? await this.verify(projectId, body) : null
       return { ...this.settingsView(projectId), dryRun: true as const, preview: { settings }, verify }
     }
