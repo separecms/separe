@@ -18,6 +18,7 @@ import { chat } from '../src/chat/service.ts'
 import { setSlackApiBase } from '../src/chat/slack.ts'
 import { live } from '../src/live/index.ts'
 import { newId, nowIso } from '../src/lib/ids.ts'
+import { UNSUBSCRIBE_PATH, unsubscribeToken } from '../src/email/unsubscribe.ts'
 
 const h = await ssoHarness()
 const { app, idp } = h
@@ -94,6 +95,24 @@ test('every page outside the organizations: a session is shown nothing of an org
   // The same pages show it to a session that opens it, so the words above are the right ones to look for.
   const full = await shows(await h.signIn(ana.email), ana.id, [WORD[pa]])
   for (const r of ['/v1/auth/ai/export', '/v1/profiles/:uid', '/v1/calendar/feeds', '/v1/auth/chat-links', '/v1/auth/agent-access']) assert.ok(full.found.includes(`${r} shows ${WORD[pa]}`), `${r}: ${full.found}`)
+})
+
+test('an unsubscribe link works for anybody who has it, in a session of single sign-on too', async () => {
+  const b = await provider(ana)
+  const link = `${UNSUBSCRIBE_PATH}${unsubscribeToken(app, ana.id, 'review.requested')}`
+  const page = await b.req('GET', link)
+  assert.equal(page.status, 200, page.text.slice(0, 300))
+  assert.match(page.text, /<form/)
+  const done = await b.req('POST', link)
+  assert.equal(done.status, 200, done.text.slice(0, 300))
+  assert.equal(done.json.unsubscribed, true)
+  // The token decides, not the session: a wrong one gets the public answer.
+  assert.equal((await b.req('POST', `${UNSUBSCRIBE_PATH}x`)).json.error.code, 'invalid_unsubscribe_link')
+  // Nothing else opens with it: other methods, addresses below and next to it, the rest of the person's email settings.
+  for (const [m, p] of [['DELETE', link], ['PUT', link], ['GET', `${link}/more`], ['GET', '/v1/email/unsubscribe'], ['GET', '/v1/auth/digests'], ['GET', '/v1/auth/sign-ins'], ['GET', '/v1/auth/ai/instructions']]) {
+    const r = await b.req(m, p)
+    assert.deepEqual([r.status, r.json?.error?.code], [403, 'sso_session_limited'], `${m} ${p}`)
+  }
 })
 
 test('sign-in alerts of the whole server: a session without the instance admin\'s rights neither sees nor marks them', async () => {
