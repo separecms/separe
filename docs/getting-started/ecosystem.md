@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-24
+updated: 2026-12-31
 ---
 
 # Ecosystem
@@ -97,7 +97,7 @@ Each entry point is one `import` path from `package.json` `exports`. The [SDK re
 | `separe/forms` | `defineForm`, `validateForm` (safe in the browser) |
 | `separe/search` | `readSearchParams`, `searchHref`, `highlightParts` for a site search page (the search itself is `client.search`) |
 | `separe/image` | `createImageUrlBuilder`, `separeImageLoader`, `hotspotToObjectPosition` |
-| `separe/og` | `defineOgTemplate`, `h`, `fit`: share card templates for the [Share images](../guides/share-images.md) plugin |
+| `separe/og` | `defineOgTemplate`, `h`, `fit`: share card templates for [Share images](../guides/share-images.md), a part of the SEO plugin |
 | `separe/og/jsx-runtime` | JSX for those templates (`jsxImportSource: 'separe/og'`) |
 | `separe/og/jsx-dev-runtime` | The same, for development builds |
 | `separe/video` | `resolveVideo`, `videoToHTML`: video fields for any framework |
@@ -157,6 +157,7 @@ Third-party plugins are npm packages with the `separe-plugin` keyword ([Publishi
 |---|---|
 | **Agent quickstart** | A page written for coding agents |
 | **MCP server** | Core tools, toolsets, `call_api`, resources, agent instructions |
+| **Custom MCP servers** | A part of one project: chosen content, a few tools, tokens of their own |
 | **Server skills** | `separe-craft`, `separe-content-ops`, `separe-admin`, `separe-i18n`, `separe-media`, `separe-automations` |
 | **Client skills** | `separe-best-practices`, `separe-content-modeling`, `separe-migration` |
 | **Plugin skills** | `seo`, `menus`, `seo-insights`, `ai-assets` |
@@ -169,6 +170,8 @@ What each one holds, and where to find it:
   - Where: [Quickstart: AI coding agents](ai-coding-agents.md), and `<server>/llms/ai-coding-agents.md`.
 - **MCP server**: the [core tools](../reference/mcp-tools/core-tools.md#core-tools) (with `whoami`, `search_docs` and `read_docs`), toolsets, `call_api` for every route, resources (schema, docs, skills) and the project's agent instructions.
   - Where: `<server>/mcp` ([Connect an agent](connect-an-agent.md)). `npx separe agents` adds it to the local coding agents.
+- **Custom MCP servers**: smaller MCP servers a project makes for a chat on a website or a partner's AI. An optional module ([Custom MCP servers](../guides/mcp-servers.md)).
+  - Where: `<server>/mcp/<address>`, with a token of that server or a person's account.
 - **Server skills**: procedures for agents connected over MCP.
   - Where: MCP resources `separe://skill/<name>` and `separe://skill/<name>/references/<topic>.md`, and `GET /v1/skills`.
 - **Client skills**: procedures for coding agents in a website or plugin repository, without MCP.
@@ -247,12 +250,13 @@ A coding agent can use both kinds: client skills in the repository, plus an MCP 
 
 ## Versioning
 
-- **One version for everything.** The server, the Studio, the three npm packages (`separe`, `@separecms/server`, `create-separe`), both CLIs, the first-party plugins and every skill share the version in `package.json`. `scripts/release.mjs` writes it into every package and pins the `separe` dependency of `@separecms/server` to it ([Versioning policy](../../CONTRIBUTING.md#versioning-policy)). Before 1.0, a minor may change behaviour; the [changelog](../../CHANGELOG.md) says what each change does.
+- **One version for Separe.** The server, the Studio, the three npm packages (`separe`, `@separecms/server`, `create-separe`), both CLIs and the skills share the version in `package.json`. `scripts/release.mjs` writes it into every package and pins the `separe` dependency of `@separecms/server` to it ([Versioning policy](../../CONTRIBUTING.md#versioning-policy)). Before 1.0, a minor may change behaviour; the [changelog](../../CHANGELOG.md) says what each change does.
 - **Client skills are tagged the same.** `separecms/separe-skills` gets tag `vX.Y.Z` for Separe `vX.Y.Z`.
   - Each client skill states the lowest `separe` version it targets in `metadata.separe-version`.
   - Published and installed copies are stamped with the range they were tested with, for example `>=0.122.0 <0.123.0`.
   - `npx separe agents skills` installs the skills of the installed `separe` package, so they match its version.
 - **Server skills match the server.** They ship inside the server, so a connected agent always reads the skills of the version it talks to.
+- **First-party plugins have their own versions.** Each has a version in its `manifest.json` and a `CHANGELOG.md`, and is released with Separe ([Version and changelog](../reference/plugin-catalog.md#version-and-changelog)).
 - **Plugins declare a range.** A plugin's `manifest.json` has `compatibility: { separe, pluginApi, node }`. The server refuses to load a plugin outside it (`plugin_incompatible`). Third-party plugins also set `peerDependencies: { "separe": ">=…" }` ([Plugin catalog format](../reference/plugin-catalog.md#the-manifest)).
 
 ## Contributing: where to change what

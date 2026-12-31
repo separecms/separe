@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-24
+updated: 2026-12-31
 ---
 
 # Concepts
@@ -192,4 +192,5 @@ The transaction id becomes the `_rev` of each document it wrote. A **revision** 
 - An **instance** is one running Separe server with its projects and users. Its first user is an **instance admin**, who creates projects and manages users.
 - The server keeps content in SQLite or Postgres, and media on disk or in S3 ([Storage](../self-hosting/storage.md)).
 - **Cache tags** in every query response say what a result depends on, for example `separe:<projectId>:type:post` and `separe:<projectId>:doc:hello-world`. A website can revalidate exactly that when content changes ([Connect any frontend](../guides/frontend-integration.md)).
-- Agents connect to the **MCP server** at `/mcp` ([Connect an agent](connect-an-agent.md)).
+- Agents connect to the **MCP server** at `/mcp` ([Connect an agent](connect-an-agent.md)). A **custom MCP server** has an address of its own and shows an AI only a part of one project ([Custom MCP servers](../guides/mcp-servers.md)).
+- **Modules** are parts of Separe that an admin switches on or off, such as AI, Forms or Analytics ([Modules](../self-hosting/modules.md)). **Plugins** are extensions with their own versions ([Plugins](../extending/plugins.md)).
