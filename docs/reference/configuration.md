@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-24
+updated: 2026-12-31
 ---
 
 # Configuration reference
@@ -96,7 +96,7 @@ It names variables it does not know, with the closest known name.
 - **`SEPARE_IP_CERTIFICATE`**: The IP addresses the bundled Caddy holds a certificate for (the installer sets them). List, separated by commas or spaces. See [Docker](#docker).
 - **`SEPARE_ACME_CA`**: The ACME directory of the bundled Caddy. With a staging directory, Server admin › Site address says the certificates are for testing. Text. See [Docker](#docker).
 - **`COMPOSE_PROFILES`**: The Docker Compose profiles in use; tls tells Server admin › Site address that the bundled Caddy serves HTTPS. List, separated by commas or spaces. Not a Separe variable: the platform or another tool sets it.
-- **`SEPARE_ALLOW_PRIVATE_NETWORK`**: 1 lets outbound requests reach private, loopback and link-local addresses: webhooks, CDN purges and preview checks, backup targets, automation requests, SMTP relays, firewall list mirrors and URL imports. It turns off the SSRF guard for them, so use it only for addresses you control. 0 forbids them on a loopback site address too. Unset: allowed only on a loopback site address, except URL imports. `1` or `0`. See [Outbound requests](../self-hosting/security.md#outbound-requests-ssrf).
+- **`SEPARE_ALLOW_PRIVATE_NETWORK`**: 1 lets outbound requests reach private, loopback and link-local addresses: webhooks, CDN purges and preview checks, backup targets, automation requests, SMTP relays (never link-local ones), firewall list mirrors and URL imports. It turns off the SSRF guard for them, so use it only for addresses you control. 0 forbids them on a loopback site address too. Unset: allowed only on a loopback site address, except URL imports. `1` or `0`. See [Outbound requests](../self-hosting/security.md#outbound-requests-ssrf).
 - **`SEPARE_STUDIO_CSP`**: Replaces the Content-Security-Policy of the Studio, for example when a Studio plugin calls an external API from the browser. off sends none. Text.
 - **`SEPARE_OAUTH_DCR`**: Dynamic client registration for MCP clients and `separe login` that sign in with OAuth. 0 turns it off; `separe login` then needs a token. `1` or `0`. Default: `1`.
 - **`SEPARE_FIREWALL_SHARED`**: sqlite shares firewall counters and bans between several server processes on one data directory. Text. Default: `memory`. See [Firewall](../self-hosting/firewall.md).

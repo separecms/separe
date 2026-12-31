@@ -72,7 +72,7 @@ export function checkChannel(b: ChannelInput, prev: Channel | null, o: { allowHt
   for (const k of Object.keys(prev?.secrets ?? {})) if (!allowed.has(k)) changes[k] = null
   for (const k of Object.keys(changes)) if (!allowed.has(k) && changes[k] !== null) delete changes[k]
   const sealed = Object.fromEntries(Object.entries(changes).filter(([k, v]) => !(v !== null && refs[k])))
-  const secrets = Object.values(sealed).some((v) => v !== null) ? sealSecrets(prev?.secrets ?? {}, sealed) : without(prev?.secrets ?? {}, sealed)
+  const secrets = Object.values(sealed).some((v) => v !== null) ? sealSecrets(prev?.secrets ?? {}, sealed, undefined, { envRefs: o.envRefs }) : without(prev?.secrets ?? {}, sealed)
   for (const [k, ref] of Object.entries(refs)) if (changes[k]) secrets[k] = { value: ref, hint: ref, updatedAt: new Date().toISOString() }
   const missing = CHANNELS[kind].secrets(config).required.filter((k) => !secrets[k])
   if (missing.length) throw invalidChannel(`Missing ${missing.join(', ')}`, `A ${CHANNELS[kind].title} channel needs ${CHANNELS[kind].needs}`, { missing })
