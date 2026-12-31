@@ -31,7 +31,6 @@ export function featuredImageField(t: Pick<TypeDef, 'featuredImage' | 'fields' |
   return t.fields.find((f) => f.name === name && f.type === 'image' && !f.localized) ?? null
 }
 export const documentTypes = (schema?: SchemaDef) => (schema?.types ?? []).filter((t) => t.type === 'document')
-export const objectTypes = (schema?: SchemaDef) => (schema?.types ?? []).filter((t) => t.type === 'object')
 
 export function resolveFields(field: FieldDef | MemberDef, schema?: SchemaDef): FieldDef[] {
   if (field.fields) return field.fields

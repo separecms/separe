@@ -26,7 +26,10 @@ export function routePath(path: unknown): string {
   }).join('/')
 }
 
-/** The same for a reader that only looks at the path: one that is refused stays as sent (the call itself fails). */
+/** A path segment as text; one with a broken escape stays as sent. */
+export const safeDecode = (s: string): string => { try { return decodeURIComponent(s) } catch { return s } }
+
+/** The same as routePath for a reader that only looks at the path: one that is refused stays as sent (the call itself fails). */
 export function routePathOf(path: unknown): string {
   try { return routePath(path) } catch { return typeof path === 'string' ? path : '' }
 }

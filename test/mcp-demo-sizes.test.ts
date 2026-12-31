@@ -10,7 +10,7 @@ import { seededDemo } from './demo-seed.ts'
 import { createHttpApp } from '../src/server/http.ts'
 
 const dir = mkdtempSync(join(tmpdir(), 'separe-mcp-sizes-'))
-const { app, seeded } = await seededDemo({ dataDir: dir, publicUrl: 'http://cms.test', secondOrganization: false })
+const { app, seeded } = await seededDemo({ dataDir: dir, publicUrl: 'http://cms.test' })
 const http = createHttpApp(app)
 test.after(() => rmSync(dir, { recursive: true, force: true }))
 

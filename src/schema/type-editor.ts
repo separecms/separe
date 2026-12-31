@@ -25,6 +25,7 @@ export { fieldGroups, inGroup, isPrivateField }
 
 export { camelName, titleFromName }
 import { dropFromLayout, layoutProblems, renameInLayout } from './type-editor-layout.ts'
+import { isObj } from '../lib/json.ts'
 export * from './type-editor-layout.ts' // the editor layout: the mode, the article canvas, the panels
 
 export type Json = Record<string, unknown>
@@ -65,7 +66,6 @@ export interface Draft {
 const EDITOR_KEYS = ['_k', '_saved', '_ai']
 let seq = 0
 const nextKey = () => `n${++seq}`
-const isObj = (v: unknown): v is Json => typeof v === 'object' && v !== null && !Array.isArray(v)
 const clone = <T>(v: T): T => JSON.parse(JSON.stringify(v)) as T
 
 function keyed(node: Json, saved: boolean): DraftField {

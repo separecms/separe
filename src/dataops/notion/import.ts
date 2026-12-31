@@ -28,6 +28,7 @@ import { can, assertCan } from '../../auth/permissions.ts'
 import { SepareError, forbidden } from '../../lib/errors.ts'
 import { parseCsv } from '../../lib/csv.ts'
 import { stableStringify } from '../../lib/json.ts'
+import { safeDecode } from '../../lib/route-path.ts'
 import { readZip, type ZipEntry } from './zip.ts'
 import { notionToBlocks, stripHtml, type ConvertCtx } from './markdown.ts'
 
@@ -54,7 +55,7 @@ const BATCH = 500
 
 const HEX = /(?<![0-9a-f])([0-9a-f]{32})(?![0-9a-f])/
 /** Notion ids in a text (a CSV relation cell, a link): 32 hex digits on their own, after URL decoding ("%20<id>"). */
-const idsIn = (s: string) => [...decode(s).matchAll(/(?<![0-9a-f])[0-9a-f]{32}(?![0-9a-f])/g)].map((m) => m[0])
+const idsIn = (s: string) => [...safeDecode(s).matchAll(/(?<![0-9a-f])[0-9a-f]{32}(?![0-9a-f])/g)].map((m) => m[0])
 const ID_AT_END = /^(.*?)\s+([0-9a-f]{32})(?:_all)?$/
 const IMAGE = /\.(png|jpe?g|gif|webp|avif|svg|heic|bmp|tiff?)$/i
 const RESERVED = new Set(['title', 'body', 'parent', 'order', 'icon', 'cover', 'slug'])
@@ -463,7 +464,7 @@ export async function importNotion(app: App, ctx: Ctx, bytes: Uint8Array, opts: 
       cx: {
         members: body.members, mentions: body.mentions, internalLinks: body.internalLinks, todo: body.todo, note,
         resolve: (href) => {
-          const path = normalize(`${dir ? `${dir}/` : ''}${decode(href.split('#')[0])}`)
+          const path = normalize(`${dir ? `${dir}/` : ''}${safeDecode(href.split('#')[0])}`)
           if (!path) { report.links.unresolved++; return null }
           const id = ex.byPath.get(path) ?? (HEX.exec(baseName(path))?.[1] && /\.(md|csv)$/i.test(path) ? HEX.exec(baseName(path))![1] : undefined)
           if (id && ex.dbs.has(id)) return { database: { type: dbType.get(id)! } }
@@ -617,7 +618,6 @@ export async function importNotion(app: App, ctx: Ctx, bytes: Uint8Array, opts: 
   return report
 }
 
-const decode = (s: string) => { try { return decodeURIComponent(s) } catch { return s } }
 /** A path with "." and ".." resolved; null when it leaves the archive. */
 function normalize(p: string): string | null {
   const out: string[] = []

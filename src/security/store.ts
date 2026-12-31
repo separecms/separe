@@ -32,12 +32,6 @@ export const toStored = (r: Row): StoredEvent => ({
   httpMethod: r.http_method ?? null, path: r.path ?? null, status: r.status === null || r.status === undefined ? null : Number(r.status), rule: r.rule ?? null, scope: r.scope ?? null,
   requestId: r.request_id ?? null, sessionId: r.session_id ?? null, auditId: r.audit_id ?? null, details: parseJsonColumn<Record<string, unknown> | null>(r.details, null),
 })
-/** The API shape back to a row (tests, the demo seed). */
-export const toRow = (e: StoredEvent & { ipHex?: string | null }): SecurityRow => ({
-  id: e.id, ts: e.time, lastTs: e.lastTime, count: e.count, kind: e.kind, action: e.action, hit: e.hit, result: e.result, method: e.method, factor: e.factor, userId: e.userId, identifier: e.account,
-  ip: e.ip, ipHex: e.ipHex ?? null, country: e.country, userAgent: e.userAgent, uaClass: e.uaClass, httpMethod: e.httpMethod, path: e.path, status: e.status, rule: e.rule, scope: e.scope,
-  requestId: e.requestId, sessionId: e.sessionId, auditId: e.auditId, details: e.details,
-})
 
 /** What a read covers: kinds (none: every kind), the filters and the period (ISO times; null = open). */
 export interface SecurityQuery { kinds?: readonly string[]; dims?: SecurityDims; from?: string | null; to?: string | null }

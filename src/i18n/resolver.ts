@@ -8,6 +8,7 @@ import {
   absoluteUrl, fillPathname, finishPath, hasPrefix, matchPathname, pathnameParams, placePath, queryParamOf, routeKey,
 } from './permalinks.ts'
 import { sitemapFiles, sitemapIndexXml, sitemapUrlsetXml } from './sitemap.ts'
+import { safeDecode } from '../lib/route-path.ts'
 
 /** TES-248: a managed redirect that matched (src/i18n/redirects.ts, sdk/i18n.js `matchRedirect`). */
 interface RedirectHit { to: string; status: 301 | 302 | 307 | 308; id: string }
@@ -82,7 +83,7 @@ function selectSite(index: RouteIndex, req: Pick<ResolveRequest, 'site' | 'host'
 function segmentsOf(cfg: RoutingConfig, lang: ResolvedLanguage, path: string): string[] {
   let p = path.replace(/\?.*$/, '')
   if (hasPrefix(cfg, lang) && (p === '/' + lang.prefix || p.startsWith('/' + lang.prefix + '/'))) p = p.slice(lang.prefix.length + 1)
-  return p.split('/').filter(Boolean).map((s) => { try { return decodeURIComponent(s) } catch { return s } })
+  return p.split('/').filter(Boolean).map(safeDecode)
 }
 
 const langOf = (cfg: RoutingConfig, id: string) => cfg.languages.find((l) => l.id === id)

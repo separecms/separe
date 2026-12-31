@@ -192,7 +192,7 @@ test('URL state round-trips and malformed input is dropped', () => {
 
 const dir = mkdtempSync(join(tmpdir(), 'separe-query-builder-'))
 test.after(() => rmSync(dir, { recursive: true, force: true }))
-const { app, seeded } = await seededDemo({ dataDir: dir, publicUrl: 'http://cms.test', secondOrganization: false })
+const { app, seeded } = await seededDemo({ dataDir: dir, publicUrl: 'http://cms.test' })
 const http = createHttpApp(app)
 const pid = seeded.project.id
 const owner = app.admin.listUsers().find((u) => u.isInstanceAdmin)!

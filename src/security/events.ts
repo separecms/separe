@@ -26,11 +26,7 @@ export const RESULT_LABEL: Record<Result, string> = {
   two_factor: 'Two-factor code wrong', locked: 'Locked out', rate_limited: 'Refused: too many attempts', link_expired: 'Link expired', link_used: 'Link already used',
   link_invalid: 'Link invalid', other_browser: 'Link from another browser', address_not_allowed: 'Refused: address not allowed', sso_refused: 'Refused by single sign-on',
 }
-/** The results that are failures (for counts and the "failures" series). */
-export const FAILED: ReadonlySet<string> = new Set(RESULTS.filter((r) => r !== 'success'))
 
-/** The first factor of a sign-in. */
-export const METHODS = ['password', 'magic_link', 'sso', 'setup', 'invitation', 'site_address_handoff', 'link', 'password_reset'] as const
 export const FACTORS = ['totp', 'recovery_code'] as const
 
 /** What a hit in Live traffic is, by icon and word (never by colour alone). */

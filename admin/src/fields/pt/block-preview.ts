@@ -1,5 +1,6 @@
-// 0.28 (W2): pure helpers behind the Portable Text block previews (BlockObject.tsx). Import-free (structural types
-// only), so test/pt-blocks.test.ts runs them under plain Node.
+// 0.28 (W2): pure helpers behind the Portable Text block previews (BlockObject.tsx). Structural types and a
+// relative import only, so test/pt-blocks.test.ts runs them under plain Node.
+import { isObj } from '../../../../src/lib/json.ts'
 
 export interface Crop { top: number; bottom: number; left: number; right: number }
 export interface Hotspot { x: number; y: number; width?: number; height?: number }
@@ -103,20 +104,19 @@ export function snippet(code: string, maxLines = 12): { text: string; more: numb
 // ---------------------------------------------------------------- TES-351: article blocks
 
 type Rec = Record<string, unknown>
-const isRec = (v: unknown): v is Rec => typeof v === 'object' && v !== null && !Array.isArray(v)
 
 /** A gallery value's images (those with an asset), its display and the total count. */
 export function galleryOf(value: unknown): { images: Rec[]; display: 'grid' | 'carousel'; count: number } {
-  const list = isRec(value) && Array.isArray(value.images) ? value.images.filter(isRec) : []
-  return { images: list.filter((i) => isRec(i.asset) && typeof i.asset._ref === 'string'), display: isRec(value) && value.display === 'carousel' ? 'carousel' : 'grid', count: list.length }
+  const list = isObj(value) && Array.isArray(value.images) ? value.images.filter(isObj) : []
+  return { images: list.filter((i) => isObj(i.asset) && typeof i.asset._ref === 'string'), display: isObj(value) && value.display === 'carousel' ? 'carousel' : 'grid', count: list.length }
 }
 
 /** A table value as rows of strings, padded to the widest row. */
 export function tableOf(value: unknown): { rows: string[][]; width: number; headerRow: boolean; caption: string } {
-  const raw = isRec(value) && Array.isArray(value.rows) ? value.rows : []
-  const rows = raw.map((r) => (isRec(r) && Array.isArray(r.cells) ? r.cells.map((c) => (typeof c === 'string' ? c : c == null ? '' : String(c))) : []))
+  const raw = isObj(value) && Array.isArray(value.rows) ? value.rows : []
+  const rows = raw.map((r) => (isObj(r) && Array.isArray(r.cells) ? r.cells.map((c) => (typeof c === 'string' ? c : c == null ? '' : String(c))) : []))
   const width = Math.max(0, ...rows.map((r) => r.length))
-  return { rows: rows.map((r) => [...r, ...Array(width - r.length).fill('')]), width, headerRow: isRec(value) && value.headerRow === true, caption: isRec(value) && typeof value.caption === 'string' ? value.caption : '' }
+  return { rows: rows.map((r) => [...r, ...Array(width - r.length).fill('')]), width, headerRow: isObj(value) && value.headerRow === true, caption: isObj(value) && typeof value.caption === 'string' ? value.caption : '' }
 }
 
 /**
@@ -181,18 +181,18 @@ export function clockTime(s: unknown): string {
  * duration as m:ss and the number of caption tracks.
  */
 export function videoOf(value: unknown): { source: string | null; sourceName: string; title: string; posterRef?: string; thumbnailUrl?: string; duration: string; tracks: number } {
-  const v = isRec(value) ? value : {}
-  const ref = (x: unknown) => (isRec(x) && typeof x._ref === 'string' && x._ref ? x._ref : undefined)
+  const v = isObj(value) ? value : {}
+  const ref = (x: unknown) => (isObj(x) && typeof x._ref === 'string' && x._ref ? x._ref : undefined)
   const text = (x: unknown) => (typeof x === 'string' ? x.trim() : '')
   const provider = text(v.provider)
   const source = ref(v.asset) ? 'upload' : text(v.url) ? (VIDEO_SOURCE_NAMES[provider] && provider !== 'upload' ? provider : 'url') : null
   const sourceName = source ? VIDEO_SOURCE_NAMES[source] : ''
-  const embed = isRec(v.embed) ? v.embed : {}
+  const embed = isObj(v.embed) ? v.embed : {}
   const thumb = text(embed.thumbnailUrl)
-  const posterRef = isRec(v.poster) ? ref(v.poster.asset) : undefined
+  const posterRef = isObj(v.poster) ? ref(v.poster.asset) : undefined
   return {
     source, sourceName, title: text(v.alt) || text(embed.title) || sourceName || 'Video',
     ...(posterRef ? { posterRef } : {}), ...(/^https:\/\//.test(thumb) ? { thumbnailUrl: thumb } : {}),
-    duration: clockTime(v.duration), tracks: Array.isArray(v.tracks) ? v.tracks.filter(isRec).length : 0,
+    duration: clockTime(v.duration), tracks: Array.isArray(v.tracks) ? v.tracks.filter(isObj).length : 0,
   }
 }

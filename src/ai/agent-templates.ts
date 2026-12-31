@@ -266,6 +266,3 @@ function readTake(v: unknown): SyncedField[] | 'all' {
   }
   return v as SyncedField[]
 }
-
-/** Is `b` a template body (an object)? For the routes. */
-export const templateBody = (b: unknown): Record<string, unknown> => (isObj(b) ? b : {})

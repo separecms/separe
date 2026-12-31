@@ -8,9 +8,9 @@ import { negateCondition, type Condition, type ConditionRule } from './fields/sh
 import { phpDateFormatToPattern } from './fields/shared/dateformat.ts' // TES-232
 import { FIELD_NAME } from '../lib/names.ts'
 import { humanize } from './builtins.ts' // TES-472: the same function, one copy
+import { isObj } from '../lib/json.ts'
 
 type Rec = Record<string, unknown>
-const isRec = (v: unknown): v is Rec => typeof v === 'object' && v !== null && !Array.isArray(v)
 
 interface AcfIssue { path: string; setting: string; value?: unknown; note: string }
 interface AcfReport {
@@ -64,7 +64,7 @@ function widthOf(w: unknown): string | undefined {
 
 function choicesOf(raw: unknown): { value: string; title?: string }[] {
   if (Array.isArray(raw)) return raw.map((v) => ({ value: String(v) }))
-  if (!isRec(raw)) return []
+  if (!isObj(raw)) return []
   return Object.entries(raw).map(([value, title]) => (String(title) === value ? { value } : { value, title: String(title) }))
 }
 
@@ -95,8 +95,8 @@ class Importer {
   }
 
   run(input: unknown): AcfImport {
-    const groups = (Array.isArray(input) ? input : isRec(input) && Array.isArray(input.field_groups) ? input.field_groups : isRec(input) && Array.isArray(input.fieldGroups) ? input.fieldGroups : isRec(input) ? [input] : [])
-      .filter((g): g is Rec => isRec(g) && Array.isArray(g.fields))
+    const groups = (Array.isArray(input) ? input : isObj(input) && Array.isArray(input.field_groups) ? input.field_groups : isObj(input) && Array.isArray(input.fieldGroups) ? input.fieldGroups : isObj(input) ? [input] : [])
+      .filter((g): g is Rec => isObj(g) && Array.isArray(g.fields))
     for (const g of groups) if (typeof g.key === 'string') this.groupsByKey.set(g.key, g)
     for (const g of groups) {
       if (g.active === false || g.active === 0) this.issue(`group "${g.title}"`, 'active', 'Inactive in ACF; imported anyway', g.active)
@@ -115,7 +115,7 @@ class Importer {
   /** Which types a field group's location rules point at. */
   targets(g: Rec): { name: string; kind: TypeDef['type']; singleton?: boolean; taxonomy?: boolean }[] {
     const out: { name: string; kind: TypeDef['type']; singleton?: boolean; taxonomy?: boolean }[] = []
-    const rules = (Array.isArray(g.location) ? g.location : []).flat().filter(isRec)
+    const rules = (Array.isArray(g.location) ? g.location : []).flat().filter(isObj)
     for (const r of rules) {
       const param = String(r.param), value = String(r.value), op = String(r.operator ?? '==')
       const path = `group "${g.title}"`
@@ -195,7 +195,7 @@ class Importer {
     let fieldset: string | undefined
     const names = new Set<string>()
     for (const raw of list) {
-      if (!isRec(raw)) continue
+      if (!isObj(raw)) continue
       const acfType = String(raw.type)
       const p = `${path} › ${raw.name || raw.label || raw.key}`
       if (acfType === 'tab') {
@@ -223,7 +223,7 @@ class Importer {
       if (tab) f.group = tab
       if (fieldset) f.fieldset = fieldset
       if (typeof raw.key === 'string') this.keys.set(raw.key, { name: f.name, list: listId, topLevel, acfType })
-      if (isRec(raw) && Array.isArray(raw.conditional_logic) && raw.conditional_logic.length) this.pendingConditions.push({ field: f, acf: raw, list: listId, path: p })
+      if (isObj(raw) && Array.isArray(raw.conditional_logic) && raw.conditional_logic.length) this.pendingConditions.push({ field: f, acf: raw, list: listId, path: p })
       out.push(f)
     }
     return out
@@ -243,7 +243,7 @@ class Importer {
     if (typeof a.label === 'string' && a.label) f.title = a.label
     if (typeof a.instructions === 'string' && a.instructions) f.description = a.instructions
     if (truthy(a.required)) f.validation = { required: true }
-    const width = isRec(a.wrapper) ? widthOf(a.wrapper.width) : undefined
+    const width = isObj(a.wrapper) ? widthOf(a.wrapper.width) : undefined
     if (width && width !== 'full') f.width = width
     if (typeof a.placeholder === 'string' && a.placeholder) f.placeholder = a.placeholder
     const options: Rec = {}
@@ -383,9 +383,9 @@ class Importer {
       }
       case 'flexible_content': { // Sanity: an array of named object types (a page builder)
         f.type = 'array'
-        const layouts = Array.isArray(a.layouts) ? a.layouts : isRec(a.layouts) ? Object.values(a.layouts) : []
+        const layouts = Array.isArray(a.layouts) ? a.layouts : isObj(a.layouts) ? Object.values(a.layouts) : []
         const seen = new Set<string>()
-        const mappedLayouts = layouts.filter(isRec).map((l) => {
+        const mappedLayouts = layouts.filter(isObj).map((l) => {
           let ln = camel(String(l.name || l.label || 'layout')).replace(/^./, (c) => c.toLowerCase()) || 'layout'
           ln = uniqueName(ln, seen); seen.add(ln)
           const holder: FieldDef = { name: ln, type: 'object' }
@@ -407,10 +407,10 @@ class Importer {
         let subset: string[] | undefined
         if (groupKey) of = this.groupObjectType(this.groupsByKey.get(groupKey)!)
         else if (fieldKeys.length) {
-          const owner = [...this.groupsByKey.values()].find((g) => (g.fields as Rec[]).some((x) => isRec(x) && x.key === fieldKeys[0]))
+          const owner = [...this.groupsByKey.values()].find((g) => (g.fields as Rec[]).some((x) => isObj(x) && x.key === fieldKeys[0]))
           if (owner) {
             of = this.groupObjectType(owner)
-            subset = fieldKeys.map((k) => (owner.fields as Rec[]).find((x) => isRec(x) && x.key === k)?.name).filter((x): x is string => typeof x === 'string')
+            subset = fieldKeys.map((k) => (owner.fields as Rec[]).find((x) => isObj(x) && x.key === k)?.name).filter((x): x is string => typeof x === 'string')
           }
         }
         if (!of) { this.issue(path, 'clone', 'Clone source not found in this export; field skipped', sources); return null }
@@ -445,7 +445,7 @@ class Importer {
         if (!Array.isArray(group)) continue
         const all: Condition[] = []
         for (const r of group) {
-          if (!isRec(r)) continue
+          if (!isObj(r)) continue
           const ref = this.keys.get(String(r.field))
           const op = ops[String(r.operator)]
           if (!ref) { this.issue(path, 'conditional_logic', `Condition on unknown field ${String(r.field)} dropped`); continue }

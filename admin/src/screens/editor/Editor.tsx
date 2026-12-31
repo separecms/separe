@@ -329,7 +329,7 @@ export function Editor({ typeDef: schemaType, id, focusRequest }: { typeDef: Typ
     const d = info.draft
     const isNew = !versionMode && !info.published && !!d && typeof d._createdAt === 'string' && d._updatedAt === d._createdAt // created and never saved since (one transaction time)
     setBlank({ id, on: isNew, touched: new Set() })
-  }, [info, id, versionMode]) // eslint-disable-line react-hooks/exhaustive-deps
+  }, [info, id, versionMode]) // eslint-disable-line react-hooks/exhaustive-deps -- `blank.id` only stops a second run for the same document; this effect alone sets it
   const revealErrors = () => { if (blank.on) setBlank((b) => ({ ...b, on: false })) }
   const fieldErrors = useMemo(() => (blank.on && blank.id === id ? errors.filter((i) => i.code !== 'required' || blank.touched.has(String(pathSegments(i.path)[0] ?? ''))) : errors), [errors, blank, id])
   // TES-164: translation completeness is not a problem to fix before publishing; it has its own signals (locale dots,
@@ -634,7 +634,7 @@ export function Editor({ typeDef: schemaType, id, focusRequest }: { typeDef: Typ
     }
     frame = requestAnimationFrame(attempt)
     return () => { cancelAnimationFrame(frame); if (!done && focusedNew.current === id) focusedNew.current = null } // cut short: the next run tries again
-  }, [id, !!info, formShown]) // eslint-disable-line react-hooks/exhaustive-deps
+  }, [id, !!info, formShown]) // eslint-disable-line react-hooks/exhaustive-deps -- it runs once, as the form first shows, with that render's title field and rights; a later change of them must not take the focus
 
   // TES-009: a field clicked on the website (Presentation tool). `_key` segments become indexes once the document is here.
   const focusedN = useRef(0)
@@ -642,7 +642,7 @@ export function Editor({ typeDef: schemaType, id, focusRequest }: { typeDef: Typ
     if (!focusRequest || !doc || focusRequest.n === focusedN.current) return
     focusedN.current = focusRequest.n
     jumpTo(indexPath(doc, focusRequest.path))
-  }, [focusRequest, doc]) // eslint-disable-line react-hooks/exhaustive-deps
+  }, [focusRequest, doc]) // eslint-disable-line react-hooks/exhaustive-deps -- `jumpTo` is new on every render and the run has the current one; `focusedN` lets each request jump once
 
   // TES-247: copy fields of a translation follow its source while linked; unlinking writes `_syncUnlinked`.
   const syncFields = useMemo(() => typeDef.translationSync && docI18n
@@ -660,7 +660,7 @@ export function Editor({ typeDef: schemaType, id, focusRequest }: { typeDef: Typ
     issueMap: issueIndex({ errors: fieldErrors, warnings }), focus, readOnly: !canWrite || versionLocked, limit: limit?.canEdit ? limit : undefined, languages, doc, to: p.to, oneLanguage: docI18n, setField, editing: autosave.setEditing, integrity: integrity.byPath, published: !!info?.published, savedAt: autosave.savedAt,
     ...(syncFields.length && typeof doc._translationOf === 'string'
       ? { sync: { fields: syncFields, unlinked: Array.isArray(doc._syncUnlinked) ? doc._syncUnlinked : [], toggle: toggleSync } } : {}),
-  }), [p.pid, p.ds, p.schema, effLocale, info?.validation, info?.published, fieldErrors, focus, canWrite, versionLocked, limit, doc, syncFields, docI18n, integrity, autosave.savedAt])
+  }), [p.pid, p.ds, p.schema, effLocale, p.locales, p.defaultLocale, info?.validation, info?.published, fieldErrors, focus, canWrite, versionLocked, limit, doc, syncFields, docI18n, integrity, autosave.savedAt])
 
   // ---------------------------------------------------------------- 0.28 W1: writing mode (`?write=<fieldPath>`)
   const [, setSp] = useSearchParams()
@@ -687,7 +687,7 @@ export function Editor({ typeDef: schemaType, id, focusRequest }: { typeDef: Typ
     if (!writePath || !doc || writing) return
     toast.error('This field cannot open in writing mode', { description: writePath })
     setSp((cur) => { const n = new URLSearchParams(cur); n.delete(WRITE_PARAM); return n }, { replace: true })
-  }, [writePath, !!doc, !!writing]) // eslint-disable-line react-hooks/exhaustive-deps
+  }, [writePath, !!doc, !!writing]) // eslint-disable-line react-hooks/exhaustive-deps -- only whether the path opens a field matters, not each edit of `doc`, which would show the message again
   // Closing returns to the field in the form (its editor gets the focus).
   const lastWrite = useRef<string | null>(null)
   useEffect(() => {

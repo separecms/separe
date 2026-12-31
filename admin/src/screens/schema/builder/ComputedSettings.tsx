@@ -18,6 +18,7 @@ import { useDebounced } from '@/lib/hooks'
 import { useProject } from '@/lib/project'
 import { fieldTitle } from '@/lib/schema'
 import type { FieldDef, TypeDef } from '@/lib/types'
+import { isObj } from '../../../../../src/lib/json.ts'
 
 /** The server's answer (src/schema/computed-preview.ts ComputedPreview). */
 interface Preview {
@@ -28,7 +29,6 @@ interface Preview {
 
 type ValueKind = 'number' | 'boolean' | 'date' | 'string' | 'reference' | 'list' | 'object'
 const NONE = '__none'
-const isObj = (v: unknown): v is Json => typeof v === 'object' && v !== null && !Array.isArray(v)
 const COMPUTED = new Set(['rollup', 'formula', 'inverse', 'message'])
 const STRINGS = new Set(['string', 'text', 'url', 'email', 'slug', 'color', 'country', 'time'])
 

@@ -68,7 +68,6 @@ export function sessionView(s: SessionTimes & { id: string }, l: SessionLimits, 
     serverTime: new Date(now).toISOString(),
   }
 }
-export type SessionView = ReturnType<typeof sessionView>
 
 /** "2 hours", "12 hours", "45 minutes", "30 days": a duration in minutes in words. */
 export function durationWords(minutes: number): string {

@@ -12,7 +12,6 @@ export type WidgetCategory = 'technical' | 'marketing' | 'editorial'
 
 /** The grid has 12 columns on a desktop; a widget takes 3 to 12. */
 export const GRID_COLUMNS = 12
-export const MIN_WIDTH = 3
 /** The widths the Studio offers, with their names. */
 export const WIDTHS: { width: number; label: string; short: string }[] = [
   { width: 3, label: 'A quarter', short: '¼' }, { width: 4, label: 'A third', short: '⅓' }, { width: 6, label: 'Half', short: '½' },
@@ -123,7 +122,6 @@ export interface TemplateApplied { dryRun?: true; dashboard: DashboardInfo; defi
 export interface QuickLink { label: string; url: string }
 /** The links of a widget that sets none (src/dashboards/settings.ts). */
 export const DEFAULT_QUICK_LINKS: QuickLink[] = [{ label: 'Content', url: 'content' }, { label: 'Media', url: 'media' }]
-export const MAX_QUICK_LINKS = 12
 /** A screen of this project, a Studio path or an http(s) address (the server checks it again). */
 export const QUICK_LINK_URL = /^(https?:\/\/[^\s]+|\/?[A-Za-z0-9][A-Za-z0-9._~%/?#&=+,;@!*()'-]*)$/
 

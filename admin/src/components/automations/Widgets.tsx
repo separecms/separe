@@ -36,13 +36,13 @@ import { InsertValueButton, ValueText, eventGroup, ownFieldEntries, useValues, v
 import { ConditionBuilder } from './ConditionBuilder'
 import { BuilderCtx } from './context'
 import type { Def } from './graph'
+import { isObj } from '../../../../src/lib/json.ts'
 
 export interface WidgetProps {
   id: string; path: string; name: string; schema: JsonSchema; value: unknown; onChange: (v: unknown) => void; ctx: FormCtx
   label: string; describedBy?: string; invalid?: boolean; required?: boolean
 }
 type Rec = Record<string, unknown>
-const isRec = (v: unknown): v is Rec => !!v && typeof v === 'object' && !Array.isArray(v)
 const strs = (v: unknown): string[] => (Array.isArray(v) ? v.filter((x): x is string => typeof x === 'string') : typeof v === 'string' && v ? [v] : [])
 const labelsOf = (s: JsonSchema) => (s['x-labels'] ?? {}) as Record<string, string>
 
@@ -163,7 +163,7 @@ function EmailsInput({ id, values, onChange, disabled }: { id: string; values: s
 /** { roles, users, emails }: roles and members from the project; addresses for emails. */
 export function RecipientsWidget({ id, value, onChange, ctx, schema }: WidgetProps) {
   const emails = schema['x-ui'] === 'recipients'
-  const v: Rec = typeof value === 'string' ? { emails: [value] } : Array.isArray(value) ? { emails: value } : isRec(value) ? value : {}
+  const v: Rec = typeof value === 'string' ? { emails: [value] } : Array.isArray(value) ? { emails: value } : isObj(value) ? value : {}
   const users = strs(v.users)
   const placeholderUsers = users.filter((u) => textParts(u).some((p) => 'expr' in p))
   const set = (patch: Rec) => {
@@ -262,7 +262,7 @@ export function FieldWidget({ id, value, onChange, ctx, schema, label, required,
 export function FieldValuesWidget({ id, value, onChange, ctx, schema }: WidgetProps) {
   const types = typesFrom(schema, ctx)
   const fields = useTypeFields(types)
-  const v = isRec(value) ? value : {}
+  const v = isObj(value) ? value : {}
   const keys = Object.keys(v)
   const set = (k: string, x: unknown) => { const n = { ...v }; if (x === undefined) delete n[k]; else n[k] = x; onChange(Object.keys(n).length ? n : undefined) }
   const free = !types.length
@@ -540,7 +540,7 @@ export function ConditionWidget({ id, value, onChange, ctx, schema, label, inval
   const relative = !!schema['x-relative']
   const types = relative ? strs(ctx.siblings?.types ?? ctx.siblings?.type) : []
   const own = useMemo(() => (relative ? { id: 'own', title: 'The document’s fields', entries: ownFieldEntries(p.schema, types) } : null), [relative, p.schema, types.join(',')]) // eslint-disable-line react-hooks/exhaustive-deps
-  const event = useEventGroup(schema['x-event'] && isRec(ctx.siblings?.event) ? ctx.siblings!.event as Rec : null)
+  const event = useEventGroup(schema['x-event'] && isObj(ctx.siblings?.event) ? ctx.siblings!.event as Rec : null)
   return <ConditionBuilder id={id} value={value} onChange={onChange} label={label} disabled={ctx.disabled} ownFields={own} extraGroups={event ? [event] : []} completions={ctx.completions} invalid={invalid}
     emptyText={schema['x-event'] ? 'No rules: any such event wakes it.' : relative ? 'No rules: every document.' : 'No rules: it always applies.'} />
 }

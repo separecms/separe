@@ -68,7 +68,6 @@ export interface RequestRow {
 }
 export interface AgentTool { tool: string; calls: number; errors: number; denied: number; approvals: number; avgMs: number | null; credentials: number }
 // TES-358: one query in depth (GET …/analytics/queries/:fingerprint, MCP list_analytics_queries { fingerprint }).
-export type QuerySortKey = 'count' | 'errors' | 'errorRate' | 'p50' | 'p95' | 'max' | 'avg' | 'size' | 'cache' | 'expensive' | 'recent' | 'slowest'
 export interface Recommendation { code: string; level: 'critical' | 'warning' | 'info'; title: string; detail: string; fix: string; example?: string }
 export interface QueryNumbers { count: number; errors: number; errorRate: number; p50: number | null; p95: number | null; maxMs: number | null; avgMs: number | null; avgBytes: number; cacheHitRatio: number | null; totalMs: number | null }
 export interface QueryDetail {

@@ -5,9 +5,9 @@ import { durationText, type Step, type StepTypeMeta } from '@/lib/automations'
 import { sentenceCase } from '@/lib/labels'
 import type { SchemaDef } from '@/lib/types'
 import { stepSummary } from './form-hints'
+import { isObj } from '../../../../src/lib/json.ts'
 
 type Rec = Record<string, unknown>
-const isRec = (v: unknown): v is Rec => !!v && typeof v === 'object' && !Array.isArray(v)
 const list = (v: unknown): string[] => (Array.isArray(v) ? v.filter((x): x is string => typeof x === 'string') : [])
 const plural = (n: number, w: string) => `${n} ${w}${n === 1 ? '' : 's'}`
 
@@ -17,7 +17,7 @@ const short = (s: unknown) => (typeof s === 'string' ? textParts(s).map((p) => (
 function people(to: unknown): string {
   if (typeof to === 'string') return onlyPlaceholder(to) ? 'an address from a value' : to
   if (Array.isArray(to)) return plural(to.length, 'address')
-  if (!isRec(to)) return ''
+  if (!isObj(to)) return ''
   const parts = [
     ...list(to.roles).map((r) => `${sentenceCase(r).toLowerCase()}s`),
     ...(list(to.users).length ? [plural(list(to.users).length, 'person').replace('persons', 'people')] : []),
@@ -57,9 +57,9 @@ export function stepWords(step: Step, meta: StepTypeMeta | undefined, schema: Sc
     case 'delay': line = typeof w.duration === 'string' ? `Wait ${durationText(w.duration)}` : typeof w.until === 'string' ? 'Wait until a date' : ''; break
     case 'content.find': line = w.type ? `${typeTitle(w.type)}${cond(w.where) ? ` where ${cond(w.where)}` : ''}` : ''; break
     case 'content.create': case 'content.upsert': line = w.type ? `A new ${typeTitle(w.type).toLowerCase()}` : ''; break
-    case 'content.patch': line = isRec(w.set) ? `Set ${Object.keys(w.set).map((k) => sentenceCase(k).toLowerCase()).join(', ')}` : ''; break
+    case 'content.patch': line = isObj(w.set) ? `Set ${Object.keys(w.set).map((k) => sentenceCase(k).toLowerCase()).join(', ')}` : ''; break
     case 'forEach': line = typeof w.items === 'string' ? 'For each item of a list' : ''; break
-    case 'waitFor': line = isRec(w.event) && typeof w.event.type === 'string' ? `Until: ${sentenceCase(w.event.type.replace('.', ' '))}` : ''; break
+    case 'waitFor': line = isObj(w.event) && typeof w.event.type === 'string' ? `Until: ${sentenceCase(w.event.type.replace('.', ' '))}` : ''; break
     case 'http.request': line = typeof w.url === 'string' ? `${(typeof w.method === 'string' ? w.method : 'GET')} ${short(w.url).replace(/^https?:\/\//, '')}` : ''; break
     case 'set': line = Object.keys(w).length ? `Remember ${Object.keys(w).join(', ')}` : ''; break
   }

@@ -26,7 +26,6 @@ export function ssoRequired(e: unknown): { organization: string; start: string }
   const d = e instanceof ApiError && e.code === 'sso_required' ? (e.details as { organization?: string; start?: string } | undefined) : undefined
   return d && isSsoStart(d.start) ? { organization: d.organization ?? 'This organization', start: d.start } : null
 }
-export const ssoLimited = (e: unknown) => e instanceof ApiError && (e.code === 'sso_session_limited' || e.code === 'sso_second_factor_required')
 
 /** GET /v1/auth/me › sso: only for a session that opens less than the whole account. */
 export interface SessionSso { only: { id: string; name: string } | null; closed: { id: string; name: string; start: string }[]; adminLeftOut: boolean }

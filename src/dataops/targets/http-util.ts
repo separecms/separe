@@ -1,10 +1,9 @@
 // Shared helpers for fetch-based targets: retries, streaming downloads, tiny XML extraction.
-import { createWriteStream, mkdirSync, readFileSync, renameSync, rmSync } from 'node:fs'
+import { createWriteStream, mkdirSync, renameSync, rmSync } from 'node:fs'
 import { dirname } from 'node:path'
 import { Readable } from 'node:stream'
 import { pipeline } from 'node:stream/promises'
 import { randomBytes } from 'node:crypto'
-import { TargetError } from './types.ts'
 import { fetchWithRetry } from '../../lib/http-retry.ts'
 
 export type FetchFn = (url: string, init: RequestInit) => Promise<Response>
@@ -56,10 +55,3 @@ export function xmlAll(xml: string, tag: string): string[] {
   return [...xml.matchAll(re)].map((m) => m[1])
 }
 export const xmlFirst = (xml: string, tag: string): string | undefined => { const v = xmlAll(xml, tag)[0]; return v === undefined ? undefined : xmlDecode(v.trim()) }
-
-/** `separe dataset export --put <url>`: upload a file with one PUT (a presigned URL). */
-export async function putToUrl(url: string, file: string, contentType = 'application/gzip', fetchFn: FetchFn = (x, i) => fetch(x, i)) {
-  const res = await fetchRetry(fetchFn, url, { method: 'PUT', headers: { 'content-type': contentType }, body: new Uint8Array(readFileSync(file)) as BodyInit })
-  if (!res.ok) throw new TargetError('http', `PUT ${redactUrl(url)} failed: HTTP ${res.status}`)
-  await res.body?.cancel()
-}

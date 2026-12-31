@@ -93,7 +93,7 @@ export function useRemoteCarets(path: string): { remote: RemoteSelections; onSel
   const here = (ctx?.others ?? []).filter((e) => e.path === path && e.selection)
   // A new object only when a caret moves.
   const sig = here.map((e) => `${e.session}:${e.kind}:${e.id}:${e.name}:${JSON.stringify(e.selection)}`).join('|')
-  const remote = useMemo(() => ({ entries: here }), [sig]) // eslint-disable-line react-hooks/exhaustive-deps
+  const remote = useMemo(() => ({ entries: here }), [sig]) // eslint-disable-line react-hooks/exhaustive-deps -- `here` is a new list on every render; `sig` holds all that decorationsFor draws from (`self` never changes for a session)
   return { remote, onSelection }
 }
 

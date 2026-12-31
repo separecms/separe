@@ -78,7 +78,6 @@ export type ProjectBackupStatus = 'failing' | 'late' | 'none' | 'off' | 'waiting
 const STATUS_ORDER: ProjectBackupStatus[] = ['failing', 'late', 'none', 'off', 'waiting', 'ok']
 
 export interface PolicyInput { enabled?: unknown; cron?: unknown; targets?: unknown; retention?: unknown; leftOut?: unknown }
-export interface Actor { instanceAdmin: boolean; /** The user id, or "token:<label>". */ by: string | null }
 
 export class OrganizationBackups {
   app: App

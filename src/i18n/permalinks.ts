@@ -7,6 +7,7 @@
 //   published docs + both ─────────buildRouteIndex──▶ RouteIndex { rows, conflicts, problems }
 
 import { titleField } from '../schema/title.ts'
+import { isObj } from '../lib/json.ts'
 
 // ---------------------------------------------------------------- settings model
 
@@ -106,8 +107,6 @@ export const PREFIX_RE = /^[a-z0-9]+(?:-[a-z0-9]+)*$/
 export const QUERY_PARAM_RE = /^[a-z][a-z0-9_-]{0,31}$/
 const ROUTING_DEFAULTS: Routing = { strategy: 'prefix-except-default', trailingSlash: 'never', detectLanguage: false, untranslated: 'hide', xDefault: 'default-language' }
 
-type Obj = Record<string, unknown>
-const isObj = (v: unknown): v is Obj => typeof v === 'object' && v !== null && !Array.isArray(v)
 const str = (v: unknown): string | undefined => (typeof v === 'string' && v ? v : undefined)
 
 export const defaultPrefix = (id: string) => id.toLowerCase().replace(/_/g, '-')

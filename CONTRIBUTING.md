@@ -190,7 +190,7 @@ See `test/http.test.ts` for login, CSRF and token helpers. Put new tests in `tes
 
 What keeps the suite fast:
 
-- **The demo:** a test that runs against the seeded demo calls `seededDemo()` from `test/demo-seed.ts` instead of `seed()`. `npm test` seeds each variant (public URL, second organization) once per run and gives every file its own copy: the data directory's files and, on Postgres, a copy of the template's database. A test about the seed itself (what it fetches, what it prints) still calls `seed()`.
+- **The demo:** a test that runs against the seeded demo calls `seededDemo()` from `test/demo-seed.ts` instead of `seed()`. `npm test` seeds the demo once per run for each public URL (keep the default, `http://cms.test`, unless the test is about the address) and gives every file its own copy: the data directory's files and, on Postgres, a copy of the template's database. A test about the seed itself (its options, what it prints) still calls `seed()`.
 - **The CLI:** a test of a refusal, a help text or an exit code calls the command's entry function with `inProcess()` from `test/cli-helpers.ts` instead of spawning `separe-server` (about a second per process). Keep one spawned run per command group for the wiring, and spawn where the behaviour is about processes: locks, recovery, a second process on the same data.
 
 - **The database:** on SQLite, `npm test` migrates one empty database per run, and every new data directory starts from a copy of it (`scripts/test-database.mjs`). Tests about migrations or the database file itself run the real migrations, and so do the processes they start. The runner recognizes them by the names they use (`openDatabase`, `DatabaseSync`, `_migrations_applied`; the full list is `REAL_DATABASE` in that file).

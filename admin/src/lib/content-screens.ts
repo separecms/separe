@@ -54,7 +54,6 @@ export function stepTo(ids: readonly string[], current: string | null, d: 1 | -1
 // ------------------------------------------------------------------------------------------------ the list's URL (TES-794)
 /** The URL parameters of a Content list's view; row links, the wide list and the pane keep all of them. */
 export const CONTENT_LIST_PARAMS = ['view', 'q', 'language', 'visibility', 'date', 'sort', 'filter'] as const
-export type ContentListParam = (typeof CONTENT_LIST_PARAMS)[number]
 
 export interface SortTerm { field: string; dir: 'asc' | 'desc' }
 /** A view's filter as the view definition stores it: a condition or an OR group (screens/pages/model.ts). */

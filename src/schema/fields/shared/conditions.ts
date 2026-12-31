@@ -1,10 +1,11 @@
 // Conditional logic for fields (WS-L; TES-517 C8: Sanity-style `hidden`, `readOnly` and `validation.required`, each
-// `true` or a condition). Pure and dependency-free: the server's validator and the Studio's editor import the same
+// `true` or a condition). Pure (it imports lib/json.ts only): the server's validator and the Studio's editor import the same
 // module, so "hidden" means the same thing on both sides.
 //
 // A condition is a rule `{ field, op, value? }`, `{ all: [...] }` (every one true), `{ any: [...] }` (at least one) or
 // `{ not: condition }`. Field paths: `name` (sibling, dots go deeper: `cta.kind`), `^.name` (the parent object's
 // sibling, `^.^.name` …) and `/a.b` (from the document root).
+import { isObj } from '../../../lib/json.ts'
 
 export const CONDITION_OPS = ['==', '!=', '>', '>=', '<', '<=', 'in', 'notIn', 'contains', 'empty', 'notEmpty', 'matches'] as const
 export type ConditionOp = (typeof CONDITION_OPS)[number]
@@ -38,9 +39,6 @@ const NO_VALUE = new Set<string>(['empty', 'notEmpty'])
 const PATH_RE = /^(?:\/|(?:\^\.)*)[a-zA-Z][a-zA-Z0-9_]*(?:\.[a-zA-Z][a-zA-Z0-9_]*)*$/
 const MAX_DEPTH = 6
 
-type Rec = Record<string, unknown>
-const isRec = (v: unknown): v is Rec => typeof v === 'object' && v !== null && !Array.isArray(v)
-
 /** Resolves a condition field path against a scope (undefined when any segment is missing). */
 export function resolveConditionPath(path: string, scope: ConditionScope): unknown {
   let base: unknown
@@ -52,7 +50,7 @@ export function resolveConditionPath(path: string, scope: ConditionScope): unkno
   }
   let cur = base
   for (const seg of rest.split('.')) {
-    if (!isRec(cur)) return undefined
+    if (!isObj(cur)) return undefined
     cur = cur[seg]
   }
   return scope.read ? scope.read(cur) : cur
@@ -60,7 +58,7 @@ export function resolveConditionPath(path: string, scope: ConditionScope): unkno
 
 /** References and slugs compare by their id / current value, so `{ op: '==', value: 'author-ada' }` just works. */
 function scalar(v: unknown): unknown {
-  if (isRec(v)) {
+  if (isObj(v)) {
     if (typeof v._ref === 'string') return v._ref
     if (typeof v.current === 'string') return v.current
     if (typeof v.id === 'string' && v._type === 'userRef') return v.id
@@ -71,7 +69,7 @@ function scalar(v: unknown): unknown {
 export function isEmptyValue(v: unknown): boolean {
   if (v === undefined || v === null || v === '') return true
   if (Array.isArray(v)) return v.length === 0
-  if (isRec(v)) return Object.keys(v).filter((k) => k !== '_type' && k !== '_key').length === 0
+  if (isObj(v)) return Object.keys(v).filter((k) => k !== '_type' && k !== '_key').length === 0
   return false
 }
 
@@ -121,17 +119,17 @@ function test(rule: ConditionRule, scope: ConditionScope): boolean {
 
 /** True when the condition holds. A missing or malformed condition counts as true (never hides a field by accident). */
 export function evaluateCondition(cond: Condition | undefined | null, scope: ConditionScope, depth = 0): boolean {
-  if (!cond || !isRec(cond) || depth > MAX_DEPTH) return true
+  if (!cond || !isObj(cond) || depth > MAX_DEPTH) return true
   if ('all' in cond && Array.isArray(cond.all)) return cond.all.every((c) => evaluateCondition(c, scope, depth + 1))
   if ('any' in cond && Array.isArray(cond.any)) return cond.any.length === 0 || cond.any.some((c) => evaluateCondition(c, scope, depth + 1))
-  if ('not' in cond && isRec(cond.not)) return !evaluateCondition(cond.not as unknown as Condition, scope, depth + 1)
+  if ('not' in cond && isObj(cond.not)) return !evaluateCondition(cond.not as unknown as Condition, scope, depth + 1)
   if (typeof (cond as ConditionRule).field === 'string' && OPS.has((cond as ConditionRule).op)) return test(cond as ConditionRule, scope)
   return true
 }
 
 /** Field paths a condition reads (for dependency tracking in editors and for meta-validation). */
 export function conditionFields(cond: Condition | undefined | null, depth = 0): string[] {
-  if (!cond || !isRec(cond) || depth > MAX_DEPTH) return []
+  if (!cond || !isObj(cond) || depth > MAX_DEPTH) return []
   if ('all' in cond && Array.isArray(cond.all)) return cond.all.flatMap((c) => conditionFields(c, depth + 1))
   if ('any' in cond && Array.isArray(cond.any)) return cond.any.flatMap((c) => conditionFields(c, depth + 1))
   if ('not' in cond) return conditionFields(cond.not as unknown as Condition, depth + 1)
@@ -140,7 +138,7 @@ export function conditionFields(cond: Condition | undefined | null, depth = 0): 
 
 /** Shape check of a condition (schema meta-validation). */
 export function checkCondition(cond: unknown, path: string, depth = 0): ConditionIssue[] {
-  if (!isRec(cond)) return [{ path, message: 'A condition is { field, op, value? }, { all: [...] }, { any: [...] } or { not: condition }' }]
+  if (!isObj(cond)) return [{ path, message: 'A condition is { field, op, value? }, { all: [...] }, { any: [...] } or { not: condition }' }]
   if (depth > MAX_DEPTH) return [{ path, message: `Conditions nest at most ${MAX_DEPTH} levels deep` }]
   const keys = Object.keys(cond)
   if ('not' in cond) return keys.length !== 1 ? [{ path, message: 'A "not" group has no other keys' }] : checkCondition(cond.not, `${path}.not`, depth + 1)
@@ -168,7 +166,7 @@ export function checkCondition(cond: unknown, path: string, depth = 0): Conditio
 
 /** True when `v` has the shape of a condition (a rule or an all / any / not group), as opposed to `true` / `false`. */
 export function isCondition(v: unknown): v is Condition {
-  return isRec(v) && ('all' in v || 'any' in v || 'not' in v || typeof v.field === 'string')
+  return isObj(v) && ('all' in v || 'any' in v || 'not' in v || typeof v.field === 'string')
 }
 
 /** Whether a `hidden`, `readOnly` or `required` flag is on: `true`, or a condition that holds. Anything else is off. */
@@ -179,7 +177,7 @@ export function flagOn(flag: unknown, scope: ConditionScope): boolean {
 /** Shape check of a `hidden`, `readOnly` or `required` flag (schema meta-validation). */
 export function checkFlag(flag: unknown, path: string): ConditionIssue[] {
   if (flag === undefined || typeof flag === 'boolean') return []
-  if (!isRec(flag)) return [{ path, message: 'Use true, false or a condition ({ field, op, value? }, { all: [...] }, { any: [...] } or { not: condition })' }]
+  if (!isObj(flag)) return [{ path, message: 'Use true, false or a condition ({ field, op, value? }, { all: [...] }, { any: [...] } or { not: condition })' }]
   return checkCondition(flag, path)
 }
 

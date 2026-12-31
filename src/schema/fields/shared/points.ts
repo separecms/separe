@@ -7,6 +7,7 @@
 // A point is `{ _type: "imagePoint", _key, x, y, ref?: { _type: "reference", _ref }, href?, label? }`. `x` and `y` are
 // fractions (0–1) of the original image, before crop and hotspot; a site maps them through the crop it renders
 // (separe/image `imagePoints`). Pure: shared by the server, the Studio and the agent actions.
+import { isObj } from '../../../lib/json.ts'
 
 export interface ImagePointsOptions {
   /** Document types a point may reference; empty: any document type of the schema. */
@@ -32,14 +33,12 @@ export interface ImagePointValue {
 export const IMAGE_POINT_KEYS = new Set(['_type', '_key', 'x', 'y', 'ref', 'href', 'label'])
 export const IMAGE_POINTS_OPTION_KEYS = new Set(['to', 'links', 'max', 'weak'])
 
-const isRec = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v)
-
 /** The image field's points settings (`options.points` or the field-level `points`), or null when points are off. */
 export function imagePointsOptions(field: { options?: Record<string, unknown> } | null | undefined): ImagePointsOptions | null {
   const raw = (field as Record<string, unknown> | null | undefined)?.points ?? field?.options?.points
   if (raw === true) return { to: [], links: true, weak: false }
-  if (!isRec(raw)) return null
-  const to = Array.isArray(raw.to) ? raw.to.filter((t): t is { type: string } => isRec(t) && typeof t.type === 'string') : []
+  if (!isObj(raw)) return null
+  const to = Array.isArray(raw.to) ? raw.to.filter((t): t is { type: string } => isObj(t) && typeof t.type === 'string') : []
   const max = typeof raw.max === 'number' && Number.isInteger(raw.max) && raw.max > 0 ? raw.max : undefined
   return { to, links: raw.links !== false, ...(max ? { max } : {}), weak: raw.weak === true }
 }
@@ -51,7 +50,7 @@ export const pointCoord = (n: number): number => Math.round(Math.min(1, Math.max
 export function imagePointLabel(point: { label?: unknown } | null | undefined, lang?: string): string {
   const l = point?.label
   if (typeof l === 'string') return l
-  if (!isRec(l)) return ''
+  if (!isObj(l)) return ''
   const own = lang ? l[lang] : undefined
   if (typeof own === 'string' && own) return own
   const first = Object.values(l).find((v) => typeof v === 'string' && v)

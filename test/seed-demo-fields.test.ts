@@ -6,22 +6,17 @@ import assert from 'node:assert/strict'
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { loadConfig } from '../src/config.ts'
-import { App } from '../src/server/context.ts'
 import { createHttpApp } from '../src/server/http.ts'
-import { seed } from '../src/cli/seed.ts'
+import { seededDemo } from './demo-seed.ts'
 
 const dir = mkdtempSync(join(tmpdir(), 'separe-seed-fields-'))
 after(() => rmSync(dir, { recursive: true, force: true }))
 
 const realFetch = globalThis.fetch
-let fetched: string[] = []
-globalThis.fetch = (async (input: RequestInfo | URL) => { fetched.push(String(input instanceof Request ? input.url : input)); throw new Error('no network in the seed') }) as typeof fetch
+globalThis.fetch = (async () => { throw new Error('no network in this file') }) as typeof fetch
 after(() => { globalThis.fetch = realFetch })
 
-const app = new App(loadConfig({ dataDir: dir, publicUrl: 'http://cms.test' }))
-const seeded = await seed(app, { quiet: true, secondOrganization: false })
-fetched = fetched.filter((u) => !u.startsWith('http://cms.test') && !u.startsWith('data:')) // a data: URL is in memory (the share card renderer's WebAssembly)
+const { app, seeded, fetched } = await seededDemo({ dataDir: dir }) // one seed per test run, a copy per file
 const http = createHttpApp(app)
 const pid = seeded.project.id
 const get = async (path: string, token?: string) => {
@@ -31,7 +26,8 @@ const get = async (path: string, token?: string) => {
 const query = async (q: string, token?: string) => (await get(`/p/${pid}/v1/data/query/production?${new URLSearchParams({ query: q })}`, token)).json.result
 
 test('the seed does not touch the network', () => {
-  assert.deepEqual(fetched, [])
+  // A data: URL is in memory (the share card renderer's WebAssembly).
+  assert.deepEqual(fetched.filter((u) => !u.startsWith('http://cms.test') && !u.startsWith('data:')), [])
 })
 
 test('the showcase fills the 0.40 fields: an external clip, a polygon area, code and social posts', async () => {

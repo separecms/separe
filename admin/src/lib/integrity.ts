@@ -3,6 +3,7 @@
 // of the /data/integrity routes, the labels of the kinds, and the path helpers the editor uses to remove or move a
 // stray value as an ordinary edit of the draft. The server side is src/schema/integrity.ts and src/content/integrity.ts.
 import { api } from './api'
+import { isObj } from '../../../src/lib/json.ts'
 
 export const INTEGRITY_KINDS = ['unknown_field', 'wrong_type', 'unknown_member', 'missing_key', 'invalid_option', 'unknown_type', 'missing_reference'] as const
 export type IntegrityKind = (typeof INTEGRITY_KINDS)[number]
@@ -121,8 +122,6 @@ export function parsePath(path: string): Seg[] {
   }
   return segs
 }
-
-const isObj = (v: unknown): v is Record<string, unknown> => !!v && typeof v === 'object' && !Array.isArray(v)
 
 function step(cur: unknown, s: Seg): { parent: Record<string, unknown>; key: string } | { parent: unknown[]; index: number } | null {
   if ('field' in s) return isObj(cur) && Object.hasOwn(cur, s.field) ? { parent: cur, key: s.field } : null

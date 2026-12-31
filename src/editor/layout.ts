@@ -20,6 +20,7 @@
 import { featuredImageField, featuredImageOption } from '../schema/type-options.ts'
 import { fieldGroups } from '../schema/groups.ts'
 import { titleField, type TitledType } from '../schema/title.ts'
+import { isObj } from '../lib/json.ts'
 
 /** The keys of a panel. */
 export const PANEL_KEYS = ['name', 'title', 'position', 'group', 'fields', 'collapsed', 'description'] as const
@@ -32,7 +33,6 @@ export const PANEL_NAME_RE = /^[a-zA-Z][a-zA-Z0-9_-]{0,63}$/
 export const MAX_PANELS = 20
 /** The Portable Text check, as ./expand.ts has it (kept here so this module imports no server code). */
 const isPT = (f: { type?: unknown; of?: unknown } | undefined) => f?.type === 'array' && Array.isArray(f.of) && f.of.some((m) => !!m && typeof m === 'object' && (m as { type?: unknown }).type === 'block')
-const isObj = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v)
 
 /** A panel as written. */
 export interface EditorPanel { name: string; title?: string; position?: PanelPosition; group?: string | string[]; fields: string[]; collapsed?: boolean; description?: string }

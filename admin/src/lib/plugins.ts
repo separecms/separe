@@ -115,12 +115,6 @@ export function usePluginCatalog() {
   return useQuery({ queryKey: pluginCatalogKey, queryFn: () => api<PluginCatalog>('/v1/plugins/catalog'), enabled: !!me, staleTime: 30_000 })
 }
 
-/** Manifest permissions may be a list or a `{ read: 'content:read' }` map; the Studio shows a flat list. */
-export function permissionList(p: unknown): string[] {
-  const values = Array.isArray(p) ? p : p && typeof p === 'object' ? Object.values(p) : []
-  return [...new Set(values.filter((x): x is string => typeof x === 'string'))]
-}
-
 /** Names from a `provides` entry that is either a list or a flag. */
 export const listOf = (v: unknown): string[] => (Array.isArray(v) ? v.filter((x): x is string => typeof x === 'string') : [])
 

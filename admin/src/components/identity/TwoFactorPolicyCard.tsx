@@ -14,7 +14,6 @@ import { useSearchParams } from '@/lib/search-params'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Loader2, Mail, MoreHorizontal, ShieldCheck } from 'lucide-react'
 import { toast } from 'sonner'
-import { ApiError } from '@/lib/api'
 import { toastError } from '@/lib/toast'
 import { ago } from '@/lib/time'
 import { deadlineDate, levelBase, twoFactorApi, twoFactorChip, twoFactorKey, type PolicyLevel, type TwoFactorLevelView, type TwoFactorPerson, type TwoFactorState } from '@/lib/two-factor'
@@ -274,6 +273,3 @@ function PersonRow({ p, canManage, picked, onPick, busy, onRemind }: { p: TwoFac
     </li>
   )
 }
-
-/** True when an error is the server's "a policy requires two-factor authentication first" (agent tokens, app connections). */
-export const isTwoFactorRequired = (e: unknown) => e instanceof ApiError && e.code === 'two_factor_required'

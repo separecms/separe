@@ -8,7 +8,6 @@
 import { DICTIONARY_KEY_RE } from '../../sdk/i18n.js'
 
 export const DEFAULT_FUNCTIONS = ['t', 'i18n.t', '$t']
-export const SOURCE_EXTENSIONS = ['.js', '.jsx', '.mjs', '.cjs', '.ts', '.tsx', '.mts', '.cts', '.astro', '.svelte', '.vue']
 
 interface FoundCall { key: string; defaultValue?: string; params: string[]; file: string; line: number }
 export interface ExtractResult {

@@ -2,7 +2,6 @@
 
 /** Editor grid widths a field may take (`width`). */
 export const FIELD_WIDTHS = ['1/4', '1/3', '1/2', '2/3', '3/4', 'full'] as const
-export type FieldWidth = (typeof FIELD_WIDTHS)[number]
 
 const TIME_RE = /^([01]\d|2[0-3]):([0-5]\d)(?::([0-5]\d))?$/
 

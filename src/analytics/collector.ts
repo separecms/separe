@@ -28,7 +28,7 @@ import { SepareError } from '../lib/errors.ts'
 import { redactPath, redactQuery, redactText, refererOrigin } from '../lib/redact.ts' // TES-357, TES-679
 import { MAX_TYPES, joinTypes, normalizeClient, originOf, queryTypes, sourceOf, tagOf, uaClient } from './dims.ts' // TES-361
 import { isProbePath, isStrayPath } from '../firewall/classify.ts' // TES-764: scanner traffic
-import { OTHER, ACTOR_KINDS as KINDS, ROUTE_GROUPS as GROUPS } from './filters.ts' // TES-362
+import { OTHER, ROUTE_GROUPS as GROUPS } from './filters.ts' // TES-362
 import { LiveHub } from './live.ts' // TES-363
 import { snapshotContent } from './explore.ts' // TES-363: the daily content snapshot for usage
 import { MediaCells, MediaResolver } from './media-record.ts' // TES-983
@@ -72,7 +72,6 @@ interface FwNote { ts: number; project: string; source: string; action: string; 
 
 /** Route groups (rollup dimension and filter). */
 export const ROUTE_GROUPS = GROUPS
-export const PRINCIPAL_KINDS = KINDS
 /** TES-362: distinct values of origin, client, tag, caller and types kept per project and hour; later new values are "(other)". */
 export const DIM_CAP = 200
 

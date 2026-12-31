@@ -17,7 +17,6 @@ export const FILE_TEXT_LIMITS = {
 } as const
 
 export type FileTextStatus = 'ok' | 'empty' | 'unsupported' | 'too_large' | 'failed'
-export const FILE_TEXT_STATUSES: readonly FileTextStatus[] = ['ok', 'empty', 'unsupported', 'too_large', 'failed']
 
 export interface FileText {
   status: FileTextStatus

@@ -1,6 +1,7 @@
 // The media of a Notion-style page, for the summary under it (PageMedia.tsx): every image, video, audio and file the
 // document holds (in its text, its cover and its properties) and every embedded link, in reading order, each once.
-// Pure and import-free, so test/page-media.test.ts runs it under plain Node.
+// Pure, with a relative import only, so test/page-media.test.ts runs it under plain Node.
+import { isObj } from '../../../../src/lib/json.ts'
 
 export type PageMediaKind = 'image' | 'video' | 'audio' | 'file' | 'link'
 
@@ -22,7 +23,6 @@ export interface PageMediaItem {
 }
 
 type Obj = Record<string, unknown>
-const isObj = (v: unknown): v is Obj => !!v && typeof v === 'object' && !Array.isArray(v)
 const str = (v: unknown) => (typeof v === 'string' && v.trim() ? v.trim() : undefined)
 /** A localized text ({ en: "…" }) or a plain one. */
 const text = (v: unknown): string | undefined => str(v) ?? (isObj(v) ? Object.values(v).map(str).find(Boolean) : undefined)

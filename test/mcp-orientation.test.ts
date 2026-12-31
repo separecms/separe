@@ -11,7 +11,7 @@ import { CORE_TOOLS } from '../src/mcp/server.ts'
 import { seededDemo } from './demo-seed.ts' // one seed per test run, a copy per file
 
 const dir = mkdtempSync(join(tmpdir(), 'separe-orientation-'))
-const { app, seeded } = await seededDemo({ dataDir: dir, secondOrganization: false })
+const { app, seeded } = await seededDemo({ dataDir: dir })
 const pid = seeded.project.id
 const http = createHttpApp(app)
 const admin = app.admin.listUsers().find((u) => u.isInstanceAdmin)!

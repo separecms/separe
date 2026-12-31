@@ -41,7 +41,6 @@ export interface DimDef {
 }
 
 export const SOURCES = ['studio', 'website', 'server', 'mcp', 'cli', 'plugin', 'scanner', 'other'] as const
-export type Source = (typeof SOURCES)[number]
 export const SOURCE_LABEL: Record<string, string> = { studio: 'Studio', website: 'Website', server: 'Server / SDK', mcp: 'MCP (agents)', cli: 'CLI', plugin: 'Plugins', scanner: 'Scanners', other: 'Other' }
 export const SOURCE_HINT: Record<string, string> = {
   studio: 'The Studio itself (client separe-studio)', website: 'A browser on another origin (your website)', server: 'SDKs and server-side code without an Origin header',
@@ -174,9 +173,6 @@ export function fmtMsRange(v: string): string {
   const unit = secs ? 's' : 'ms'
   return m[1] && m[2] ? `${n(m[1])}–${n(m[2])} ${unit}` : m[1] ? `≥ ${n(m[1])} ${unit}` : `≤ ${n(m[2])} ${unit}`
 }
-
-/** How many dimension values the filters hold (for "Clear all"). */
-export const activeFilterCount = (f: AnalyticsFilters) => Object.values(f.dims).reduce((n, v) => n + (v?.in.length ?? 0) + (v?.not.length ?? 0), 0) + (f.q ? 1 : 0)
 
 // ------------------------------------------------------------------------------------------------ time zone
 let TZ = browserTz

@@ -16,11 +16,11 @@
 import type { Context } from 'hono'
 import type { App } from '../context.ts'
 import { SepareError } from '../../lib/errors.ts'
-import { isObj } from '../../lib/json.ts'
 import { instanceLlmView, listInstanceModels, putInstanceLlm, resetInstanceLlm, testCurrentLlm } from '../../ai/instance.ts'
 import { allowPrivateNetwork } from '../../lib/outbound.ts'
 import { connectionsOfProjects } from '../../ai/connection.ts'
 import { organizationBudgetState, overOrganizationBudget } from '../../ai/budget.ts'
+import { isObj } from '../../lib/json.ts'
 import type { Env, Http, Helpers } from './shared.ts'
 
 export function registerInstanceAi(http: Http, app: App, h: Helpers) {

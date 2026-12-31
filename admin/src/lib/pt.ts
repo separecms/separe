@@ -57,18 +57,3 @@ export function inlineBlock(text: string, style = 'normal', key?: string): PTBlo
   if (!children.length) children.push({ _type: 'span', _key: newKey(), text: '', marks: [] })
   return { _type: 'block', _key: key ?? newKey(), style, markDefs, children }
 }
-
-export function blockToInlineMarkdown(b: Partial<PTBlock>): string {
-  const defs = new Map((b.markDefs ?? []).map((d) => [d._key, d]))
-  return (b.children ?? []).map((s) => {
-    let t = s.text ?? ''
-    for (const mark of s.marks ?? []) {
-      if (mark === 'strong') t = `**${t}**`
-      else if (mark === 'em') t = `*${t}*`
-      else if (mark === 'code') t = '`' + t + '`'
-      else if (mark === 'strike-through') t = `~~${t}~~`
-      else if (defs.get(mark)?._type === 'link') t = `[${t}](${defs.get(mark)!.href})`
-    }
-    return t
-  }).join('')
-}

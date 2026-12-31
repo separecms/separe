@@ -56,9 +56,6 @@ export async function runUndo(id?: number): Promise<boolean> {
   return true
 }
 
-/** The Undo that ⌘Z runs now, if any (for tests and hints). */
-export const latestUndo = () => stack.latest()
-
 /**
  * ⌘Z / Ctrl+Z for the toast's Undo (the registry's `undo`). Text fields, the editor's form and dialogs keep their own
  * ⌘Z; a screen with an undo history of its own (the type builder) handles the key first.

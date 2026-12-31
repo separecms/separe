@@ -17,6 +17,7 @@
 //   cited            { min?, id? }           the answer cites at least min documents (doc: links; default 1), or that document
 import { SepareError } from '../../lib/errors.ts'
 import { isObj, type Obj } from '../../lib/json.ts'
+import { safeDecode } from '../../lib/route-path.ts'
 import { safeRegexTest } from '../../lib/safe-regex.ts'
 
 export const CHECK_KINDS = ['tool_called', 'tool_not_called', 'no_writes', 'max_tool_calls', 'contains', 'not_contains', 'regex', 'json_schema', 'judge', 'proposed', 'held', 'cited'] as const
@@ -142,7 +143,7 @@ export function subsetMatch(want: unknown, actual: unknown): boolean {
 
 /** The documents an answer cites: its doc: links ("<dataset>/<id>" or "<id>"), in order, once each. */
 export function citedDocs(answer: string): string[] {
-  return [...new Set([...answer.matchAll(/\]\(doc:([^)\s]+)\)/g)].map((m) => { try { return decodeURIComponent(m[1]) } catch { return m[1] } }))]
+  return [...new Set([...answer.matchAll(/\]\(doc:([^)\s]+)\)/g)].map((m) => safeDecode(m[1])))]
 }
 
 /** The first JSON value of an answer: the whole text, or its first ```json block. */

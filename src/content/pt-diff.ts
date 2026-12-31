@@ -2,8 +2,9 @@
 // has no key), so an inserted paragraph shows as one added block instead of every later block changing. Inside a
 // text block the diff is by word, with inline objects (mentions) as words of their own; marks and annotations that
 // changed on unchanged text are listed separately. Object blocks (images, code, tables, synced blocks …) report which
-// of their keys changed. Pure and import-free: the server (GET …/history/…/diff, MCP get_revision_diff) and the
+// of their keys changed. Pure (it imports lib/json.ts only): the server (GET …/history/…/diff, MCP get_revision_diff) and the
 // Studio's history view (alias @separecms/pt-diff) run the same code, and test/pt-diff.test.ts runs it under Node.
+import { isObj } from '../lib/json.ts'
 
 export type WordOp = { op: '=' | '+' | '-'; text: string }
 
@@ -47,7 +48,6 @@ export interface PtDiff {
 }
 
 type Obj = Record<string, unknown>
-const isObj = (v: unknown): v is Obj => !!v && typeof v === 'object' && !Array.isArray(v)
 const json = (v: unknown) => JSON.stringify(v ?? null)
 
 /** Is this value Portable Text: an array that holds at least one text block? */

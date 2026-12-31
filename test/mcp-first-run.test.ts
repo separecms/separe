@@ -9,7 +9,7 @@ import { createHttpApp } from '../src/server/http.ts'
 import { seededDemo } from './demo-seed.ts' // one seed per test run, a copy per file
 
 const dir = mkdtempSync(join(tmpdir(), 'separe-first-run-'))
-const { app, seeded } = await seededDemo({ dataDir: dir, secondOrganization: false })
+const { app, seeded } = await seededDemo({ dataDir: dir })
 const pid = seeded.project.id
 const http = createHttpApp(app)
 test.after(() => rmSync(dir, { recursive: true, force: true }))

@@ -1,4 +1,5 @@
 // `link` values (WS-L): parsing of loose input and URL resolution. Pure: shared by the server, GROQ and the Studio.
+import { isObj } from '../../../lib/json.ts'
 
 export const LINK_KINDS = ['internal', 'external', 'email', 'phone', 'file', 'anchor'] as const
 export type LinkKind = (typeof LINK_KINDS)[number]
@@ -20,8 +21,6 @@ export interface LinkValue {
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
 const PHONE_RE = /^\+?[0-9][0-9 ()./-]{2,30}$/
 export const ANCHOR_RE = /^[A-Za-z][\w:.-]{0,127}$/
-
-const isRec = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v)
 
 /** The kind a bare string most likely means: "mailto:" / "tel:" / "#…" / an address / a number / anything else is external. */
 export function linkFromString(s: string): Omit<LinkValue, '_type'> {
@@ -57,8 +56,8 @@ interface HrefResolvers {
 /** The `href` a link renders to, or null when it cannot be resolved. Backs GROQ `separe::href(link, $lang)`. */
 export function linkHref(link: unknown, lang: unknown, r: HrefResolvers = {}): string | null {
   if (typeof link === 'string') link = linkFromString(link)
-  if (!isRec(link)) return null
-  const ref = isRec(link.reference) && typeof link.reference._ref === 'string' ? link.reference._ref : undefined
+  if (!isObj(link)) return null
+  const ref = isObj(link.reference) && typeof link.reference._ref === 'string' ? link.reference._ref : undefined
   const href = typeof link.href === 'string' ? link.href : undefined
   const anchor = typeof link.anchor === 'string' && link.anchor ? `#${link.anchor.replace(/^#/, '')}` : ''
   switch (link.kind) {

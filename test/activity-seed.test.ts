@@ -12,7 +12,7 @@ after(() => rmSync(dir, { recursive: true, force: true }))
 
 test('seed: Studio editors, an MCP agent, an automation, a plugin, denied and failed attempts, a bulk publish', async () => {
   // The copy of a seeded demo holds the seed's activity, as the database `separe seed` leaves behind.
-  const { app, seeded: { project } } = await seededDemo({ dataDir: dir, secondOrganization: false })
+  const { app, seeded: { project } } = await seededDemo({ dataDir: dir })
   const s = app.activity.store
   const count = (q: Parameters<typeof s.count>[1]) => s.count({ projectId: project.id }, q)
   const dims = (o: Record<string, string>) => Object.fromEntries(Object.entries(o).map(([k, v]) => [k, { in: v.split(','), not: [] }]))

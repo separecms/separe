@@ -11,6 +11,7 @@
 // person that their version was kept and offer the other one. Tested in test/realtime-merge.test.ts.
 import { cleanupSemantic, makeDiff } from '@sanity/diff-match-patch'
 import { sameValue } from './hash.ts'
+import { isObj } from '../../../../src/lib/json.ts'
 
 /**
  * Which strings merge as text: `all` (a string or text field, localized ones included), `spans` (only `text` keys,
@@ -25,7 +26,6 @@ export interface MergeResult {
 }
 
 type Item = Record<string, unknown> & { _key: string }
-const isObj = (v: unknown): v is Record<string, unknown> => !!v && typeof v === 'object' && !Array.isArray(v)
 const keyed = (v: unknown): v is Item[] => {
   if (!Array.isArray(v)) return false
   const seen = new Set<string>()

@@ -11,8 +11,6 @@ import { browserTz, RANGES, toPaged, type ApiQuery, type DimFilter, type Paged, 
 
 // ------------------------------------------------------------------------------------------------ wire types
 export type ActorKind = 'user' | 'token' | 'agent' | 'system' | 'anonymous'
-/** TES-485: actor kinds the filter accepts beyond the stored ones (matched by credential or surface on the server). */
-export type DerivedActorKind = 'admin_as_user' | 'project_token' | 'organization_token' | 'instance_token' | 'automation' | 'plugin'
 export type Via = 'studio' | 'mcp' | 'api' | 'cli' | 'automation' | 'plugin' | 'webhook' | 'system'
 export type Outcome = 'success' | 'denied' | 'failed'
 export interface ActivityActor {

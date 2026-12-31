@@ -133,11 +133,6 @@ export function isPrivateDoc(d: Doc | { _type: string; private?: unknown; _visib
   return isPrivateAsset(d) || isPrivateLibraryFile(d)
 }
 
-/** TES-455: the effective visibility of a document of type `t` (the API and the Studio show it). */
-export function documentVisibility(d: object, t: TypeDef | undefined): Visibility {
-  return visibilityOf(d, t).effectiveVisibility
-}
-
 /** TES-477: the effective visibility of a document of type `t` and where it comes from. */
 export function visibilityOf(d: object, t: TypeDef | undefined): { effectiveVisibility: Visibility; visibilitySource: VisibilitySource } {
   const def: Visibility = t?.visibility === 'private' ? 'private' : 'public'

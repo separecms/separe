@@ -26,6 +26,7 @@ import { TabPicker } from './TabPicker' // TES-859
 import { PRIVATE_HINT } from '@/components/app/Private' // TES-858
 import { ComputedSettings } from './ComputedSettings' // TES-482 (N2)
 import { ReferenceSettings } from '@/components/forms/ReferenceSettings' // TES-686: a website form's linked document
+import { isObj } from '../../../../../src/lib/json.ts'
 
 export interface SettingsProps {
   draft: Draft
@@ -60,7 +61,6 @@ const NO_GENERATED = new Set(['richText', 'list', 'references', 'reference', 'ar
 const COMPUTED_KINDS = new Set(['rollup', 'formula'])
 
 const NONE = '__none'
-const isObj = (v: unknown): v is Json => typeof v === 'object' && v !== null && !Array.isArray(v)
 const TEXT_KINDS = new Set(['text', 'longText', 'slug', 'email', 'url'])
 const LOCALIZABLE = new Set(['text', 'longText', 'richText', 'slug', 'url', 'image', 'file'])
 /** TES-858: fields that can be private (not URLs, values computed when read, or text without a value). */

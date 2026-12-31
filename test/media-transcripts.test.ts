@@ -25,7 +25,7 @@ import { seededDemo } from './demo-seed.ts'
 
 const dir = mkdtempSync(join(tmpdir(), 'separe-transcripts-'))
 test.after(() => { agents(app).setProvider(null); rmSync(dir, { recursive: true, force: true }) })
-const { app, seeded } = await seededDemo({ dataDir: dir, publicUrl: 'http://cms.test', secondOrganization: false })
+const { app, seeded } = await seededDemo({ dataDir: dir, publicUrl: 'http://cms.test' })
 const http = createHttpApp(app)
 const pid = seeded.project.id
 const owner = app.admin.listUsers().find((u) => u.isInstanceAdmin)!

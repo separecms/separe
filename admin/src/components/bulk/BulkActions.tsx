@@ -449,4 +449,3 @@ export function useBulkSelection(ids: string[]) {
   const ordered = [...ids.filter((id) => picked.has(id)), ...[...picked].filter((id) => !ids.includes(id))]
   return { selecting, start, stop, picked, setPicked, toggle, selectAll, ordered }
 }
-export type BulkSelection = ReturnType<typeof useBulkSelection>

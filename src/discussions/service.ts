@@ -75,7 +75,6 @@ export const SEARCH_HITS = 500
 export const CATEGORY_COLORS = ['gray', 'blue', 'green', 'amber', 'red', 'purple', 'pink', 'teal'] as const
 export type CategoryColor = (typeof CATEGORY_COLORS)[number]
 export const DISCUSSION_FILTERS = ['unread', 'mine', 'following', 'answered', 'unanswered', 'waiting'] as const
-export type DiscussionFilter = (typeof DISCUSSION_FILTERS)[number]
 
 /** A discussion has no dataset: the project and the caller. */
 export interface DCtx { project: Project; access: Access }
