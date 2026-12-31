@@ -20,7 +20,7 @@ import { baseId, featuredImageField, fieldTitle, hasLocalizedFields, pathSegment
 import { issueFieldLabel, issueText } from '@/lib/detail-pages'
 import { missingInputs, preloadInputs } from '@/fields/registry'
 import { indexPath } from '@/lib/presentation' // TES-009
-import { display, TITLE_FIELDS } from '@/lib/preview'
+import { display, titleFieldOf } from '@/lib/preview'
 import { rememberRecent } from '@/lib/recent' // TES-341
 import { takeNew } from '@/lib/new-documents' // TES-884
 import { typeIcon } from '@/lib/icons'
@@ -120,8 +120,8 @@ function docTitle(t: TypeDef, doc: Record<string, any> | null, locale: string) {
   if (!doc) return ''
   const sel = t.preview?.select?.title?.trim()
   if (sel && /^'.*'$|^".*"$/.test(sel)) return sel.slice(1, -1)
-  const field = (sel && /^[a-zA-Z_]\w*$/.test(sel) ? sel : sel?.match(/^separe::locale\(\s*([a-zA-Z_]\w*)/)?.[1]) ?? TITLE_FIELDS.find((n) => t.fields.some((f) => f.name === n))
-  return field ? display(doc[field], locale) : ''
+  const field = titleFieldOf(t)
+  return field ? display(doc[field.name], locale) : ''
 }
 /** What a jump to a field focuses when its label names no control, in this order. */
 const FOCUS_TARGETS = ['input:not([type=hidden])', 'textarea', '[contenteditable=true]', 'button[role=combobox]', 'button']
@@ -137,16 +137,8 @@ function fieldControl(el: Element): HTMLElement | null {
   const first = (root: Element) => FOCUS_TARGETS.map((s) => root.querySelector<HTMLElement>(s)).find(Boolean)
   return (own && scope === own && own.matches(FOCUS_TARGETS.join(', ')) ? own : first(scope) ?? first(el)) ?? null
 }
-/** TES-884: the field a type takes its documents' titles from, as the server reads it (src/schema/title.ts titleField). */
-function titleFieldName(t: TypeDef): string | undefined {
-  const has = (n: string | null | undefined): n is string => !!n && t.fields.some((f) => f.name === n && f.hidden !== true)
-  const ed = t.editor?.title
-  if (has(ed)) return ed
-  const sel = t.preview?.select?.title?.trim()
-  const named = sel && /^[a-zA-Z_]\w*$/.test(sel) ? sel : sel?.match(/^separe::locale\(\s*([a-zA-Z_]\w*)/)?.[1]
-  if (has(named)) return named
-  return TITLE_FIELDS.find(has)
-}
+/** TES-884: the title field the form shows (a hidden one has no input to focus: the rule over the visible fields). */
+const titleFieldName = (t: TypeDef): string | undefined => titleFieldOf({ ...t, fields: t.fields.filter((f) => f.hidden !== true) })?.name
 /** An element that takes typing: the person is already writing somewhere, so nothing moves the focus away from it. */
 const isTyping = (el: Element | null) => !!el && el !== document.body && (el.matches('input, textarea, select, [contenteditable=true]') || !!el.closest('[role=dialog], [role=alertdialog]'))
 const toastError = (e: unknown, prefix = '') => { const d = describeError(e); toast.error(prefix + d.title, { description: d.description }) }

@@ -15,11 +15,10 @@ import type { RouteIndex } from '../i18n/permalinks.ts'
 import { hasPrefix, queryParamOf, queryValue } from '../i18n/permalinks.ts'
 import { matchHost, urlsFor } from '../i18n/resolver.ts'
 import { servedUrl } from '../i18n/sitemap.ts'
-import { localeValue } from '../taxonomy/hierarchy.ts'
 import { imageUrl } from '../query/image-url.ts'
 import { ComputedCache } from '../cache/computed.ts'
 import { isObj, type Obj } from '../lib/json.ts'
-import { feedSettingsOf, resolveFields, type FeedSettings, type SiteFeedConfig } from './config.ts'
+import { feedDocTitle, feedSettingsOf, resolveFields, type FeedSettings, type SiteFeedConfig } from './config.ts'
 import { feeds, type FeedRequest } from './service.ts'
 import { feedHtml, plainText, type HtmlContext } from './html.ts'
 import { checkPath, parsePath, pathSuggestions, type PathStep } from './custom-paths.ts'
@@ -124,14 +123,7 @@ const timeOf = (v: unknown): number => (typeof v === 'string' && v ? Date.parse(
 const iso = (t: number) => (Number.isFinite(t) && t > 0 ? new Date(t).toISOString() : '')
 const absolute = (url: string, publicUrl: string) => (/^https?:\/\//i.test(url) ? url : `${publicUrl.replace(/\/+$/, '')}/${url.replace(/^\/+/, '')}`)
 
-function docTitle(d: Doc | undefined, c: Ctx): string {
-  if (!d) return ''
-  for (const k of ['title', 'name', 'heading', 'label']) {
-    const v = localeValue(d[k], c.lang, c.defaultLang)
-    if (typeof v === 'string' && v.trim()) return v.trim()
-  }
-  return ''
-}
+const docTitle = (d: Doc | undefined, c: Ctx): string => feedDocTitle(c.schema, d, c.lang, c.defaultLang)
 
 function urlOf(id: string, c: Ctx): string {
   const u = urlsFor(c.index, [id], c.lang, c.site)[id]

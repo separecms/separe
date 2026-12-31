@@ -8,6 +8,7 @@ import { fieldsOf, opsFor, sortable as builderSortable } from '@/screens/query/b
 import type { DocumentView, FieldDef, SchemaDef, TypeDef, ViewCondition } from '@/lib/types'
 import { fieldTitle, kindOf } from '@/lib/schema'
 import { opt } from '@/lib/fieldtypes'
+import { titleFieldOf } from '@/lib/preview'
 import { isPrivateField } from '@separecms/groups' // TES-858
 import { isDocI18n, isSiteScoped } from '@/lib/sites' // TES-863
 // TES-527: the light modules, not the barrel: the desk's list needs these without the property editors
@@ -163,8 +164,7 @@ export function fieldById(fields: ViewField[], id: string, t?: TypeDef): ViewFie
 export function columnsOf(view: Pick<DocumentView, 'columns' | 'kind' | 'groupBy'>, t: TypeDef): string[] {
   if (view.columns.length) return view.columns
   const props = layoutOf(t).properties.map((f) => f.name)
-  const sel = t.preview?.select?.title
-  const title = layoutOf(t).title?.name ?? (sel && t.fields.some((f) => f.name === sel) ? sel : ['title', 'name', 'label', 'heading', 'siteName', 'headline'].find((n) => t.fields.some((f) => f.name === n)))
+  const title = titleFieldOf(t)?.name
   return (props.length ? props : t.fields.filter((f) => f.hidden !== true && f.name !== title && !['title', 'parent', 'order', 'icon', 'cover'].includes(f.name)).map((f) => f.name)).slice(0, 8)
 }
 

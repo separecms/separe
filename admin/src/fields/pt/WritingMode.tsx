@@ -18,6 +18,7 @@ import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from '
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { Kbd } from '@/components/app/common'
 import { cn } from '@/lib/utils'
+import { textTitleFieldOf } from '@/lib/preview'
 import { useForm } from '../context'
 import { FieldGrid } from '../Field'
 import { PortableTextInput } from '../PortableTextInput'
@@ -25,14 +26,10 @@ import { blockText, textStats } from './format'
 import { setAtPath } from './WritingModeContext'
 import { WritingPreview } from './WritingModePreview'
 
-const TITLE_FIELDS = ['title', 'name', 'label', 'heading', 'headline']
-
 /** The type's title field when it is a string field (the preview title, else a field called title, name, …). */
 export function writingTitleField(t: TypeDef): FieldDef | null {
-  const sel = t.preview?.select?.title?.trim()
-  const name = (sel && /^[a-zA-Z_]\w*$/.test(sel) ? sel : sel?.match(/^separe::locale\(\s*([a-zA-Z_]\w*)/)?.[1]) ?? TITLE_FIELDS.find((n) => t.fields.some((f) => f.name === n))
-  const field = name ? t.fields.find((f) => f.name === name) : undefined
-  return field && field.type === 'string' && field.hidden !== true ? field : null
+  const field = textTitleFieldOf(t)
+  return field && field.hidden !== true ? field : null
 }
 
 export interface Heading { key: string; level: number; text: string }

@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-23
+updated: 2026-12-31
 ---
 
 # Email
@@ -280,6 +280,7 @@ The credentials are `smtp.password`, `resend.apiKey`, `postmark.serverToken`, `s
 Credentials are sealed with `SEPARE_SECRET_KEY` (AES-256-GCM) before they are stored.
 
 - They are never returned by the API.
+- Paste the value itself, as one line. A line break or an environment reference (`env:NAME`) answers `422 invalid_email_settings`, for the server, an organization and a project alike.
 - They are kept out of the audit log. `instance.email_updated` names them as `smtp.password:set` or `:removed`, and MCP arguments such as `password` are masked.
 - Saving a credential without a secret key answers `400 secret_key_missing`.
 
@@ -289,7 +290,7 @@ If the key changes, a saved credential can no longer be decrypted. `GET /v1/inst
 
 An SMTP host entered in Server admin › Email may be a private or loopback address, whatever `SEPARE_ALLOW_PRIVATE_NETWORK` says. Examples are a relay on `localhost`, Mailpit, or a relay on the private network. Only instance admins can set it.
 
-- Link-local addresses (`169.254.0.0/16`, `fe80::/10`, where cloud metadata services live) are always refused. That holds also when a host name resolves to one.
+- Link-local addresses (`169.254.0.0/16`, `fe80::/10`, where cloud metadata services live) are always refused, for organizations and projects too. `SEPARE_ALLOW_PRIVATE_NETWORK` does not change this. That holds also when a host name resolves to one.
 - A project's SMTP host (Settings › Email, `email:manage`) and an organization's ([Organization email](#private-networks-and-ssrf)) still follow `SEPARE_ALLOW_PRIVATE_NETWORK`.
 - Calls to API providers go through the outbound guard.
 
@@ -445,7 +446,8 @@ A suspended organization's settings are read-only (`423 organization_suspended`)
 
 Organization administrators are not instance admins. So their SMTP hosts follow the rule of project SMTP hosts, not the one of Server admin › Email: **public mail servers only**.
 
-- A literal private, loopback or link-local address (`10.0.0.5`, `127.0.0.1`, `[::1]`, `169.254.169.254`) and `localhost` are refused when saved: `422 email_host_blocked`, with `details.field: "smtp.host"`.
+- A literal private or loopback address (`10.0.0.5`, `127.0.0.1`, `[::1]`) and `localhost` are refused when saved: `422 email_host_blocked`, with `details.field: "smtp.host"`.
+- A link-local address (`169.254.169.254`) is `422 invalid_email_settings` with the same field, also where private networks are allowed.
 - Every connection resolves the host through the outbound guard. So a name that resolves to a private address fails too. Verify answers `422 email_transport_invalid` with `stage: "connect"`, and a send fails with `email_host_blocked`.
 - A self-hosted server can allow private networks for organizations and projects alike, with `SEPARE_ALLOW_PRIVATE_NETWORK=1`. On a loopback `SEPARE_PUBLIC_URL`, they are allowed by default.
 - The view's `privateNetwork` says which rule applies.
@@ -972,8 +974,8 @@ CLI: `separe api` with the email routes ([CLI reference](../reference/cli/conten
   - Suppressed addresses are masked for everyone but admins. Only admins search them by more than the domain, and add or remove them by hand.
   - `email:manage` changes settings, sends tests and resends. Without `admin`, tests go to your own address or a project member's.
 - **Bodies need the source's read access.** A form notification contains the submission. So reading its body needs read access to that dataset and type and, for tokens, the private-type grant, exactly like Submissions. Automation emails need `automations:read`, analytics alerts `analytics:read`, and invitations the `admin` role. Other notifications need the `admin` role; one about a note also needs read access to the note, so nobody but its author reads the body of a personal note's email. Agents get the same rule.
-- **Credentials** are encrypted at rest with `SEPARE_SECRET_KEY` (AES-256-GCM), never returned, and replaced in errors and transcripts. Environment references (`env:NAME`) are not accepted for project credentials.
-- **Outbound connections.** API providers use their fixed endpoints. A project's SMTP host must be a public address, unless the server runs on loopback or sets `SEPARE_ALLOW_PRIVATE_NETWORK=1`. The server's SMTP host (Server admin › Email, instance admins only) may be private, never link-local ([Private networks](#private-networks)).
+- **Credentials** are encrypted at rest with `SEPARE_SECRET_KEY` (AES-256-GCM), never returned, and replaced in errors and transcripts. Environment references (`env:NAME`) are refused on every level, so nobody can send a variable of the server to a mail server of their choice.
+- **Outbound connections.** API providers use their fixed endpoints. A project's SMTP host must be a public address, unless the server runs on loopback or sets `SEPARE_ALLOW_PRIVATE_NETWORK=1`. The server's SMTP host (Server admin › Email, instance admins only) may be private. No SMTP host may be link-local ([Private networks](#private-networks)).
 - **Server credentials** (Server admin › Email) are sealed the same way, and never returned. The audit entry `instance.email_updated` names them (`smtp.password:set`), never their values.
 - **The server log** never receives the text of project emails. The `log` transport prints only the envelope.
 
@@ -983,7 +985,7 @@ CLI: `separe api` with the email routes ([CLI reference](../reference/cli/conten
 - **`email_not_configured`.** A credential or field is missing, or `SEPARE_SECRET_KEY` changed so a credential cannot be decrypted. Enter it again.
 - **`email_auth_failed`.** Wrong SMTP password or API key, or the key may not send from this domain.
 - **`email_rejected` with `550` or `422`.** The server refused the sender or the recipient. Check that From is on a verified domain.
-- **`email_host_blocked`.** The SMTP host of a project or an organization is a private address on a public server. Use a public relay, or set `SEPARE_ALLOW_PRIVATE_NETWORK=1` for a trusted internal relay.
+- **`email_host_blocked`.** The SMTP host of a project or an organization is a private address on a public server. Use a public relay, or set `SEPARE_ALLOW_PRIVATE_NETWORK=1` for a trusted internal relay. A link-local address is always refused.
 - **`SMTP server does not offer STARTTLS`.** Use port 465 with TLS, or (local relays only) encryption **None**.
 - **Stuck in `queued` with `email_rate_limited`.** More than `rateLimitPerHour` emails in the last hour. Raise the limit if that is expected.
 - **Mail lands in spam.** Run the domain check, and add the SPF, DKIM and DMARC records it suggests.

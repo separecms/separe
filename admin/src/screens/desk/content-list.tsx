@@ -8,6 +8,7 @@ import { useCallback, useMemo, type ReactNode } from 'react'
 import { useSearchParams } from '@/lib/search-params'
 import type { TypeDef } from '@/lib/types'
 import { cn } from '@/lib/utils'
+import { titleFieldOf } from '@/lib/preview'
 import { readContentList, writeContentList, type ContentListUrl, type ListFilterTerm, type SortTerm } from '@/lib/content-screens'
 import { ListHeader, type ListDim, type ListViewApi, type DimFilter } from '@/components/app/list-header'
 import { Label } from '@/components/ui/label'
@@ -61,23 +62,13 @@ export function SortSelect({ value, sorts, onChange, id }: { value: string; sort
   )
 }
 
-/** Field names that hold a title (lib/preview.ts TITLE_FIELDS), for the "Title" sort. */
-const TITLE_FIELDS = ['title', 'name', 'label', 'heading', 'siteName', 'headline']
-/** The field a type's "Title" sort orders by (the server's titleField): the editor's title, the preview's, a title-like field. */
-export function titleSortField(t: TypeDef): string | null {
-  const ed = t.editor?.title
-  if (typeof ed === 'string' && ed) return ed
-  const sel = t.preview?.select?.title
-  if (sel && /^[A-Za-z_]\w*$/.test(sel) && t.fields.some((f) => f.name === sel)) return sel
-  return TITLE_FIELDS.find((n) => t.fields.some((f) => f.name === n)) ?? null
-}
 /** A field a view can sort by: a top-level field of the type or a system date. */
 export const sortableField = (t: TypeDef, field: string) => ['_createdAt', '_updatedAt', '_id'].includes(field) || t.fields.some((f) => f.name === field)
 
 /** The sorts of a list: the structure's order, Last edited, Title, the date fields and the type's orderings. */
 export function useSortPresets(typeDef: TypeDef, { viewsMode, dates, paneOrdering }: { viewsMode: boolean; dates: DateFieldOption[]; paneOrdering: { field: string; direction: 'asc' | 'desc' }[] | null }): SortPreset[] {
   return useMemo<SortPreset[]>(() => sortPresets({
-    titleField: viewsMode ? titleSortField(typeDef) : 'title', dates,
+    titleField: viewsMode ? titleFieldOf(typeDef)?.name ?? null : 'title', dates,
     orderings: (viewsMode ? typeDef.orderings ?? [] : []).filter((o) => o.by.every((x) => sortableField(typeDef, x.field))).map((o) => ({ name: o.name, title: o.title, by: o.by })),
     structure: paneOrdering && (!viewsMode || paneOrdering.every((o) => sortableField(typeDef, o.field))) ? paneOrdering : null,
   }), [typeDef, dates, viewsMode, JSON.stringify(paneOrdering)]) // eslint-disable-line react-hooks/exhaustive-deps

@@ -8,7 +8,7 @@ import { api } from '@/lib/api'
 import type { ProjectApi } from '@/lib/api'
 import type { TypeDef, WriteResult } from '@/lib/types'
 import { isSiteScoped } from '@/lib/sites'
-import { mediaRef, previewExprs } from '@/lib/preview'
+import { mediaRef, previewExprs, textTitleFieldOf } from '@/lib/preview'
 
 export interface PageNode {
   id: string
@@ -216,21 +216,13 @@ export const treeSite = (t: TypeDef | undefined, site: string | null | undefined
 
 export const invalidatePageTree = (qc: QueryClient, pid: string, ds: string, type: string) => qc.invalidateQueries({ queryKey: pageTreeKey(pid, ds, type) })
 
-/** The field a new page's title goes in (a string field: title, name, …) and whether it is localized. */
-export function titleFieldOf(t: TypeDef): { name: string; localized: boolean } | null {
-  const sel = t.preview?.select?.title?.trim()
-  const named = (sel && /^[a-zA-Z_]\w*$/.test(sel) ? sel : sel?.match(/^separe::locale\(\s*([a-zA-Z_]\w*)/)?.[1]) ?? ['title', 'name', 'label', 'heading'].find((n) => t.fields.some((f) => f.name === n))
-  const f = named ? t.fields.find((x) => x.name === named && x.type === 'string') : undefined
-  return f ? { name: f.name, localized: !!f.localized } : null
-}
-
 /**
  * Attributes of a new page under `parent`, placed last among its siblings (`siblings`: the loaded child pages of the
  * parent). `lang`: the language of a translatable tree (the new page starts in that language's tree). `site` (0.43): a new
  * page of a site-scoped tree belongs to the selected site.
  */
 export function newPageAttributes(t: TypeDef, siblings: PageNode[], parent: string | null, title: string, locale: string, lang?: string, site?: string | null): Record<string, unknown> {
-  const tf = titleFieldOf(t)
+  const tf = textTitleFieldOf(t)
   const last = siblings.reduce((m, s) => Math.max(m, s.order ?? 0), 0)
   return {
     ...(tf && title.trim() ? { [tf.name]: tf.localized ? { [locale]: title.trim() } : title.trim() } : {}),

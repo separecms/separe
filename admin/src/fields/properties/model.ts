@@ -4,6 +4,7 @@
 // test/page-editor.test.ts runs it under node; lib/types.ts re-exports the property types.
 
 import type { EditorOption, FieldDef, MemberDef, TypeDef } from '../../lib/schema-types.ts'
+import { titleFieldOf } from '../../lib/title-field.ts'
 
 /** 0.54 (TES-449): a note's own property (`extraProperties[]`). */
 /** TES-482: `relation` holds weak references ([{ _key, _type: "reference", _ref, _weak: true }]); `to` lists the allowed types (empty: any). */
@@ -13,7 +14,6 @@ export interface ExtraProperty { _key: string; _type?: string; name: string; kin
 /** Built-in fields of a document-mode type (src/editor/expand.ts) and of a page tree (src/tree/expand.ts). */
 export const BUILTIN_PAGE_FIELDS = ['icon', 'cover', 'extraProperties'] as const
 const TREE_FIELDS = ['parent', 'order']
-const TITLE_FIELDS = ['title', 'name', 'label', 'heading', 'headline']
 
 export const isDocumentMode = (t: Pick<TypeDef, 'editor' | 'type'> | undefined | null): boolean =>
   !!t && t.type === 'document' && t.editor?.mode === 'document'
@@ -36,13 +36,13 @@ export interface PageLayout<F extends FieldDef = FieldDef> {
 
 /**
  * The page layout of a document-mode type, following the `editor` option (plan 0.54 § 1): `title` defaults to the
- * field named title (else name, label, …), `body` to the first Portable Text field, `properties` to every other
+ * type's title field (lib/title-field.ts, over the visible string fields: the title is typed into), `body` to the first Portable Text field, `properties` to every other
  * visible field. Names that do not resolve are skipped (the server validates them).
  */
-export function pageLayout<F extends FieldDef>(t: { fields: F[]; editor?: EditorOption }): PageLayout<F> {
+export function pageLayout<F extends FieldDef>(t: { type?: string; fields: F[]; editor?: EditorOption; preview?: TypeDef['preview'] }): PageLayout<F> {
   const o: EditorOption = t.editor ?? {}
   const byName = new Map(t.fields.map((f) => [f.name, f]))
-  const titleCandidate = (o.title ? byName.get(o.title) : undefined) ?? TITLE_FIELDS.map((n) => byName.get(n)).find((f) => f && f.type === 'string' && f.hidden !== true)
+  const titleCandidate = (o.title ? byName.get(o.title) : undefined) ?? titleFieldOf({ ...t, fields: t.fields.filter((f) => f.type === 'string' && f.hidden !== true) })
   const title = titleCandidate && titleCandidate.type === 'string' ? titleCandidate : null
   const bodyCandidate = (o.body ? byName.get(o.body) : undefined) ?? t.fields.find((f) => isPT(f) && f.hidden !== true)
   const body = bodyCandidate && isPT(bodyCandidate) ? bodyCandidate : null

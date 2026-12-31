@@ -183,6 +183,9 @@ const LIMITED: readonly [RegExp, RegExp][] = [
   [/^(GET|POST)$/, /^\/v1\/oauth\/requests\/[^/]+(\/(approve|deny))?$/],
   [/^GET$/, /^\/oauth\/authorize$/],
   [/^.*$/, /^\/mcp$/],
+  // TES-1008: the link in an email is public and its signed token is the authority (src/server/routes/email.ts): it works
+  // for anybody who has it, so for a session with a limit too.
+  [/^(GET|POST)$/, /^\/v1\/email\/unsubscribe\/[^/]+$/],
   // Lists that hold what the session reaches.
   [/^(GET|POST)$/, /^\/v1\/(projects|organizations|search)$/],
   // Saved views, pins and filters name their place in `scope` (query or body), not in the path: the route itself refuses

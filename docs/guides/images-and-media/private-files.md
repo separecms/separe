@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-25
+updated: 2026-12-31
 ---
 
 # Media library: private files and folders
@@ -66,7 +66,7 @@ A lock marks a private file or folder: on tiles and in the list, in the folder t
 **Make private** and **Make public** are under **Visibility** on the file's page, and in the **⋯** menu of the selection bar for many files: [Keep a file private](../../manual/upload-files.md#keep-a-file-private). The confirmation says how many files change, how many stay private because of their folder, and which published documents lose a file. **Undo** takes the change back. More than 500 files change in batches, with progress.
 
 - **Upload:** the arrow next to **Upload** has **Upload as private files…**. **Import from URL** has a checkbox.
-- **Pickers:** the picker of a private document's fields (links to files included), and of the database cover of a private type, says that files without a lock are public. Its **Upload new** stores a private file.
+- **Pickers:** the picker of a private document's fields (links to files included), of an image you change in a proposed change to it, and of the database cover of a private type, says that files without a lock are public. Its **Upload new** stores a private file.
 - **Find them:** the **Visibility** filter, and the **Visibility** column of a wide list.
 
 ## Private folders
