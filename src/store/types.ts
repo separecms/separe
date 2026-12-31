@@ -52,9 +52,12 @@ export type Permission = 'content:read' | 'content:write' | 'content:publish' | 
   // TES-858: read and write the private fields of documents (`visibility: "private"` on a field, group or fieldset).
   // Owners, admins, developers, editors and contributors have it; viewers and read tokens (websites) do not.
   | 'content:private-fields'
+  // TES-1012: make and change the project's custom MCP servers (the mcp_servers module) and their tokens that read.
+  // Owners and admins have it; custom roles can grant it. A token that writes needs admin.
+  | 'mcp:manage'
 export const PERMISSIONS: Permission[] = ['content:read', 'content:write', 'content:publish', 'assets:write', 'schema:write', 'admin', 'content:create', 'analytics:read', 'firewall:write',
   'automations:read', 'automations:write', 'automations:run', 'email:read', 'email:manage',
-  'dictionary:register', 'activity:read', 'files:manage', 'ai:use', 'discussions:read', 'discussions:write', 'preview:share', 'content:private-fields']
+  'dictionary:register', 'activity:read', 'files:manage', 'ai:use', 'discussions:read', 'discussions:write', 'preview:share', 'content:private-fields', 'mcp:manage']
 
 export interface User {
   id: string
@@ -243,6 +246,16 @@ export interface ApiToken {
   userId?: string
   /** WS-O: 'personal' when this is the per-project view of a user-level credential (src/mcp/credential.ts); TES-475: 'instance' = an instance token's view (src/identity/instance-tokens.ts) */
   credential?: 'project' | 'personal' | 'organization' | 'instance'
+  /**
+   * TES-1012: the custom MCP server this credential opens, and nothing else (never stored; src/mcp-servers/access.ts).
+   * Without `readLimit` next to it the token has no access at all: a connection to a server whose limits were not
+   * worked out must not act as an ordinary token.
+   */
+  mcpServer?: string
+  readLimit?: import('../auth/read-limit.ts').ReadLimit
+  /** TES-1012: the type scopes and the sharing of the people behind the server; all of them apply. */
+  extraTypes?: TypeScope[]
+  sharingCap?: { admin: boolean; person: string | null }[]
   /** 0.18 (WS-O1): set on the per-project view of an organization token (src/organizations/access.ts). */
   organizationId?: string
   /** WS-G (TES-208): the principal that created the token; null = unknown (created before 0.6, or by the server). */

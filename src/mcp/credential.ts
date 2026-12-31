@@ -14,6 +14,7 @@ import { EMPTY_POLICY, storedPolicy, unionAsks } from './policy.ts'
 import { projectsForPrincipal, projectsForUser } from '../organizations/access.ts' // 0.18 (WS-O1)
 import { personalAccessFresh } from '../auth/sso/reach.ts' // TES-582
 import type { OrganizationToken } from '../organizations/store.ts'
+import { serverCredential, serverCredentialById } from '../mcp-servers/access.ts' // TES-1012
 import { instanceTokenReaches, instanceTokenStatus, type InstanceToken } from '../identity/instance-tokens.ts' // TES-475
 
 export interface McpCredential {
@@ -50,6 +51,11 @@ export interface McpCredential {
    * toolsets, allow and deny), and its requireApproval is part of `policy`.
    */
   agent?: { id: string; slug: string; name: string; tools: { toolsets: string[]; allow?: string[]; deny?: string[] } }
+  /**
+   * TES-1012: the custom MCP server the credential opens (src/mcp-servers/): its tools are the only ones, and there are
+   * no resources, prompts, tasks or subscriptions.
+   */
+  server?: { id: string; title: string; description: string; instructions: string; summary: string; definition: import('../mcp-servers/model.ts').ServerDefinition; tools: readonly string[] }
   /** Instance-level principal (users, modules, organizations), when the credential may act at instance level (the superadmin). */
   instancePrincipal(): Principal | null
   /**
@@ -74,6 +80,7 @@ const tag = (id: string, label: string, extra: Partial<AgentTag> = {}): AgentTag
 
 /** The credential behind a /mcp principal, or null (anonymous, cookie sessions). */
 export function mcpCredential(app: App, p: Principal): McpCredential | null {
+  if (p.kind === 'token' && p.token.mcpServer) return serverCredential(app, p.token) // TES-1012
   if (p.kind === 'token') return fromToken(app, p.token)
   if (p.kind === 'personal') return fromPersonal(app, p.user, p.credential, p.client ?? agents(app).oauth.clientNameForPersonal(p.credential.id) ?? null)
   if (p.kind === 'organization') return fromOrganization(app, p.token)
@@ -83,6 +90,7 @@ export function mcpCredential(app: App, p: Principal): McpCredential | null {
 
 /** A project token (API token or one-project OAuth grant, already intersected with the approving user). */
 export function fromToken(app: App, token: ApiToken): McpCredential {
+  if (token.mcpServer) { const s = serverCredential(app, token); if (s) return s } // TES-1012; without its server the token has no access (resolveAccess)
   const svc = agents(app)
   const client = svc.oauth.clientNameForToken(token.id) ?? null
   const user = token.createdBy && client ? app.admin.userById(token.createdBy) ?? null : null
@@ -310,6 +318,10 @@ export function credentialFromRef(app: App, ref: { kind: 'token' | 'personal'; i
     if (!pat || !user || user.status !== 'active' || (pat.expiresAt && pat.expiresAt < new Date().toISOString())) return null
     return fromPersonal(app, user, pat, svc.oauth.clientNameForPersonal(pat.id) ?? null)
   }
+  // TES-1012: a call held for a custom MCP server runs with the server's limits as they are now.
+  if (ref.id.startsWith('mst_')) return serverCredentialById(app, ref.id)
+  const grant = svc.oauth.serverGrant(ref.id)
+  if (grant) return serverCredentialById(app, ref.id, grant)
   // TES-475: an instance token (its approval requests are filed as token requests).
   if (ref.id.startsWith('itk_')) {
     const it = app.identity.instanceTokens.get(ref.id)

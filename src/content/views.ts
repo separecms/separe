@@ -21,6 +21,7 @@ import { isTemplate } from './templates.ts' // TES-482 (N1)
 import { privateFieldFreeView, readsPrivateFields, redactFor } from './private-fields.ts' // TES-858
 import { NOTE_TYPE, NOTE_TYPES, isNoteDoc, isNoteType } from '../notes/model.ts' // TES-586
 import { can } from '../auth/permissions.ts'
+import { inReadLimit } from '../auth/read-limit.ts' // TES-1012
 import { privateRefs, revisionFiles } from '../notes/files.ts' // security review (notes-pages): files the notes' Trash and history hold
 import { inheritedFrom, versionInherited } from '../tree/visibility.ts' // TES-477
 import { isReleasePerspective, releaseStack, overlayView } from '../releases/perspective.ts' // TES-010
@@ -38,6 +39,8 @@ export const readRefusal = {
     'Send Authorization: Bearer <token> with content:read (Settings › API › Tokens; a website keeps it on the server, e.g. SEPARE_READ_TOKEN), or read perspective=published'),
   privateDataset: (name: string, a?: Pick<Access, 'principal'> | null) => signedIn(a) ? forbidden('content:read') : unauthorized(`Dataset "${name}" is private; send a token`,
     `Send Authorization: Bearer <token> with content:read on "${name}" (Settings › API › Tokens), or read a public dataset without a token`),
+  /** TES-1012: a custom MCP server of published content. */
+  publishedOnly: () => new SepareError(403, 'published_only', 'This connection reads published content only', { hint: 'Leave perspective out, or send perspective "published"' }),
   writeOnly: () => new SepareError(403, 'write_only_token', 'This token can only create documents; it cannot read content', {
     hint: 'A write-only token (form submissions) never reads. Read with a token that has content:read (Settings › API › Tokens)' }),
 }
@@ -346,6 +349,7 @@ export class ContentViews {
    * taints the run.
    */
   #profileResolver(ctx: Ctx): ((userId: string) => Doc | null) | undefined {
+    if (ctx.access.readLimit) return undefined // TES-1012: people are not part of what a custom MCP server shows
     const resolve = this.profiles?.resolver(ctx.project)
     if (!resolve || !readTracker()) return resolve
     return (userId) => { const p = resolve(userId); if (p) noteUntrusted('a user profile'); return p }
@@ -358,6 +362,8 @@ export class ContentViews {
   }
   #canRead(ctx: Ctx, doc: Doc | null | undefined, perspective: Perspective = 'raw', sharing = true): boolean {
     if (!doc) return false
+    // TES-1012: before every other rule and fast path: what a custom MCP server leaves out is not there for its callers.
+    if (ctx.access.readLimit && !this.#inReadLimit(ctx, doc, perspective, sharing)) return false
     if (isNoteType(doc._type)) return !!this.notes?.canRead(ctx, doc) // TES-586: the notes rule, for every principal
     const priv = privacyOf(this.schemas.get(ctx.project.id))
     if (!canReadPrivate(ctx.access, ctx.ds.name)) return !isPrivateDoc(doc, priv)
@@ -385,11 +391,61 @@ export class ContentViews {
   }
 
   /**
+   * TES-1012: the read limit of a custom MCP server for one version of a document. Files have no type of their own to
+   * name: they follow the documents that use them, or the server's whole library. A server of published content knows
+   * the live published versions only, so a revision, a release version or a Trash item is never one of its documents.
+   * `live` is false for the documents of a view: they are the live ones already, and a view that is carried over a
+   * write asks about the version that left it too, so the answer may depend on nothing but the document.
+   */
+  #inReadLimit(ctx: Ctx, doc: Doc, perspective: Perspective, live: boolean): boolean {
+    const l = ctx.access.readLimit!
+    const priv = privacyOf(this.schemas.get(ctx.project.id))
+    const raw = this.store.load(ctx.ds)
+    if (l.published && live && raw.get(doc._id)?._rev !== doc._rev) return false
+    if (ASSET_TYPES.has(doc._type)) {
+      if (l.media === 'none' || isPrivateAsset(doc) || isPrivateLibraryFile(doc)) return false
+      return l.media === 'library' || this.referrers(ctx.ds, doc._id).some((id) => { const d = raw.get(id); return !!d && !ASSET_TYPES.has(d._type) && this.#canRead(ctx, d, perspective) })
+    }
+    return inReadLimit(l, doc, isPrivateDoc(doc, priv))
+  }
+
+  /** TES-1012: the documents a read limit leaves out, by dataset and limit, for one content generation and schema. */
+  #limited = new Map<string, { gen: number; schema: SchemaIndex; ids: ReadonlySet<string> }>()
+  /**
+   * TES-1012: the base ids outside the caller's read limit, for readers that filter by a list. A document is judged as a
+   * whole: published content by its published version, else every stored version has to be inside. Files are not in it.
+   */
+  #outsideLimit(ctx: Pick<Ctx, 'access' | 'project' | 'ds'>): ReadonlySet<string> {
+    const l = ctx.access.readLimit!
+    const raw = this.store.load(ctx.ds), gen = this.store.generation(ctx.ds), schema = this.schemas.get(ctx.project.id)
+    const key = `${ctx.ds.id}|${l.key}`
+    const hit = this.#limited.get(key)
+    if (hit && hit.gen === gen && hit.schema === schema) return hit.ids
+    const priv = privacyOf(schema)
+    const outside = (id: string): boolean => {
+      const versions = l.published ? [raw.get(id)] : [raw.get(id), raw.get(draftOf(id))].filter((d) => !!d)
+      return !versions.length || versions.some((d) => !d || (!ASSET_TYPES.has(d._type) && !inReadLimit(l, d, isPrivateDoc(d, priv))))
+    }
+    // After a write only the documents it changed are asked again.
+    const changes = hit && hit.schema === schema ? this.store.changesSince(ctx.ds, hit.gen) : undefined
+    const ids = new Set<string>(changes ? hit!.ids : undefined)
+    const check = (id: string) => { if ((raw.has(id) || raw.has(draftOf(id))) && outside(id)) ids.add(id); else ids.delete(id) }
+    if (changes) for (const m of changes) for (const id of m.keys()) check(baseOf(id))
+    else for (const id of raw.keys()) check(baseOf(id))
+    this.#limited.delete(key)
+    this.#limited.set(key, { gen, schema, ids })
+    while (this.#limited.size > LIMITED_ENTRIES) this.#limited.delete(this.#limited.keys().next().value as string)
+    return ids
+  }
+
+  /**
    * C15: the type-level form of canRead: may the principal read documents of `type` at all (`content: 'any'`, the
    * default: some of its documents), or its private content (`'private'`)? Without `ds`, content:read anywhere in the
    * project counts (project-wide lists: the activity log, MCP orientation).
    */
   canReadType(ctx: Pick<Ctx, 'access' | 'project'> & { ds?: Dataset }, type: string, content: 'any' | 'private' = 'any'): boolean {
+    const named = ctx.access.readLimit?.types.get(type) // TES-1012
+    if (ctx.access.readLimit && !isSystemType(type) && (!named || (content === 'private' && !named.private))) return false
     return canReadTypeIn(ctx.access, privacyOf(this.schemas.get(ctx.project.id)), type, ctx.ds?.name, content)
   }
 
@@ -409,8 +465,14 @@ export class ContentViews {
    * by a list (SQL filters of the search index, the activity log, the Trash, exports) leave these ids out.
    */
   hiddenIn(ctx: Pick<Ctx, 'access' | 'project' | 'ds'>): ReadonlySet<string> {
-    if (!this.sharing || !canReadPrivate(ctx.access, ctx.ds.name)) return NO_IDS
-    return this.sharing.hidden(ctx)
+    const restricted = this.#restrictedIn(ctx)
+    if (!ctx.access.readLimit) return restricted
+    const outside = this.#outsideLimit(ctx) // TES-1012
+    return restricted.size ? new Set([...outside, ...restricted]) : outside
+  }
+  /** hiddenIn without the read limit, which the views apply to each version by itself (#typeView). */
+  #restrictedIn(ctx: Pick<Ctx, 'access' | 'project' | 'ds'>): ReadonlySet<string> {
+    return this.sharing && canReadPrivate(ctx.access, ctx.ds.name) ? this.sharing.hidden(ctx) : NO_IDS
   }
 
   /**
@@ -420,7 +482,7 @@ export class ContentViews {
    */
   hiddenByDataset(ctx: Pick<Ctx, 'access' | 'project'>): Map<string, ReadonlySet<string>> {
     const out = new Map<string, ReadonlySet<string>>()
-    const restricted = !!this.sharing?.any(ctx.project.id), media = !scopeReads(ctx.access, PRIVATE_MEDIA, true)
+    const restricted = !!ctx.access.readLimit || !!this.sharing?.any(ctx.project.id), media = !scopeReads(ctx.access, PRIVATE_MEDIA, true)
     if (!restricted && !media) return out
     for (const ds of this.admin.datasets(ctx.project.id)) {
       const h = new Set(restricted ? this.hiddenIn({ ...ctx, ds }) : NO_IDS)
@@ -438,7 +500,7 @@ export class ContentViews {
    * form rule (form types without content:private-fields; without `ds`, the permission anywhere in the project counts).
    */
   readsEveryType(ctx: Pick<Ctx, 'access' | 'project'> & { ds?: Dataset }): boolean {
-    if (limitsTypes(ctx.access)) return false
+    if (ctx.access.readLimit || limitsTypes(ctx.access)) return false // TES-1012
     const priv = privacyOf(this.schemas.get(ctx.project.id))
     if (hidesForms(ctx.access, priv, ctx.ds?.name)) return false
     if (!limitsReads(ctx.access)) return true
@@ -538,7 +600,7 @@ export class ContentViews {
     const v = this.#typeView(ctx, perspective, opts)
     // TES-556: restricted documents the caller is not invited to, and private files only they use, are not in the view.
     // One view per set of hidden documents (readers with the same set share it, its indexes and its query cache).
-    const hidden = this.hiddenIn(ctx)
+    const hidden = this.#restrictedIn(ctx)
     if (!hidden.size) return v
     const c = this.#cache(ctx.ds)
     c.scoped ??= new Map()
@@ -561,6 +623,7 @@ export class ContentViews {
       if (ctx.ds.visibility !== 'public') throw readRefusal.privateDataset(ctx.ds.name, ctx.access)
       return this.publicView(ctx.ds, ctx.project.id)
     }
+    if (ctx.access.readLimit?.published && perspective !== 'published') throw readRefusal.publishedOnly() // TES-1012
     const templates = this.templateTypes(ctx.ds)
     const withTemplates = !!opts.templates && templates.size > 0 && this.readsTemplates(ctx)
     const notes = this.hasNotes(ctx.ds) // TES-586: notes and notebooks are in no view
@@ -588,14 +651,25 @@ export class ContentViews {
     }
     const c = this.#cache(ctx.ds)
     // TES-865: and whether the reader reads form submissions (a scope alone does not say it).
-    const key = `${this.#perspectiveKey(ctx.ds, perspective)}|${typesKey(ctx.access)}|${readsSubmissions(ctx.access, ctx.ds.name) ? 'forms' : 'no-forms'}|${this.schemas.get(ctx.project.id).version}|${ctx.ds.visibility}${withTemplates ? '|templates' : ''}`
+    const key = `${this.#perspectiveKey(ctx.ds, perspective)}|${typesKey(ctx.access)}|${readsSubmissions(ctx.access, ctx.ds.name) ? 'forms' : 'no-forms'}|${this.schemas.get(ctx.project.id).version}|${ctx.ds.visibility}${withTemplates ? '|templates' : ''}${ctx.access.readLimit ? `|limit:${ctx.access.readLimit.key}` : ''}`
     c.scoped ??= new Map()
     const hit = c.scoped.get(key)
     if (hit) return hit
     // TES-192: filtered lazily per type. TES-757: canRead reads the document alone (and the scope, schema and dataset
     // visibility of the key) except for private files; #advance carries the view only over changes that leave those alone.
     // TES-556: without the restriction (the view is shared by every reader of this type scope; viewFor narrows it per reader).
-    const v = filterView(this.view(ctx.ds, perspective), withTemplates ? (d) => !isNoteType(d._type) && this.#canReadTyped(ctx, d, perspective) : (d) => !isNoteType(d._type) && !isTemplate(d) && this.#canReadTyped(ctx, d, perspective), undefined, { pure: true })
+    const keep = (d: Doc) => !isNoteType(d._type) && (withTemplates || !isTemplate(d)) && this.#canReadTyped(ctx, d, perspective)
+    if (!ctx.access.readLimit) {
+      const v = filterView(this.view(ctx.ds, perspective), keep, undefined, { pure: true })
+      c.scoped.set(key, v)
+      return v
+    }
+    // TES-1012: the files of a limited reader follow the documents that use them, so they are in a view of their own
+    // that is built again after a write; the documents below it are carried over the write like any scoped view.
+    const dkey = `${key}|documents`
+    let docs = c.scoped.get(dkey)
+    if (!docs) c.scoped.set(dkey, (docs = filterView(this.view(ctx.ds, perspective), (d) => ASSET_TYPES.has(d._type) || keep(d), undefined, { pure: true })))
+    const v = filterView(docs, (d) => !ASSET_TYPES.has(d._type) || this.#canReadTyped(ctx, d, perspective), (t) => ASSET_TYPES.has(t))
     c.scoped.set(key, v)
     return v
   }
@@ -781,6 +855,17 @@ export class ContentViews {
     return [...(c.referrers.get(baseOf(targetId)) ?? [])]
   }
 
+  /** separe::url for the caller. TES-1012: under a read limit, only of documents in its view: an address says a document is there. */
+  #urlOf(ctx: Ctx, perspective: Perspective): ((ref: unknown, lang: unknown, site?: unknown) => string | null) | undefined {
+    const urls = this.routes?.urlOf(ctx.project, ctx.ds, perspective, ctx.access)
+    if (!urls || !ctx.access.readLimit) return urls
+    const view = this.#viewFor(ctx, perspective)
+    return (ref, lang, site) => {
+      const id = typeof ref === 'string' ? ref : (ref as { _ref?: unknown } | null)?._ref ?? (ref as { _id?: unknown } | null)?._id
+      return typeof id === 'string' && view.byId(baseOf(id)) ? urls(ref, lang, site) : null
+    }
+  }
+
   /** `opts.maxLength`: a longer query text for the server's own queries (database views with computed columns). */
   query(ctx: Ctx, query: string, params: Obj, perspective: Perspective, opts: { maxLength?: number; visibility?: 'public' } = {}) {
     const t0 = performance.now()
@@ -789,7 +874,7 @@ export class ContentViews {
     try {
       const open = opts.visibility === 'public'
       result = runQuery(query, open ? this.publicViewFor(ctx) : this.viewFor(ctx, perspective), params, { defaultLocale: ctx.project.settings.i18n.defaultLanguage, fallbacks: ctx.project.settings.i18n.fallbacks,
-        urlOf: this.routes?.urlOf(ctx.project, ctx.ds, perspective, ctx.access), identity: open ? null : identityOf(ctx.access), userProfile: this.#profileResolver(ctx), maxLength: opts.maxLength, timeZone: ctx.project.settings.timeZone }) // WS-K: separe::url; TES-021: $identity
+        urlOf: this.#urlOf(ctx, perspective), identity: open ? null : identityOf(ctx.access), userProfile: this.#profileResolver(ctx), maxLength: opts.maxLength, timeZone: ctx.project.settings.timeZone }) // WS-K: separe::url; TES-021: $identity
     } catch (e) {
       throw queryError(e, query)
     }
@@ -811,7 +896,7 @@ export class ContentViews {
     // and may narrow what the expression reads (search's `visibility: "public"`): references, `*[…]` and
     // separe::url then reach only the documents of that view.
     const data = view ?? this.viewFor(ctx, perspective)
-    const urls = this.routes?.urlOf(ctx.project, ctx.ds, perspective, ctx.access)
+    const urls = this.#urlOf(ctx, perspective)
     const refId = (ref: unknown): string | null => (typeof ref === 'string' ? ref : ref && typeof ref === 'object' ? String((ref as { _ref?: unknown; _id?: unknown })._ref ?? (ref as { _id?: unknown })._id ?? '') || null : null)
     const urlOf = urls && view ? (ref: unknown, lang: unknown, site?: unknown) => { const id = refId(ref); return id && view.byId(id.replace(/^drafts\./, '')) ? urls(ref, lang, site) : null } : urls
     const env = { data, params, now: new Date().toISOString(), timeZone: ctx.project.settings.timeZone, defaultLocale: ctx.project.settings.i18n.defaultLanguage, fallbacks: ctx.project.settings.i18n.fallbacks,
@@ -879,7 +964,7 @@ export class ContentViews {
     return this.sourceMapCached(ctx, query, params, perspective, () => {
       beforeEvaluate?.()
       try {
-        return sourceMapFor(query, this.viewFor(ctx, perspective), params, { defaultLocale: s.i18n.defaultLanguage, fallbacks: s.i18n.fallbacks, timeZone: s.timeZone, urlOf: this.routes?.urlOf(ctx.project, ctx.ds, perspective, ctx.access) })
+        return sourceMapFor(query, this.viewFor(ctx, perspective), params, { defaultLocale: s.i18n.defaultLanguage, fallbacks: s.i18n.fallbacks, timeZone: s.timeZone, urlOf: this.#urlOf(ctx, perspective) })
       } catch { return null }
     }, opts.anonymous)
   }
@@ -887,7 +972,7 @@ export class ContentViews {
   #cacheKey(ctx: Ctx, view: DatasetView, query: string, params: Obj, usesIdentity: boolean): string {
     const stamp = settingsStamp(ctx.project.settings)
     // The type scope (C15) and, TES-865, whether it reads form submissions; the view id already separates public / full / scoped.
-    const scope = `${typesKey(ctx.access)}${readsSubmissions(ctx.access, ctx.ds.name) ? '' : '|no-forms'}`
+    const scope = `${typesKey(ctx.access)}${ctx.access.readLimit?.key ?? ''}${readsSubmissions(ctx.access, ctx.ds.name) ? '' : '|no-forms'}`
     // TES-483: public profiles read with `->` on user references change without a dataset write.
     const profiles = this.profiles?.stamp(ctx.project) ?? ''
     let key = `${viewId(view)}\u0001${scope}\u0001${this.schemas.get(ctx.project.id).version}\u0001${stamp}\u0001${profiles}\u0001${query}\u0001${stableStringify(params)}`
@@ -920,7 +1005,7 @@ export class ContentViews {
       // WS-S (TES-216): the evaluation budget and the result size limit apply to every miss.
       const limit = queryBudget()
       result = evaluate(prepared.ast, { data: view, params, now: new Date().toISOString(), timeZone: ctx.project.settings.timeZone, defaultLocale: ctx.project.settings.i18n.defaultLanguage, fallbacks: ctx.project.settings.i18n.fallbacks,
-        urlOf: this.routes?.urlOf(ctx.project, ctx.ds, perspective, ctx.access), budget: limit > 0 ? { left: limit, limit } : undefined, identity: identityOf(ctx.access), userProfile: this.#profileResolver(ctx) }) ?? null
+        urlOf: this.#urlOf(ctx, perspective), budget: limit > 0 ? { left: limit, limit } : undefined, identity: identityOf(ctx.access), userProfile: this.#profileResolver(ctx) }) ?? null
       if (limit > 0) assertResultSize(result, maxResultBytes())
     } catch (e) { throw queryError(e, query) }
     const ms = elapsed()
@@ -1118,6 +1203,8 @@ const memos = new WeakMap<DatasetView, Map<string, Memo>>()
 const MEMO_CHANGES = 2_000
 /** Entries per view (least recently used first out). */
 const MEMO_ENTRIES = 64
+/** TES-1012: read limits whose left-out ids are kept (one per dataset and limit). */
+const LIMITED_ENTRIES = 200
 onViewCarry((from, to, delta) => {
   const m = memos.get(from)
   if (!m) return

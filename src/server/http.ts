@@ -119,6 +119,7 @@ import { orgTokenView, organizationSuspended, quotaExceeded } from '../organizat
 import { countApiRequest, apiRequestsThisMonth } from '../organizations/usage.ts' // 0.18 (WS-O1)
 import { orphanedInstanceScope, ORPHANED_SCOPE_HINT } from '../agent/credentials.ts' // WS-O3 (O3-02)
 import { personalTokenFor } from '../mcp/credential.ts' // TES-344
+import { liveServer, mcpServers, SERVER_PATH, serverPrincipal } from '../mcp-servers/access.ts' // TES-1012
 import { partDenial, partUnavailable, personalAgentAccessAllowed } from '../agent/reach.ts' // TES-446
 import { addsApprovals } from '../mcp/policy.ts' // TES-344
 import { settingsSections } from '../mcp/tools/settings.ts' // TES-894
@@ -188,7 +189,7 @@ export function policyWriteGuard(p: Principal, method: string, path: string, rea
   // apply on MCP only: it writes over MCP too, whatever its own policy says.
   const linked = p.kind === 'token' && !!p.token.actsAsAgentId
   if ((p.kind !== 'token' && p.kind !== 'organization') || (!addsApprovals(p.token.agentPolicy) && !linked)) return
-  if (method === 'GET' || method === 'HEAD' || method === 'OPTIONS' || path === '/mcp' || reads) return
+  if (method === 'GET' || method === 'HEAD' || method === 'OPTIONS' || path === '/mcp' || SERVER_PATH.test(path) || reads) return
   if (linked) {
     throw new SepareError(403, 'agent_policy_requires_mcp', 'This token acts as an AI agent, whose approvals and tools apply only on MCP; the HTTP API refuses its writes', {
       hint: 'Write over MCP, where the agent\'s ask-first list and tools apply, or remove the agent link from the token (PATCH /v1/projects/<project>/tokens/<token> { "agentId": null })' })
@@ -309,8 +310,11 @@ export function createHttpApp(app: App) {
   // ---------------------------------------------------------------- errors & principal
   http.onError(async (err, c) => {
     // WS-D: 401s from the MCP endpoint point clients at OAuth discovery (MCP authorization spec, RFC 9728).
-    if (err instanceof SepareError && err.status === 401 && c.req.path === '/mcp') {
-      c.header('WWW-Authenticate', agents(app).oauth.challenge(err.code === 'invalid_token' ? { code: 'invalid_token', description: err.message } : undefined))
+    const customServer = SERVER_PATH.exec(c.req.path) // TES-1012: the challenge of a custom MCP server names its own resource
+    if (err instanceof SepareError && err.status === 401 && (c.req.path === '/mcp' || customServer)) {
+      const why = err.code === 'invalid_token' ? { code: 'invalid_token', description: err.message } : undefined
+      const s = customServer && liveServer(app, mcpServers(app).byAddress(customServer[1]))
+      c.header('WWW-Authenticate', s ? agents(app).oauth.serverChallenge(s, why) : agents(app).oauth.challenge(why))
       // TES-747: one shape for every 401 of a JSON-RPC call: the envelope of a missing token (routes/delivery.ts), with
       // the reason in data.code and a hint, whether the token is missing, unknown, expired or no longer valid.
       if (c.req.method === 'POST') {
@@ -573,8 +577,16 @@ export function createHttpApp(app: App) {
       // the request stays anonymous here.
     } else if (bearer !== null) {
       const secret = bearer
-      const token = app.admin.tokenBySecret(secret)
-      if (token) principal = { kind: 'token', token }
+      // TES-1012: at the address of a custom MCP server only its own credentials count: no project, personal or
+      // organization token opens it, and its tokens open nothing else.
+      const customServer = SERVER_PATH.exec(c.req.path)
+      const token = customServer ? undefined : app.admin.tokenBySecret(secret)
+      if (customServer) {
+        const s = liveServer(app, mcpServers(app).byAddress(customServer[1]))
+        if (s) principal = serverPrincipal(app, s, secret, clientIp(c), (x, id) => agents(app).oauth.serverToken(x, id))
+        else throw new SepareError(404, 'mcp_server_not_found', 'There is no MCP server at this address', { hint: 'It was deleted or turned off, or the address is mistyped. Settings › API › MCP servers shows the addresses' })
+      }
+      else if (token) principal = { kind: 'token', token }
       else if (secret.startsWith(INSTANCE_TOKEN_PREFIX)) principal = instanceTokenPrincipal(c, secret) // TES-475
       else if (secret.startsWith('tsg_')) {
         // 0.18 (WS-O1): organization tokens work on the HTTP API and on /mcp. On a project route they act as a token of
@@ -601,6 +613,7 @@ export function createHttpApp(app: App) {
       // TES-875: a valid personal agent token (tsu_…) or an OAuth token issued for MCP, on the HTTP API: say why it is
       // refused here and what works, rather than "unknown or expired".
       else if ((secret.startsWith('tsu_') || secret.startsWith('tso_')) && agents(app).resolveMcpSecret(secret)) throw tokenRequiresMcp(app.config.publicUrl, secret.startsWith('tsu_'))
+      if (principal.kind === 'anonymous' && secret.startsWith('tsm_')) throw new SepareError(401, 'invalid_token', 'A token of an MCP server (tsm_…) works at the address of its server only', { hint: 'Send it to …/mcp/<address> as Settings › API › MCP servers shows it' })
       if (principal.kind === 'anonymous') throw new SepareError(401, 'invalid_token', 'Unknown or expired API token', { hint: 'The token is mistyped, expired or revoked. Settings › API › Tokens lists the project tokens and makes new ones (or separe-server tokens create --project <id>); MCP clients can connect with OAuth instead' })
     } else {
       // TES-429: background requests (the Studio sends X-Separe-Passive: 1 while its user is idle) and live streams
@@ -708,7 +721,7 @@ export function createHttpApp(app: App) {
     if (!principal || principal.kind === 'anonymous' || c.res.status >= 300) return
     if (!(c.res.headers.get('content-type') ?? '').startsWith('application/json')) return
     const pm = PROJECT_PATH.exec(c.req.path)
-    if (pm ? !signsMedia(app, safeDecode(pm[1])) : c.req.path !== '/mcp') return
+    if (pm ? !signsMedia(app, safeDecode(pm[1])) : c.req.path !== '/mcp' && !SERVER_PATH.test(c.req.path)) return
     const text = await c.res.clone().text()
     const signed = signMediaUrlsIn(app, principal, text)
     if (!signed) return

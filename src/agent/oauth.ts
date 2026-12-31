@@ -24,6 +24,8 @@ import { reachOf, withReach } from '../auth/permissions.ts' // TES-582
 import { assertMayMint, credentialBeyond, everythingFor } from '../auth/sso/reach.ts' // TES-582
 import type { SepareError } from '../lib/errors.ts'
 import { personalAgentAccessAllowed } from './reach.ts' // TES-446
+import { liveServer, mayConnect, mcpServers, permissionsOf, serverUrl } from '../mcp-servers/access.ts' // TES-1012
+import { describeServer, type McpServer } from '../mcp-servers/model.ts' // TES-1012
 import { readCache } from '../store/read-cache.ts' // WS-X
 import { stmt, runDeferred } from '../store/sqlite/db.ts'
 import { notInTrash } from '../store/live-projects.ts' // TES-925: nothing runs for a project in the trash
@@ -33,8 +35,8 @@ const credentialStores = new WeakMap<App, CredentialStore>()
 const agentsCredentials = (app: App) => { let s = credentialStores.get(app); if (!s) credentialStores.set(app, (s = new CredentialStore(app.admin.db))); return s }
 
 type Row = Record<string, any>
-/** A quoted-string parameter of WWW-Authenticate without quotes or backslashes (RFC 6750 §3). */
-const quoteFree = (s: string) => s.replace(/["\\]/g, '')
+/** A quoted-string parameter of WWW-Authenticate: printable ASCII without quotes or backslashes (RFC 6750 §3); a header holds nothing else. */
+const quoteFree = (s: string) => s.replace(/…/g, '...').replace(/["\\]|[^\x20-\x7e]/g, '')
 
 /**
  * Scopes are Separe permission names. WS-O: `admin` (project management over MCP) is grantable too, but only when the
@@ -205,6 +207,23 @@ export class OAuthServer {
    * carry the admin scope, and a grant with an agent policy is refused on the API (approvals only exist on MCP).
    */
   get apiResource() { return `${this.app.config.publicUrl}/v1` }
+
+  /**
+   * TES-1012: a custom MCP server is a resource of its own (RFC 8707): a token issued for it works at its address only.
+   * Found by the address, so a server's connections survive a new public URL.
+   */
+  serverOf(resource: unknown): McpServer | undefined {
+    const m = typeof resource === 'string' ? /\/mcp\/([a-z0-9][a-z0-9-]{0,63})$/.exec(resource) : null
+    return m ? mcpServers(this.app).byAddress(m[1]) : undefined
+  }
+  /** The scopes a person can grant for a server: what it does, as OAuth scopes. */
+  serverScopes(s: McpServer): Permission[] { const p = permissionsOf(s.definition); return OAUTH_SCOPES.filter((x) => p.includes(x)) }
+  serverChallenge(s: McpServer, error?: { code: string; description: string }) {
+    return `Bearer resource_metadata="${this.issuer}/.well-known/oauth-protected-resource/mcp/${s.address}", scope="${this.serverScopes(s).join(' ')}"${error ? `, error="${error.code}", error_description="${quoteFree(error.description)}"` : ''}`
+  }
+  serverResourceMetadata(s: McpServer) {
+    return { ...this.protectedResourceMetadata(), resource: serverUrl(this.app, s), resource_name: s.title, scopes_supported: this.serverScopes(s) }
+  }
 
   /**
    * WWW-Authenticate challenge for 401s from /mcp (MCP authorization spec, RFC 9728 §5.1). TES-873: the scope names every
@@ -399,6 +418,7 @@ export class OAuthServer {
     if (typeof resource !== 'string') return null
     const r = resource.replace(/\?[^#]*$/, '').replace(/\/+$/, '')
     if (r === this.apiResource) return this.apiResource
+    if (r.startsWith(`${this.resource}/`)) { const s = liveServer(this.app, this.serverOf(r)); return s ? serverUrl(this.app, s) : null } // TES-1012
     return r === this.resource || r === this.issuer ? this.resource : null
   }
 
@@ -432,6 +452,9 @@ export class OAuthServer {
       if (scopes.includes('admin')) return fail('invalid_scope', 'The admin scope cannot be granted for the HTTP API; use an admin token or MCP for administration')
       if (!scopes.length) scopes = OAUTH_SCOPES.filter((x) => x !== 'admin')
     }
+    // TES-1012: a custom MCP server grants what it does, whatever else the client asks for.
+    const server = this.serverOf(resource)
+    if (server) { const able = this.serverScopes(server); scopes = scopes.length ? able.filter((p) => p === 'content:read' || scopes!.includes(p)) : able }
     const id = randomSecret(24)
     this.db.prepare('INSERT INTO oauth_requests (id_hash,client_id,redirect_uri,scope,state,code_challenge,resource,created_at,expires_at) VALUES (?,?,?,?,?,?,?,?,?)')
       .run(sha256(id), client.id, redirect, scopes.join(' '), q.state ?? null, q.code_challenge, resource, nowIso(), later(REQUEST_TTL_S))
@@ -466,7 +489,8 @@ export class OAuthServer {
     const user = this.#person(who)!
     // 0.18 (WS-O1): every project the user can open (organization administrators: all of their organizations' projects).
     // TES-446: organizations that turned off personal agent access are listed as unavailable, their projects left out.
-    const projects = projectsForUser(this.app, user).filter((p) => personalAgentAccessAllowed(this.app, p.organizationId)).map((p) => ({ ...p, role: this.app.identity.userAccess(p.id, user)?.role ?? null }))
+    const server = this.serverOf(r.resource) // TES-1012: its own project, and only for who may connect to it
+    const projects = projectsForUser(this.app, user).filter((p) => personalAgentAccessAllowed(this.app, p.organizationId) && (!server || (p.id === server.projectId && mayConnect(this.app, server, user.id)))).map((p) => ({ ...p, role: this.app.identity.userAccess(p.id, user)?.role ?? null }))
     const asked: Permission[] = r.scope ? r.scope.split(' ') : OAUTH_SCOPES
     // TES-899: the same app connected by this person before: its choices are preselected, and a request that adds scopes
     // is a step-up (the scopes it adds are marked; the ones it needs are ticked). First connections are unchanged.
@@ -488,7 +512,9 @@ export class OAuthServer {
       existing,
       stepUp: added.length ? { added, needed } : null,
       // WS-O: one grant may cover several projects, or all of them (including projects the user joins later).
-      multiProject: true,
+      multiProject: !server,
+      // TES-1012: the custom MCP server the app connects to: the consent screen says what it shows and changes.
+      server: server ? { id: server.id, title: server.title, description: server.description, projectId: server.projectId, summary: describeServer(server.definition), access: server.definition.access, types: Object.keys(server.definition.types), allowed: projects.length > 0 } : null,
       resource: r.resource,
       expiresAt: r.expires_at,
       // TES-446: one grant may span organizations ("*" = all of them, including ones the user joins later).
@@ -602,6 +628,11 @@ export class OAuthServer {
     if (beyond) throw beyond
     // WS-O: several projects (or "*" = all of the user's projects, now and later) make a user-level grant.
     // TES-446: so does a choice of organizations (one grant spans organizations, one part per organization).
+    const server = this.serverOf(r.resource)
+    if (server) { // TES-1012: the server decides the project and the dataset; the person decides whether it may write
+      if (!liveServer(this.app, server) || !mayConnect(this.app, server, userId)) throw new OAuthError(403, 'access_denied', 'You may not connect to this MCP server. Whoever manages it in Settings › API › MCP servers can add you')
+      choice = { projectId: server.projectId, permissions: choice.permissions ?? [], datasets: [server.definition.dataset] }
+    } else if (/\/mcp\/[^/]+$/.test(String(r.resource))) throw new OAuthError(404, 'invalid_target', 'The MCP server this app wants to connect to no longer exists')
     const multi = choice.organizations !== undefined && choice.organizations !== null || choice.projectId === '*' || choice.projects === '*' || (Array.isArray(choice.projects) && choice.projects.length > 1)
     if (multi) return { ...this.#approveMulti(r, user, choice), requestId: id, replaces: this.#previous(userId, r.client_id, r.resource).map((g) => g.id as string) }
     if (!choice.projectId && Array.isArray(choice.projects) && choice.projects.length === 1) choice = { ...choice, projectId: choice.projects[0] }
@@ -807,10 +838,15 @@ export class OAuthServer {
     const rate = OAUTH_RATE_LIMIT
     const policy = row.policy ? normalizePolicy(JSON.parse(row.policy)) : null
     const grantId = newId('grt')
+    const server = this.serverOf(row.resource) // TES-1012
+    if (!server && /\/mcp\/[^/]+$/.test(String(row.resource))) throw new OAuthError(400, 'invalid_grant', 'The MCP server no longer exists')
     if (row.project_id) {
       const { token } = this.app.admin.createToken({
         projectId: row.project_id, label: `${client.name} (OAuth)`, permissions: perms, datasets: row.datasets ? JSON.parse(row.datasets) : null,
         createdBy: row.user_id, secret: `tso_grant_${randomSecret(32)}`,
+        // TES-1012: the row behind a server's connection names the server's types too. Its limits are applied on every use
+        // (src/mcp-servers/access.ts); this keeps the row itself from ever being more.
+        ...(server ? { types: { read: Object.keys(server.definition.types), write: Object.entries(server.definition.types).filter(([, t]) => t.write).map(([n]) => n) } } : {}),
         // WS-G (TES-208): approved by a person on the consent screen.
         origin: (() => { const u = this.app.admin.userById(row.user_id); return u ? { kind: 'user' as const, id: u.id, label: u.name || u.email } : null })(),
       })
@@ -950,8 +986,11 @@ export class OAuthServer {
    * approving user's current access (undefined when that user is disabled or left the project).
    */
   effectiveToken(token: ApiToken, grantUserId?: string): ApiToken | undefined {
-    const userId = grantUserId ?? (this.db.prepare('SELECT user_id FROM oauth_grants WHERE api_token_id = ?').get(token.id) as Row | undefined)?.user_id
+    const g = this.db.prepare('SELECT user_id, resource FROM oauth_grants WHERE api_token_id = ?').get(token.id) as Row | undefined
+    const userId = grantUserId ?? g?.user_id
     if (!userId) return token
+    // TES-1012: a connection to a custom MCP server is no project token: it is refused everywhere but at its server.
+    if (g && String(g.resource).startsWith(`${this.resource}/`)) return { ...token, mcpServer: this.serverOf(g.resource)?.id ?? 'gone' }
     const user = this.app.admin.userById(userId)
     if (!user || user.status !== 'active') return
     // WS-B: intersect with the user's effective access (custom roles: permissions, datasets, type scope).
@@ -984,8 +1023,30 @@ export class OAuthServer {
     return r && r.expires_at >= nowIso() ? r.resource ?? this.resource : null
   }
 
+  /** TES-1012: the grant behind an access token issued for this custom MCP server, with its person; undefined for every other token. */
+  serverToken(secret: string, serverId: string): { token: ApiToken; userId: string } | undefined {
+    const r = this.db.prepare(`SELECT o.expires_at, g.id AS grant_id, g.api_token_id, g.last_used_at FROM oauth_tokens o JOIN oauth_grants g ON g.id = o.grant_id WHERE o.token_hash = ? AND o.kind = 'access' AND g.api_token_id IS NOT NULL`).get(sha256(secret)) as Row | undefined
+    if (!r || r.expires_at < nowIso()) return
+    const g = this.serverGrant(r.api_token_id)
+    if (!g || g.serverId !== serverId) return
+    if (!r.last_used_at || Date.now() - Date.parse(r.last_used_at) > 60e3) runDeferred(this.db, 'UPDATE oauth_grants SET last_used_at = ? WHERE id = ?', nowIso(), r.grant_id)
+    return g
+  }
+  /** TES-1012: the connection to a custom MCP server behind a token id, or undefined. */
+  serverGrant(tokenId: string): { token: ApiToken; userId: string; serverId: string } | undefined {
+    const g = this.db.prepare('SELECT user_id, project_id, resource FROM oauth_grants WHERE api_token_id = ?').get(tokenId) as Row | undefined
+    const server = g?.project_id && this.serverOf(g.resource)
+    const token = server ? this.app.admin.tokens(g.project_id).find((t) => t.id === tokenId) : undefined
+    return token && server ? { token, userId: g!.user_id, serverId: server.id } : undefined
+  }
+  /** TES-1012: the people connected to a custom MCP server with their account. */
+  serverConnections(s: McpServer) {
+    return this.grants(s.projectId).filter((g) => g.server === s.id)
+  }
+
   resolvePrincipal(secret: string): Principal | undefined {
     const token = this.resolveAccessToken(secret)
+    if (token?.mcpServer) return // TES-1012: issued for a custom MCP server, which asks serverToken() itself
     if (token) return { kind: 'token', token }
     if (!secret.startsWith('tso_') || secret.startsWith('tso_grant_')) return
     const r = this.db.prepare(`SELECT o.expires_at AS access_expires, g.id AS grant_id, g.user_id, g.last_used_at AS grant_used, g.personal_token_id, c.name AS client_name
@@ -1050,6 +1111,7 @@ export class OAuthServer {
       FROM oauth_grants g JOIN oauth_clients c ON c.id = g.client_id JOIN users u ON u.id = g.user_id JOIN api_tokens t ON t.id = g.api_token_id
       WHERE g.project_id = ? ORDER BY g.created_at DESC`).all(projectId) as Row[]).map((r) => ({
       id: r.id, tokenId: r.api_token_id, client: { id: r.client_id, name: r.client_name, source: r.source, clientUri: r.client_uri, logoUri: r.logo_uri },
+      server: this.serverOf(r.resource)?.id ?? null, // TES-1012
       user: { id: r.user_id, email: r.email, name: r.user_name }, permissions: JSON.parse(r.permissions), datasets: r.datasets ? JSON.parse(r.datasets) : null,
       rateLimit: r.rate_limit ?? null, types: typesFromJson(r.types, TOKEN_TYPES), writeScope: writeScopeFromJson(r.write_scope), createdAt: r.created_at, lastUsedAt: r.last_used_at ?? null,
     }))

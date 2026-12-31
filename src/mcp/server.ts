@@ -36,6 +36,8 @@ import { providers, globalProviders, toolCallObservers, checkRequiredArgs, check
 export type { Tool, ToolContext, ToolProvider } from './registry.ts'
 export { registerToolProvider, toolHelpers } from './registry.ts'
 import type { McpCredential } from './credential.ts'
+import { serverTools } from '../mcp-servers/tools.ts' // TES-1012
+import { mcpServers } from '../mcp-servers/access.ts' // TES-1012
 import { credentialFromRef, fromToken, mcpCredential } from './credential.ts'
 import { covers, decide, describePolicy } from './policy.ts'
 import { CORE, coreToolsFor, globalListed, inToolsets, moduleOf, offModuleOf, parseToolsets, projectDigest, projectTools as tools, normalizeTool, policyTool, listingFacts, AGENT_CORE_EXTRA } from './toolsets.ts' // TES-644
@@ -197,6 +199,7 @@ export const assistantGroups = (offered: Tool[]) => apiGroups(offered)
  * (the groups of agentRunTools, as in its runs).
  */
 function credTools(app: App, project: Project, access: Access, cred: McpCredential, toolsets?: Set<string>): Tool[] {
+  if (cred.server) { const own = serverTools(app, project, access, cred.server); for (const t of own) normalizeTool(t); return own } // TES-1012: its own tools, no others
   const spec = cred.agent?.tools
   let every: Tool[] = []
   const limit = spec ? lazyLimit('agent', () => apiGroups(agentRunTools(app, project, access, spec)), () => every) : undefined
@@ -254,6 +257,7 @@ export function callPermissions(t: Tool, args: Record<string, unknown>, o: { des
 
 /** WS-O: tools that work without a project (list_projects, create_project, instance users, …). */
 function globalTools(app: App, credential: McpCredential): GlobalTool[] {
+  if (credential.server) return [] // TES-1012
   // WS-I: write-only credentials get no tools at all (not even list_projects). TES-816: a credential that reads only a
   // module's area (analytics:read, …) keeps them.
   const reader = credential.projects().some((p) => { const a = credential.access(p.id); return !!a && readsAnything(a) })
@@ -297,7 +301,7 @@ function allowedTools(app: App, project: Project, access: Access, cred: McpCrede
   for (const t of credTools(app, project, access, cred, toolsets)) {
     // WS-I: tools without an explicit perm are read tools and need content:read (write-only tokens get none).
     if (!mayUse(access, t)) continue
-    if (!inToolsets(toolsets, t, core)) continue
+    if (!cred.server && !inToolsets(toolsets, t, core)) continue
     if (cred.agent && !agentOffers(cred, t, new Set([...core, ...AGENT_CORE_EXTRA]))) continue // TES-551 (M3): a token linked to an agent lists the agent's tools only
     const description = holdsListed(app, cred, project, t) ? `${t.description}${APPROVAL_NOTE}` : t.description
     out.push({ name: t.name, title: t.title, description, inputSchema: t.inputSchema, annotations: t.annotations })
@@ -418,6 +422,7 @@ function resolveTool(app: App, cred: McpCredential, name: string, args: Record<s
   const project = app.project(pid)
   const tool = credTools(app, project, access, cred, toolsets).find((t) => t.name === name)
   if (!tool) {
+    if (cred.server) return { outcome: { unknownTool: true } } // TES-1012: what else the project has is not this caller's to know
     // 0.121: a tool of a module that is off in this project: 404 module_disabled with how to turn it on.
     const off = offModuleOf(app, project, access, name)
     if (off) return { outcome: { error: moduleOff(app, off, project.id).toJSON().error as ToolOutcome['error'] } }
@@ -473,7 +478,7 @@ const SCOPE_LABEL: Partial<Record<Permission, string>> = { 'content:write': 'Cre
  * path. The step-up grants nothing by itself: the consent screen checks the role again and the person ticks the scope.
  */
 function scopeStepUp(app: App, cred: McpCredential, name: string, rawArgs: unknown, r: ToolOutcome): StepUp | null {
-  if (!cred.user || (cred.kind !== 'token' && cred.kind !== 'personal')) return null
+  if (!cred.user || cred.server || (cred.kind !== 'token' && cred.kind !== 'personal')) return null
   const grant = agents(app).oauth.mcpGrantScopes(cred.ref)
   if (!grant) return null
   const granted = grant.scopes
@@ -524,6 +529,7 @@ function scopeStepUp(app: App, cred: McpCredential, name: string, rawArgs: unkno
  * caller to check the spelling. Tools of a module that is off stay unknown (globalOn). Only on the error path.
  */
 function withheldGlobal(app: App, cred: McpCredential, name: string): ToolOutcome['error'] | null {
+  if (cred.server) return null // TES-1012: unknown, like any other name
   let t: GlobalTool | undefined
   for (const p of globalProviders) {
     t = p({ app, credential: cred, catalog: true }).find((x) => x.name === name)
@@ -868,6 +874,7 @@ async function execute(app: App, cred: McpCredential, project: Project | null, a
         }
       } catch (e) { console.error('[separe activity] MCP read', tool.name, (e as Error).message) }
     }
+    if (cred.server) mcpServers(app).countCall(cred.server.id, outcome === 'error' || outcome === 'denied') // TES-1012
     // WS-N: analytics (calls per tool and credential, errors, denials, approvals).
     for (const o of toolCallObservers) {
       try { o({ projectId: project?.id ?? null, tool: tool.name, group: tool.group, outcome, error: errorCode, ms: performance.now() - t0, dryRun: args.dryRun === true, credential: { kind: cred.kind, id: cred.id, label: cred.label, client: cred.client } }) } catch { /* observers never break a call */ }
@@ -1013,6 +1020,11 @@ export function defaultProjectError(cred: McpCredential, projectId: string): Sep
  * revisions, server/discover of 2026-07-28) and whether the project capabilities (resources, prompts, tasks) apply.
  */
 function describeServer(app: App, cred: McpCredential, toolsets: Set<string>): { serverInfo: { name: string; title: string; version: string }; instructions: string; full: boolean } {
+  if (cred.server) { // TES-1012: what the server is for, in the words of whoever made it
+    const s = cred.server
+    return { serverInfo: { name: 'separe', title: s.title, version: VERSION }, full: false,
+      instructions: `${[s.title, s.description, `${s.summary}. Call get_project_context first.`, s.instructions].filter(Boolean).join('\n')}`.slice(0, INSTRUCTIONS_MAX) }
+  }
   const projects = cred.projects()
   const defaultPid = cred.defaultProjectId()
   const project = defaultPid ? app.project(defaultPid) : null
@@ -1098,6 +1110,7 @@ export async function handleMcp(app: App, credOrAccess: McpCredential | Access, 
   return res.sse ? { status: 200, sse: res.sse } : { status: res.status ?? 200, json: res.body, ...(res.headers ? { headers: res.headers } : {}) }
 }
 
+const SERVER_METHODS: ReadonlySet<string> = new Set(['initialize', 'server/discover', 'tools/list', 'tools/call'])
 const rpcError = (id: unknown, code: number, message: string, data?: unknown) => ({ jsonrpc: '2.0', id, error: { code, message, ...(data !== undefined ? { data } : {}) } })
 
 async function handleOne(app: App, cred: McpCredential, req: any, toolsets: Set<string>, http?: McpHttp): Promise<One> {
@@ -1138,6 +1151,8 @@ async function handleOne(app: App, cred: McpCredential, req: any, toolsets: Set<
     const a = readableAccess(pid)
     return a ? { project: projects.find((p) => p.id === pid)!, access: a } : null
   }
+  // TES-1012: a custom MCP server has tools and nothing else: resources, prompts, tasks and subscriptions are the project's.
+  if (cred.server && !SERVER_METHODS.has(req.method)) return fail(-32601, `Method not found: ${req.method}`)
   switch (req.method) {
     case 'initialize': {
       // The handshake revisions (a 2026-07-28 request never gets here): the newest one the client and the server share.
@@ -1191,7 +1206,7 @@ async function handleOne(app: App, cred: McpCredential, req: any, toolsets: Set<
       // "unknown tool" (a dictionary:register token still runs its one tool).
       if ((r.unknownTool || r.error?.code === 'forbidden' || r.error?.code === 'tool_not_granted') && !reader && projects.length && !projects.some((p) => { const a = cred.access(p.id); return !!a && readsAnything(a) })) { const body = { error: { code: 'write_only_token', ...WRITE_ONLY } }; return reply({ content: [{ type: 'text', text: JSON.stringify(body) }], structuredContent: body, isError: true }) }
       // TES-453; 0.121: a credential that reaches no project has only the tools that make or find one.
-      if (r.unknownTool) return fail(-32602, `Unknown tool ${name}`, { code: 'unknown_tool', hint: projects.length || cred.defaultProjectId()
+      if (r.unknownTool) return fail(-32602, `Unknown tool ${name}`, { code: 'unknown_tool', hint: cred.server ? 'tools/list shows the tools of this server' : projects.length || cred.defaultProjectId()
         ? 'tools/list shows the loaded tools and get_project_context { tools: true } every tool you may call (call_tool { name, arguments } runs one that is not listed); check the spelling'
         : 'This credential reaches no project yet, so it has no project tools: tools/list shows what it can call (list_projects, create_project, whoami). After create_project, project tools work by name and get_project_context is the place to start' })
       // TES-747: an error carries the same object as structuredContent, like a success (the spec allows it with isError;

@@ -752,6 +752,13 @@ export class SearchService {
     const ex = hidden.size ? { hidden: [...hidden].sort() } : {}
     if (this.app.content.readsEveryType(ctx)) return { kind: 'all', ...ex }
     const names = indexedTypes(this.app.schemas.get(ctx.project.id)).map((t) => t.name)
+    const limit = ctx.access.readLimit
+    if (limit) { // TES-1012: the types it names, without the documents of them that it leaves out (every other type needs no list)
+      const raw = this.app.store.load(ctx.ds)
+      const mine = [...hidden].filter((id) => limit.types.has(String((raw.get(id) ?? raw.get(`drafts.${id}`))?._type))).sort()
+      const named = names.filter((t) => this.app.content.canReadType(ctx, t))
+      return { kind: 'scoped', anyContent: named, privateContent: named.filter((t) => this.app.content.canReadType(ctx, t, 'private')), ...(mine.length ? { hidden: mine } : {}) }
+    }
     const publishedPublic = perspective === 'published' && ctx.ds.visibility === 'public'
     // TES-865: form types only for readers of submissions (scopeReadsIn).
     const priv = privacyOf(this.app.schemas.get(ctx.project.id))

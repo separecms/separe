@@ -1,6 +1,7 @@
 // OAuth 2.1 endpoints for remote MCP clients (TES-051). Logic lives in src/agent/oauth.ts; the consent screen is a
 // Studio route (/admin/oauth/consent) that talks to /v1/oauth/requests/* with the signed-in user's session.
 import type { Context } from 'hono'
+import { liveServer, mcpServers } from '../../mcp-servers/access.ts' // TES-1012
 import { assertAgentCredentialsAllowed } from '../../auth/two-factor-policy.ts' // TES-835
 import type { App } from '../context.ts'
 import type { AgentService } from '../../agent/index.ts'
@@ -55,6 +56,13 @@ export function registerOauth(http: Http, app: App, h: Helpers, svc: AgentServic
     open.get(path, (c) => c.json(oauth.protectedResourceMetadata(), 200, { ...PUBLIC_CORS, 'cache-control': 'public, max-age=300' }))
     open.options(path, (c) => c.body(null, 204, PUBLIC_CORS))
   }
+  // TES-1012: each custom MCP server is a resource of its own.
+  open.get('/.well-known/oauth-protected-resource/mcp/:address', (c) => {
+    const s = liveServer(app, mcpServers(app).byAddress(c.req.param('address')))
+    if (!s) return c.json({ error: 'not_found', error_description: 'There is no MCP server at this address' }, 404, PUBLIC_CORS)
+    return c.json(oauth.serverResourceMetadata(s), 200, { ...PUBLIC_CORS, 'cache-control': 'public, max-age=300' })
+  })
+  open.options('/.well-known/oauth-protected-resource/mcp/:address', (c) => c.body(null, 204, PUBLIC_CORS))
   // TES-344: the HTTP API as a resource (separe login).
   open.get('/.well-known/oauth-protected-resource/v1', (c) => c.json(oauth.apiResourceMetadata(), 200, { ...PUBLIC_CORS, 'cache-control': 'public, max-age=300' }))
   open.options('/.well-known/oauth-protected-resource/v1', (c) => c.body(null, 204, PUBLIC_CORS))

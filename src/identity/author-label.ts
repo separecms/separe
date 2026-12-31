@@ -5,6 +5,7 @@
 // email (admins, the Studio's own lists) or as "A member".
 import type { App } from '../server/context.ts'
 import { agents } from '../agent/index.ts'
+import { mcpServers } from '../mcp-servers/access.ts'
 
 export interface AuthorLabel { id: string; kind: 'user' | 'token' | 'system'; name: string }
 
@@ -18,6 +19,10 @@ export function authorLabels(app: App, projectId: string, o: { email?: boolean }
     if (id.startsWith('tok_')) {
       tokens ??= new Map(app.admin.tokens(projectId).map((t) => [t.id, t.label]))
       return { id, kind: 'token', name: tokens.get(id) ?? 'Deleted token' }
+    }
+    if (id.startsWith('mst_')) { // TES-1012: a token of a custom MCP server
+      const t = mcpServers(app).token(id), s = t && mcpServers(app).byId(t.serverId)
+      return { id, kind: 'token', name: s ? `${s.title} · ${t.label}` : 'Deleted token' }
     }
     if (id.startsWith('pat_')) {
       let label: string | undefined

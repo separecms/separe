@@ -75,6 +75,7 @@ const AREAS = {
   modules: { label: 'Modules and plugins on and off', project: 'settings/plugins', organization: 'settings/modules', instance: 'modules' },
   plugins: { label: 'Installing plugins and their settings', project: 'settings/plugins', instance: 'plugins' },
   integrations: { label: 'Webhooks and CORS origins', project: 'settings/api/webhooks' },
+  'mcp-servers': { label: 'MCP servers', project: 'settings/api/mcp-servers' }, // TES-1012
   promote: { label: 'Promoting a dataset', project: 'settings/data/promote' },
   'settings-file': { label: 'Applying a settings file', project: 'settings/general' },
   'copy-to-server': { label: 'Copying a project to another server', project: 'settings/data/transfer' },
@@ -117,6 +118,8 @@ const projectAiBoundary = (v: unknown): Boundary => (has(v, 'enabled', 'models',
 const previewSharingBoundary = (v: unknown): Boundary => (isObj(v) && v.share !== undefined && v.share !== 'nobody' ? approval('preview-sharing') : AGENT)
 /** TES-888: client details: turning an area off (false) is the safe direction (an agent may); recording more (true, or null to follow the level above again) waits for a person. */
 const clientDetailsBoundary = (v: unknown): Boundary => (isObj(v) && ['forms', 'security'].some((k) => v[k] !== undefined && v[k] !== false) ? approval('client-details') : AGENT)
+/** TES-1012: turning an MCP server off is the safe direction (an agent may); making or changing one waits for a person. */
+const mcpServerBoundary = (v: unknown): Boundary => (dry(v) || isObj(v) && v.enabled === false && Object.keys(v).every((k) => k === 'enabled' || k === 'id' || k === 'project' || k === 'revision') ? AGENT : approval('mcp-servers'))
 /** Pausing AI agents is the safe direction (an agent may); resuming them is a person's decision. */
 const pauseBoundary = (v: unknown): Boundary => (isObj(v) && v.paused === true ? AGENT : studio('ai-resume'))
 /** A plugin's settings page: its secret options are Studio only, the others wait for approval. */
@@ -171,7 +174,7 @@ const C = '/p/:pid/:ver'
  */
 export const ROUTE_RULES: RouteRule[] = [
   // ---- protocol endpoints: MCP, OAuth, public intake (anonymous callers are never agents)
-  [W, '/mcp', A],
+  [W, '/mcp', A], [W, '/mcp/:address', A],
   [W, '/oauth/register', A], [W, '/oauth/token', A], [W, '/oauth/revoke', A],
   [W, '/v1/oauth/requests/:id/**', studio('account')], // a person consents to an app; an agent never approves its own access
   [W, '/v1/reach-probe', A],
@@ -255,6 +258,9 @@ export const ROUTE_RULES: RouteRule[] = [
   ['PATCH', P, ({ body }) => projectBoundary(body)],
   ['DELETE', P, studio('project-delete')],
   [W, `${P}/brand/**`, studio('brand')],
+  // TES-1012: custom MCP servers: an agent proposes one and turns one off; their tokens, connections and deleting one are a person's.
+  ['POST', `${P}/mcp-servers/preview`, A], [W, `${P}/mcp-servers/:id/tokens/**`, studio('tokens')], [W, `${P}/mcp-servers/:id/connections/**`, studio('tokens')],
+  ['DELETE', `${P}/mcp-servers/:id`, studio('mcp-servers')], ['POST PATCH', `${P}/mcp-servers/**`, ({ body }) => mcpServerBoundary(body)],
   [W, `${P}/tokens/**`, studio('tokens')], [W, `${P}/oauth/grants/**`, studio('tokens')],
   [W, `${P}/members/**`, studio('members')], [W, `${P}/hand-over`, studio('members')], [W, `${P}/invitations/**`, studio('members')], [W, `${P}/roles/**`, studio('members')],
   [W, `${P}/two-factor/**`, studio('sign-in')], [W, `${P}/approval-rules`, studio('approval-rules')],
@@ -400,6 +406,7 @@ const BY_CALL: Record<string, (args: Obj, app?: App) => Boundary> = {
   update_settings: settingsBoundary,
   update_plugin_settings: (a, app) => pluginSettingsBoundary(app, typeof a.plugin === 'string' ? a.plugin : undefined, a.values),
   set_ai_agents_paused: (a) => pauseBoundary(a),
+  upsert_mcp_server: (a) => mcpServerBoundary(a), // TES-1012
   call_api: (a, app) => {
     const path = routePathOf(a.path)
     const method = typeof a.method === 'string' ? a.method.toUpperCase() : 'GET'
@@ -466,7 +473,7 @@ export const AGENT_TOOLS: ReadonlySet<string> = new Set([
   'list_ai_runs', 'start_ai_run', 'update_ai_run', 'cancel_ai_run', 'revert_ai_run', 'replay_ai_run', 'ask_assistant', 'list_ai_actions', 'upsert_ai_action', 'delete_ai_action',
   'draft_ai_action', 'run_ai_action', 'run_agent_action',
   // administration that stays with agents: members and tokens are read only here
-  'list_members', 'list_roles', 'list_tokens', 'set_project_archived', 'create_project', 'create_organization', 'refresh_search_index', 'get_plugin_settings', 'get_plugin',
+  'list_members', 'list_roles', 'list_tokens', 'list_mcp_servers', 'set_project_archived', 'create_project', 'create_organization', 'refresh_search_index', 'get_plugin_settings', 'get_plugin',
   'list_plugin_catalog', 'apply_dashboard_template',
   // the server (instance admins' credentials)
   'get_instance_status', 'get_server_backups', 'preview_server_backup_retention', 'run_server_backup', 'verify_server_backup', 'list_ai_models',
