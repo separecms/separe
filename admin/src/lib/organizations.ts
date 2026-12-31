@@ -116,6 +116,7 @@ export const orgApi = {
   remove: (oid: string) => api(base(oid), { method: 'DELETE' }),
   members: (oid: string) => api<{ members: OrgMember[]; invitations?: OrgInvitation[] }>(`${base(oid)}/members`),
   invite: (oid: string, email: string, role: OrgRole, proof: { currentPassword?: string; code?: string } = {}) => api<InviteMemberResult>(`${base(oid)}/members`, { body: { email, role, ...proof } }),
+  revokeInvitation: (oid: string, id: string) => api(`${base(oid)}/invitations/${enc(id)}`, { method: 'DELETE' }),
   setRole: (oid: string, userId: string, role: OrgRole, proof: { currentPassword?: string; code?: string } = {}) => api(`${base(oid)}/members/${enc(userId)}`, { method: 'PATCH', body: { role, ...proof } }), // TES-596: proof = the step-up
   removeMember: (oid: string, userId: string) => api(`${base(oid)}/members/${enc(userId)}`, { method: 'DELETE' }),
   projects: (oid: string) => api<{ projects: OrgProject[] }>(`${base(oid)}/projects`).then((r) => r.projects),

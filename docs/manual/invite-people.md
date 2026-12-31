@@ -53,6 +53,8 @@ What the person wrote stays. Their account stays too, because they may use it in
 
 The tab **Invitations** shows who has not joined yet and until when the link works. The **⋯** menu there has **Resend** and **Revoke**.
 
+Invitations to a whole organization are in **Organization settings**, on the page **Members**, under **Pending invitations**. Click **Revoke** to end one.
+
 ## Common questions
 
 **Which role should I choose?** Start with the smallest one that is enough. **Contributor** suits people who write but do not publish. **Editor** suits those who publish.
