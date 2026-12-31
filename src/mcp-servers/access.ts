@@ -62,7 +62,10 @@ export function serverToken(app: App, s: McpServer, who: Who): ApiToken | null {
   const owner = personIn(app, s.projectId, s.ownerId)
   const people = [...new Set(who.people)].map((id) => personIn(app, s.projectId, id))
   if (!owner || people.some((p) => !p)) return null
-  const all = [owner, ...(people as NonNullable<typeof owner>[]).filter((p) => p.user.id !== owner.user.id)]
+  return boundToken(s, who, [owner, ...(people as NonNullable<typeof owner>[]).filter((p) => p.user.id !== owner.user.id)].map((p) => ({ access: p.access, person: p.user.id })))
+}
+/** The same bound by these accesses alone: a preview is what the server shows inside what its author may read. */
+export function boundToken(s: McpServer, who: Who, all: { access: Access; person: string | null }[]): ApiToken | null {
   const d = who.readOnly ? { ...s.definition, access: 'read' as const } : s.definition
   if (all.some((p) => p.access.datasets && !p.access.datasets.includes(d.dataset))) return null
   const given = who.permissions ? expand([...who.permissions]) : null
@@ -79,7 +82,7 @@ export function serverToken(app: App, s: McpServer, who: Who): ApiToken | null {
     extraTypes: all.flatMap((p) => [p.access.types, ...(p.access.userTypes ? [p.access.userTypes] : []), ...(p.access.extraTypes ?? [])]),
     writeScope: null, userWriteScopes: joinWriteScopes(filters, languages, ...all.map((p) => p.access.writeScopes)),
     // A restricted document takes everybody behind the credential; a token acts for nobody, so it reads none.
-    sharingCap: all.map((p) => ({ admin: seesAllRestricted(p.access), person: p.user.id })),
+    sharingCap: all.map((p) => ({ admin: seesAllRestricted(p.access), person: p.person })),
     readLimit: readLimit({ published: s.definition.perspective === 'published', media: s.definition.media, types: new Map(types.map(([n, t]) => [n, { filter: t.filter, private: t.private }])) }),
     agentPolicy: policyOf(s.definition), mcpServer: s.id, ...(who.actsFor ? { userId: who.actsFor } : {}),
   }

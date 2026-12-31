@@ -3,6 +3,7 @@ import type { DatabaseSync } from 'node:sqlite'
 import { newId, nowIso, randomSecret, sha256 } from '../lib/ids.ts'
 import { slugify } from '../lib/text.ts'
 import { stmt, runDeferred } from '../store/sqlite/db.ts'
+import { notInTrash } from '../store/live-projects.ts'
 import type { McpServer, ServerDefinition } from './model.ts'
 
 export const SERVER_TOKEN_PREFIX = 'tsm_'
@@ -43,7 +44,7 @@ export class McpServerStore {
   list(projectId: string): McpServer[] { return (stmt(this.db, 'SELECT * FROM mcp_servers WHERE project_id = ? ORDER BY title, id').all(projectId) as Row[]).map(toServer) }
   get(projectId: string, id: string): McpServer | undefined { const r = stmt(this.db, 'SELECT * FROM mcp_servers WHERE project_id = ? AND id = ?').get(projectId, id) as Row | undefined; return r && toServer(r) }
   byId(id: string): McpServer | undefined { const r = stmt(this.db, 'SELECT * FROM mcp_servers WHERE id = ?').get(id) as Row | undefined; return r && toServer(r) }
-  byAddress(address: string): McpServer | undefined { const r = stmt(this.db, 'SELECT * FROM mcp_servers WHERE address = ?').get(address) as Row | undefined; return r && toServer(r) }
+  byAddress(address: string): McpServer | undefined { const r = stmt(this.db, `SELECT * FROM mcp_servers WHERE address = ? AND ${notInTrash()}`).get(address) as Row | undefined; return r && toServer(r) }
   count(projectId: string): number { return Number((stmt(this.db, 'SELECT COUNT(*) AS n FROM mcp_servers WHERE project_id = ?').get(projectId) as Row).n) }
 
   create(projectId: string, ownerId: string, f: ServerFields): McpServer {

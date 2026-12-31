@@ -8,5 +8,6 @@ export const mcpServersModule = defineModule({
   name: 'mcp_servers',
   adds: () => ({ tools: [registerMcpServerTools] }),
   routes: [registerMcpServers],
+  jobs: (app) => app.jobs.every('mcp-server-usage', { intervalMs: 24 * 3600_000, firstMs: 10 * 60_000, module: 'mcp_servers', run: () => mcpServers(app).prune() }),
   stop: (app) => mcpServers(app).flush(),
 })

@@ -7,6 +7,8 @@ GET /.well-known/oauth-protected-resource  tier=open anywhere anonymous=ok
 OPTIONS /.well-known/oauth-protected-resource  tier=open anywhere anonymous=ok
 GET /.well-known/oauth-protected-resource/mcp  tier=open anywhere anonymous=ok
 OPTIONS /.well-known/oauth-protected-resource/mcp  tier=open anywhere anonymous=ok
+GET /.well-known/oauth-protected-resource/mcp/:address  tier=open anywhere anonymous=404:not_found
+OPTIONS /.well-known/oauth-protected-resource/mcp/:address  tier=open anywhere anonymous=ok
 GET /.well-known/oauth-protected-resource/v1  tier=open anywhere anonymous=ok
 OPTIONS /.well-known/oauth-protected-resource/v1  tier=open anywhere anonymous=ok
 GET /admin  tier=open anywhere anonymous=ok
@@ -23,6 +25,9 @@ GET /llms/ai-coding-agents.md  tier=open anywhere anonymous=ok
 DELETE /mcp  tier=agent anonymous=405
 GET /mcp  tier=open anonymous=405
 POST /mcp  tier=agent whilePaused anonymous=401:-32001
+DELETE /mcp/:address  tier=agent anonymous=405
+GET /mcp/:address  tier=open anonymous=405
+POST /mcp/:address  tier=agent whilePaused anonymous=404:mcp_server_not_found
 GET /n/:code  tier=open anywhere anonymous=404:short_link_not_found
 GET /oauth/authorize  tier=open anywhere anonymous=400
 OPTIONS /oauth/register  tier=open anywhere anonymous=ok
@@ -1013,6 +1018,15 @@ GET /v1/projects/:pid/invitations  tier=open anonymous=401:unauthorized reader=4
 POST /v1/projects/:pid/invitations  tier=studio:members dry anonymous=401:unauthorized reader=403:studio_only
 DELETE /v1/projects/:pid/invitations/:id  tier=studio:members whileArchived anonymous=401:unauthorized reader=403:studio_only
 POST /v1/projects/:pid/invitations/:id/resend  tier=studio:members anonymous=401:unauthorized reader=403:studio_only
+GET /v1/projects/:pid/mcp-servers  module=mcp_servers tier=open anonymous=401:unauthorized reader=403:forbidden
+POST /v1/projects/:pid/mcp-servers  module=mcp_servers tier=agent|approval:mcp-servers dry anonymous=401:unauthorized reader=403:forbidden
+DELETE /v1/projects/:pid/mcp-servers/:id  module=mcp_servers tier=studio:mcp-servers anonymous=401:unauthorized reader=403:studio_only
+GET /v1/projects/:pid/mcp-servers/:id  module=mcp_servers tier=open anonymous=401:unauthorized reader=403:forbidden
+PATCH /v1/projects/:pid/mcp-servers/:id  module=mcp_servers tier=agent|approval:mcp-servers dry anonymous=401:unauthorized reader=403:forbidden
+DELETE /v1/projects/:pid/mcp-servers/:id/connections/:grant  module=mcp_servers tier=studio:tokens whileArchived anonymous=401:unauthorized reader=403:studio_only
+POST /v1/projects/:pid/mcp-servers/:id/tokens  module=mcp_servers tier=studio:tokens anonymous=401:unauthorized reader=403:studio_only
+DELETE /v1/projects/:pid/mcp-servers/:id/tokens/:token  module=mcp_servers tier=studio:tokens whileArchived anonymous=401:unauthorized reader=403:studio_only
+POST /v1/projects/:pid/mcp-servers/preview  module=mcp_servers tier=agent reads whilePaused whileArchived anonymous=401:unauthorized reader=403:forbidden
 POST /v1/projects/:pid/media/rewrite-urls  tier=agent dry anonymous=401:unauthorized reader=403:forbidden
 GET /v1/projects/:pid/members  tier=open anonymous=401:unauthorized reader=403:forbidden
 PATCH /v1/projects/:pid/members  tier=studio:members dry anonymous=401:unauthorized reader=403:studio_only

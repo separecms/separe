@@ -17,7 +17,7 @@ import type { Context } from 'hono'
 import type { App } from '../context.ts'
 import { dryRunOf, noStore, type Env, type Helpers, type Http } from './shared.ts'
 import type { Access } from '../../auth/permissions.ts'
-import { can } from '../../auth/permissions.ts'
+import { can, personOf } from '../../auth/permissions.ts'
 import type { User } from '../../store/types.ts'
 import { SepareError, badRequest, notFound } from '../../lib/errors.ts'
 import { agents } from '../../agent/index.ts'
@@ -29,7 +29,7 @@ import type { ActivityAction } from '../../activity/actions.ts'
 import { parseCidr } from '../../identity/instance-tokens.ts'
 import { requireStepUp } from '../../auth/step-up.ts'
 import { documentTitle } from '../../schema/title.ts'
-import { assertWithinPerson, liveServer, mcpServers, serverStop, serverToken, serverUrl } from '../../mcp-servers/access.ts'
+import { assertWithinPerson, boundToken, liveServer, mcpServers, serverStop, serverToken, serverUrl } from '../../mcp-servers/access.ts'
 import { checkDefinition, definitionProblems, describeServer, invalidServer, readDefinition, SERVER_LIMITS, type McpServer, type ServerDefinition } from '../../mcp-servers/model.ts'
 import type { ServerFields, ServerToken } from '../../mcp-servers/store.ts'
 import { offeredTools, SERVER_TOOL_GROUPS } from '../../mcp-servers/tool-names.ts'
@@ -97,10 +97,11 @@ export function registerMcpServers(http: Http, app: App, h: Helpers) {
     return { title: text(b, 'title', was?.title ?? ''), description: text(b, 'description', was?.description ?? ''), instructions: text(b, 'instructions', was?.instructions ?? ''), enabled, definition }
   }
   /** What a definition shows, as a caller of the server would see it: documents per type and a few titles. */
-  const preview = (a: Access, definition: ServerDefinition, ownerId: string) => {
+  const preview = (a: Access, definition: ServerDefinition, ownerId?: string | null) => {
     const project = app.project(a.projectId), schema = app.schemas.get(project.id), ds = app.dataset(project, definition.dataset)
-    const draft: McpServer = { id: 'preview', projectId: project.id, address: 'preview', title: '', description: '', instructions: '', enabled: true, ownerId, definition, revision: 0, createdAt: '', updatedAt: '' }
-    const token = serverToken(app, draft, { id: 'preview', label: 'Preview', people: [], actsFor: null, readOnly: false })
+    const draft: McpServer = { id: 'preview', projectId: project.id, address: 'preview', title: '', description: '', instructions: '', enabled: true, ownerId: ownerId ?? null, definition, revision: 0, createdAt: '', updatedAt: '' }
+    const who = { id: 'preview', label: 'Preview', people: [], actsFor: null, readOnly: false }
+    const token = ownerId === undefined ? boundToken(draft, who, [{ access: a, person: personOf(a) }]) : serverToken(app, draft, who)
     if (!token) throw new SepareError(409, 'mcp_server_stopped', 'The server would show nothing: its owner cannot read this content', { hint: 'Take the server over (PATCH with takeOver: true), or choose other content' })
     const access = app.identity.access({ kind: 'token', token, via: 'mcp' }, project.id)
     const perspective = definition.perspective
@@ -128,18 +129,18 @@ export function registerMcpServers(http: Http, app: App, h: Helpers) {
     const { dry, rest } = dryRunOf(c, await h.body<Record<string, unknown>>(c))
     const f = read(a, rest)
     if (store().count(a.projectId) >= SERVER_LIMITS.perProject) throw new SepareError(409, 'too_many_mcp_servers', `A project has at most ${SERVER_LIMITS.perProject} MCP servers`, { details: { max: SERVER_LIMITS.perProject }, hint: 'Delete one that is not used any more' })
-    if (dry) return c.json({ dryRun: true, server: { title: f.title, description: f.description, instructions: f.instructions, enabled: f.enabled, definition: f.definition }, preview: preview(a, f.definition, me.id) })
+    if (dry) return c.json({ dryRun: true, server: { title: f.title, description: f.description, instructions: f.instructions, enabled: f.enabled, definition: f.definition }, preview: preview(a, f.definition) })
     const s = store().create(a.projectId, me.id, f)
     record(c, 'mcp_server.created', s, { summary: describeServer(s.definition) })
     noStore(c)
     return c.json({ server: serverOut(s) }, 201)
   })
   http.post(`${base}/preview`, { reads: true }, async (c) => {
-    const a = caller(c), me = personBehind(c, a)
+    const a = caller(c)
     const b = await h.body<Record<string, unknown>>(c)
     const f = read(a, { title: 'Preview', definition: b.definition })
     noStore(c)
-    return c.json(preview(a, f.definition, me.id))
+    return c.json(preview(a, f.definition))
   })
   http.get(`${base}/:id`, (c) => { const a = caller(c); noStore(c); return c.json({ server: serverOut(one(c, a)) }) })
   http.patch(`${base}/:id`, { dryRun: true }, async (c) => {
@@ -150,7 +151,7 @@ export function registerMcpServers(http: Http, app: App, h: Helpers) {
     const f = read(a, b, s)
     const me = takeOver ? personBehind(c, a) : null
     if (me) assertWithinPerson(app, a.projectId, f.definition, a)
-    if (dry) return c.json({ dryRun: true, server: { id: s.id, title: f.title, description: f.description, instructions: f.instructions, enabled: f.enabled, definition: f.definition }, preview: preview(a, f.definition, me?.id ?? s.ownerId ?? '') })
+    if (dry) return c.json({ dryRun: true, server: { id: s.id, title: f.title, description: f.description, instructions: f.instructions, enabled: f.enabled, definition: f.definition }, preview: preview(a, f.definition, me?.id ?? s.ownerId) })
     const next = store().update(s, { ...f, ownerId: me?.id ?? s.ownerId })
     if (!next) throw changedMeanwhile(store().get(a.projectId, s.id) ?? s)
     if (me) store().adoptTokens(s.id, s.ownerId === me.id ? null : s.ownerId, me.id)
