@@ -4,7 +4,7 @@
 import type { ProjectApi } from './api'
 import { ApiError } from './api'
 import { andList } from './format'
-import { hasLocalizedFields } from './schema'
+import { hasLocalizedFields, typeLabel } from './schema'
 import { slugify } from './slug'
 import type { SchemaDef, TypeDef } from './types'
 
@@ -38,7 +38,7 @@ const at = (id: string) => `${S}/${encodeURIComponent(id)}`
 export const mcpServersApi = (papi: ProjectApi) => ({
   list: () => papi.send<ServersView>(S, { method: 'GET' }),
   create: (body: ServerInput) => papi.send<{ server: McpServer }>(S, { body }).then((r) => r.server),
-  update: (id: string, body: Partial<ServerInput> & { enabled?: boolean; revision?: number; takeOver?: true }) => papi.send<{ server: McpServer }>(at(id), { method: 'PATCH', body }).then((r) => r.server),
+  update: (id: string, body: Partial<Omit<ServerInput, 'definition'>> & { definition?: Partial<ServerDefinition>; enabled?: boolean; revision?: number; takeOver?: true }) => papi.send<{ server: McpServer }>(at(id), { method: 'PATCH', body }).then((r) => r.server),
   remove: (id: string) => papi.send(at(id), { method: 'DELETE' }),
   /** What a definition shows. `of`: a server of somebody else is counted with what its owner may read. */
   preview: (definition: ServerDefinition, of?: string) => (of
@@ -147,6 +147,7 @@ export function beyondWords(e: ApiError, title: (type: string) => string): strin
 export function plainProblem({ field, message, hint }: ServerProblem): string {
   const text = `${message.charAt(0).toUpperCase()}${message.slice(1)}`.replace(/\.?$/, '.')
   if (/^types\.[^.]+$/.test(field)) return 'The project has no such document type any more. Remove it.'
+  if (field.endsWith('.filter') && /has no field/.test(message)) return `${text.replace(/\.$/, '')} any more. Change the condition, or untick “Only some documents”.`
   // The hint of a filter names what can be written there; the other hints are for agents.
   return field.endsWith('.filter') && hint && !hint.includes('privateFields') ? `${text} ${hint}${/[.!?]$/.test(hint) ? '' : '.'}` : text
 }
@@ -158,7 +159,7 @@ const TOOL_WORDS: Record<string, string> = {
   publish: 'Publish a document', unpublish: 'Take a document off the website',
 }
 export const toolWords = (name: string) => TOOL_WORDS[name] ?? name
-export const TOOL_GROUP_WORDS: Record<string, string> = { read: 'Search, list and open the content above.', media: 'Images, documents and other files, as chosen above.', write: 'Make, change and check drafts.', publish: 'Publish and take down.' }
+export const TOOL_GROUP_WORDS: Record<string, string> = { read: 'Search, list and open the content.', media: 'Images, PDFs and other files.', write: 'Make, change and check drafts.', publish: 'Publish and take down.' }
 
 /** What the server gives, in one sentence with the types' own titles. */
 export function describeDefinition(d: ServerDefinition, title: (type: string) => string): string {
@@ -166,6 +167,18 @@ export function describeDefinition(d: ServerDefinition, title: (type: string) =>
   const reads = Object.keys(d.types), writes = reads.filter((t) => d.types[t].write)
   const does = d.access === 'read' ? '' : ` ${d.access === 'publish' ? 'Changes and publishes' : 'Writes drafts of'} ${list(writes)}${d.approval === 'writes' ? ', after a person approves' : d.approval === 'publish' && d.access === 'publish' ? ', publishing after a person approves' : ''}.`
   return `Reads ${d.perspective === 'published' ? 'published ' : ''}${list(reads)}.${does}`
+}
+
+/**
+ * The server's own summary for the consent screen, which has no schema: the types by readable names, a long list cut
+ * short ("Reads published Post, Page, Guide and 10 more").
+ */
+export function readableSummary(s: { summary: string; types: string[] }): string {
+  const label = (t: string) => typeLabel(undefined, t)
+  const short = s.types.length > 5 ? `${s.types.slice(0, 4).map(label).join(', ')} and ${s.types.length - 4} more` : andList(s.types.map(label))
+  const all = s.types.join(', '), at = s.summary.indexOf(all)
+  if (at < 0) return s.summary
+  return s.summary.slice(0, at) + short + s.summary.slice(at + all.length).replace(/\w+/g, (w) => (s.types.includes(w) ? label(w) : w))
 }
 
 /** Why a server that is on answers nobody, and what helps. */
@@ -181,7 +194,7 @@ export const clientName = (title: string) => slugify(title, 40) || 'mcp-server'
 // ---------------------------------------------------------------- presets
 export type PresetId = 'website' | 'support' | 'writer' | 'translator'
 export interface Preset { id: PresetId; title: string; text: string; /** Why it cannot be used here. */ off?: string }
-interface PresetProject { schema: SchemaDef; dataset: string; locales: { id: string }[]; defaultLocale: string
+interface PresetProject { schema: SchemaDef; dataset: string; /** The types with a page on the website (settings.i18n.permalinks). */ permalinks: string[]; locales: { id: string }[]; defaultLocale: string
   /** What the person may do: an example never starts with more. */ canReadType: (type: string) => boolean; canWriteType: (type: string) => boolean }
 
 const EMPTY: ServerDraft = {
@@ -204,10 +217,10 @@ export function presetsFor(p: PresetProject): Preset[] {
 /** The form a preset (or null: an empty one) starts with. Forms, with what visitors sent, are never chosen for anybody. */
 export function presetDraft(id: PresetId | null, p: PresetProject): ServerDraft {
   const base = { ...EMPTY, dataset: p.dataset }
-  const seen = serverTypes(p.schema).filter((t) => p.canReadType(t.name)), open = seen.filter((t) => !allPrivate(t))
+  const seen = serverTypes(p.schema).filter((t) => p.canReadType(t.name)), open = seen.filter((t) => !allPrivate(t)), onSite = open.filter((t) => p.permalinks.includes(t.name))
   const pick = (list: TypeDef[], more: (t: TypeDef) => Partial<ServerType> = () => ({})) => Object.fromEntries(list.map((t) => [t.name, { ...addedType(t), ...more(t) }]))
   switch (id) {
-    case 'website': return { ...base, title: 'Website assistant', description: 'Answers questions of website visitors from our published content.', types: pick(open),
+    case 'website': return { ...base, title: 'Website assistant', description: 'Answers questions of website visitors from our published content.', types: pick(onSite.length ? onSite : open),
       instructions: 'Answer only from the content of this server. Say so when the answer is not there. Link to the page you used.' }
     case 'support': return { ...base, title: 'Knowledge for support', description: 'What our support team needs to answer customers.', types: pick(seen.filter((t) => !isForm(t)), (t) => ({ private: mayBePrivate(t) })),
       instructions: 'Answer only from the content of this server and name the document you used. Some documents are internal: never copy them word for word to a customer.' }

@@ -259,6 +259,22 @@ export function ConditionEditor({ type, filter, onChange, keep = () => true, sit
   )
 }
 
+/**
+ * TES-1012: a condition in words, "Primary category is Development": the field and the value, or the document whose title
+ * is the value. Null for a filter by hand.
+ */
+export function conditionParts(type: TypeDef, filter: string, sites: Site[]): { field: string; value?: string; document?: { id: string; types: string[] } } | null {
+  const choices = fieldChoices([type], (f) => shapeOf(f) !== null)
+  const c = fromFilter(filter, choices)
+  if (c.kind === 'site') return { field: 'Website', value: sites.find((s) => s.id === c.value)?.name || c.value }
+  const choice = c.kind === 'value' ? choices.find((x) => x.name === c.field) : undefined
+  if (!choice) return null
+  if (choice.shape === 'reference') return { field: choice.title, document: { id: c.value, types: (choice.field.to ?? []).map((t) => t.type) } }
+  if (choice.shape === 'boolean') return { field: choice.title, value: c.value === 'true' ? 'yes' : 'no' }
+  const option = ((choice.field.options?.list ?? []) as (string | { value: unknown; title?: string })[]).find((o) => typeof o === 'object' && String(o.value) === c.value)
+  return { field: choice.title, value: typeof option === 'object' ? option.title ?? c.value : c.value }
+}
+
 /** One ready limit: a tick, and what it needs under it once it is on. */
 function Start({ id, title, hint, on, onToggle, children }: { id: string; title: string; hint: string; on: boolean; onToggle: (on: boolean) => void; children: ReactNode }) {
   return (
@@ -330,7 +346,7 @@ const inTypes = (c: FieldChoice) => (c.types.length > 3 ? `${c.types.slice(0, 2)
 function ValueInput({ choice, disabled, value, onChange }: { choice: FieldChoice | undefined; disabled: boolean; value: string; onChange: (v: string) => void }) {
   const options = (choice?.field.options?.list ?? []) as (string | { value: unknown; title?: string })[]
   if (choice?.shape === 'reference') {
-    return <div><p className="mb-1.5 text-xs text-muted-foreground">Is</p><DocumentPicker label={`Value of ${choice.title}`} types={(choice.field.to ?? []).map((t) => t.type)} value={value} onChange={(v) => onChange(v)} className="w-full" /></div>
+    return <div><Label asChild className="mb-1.5 text-xs font-normal text-muted-foreground"><p>Is</p></Label><DocumentPicker label={`Value of ${choice.title}`} types={(choice.field.to ?? []).map((t) => t.type)} value={value} onChange={(v) => onChange(v)} className="h-9 w-full" /></div>
   }
   const list = choice?.shape === 'boolean' ? [{ value: 'true', title: 'Yes' }, { value: 'false', title: 'No' }] : options.map((o) => (typeof o === 'object' ? { value: String(o.value), title: o.title ?? String(o.value) } : { value: o, title: o }))
   return (

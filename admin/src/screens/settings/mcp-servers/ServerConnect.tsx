@@ -1,7 +1,7 @@
-// TES-1012: how to connect to an MCP server that exists: its address, the ready settings of the common clients, its tokens
-// (made here, shown once) and the people who connected with their account.
-import { useState } from 'react'
-import { KeyRound, Loader2, Plus, Trash2, UserRound } from 'lucide-react'
+// TES-1012: how to connect to an MCP server that exists, the tab people come back for: its address and use, its tokens
+// (made here, shown once), and the people who connect with their account. Everything here acts at once.
+import { useEffect, useState } from 'react'
+import { Loader2, Plus, Trash2 } from 'lucide-react'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { toast } from 'sonner'
 import { useProject } from '@/lib/project'
@@ -10,56 +10,64 @@ import { toastError } from '@/lib/toast'
 import { dateOnly } from '@/lib/time'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
-import { Label } from '@/components/ui/label'
 import { RadioGroup } from '@/components/ui/radio-group'
 import { Textarea } from '@/components/ui/textarea'
-import { CodeBlock, CopyButton, EmptyState, SectionCard } from '@/components/app/common'
+import { CopyButton, EmptyState, SectionCard } from '@/components/app/common'
 import { Advanced } from '@/components/app/Advanced'
 import { confirmDialog } from '@/components/app/confirm'
 import { DataTable } from '@/components/app/data-table'
-import { Notice } from '@/components/app/Notice'
 import { TimeAgo } from '@/components/app/TimeAgo'
 import { ToneBadge } from '@/components/app/ToneBadge'
-import { ConnectAgentClients, mcpSnippets } from '@/components/agent/ConnectAgentDialog'
+import { ConnectAgentClients } from '@/components/agent/ConnectAgentDialog'
 import { OptionCard, TokenCreatedView, TokenDialog, TokenName, useRevokeToken, type StepUpRun } from '@/components/access/TokenParts'
 import { Field } from './shared'
+import { WhoConnects, type Who } from './WhoConnects'
 
-export function ServerConnect({ server: s, view, disabled }: { server: McpServer; view: ServersView; disabled: boolean }) {
+const whoOf = (s: McpServer): Who => { const l = s.definition.people; return l === 'members' ? { people: 'members', persons: [] } : { people: l.length ? 'some' : 'none', persons: l } }
+
+export function ServerConnect({ server: s, view, disabled, onSaved }: { server: McpServer; view: ServersView; disabled: boolean; /** The server after a change that was saved here. */ onSaved: (s: McpServer) => void }) {
   const p = useProject(), qc = useQueryClient()
-  const api = mcpServersApi(p.papi), keys = [mcpServerKeys.list(p.pid)]
+  const api = mcpServersApi(p.papi), key = mcpServerKeys.list(p.pid)
   const [open, setOpen] = useState(false)
   const target = { url: s.url, name: clientName(s.title) }
-  const nobody = Array.isArray(s.definition.people) && !s.definition.people.length
-  const revoke = useRevokeToken<ServerToken>({ revoke: (t) => api.deleteToken(s.id, t.id), effect: 'Whatever uses this token stops working at once.', keys })
+  const revoke = useRevokeToken<ServerToken>({ revoke: (t) => api.deleteToken(s.id, t.id), effect: 'Whatever uses this token stops working at once.', keys: [key] })
   const disconnect = useMutation({
     mutationFn: (c: ServerConnection) => api.disconnect(s.id, c.id),
-    onSuccess: (_, c) => { toast.success(`${c.user.name} is disconnected`); void qc.invalidateQueries({ queryKey: keys[0] }) }, onError: toastError,
+    onSuccess: (_, c) => { toast.success(`${c.user.name} is disconnected`); void qc.invalidateQueries({ queryKey: key }) }, onError: toastError,
   })
   const askDisconnect = async (c: ServerConnection) => {
     if (await confirmDialog({ title: `Disconnect ${c.client} of ${c.user.name}?`, description: 'It stops working at once. The person can connect again while they are allowed to.', confirmLabel: 'Disconnect', destructive: true })) disconnect.mutate(c)
   }
+  // Who may connect: saved at once. "Only these people" waits for its first person.
+  const [who, setWho] = useState(() => whoOf(s))
+  useEffect(() => { setWho(whoOf(s)) }, [JSON.stringify(s.definition.people)]) // eslint-disable-line react-hooks/exhaustive-deps
+  const saveWho = useMutation({
+    mutationFn: (w: Who) => api.update(s.id, { definition: { people: w.people === 'members' ? 'members' : w.people === 'none' ? [] : w.persons } }),
+    onSuccess: (x) => { onSaved(x); toast.success('Saved') }, onError: (e) => { setWho(whoOf(s)); toastError(e) },
+  })
+  const changeWho = (w: Who) => { const next = w.people === 'some' && who.people !== 'some' ? { ...w, persons: [] } : w; setWho(next); if (next.people !== 'some' || next.persons.length) saveWho.mutate(next) }
+
   const full = s.tokens.length >= view.limits.tokens
   const newToken = !disabled && <Button size="sm" variant="outline" onClick={() => setOpen(true)} disabled={full} title={full ? `A server has at most ${view.limits.tokens} tokens` : undefined} data-testid="mcp-token-new"><Plus />New token</Button>
+  const { calls, errors } = s.usage
   return (
-    <SectionCard title="Connect" data-testid="mcp-server-connect">
-      <div className="grid gap-8">
-        {s.state !== 'on' && <Notice size="sm" title={s.state === 'off' ? 'The server is off: this address answers nobody' : 'The server is stopped: this address answers nobody'}>{s.state === 'off' ? 'Turn it on at the top of the page.' : 'Take it over at the top of the page.'}</Notice>}
-        <div className="grid gap-1.5">
-          <Label htmlFor="mcp-server-url">Address</Label>
+    <div className="space-y-6" data-testid="mcp-server-connect">
+      <SectionCard title="Address" description="An AI client needs it, with a token or a person's account. It stays the same when you rename the server.">
+        <div className="space-y-3">
           <div className="flex items-center gap-2">
-            <Input id="mcp-server-url" readOnly value={s.url} className="font-mono text-sm" onFocus={(e) => e.target.select()} data-testid="mcp-server-url" />
-            <CopyButton text={s.url} size="icon-sm" label="Copy the address" />
+            <Input readOnly value={s.url} aria-label="Address" className="font-mono text-ellipsis md:text-sm" onFocus={(e) => e.target.select()} data-testid="mcp-server-url" />
+            <CopyButton text={s.url} size="icon-sm" className="size-9" label="Copy the address" />
           </div>
-          <p className="text-xs text-muted-foreground">It stays the same when you rename the server. The address alone opens nothing: a token or an account does.</p>
+          <p className="text-sm text-muted-foreground" data-testid="mcp-server-usage">
+            {s.state !== 'on' ? s.state === 'off' ? 'The server is off, so the address answers nobody. ' : 'The server is stopped, so the address answers nobody. ' : ''}
+            {!calls && !s.lastUsedAt ? 'Not used yet.' : <><span className="tabular-nums">{calls.toLocaleString()} {calls === 1 ? 'call' : 'calls'}</span> in the last 7 days{errors > 0 && <>, <span className="tabular-nums">{errors.toLocaleString()}</span> failed</>}.{s.lastUsedAt && <> Last used <TimeAgo date={s.lastUsedAt} />.</>}</>}
+          </p>
         </div>
+      </SectionCard>
 
-        <section className="space-y-3" aria-labelledby="mcp-tokens-title">
-          <div className="flex flex-wrap items-start justify-between gap-2">
-            <div className="min-w-0 flex-1 space-y-0.5"><h3 id="mcp-tokens-title" className="text-sm font-medium">Tokens</h3><p className="text-sm text-muted-foreground">For a program: a chat on your website, a bot, an automation. A token opens this server only.</p></div>
-            {s.tokens.length > 0 && newToken}
-          </div>
-          <DataTable label="Tokens of this server" testId="mcp-tokens" rows={s.tokens} rowKey={(t) => t.id} maxHeight={null} hidePager rowProps={() => ({ 'data-testid': 'mcp-token-row' })}
-            empty={<EmptyState size="compact" icon={KeyRound} title="No tokens yet" action={newToken} />}
+      <SectionCard title="Tokens" description="For a program: a chat on your website, a bot, an automation. A token opens this server only." actions={s.tokens.length > 0 && newToken} className="overflow-hidden" bodyClassName={s.tokens.length ? 'p-0 sm:p-0 [&_:is(td,th):first-child]:sm:pl-5' : undefined}>
+        {!s.tokens.length ? <EmptyState size="compact" title="No tokens yet" action={newToken} />
+          : <DataTable label="Tokens of this server" testId="mcp-tokens" flush rows={s.tokens} rowKey={(t) => t.id} maxHeight={null} hidePager rowProps={() => ({ 'data-testid': 'mcp-token-row' })}
             columns={[
               { id: 'label', header: 'Token', primary: true, cell: (t) => <TokenName label={t.label} prefix={t.prefix}>{t.allowedIps && <div className="text-xs text-muted-foreground">Only from {t.allowedIps.join(', ')}</div>}</TokenName> },
               { id: 'access', header: 'What it does', showFrom: 'sm', className: 'whitespace-normal', cell: (t) => (t.access === 'read' ? 'Only reads' : 'What the server allows') },
@@ -67,27 +75,30 @@ export function ServerConnect({ server: s, view, disabled }: { server: McpServer
               { id: 'lastUsed', header: 'Last used', showFrom: 'md', className: 'whitespace-nowrap text-muted-foreground', cell: (t) => <TimeAgo date={t.lastUsedAt} fallback="Never" /> },
               { id: 'by', header: 'Made by', showFrom: 'xl', className: 'text-muted-foreground', cell: (t) => t.createdBy?.name ?? 'Somebody who left' },
               { id: 'actions', header: <span className="sr-only">Actions</span>, width: '3rem', cell: (t) => <Button variant="ghost" size="icon-sm" aria-label={`Revoke ${t.label}`} title="Revoke" onClick={() => void revoke(t)}><Trash2 /></Button> },
-            ]} />
-        </section>
+            ]} />}
+      </SectionCard>
 
-        <section className="space-y-3" aria-labelledby="mcp-people-title">
-          <div className="space-y-0.5"><h3 id="mcp-people-title" className="text-sm font-medium">People with their own account</h3><p className="text-sm text-muted-foreground">{nobody ? 'Nobody may connect with an account: only tokens open this server. You can change that under “What it can do”.' : 'Pick the AI client and follow the steps. No token is needed.'}</p></div>
-          {!nobody && <ConnectAgentClients server={target} />}
+      <SectionCard title="People" description="They add the address to Claude, ChatGPT or another AI client and sign in. No token is needed, and nobody gets more than their role allows.">
+        <div className="grid gap-6">
+          <WhoConnects value={who} onChange={changeWho} idPrefix="mcp-who" disabled={disabled || saveWho.isPending} hint={who.people === 'some' && !who.persons.length ? 'Add the first person. Until then nothing changes.' : 'A change here works at once.'} />
           {s.connections.length > 0 && (
-            <ul className="divide-y rounded-lg border" aria-label="Connected people" data-testid="mcp-connections">
-              {s.connections.map((c) => (
-                <li key={c.id} className="flex items-center gap-3 px-3 py-2.5">
-                  <UserRound className="size-4 shrink-0 text-muted-foreground" aria-hidden />
-                  <div className="min-w-0 flex-1"><p className="truncate text-sm font-medium">{c.user.name}</p><p className="truncate text-xs text-muted-foreground">{c.client}, connected <TimeAgo date={c.createdAt} />, last used <TimeAgo date={c.lastUsedAt} fallback="never" /></p></div>
-                  <Button type="button" variant="outline" size="sm" disabled={disconnect.isPending} aria-label={`Disconnect ${c.client} of ${c.user.name}`} onClick={() => void askDisconnect(c)}>{disconnect.isPending && disconnect.variables?.id === c.id && <Loader2 className="animate-spin" />}Disconnect</Button>
-                </li>
-              ))}
-            </ul>
+            <section className="space-y-2" aria-labelledby="mcp-connected-title">
+              <h3 id="mcp-connected-title" className="text-sm font-medium">Connected now</h3>
+              <ul className="divide-y rounded-lg border" data-testid="mcp-connections">
+                {s.connections.map((c) => (
+                  <li key={c.id} className="flex items-center gap-3 px-3 py-2.5">
+                    <div className="min-w-0 flex-1"><p className="truncate text-sm font-medium">{c.user.name}</p><p className="truncate text-xs text-muted-foreground">{c.client}, connected <TimeAgo date={c.createdAt} />, last used <TimeAgo date={c.lastUsedAt} fallback="never" /></p></div>
+                    <Button type="button" variant="outline" size="sm" disabled={disconnect.isPending} aria-label={`Disconnect ${c.client} of ${c.user.name}`} onClick={() => void askDisconnect(c)}>{disconnect.isPending && disconnect.variables?.id === c.id && <Loader2 className="animate-spin" />}Disconnect</Button>
+                  </li>
+                ))}
+              </ul>
+            </section>
           )}
-        </section>
-      </div>
-      {open && <NewToken server={s} view={view} target={target} onClose={() => setOpen(false)} onCreated={() => void qc.invalidateQueries({ queryKey: keys[0] })} />}
-    </SectionCard>
+          {who.people !== 'none' && <section className="space-y-3" aria-labelledby="mcp-client-title"><h3 id="mcp-client-title" className="text-sm font-medium">Connect a client</h3><ConnectAgentClients server={target} /></section>}
+        </div>
+      </SectionCard>
+      {open && <NewToken server={s} view={view} target={target} onClose={() => setOpen(false)} onCreated={() => void qc.invalidateQueries({ queryKey: key })} />}
+    </div>
   )
 }
 
@@ -111,14 +122,7 @@ function NewToken({ server: s, view, target, onClose, onCreated }: { server: Mcp
   }
   return (
     <TokenDialog title="New token" description={`It opens “${s.title}” and nothing else.`} className="sm:max-w-lg" testId="mcp-token-form" actionTestId="mcp-token-create" valid={!!label.trim() && daysOk} submit={submit} onClose={onClose}
-      created={(r) => {
-        const x = mcpSnippets(r.secret, target)
-        return (
-          <TokenCreatedView description={`${r.token.label}, works until ${dateOnly(r.token.expiresAt)}`} once="It will not be shown again. Keep it on your server, never in a web page." secret={r.secret} mcp={x.claudeCode} onDone={onClose} secretTestId="mcp-token-secret" doneTestId="mcp-token-done">
-            <CodeBlock label="JSON config (Cursor, Claude Desktop and others)" lang="json" code={x.json} />
-          </TokenCreatedView>
-        )
-      }}>
+      created={(r) => <TokenCreatedView description={`“${r.token.label}” works until ${dateOnly(r.token.expiresAt)}.`} secret={r.secret} connect={target} onDone={onClose} secretTestId="mcp-token-secret" doneTestId="mcp-token-done" />}>
       <Field id="mcp-token-label" label="Name" hint="Where it is used, so that you know which one to revoke."><Input id="mcp-token-label" autoFocus maxLength={100} value={label} onChange={(e) => setLabel(e.target.value)} placeholder="Chat on the website" /></Field>
       {admin ? (
         <fieldset className="space-y-2"><legend className="mb-2 text-sm font-medium">What it does</legend>

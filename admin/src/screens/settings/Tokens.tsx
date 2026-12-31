@@ -26,7 +26,7 @@ import type { TypeScope } from '@/lib/types'
 import { TimeAgo } from '@/components/app/TimeAgo'
 import { OptionCard, TokenCreatedView, TokenDialog, TokenName, useRevokeToken, type StepUpRun } from '@/components/access/TokenParts'
 import { ApiAddress } from './ApiAddress' // TES-417
-import { agentApi } from '@/lib/agent' // WS-D
+import { agentApi, shortSecret } from '@/lib/agent' // WS-D
 import { useAgentList } from '@/lib/ai-agents' // TES-551 (M3): tokens that act as an agent
 import { AgentLinkField } from '@/components/agent/AgentLinkField' // TES-551: link a token to an agent
 import { ClientLine } from '@/components/client-details/ClientSummary' // TES-700
@@ -236,15 +236,12 @@ function ProjectTokenCreated({ created: { token, secret, mcp }, agent, onDone }:
   const forms = token.permissions.includes('content:create')
   const strings = token.permissions.length === 1 && token.permissions[0] === 'dictionary:register'
   return (
-    <TokenCreatedView description={token.label} secret={secret} onDone={onDone} mcp={forms || strings ? null : mcp.claudeCode}>
+    <TokenCreatedView description={token.label} secret={secret} onDone={onDone} connect={forms || strings ? null : { url: mcp.url, name: 'separe' }}>
       {agent && (
-        <>
-          <CodeBlock label="MCP JSON config (.mcp.json, Claude Desktop, Cursor…)" lang="json" code={JSON.stringify(mcp.json, null, 2)} />
           <p className="text-sm text-muted-foreground">Agents can read <a className="inline-flex items-center gap-1 font-medium text-foreground underline underline-offset-4" href={`/p/${pid}/v1/llms.txt`} target="_blank" rel="noreferrer">llms.txt<ExternalLink className="size-3" /></a> for a guide to this project's schema and API.</p>
-        </>
       )}
-      {forms && <CodeBlock label=".env (server only)" lang="env" code={`SEPARE_FORMS_TOKEN=${secret}`} />}
-      {strings && <CodeBlock label=".env.development (never in production)" lang="env" code={`SEPARE_DICTIONARY_TOKEN=${secret}`} />}
+      {forms && <CodeBlock label=".env (server only)" lang="env" wrap={false} code={`SEPARE_FORMS_TOKEN=${shortSecret(secret)}`} copyText={`SEPARE_FORMS_TOKEN=${secret}`} />}
+      {strings && <CodeBlock label=".env.development (never in production)" lang="env" wrap={false} code={`SEPARE_DICTIONARY_TOKEN=${shortSecret(secret)}`} copyText={`SEPARE_DICTIONARY_TOKEN=${secret}`} />}
     </TokenCreatedView>
   )
 }

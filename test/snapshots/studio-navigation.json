@@ -188,7 +188,7 @@
   "relations → @/screens/relations/RelationsPage#RelationsPage",
   "releases/:id? → @/screens/releases/ReleasesPage#ReleasesPage",
   "schema/:type? → @/screens/schema/SchemaPage#SchemaPage",
-  "settings/:section/:sub/:item → @/screens/settings/SettingsPage#SettingsPage",
+  "settings/:section/:sub/:item/:view? → @/screens/settings/SettingsPage#SettingsPage",
   "settings/:section?/:sub? → @/screens/settings/SettingsPage#SettingsPage",
   "submissions/:type?/:id? → @/screens/submissions/SubmissionsPage#SubmissionsPage",
   "translations/:tab?/:type? → @/screens/i18n/TranslationsTool#TranslationsTool",

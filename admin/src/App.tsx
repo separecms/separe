@@ -183,7 +183,7 @@ export function App() {
                   {/* TES-882: every tool of the project with its guard (lib/tools.ts) */}
                   {TOOLS.flatMap((t) => t.routes!.map(({ path, screen: { Screen } }) => <Route key={path} path={`:ds/${path}`} element={page(<ToolScreen tool={t}><Screen /></ToolScreen>)} />))}
                   <Route path=":ds/settings/:section?/:sub?" element={page(<SettingsPage />)} />
-                  <Route path=":ds/settings/:section/:sub/:item" element={page(<SettingsPage />)} />{/* settings/data/datasets/<name> */}
+                  <Route path=":ds/settings/:section/:sub/:item/:view?" element={page(<SettingsPage />)} />{/* settings/data/datasets/<name>; TES-1012: a tab of an item (settings/api/mcp-servers/<id>/content) */}
                   <Route path=":ds/plugins/:plugin/:tool" element={page(<PluginToolPage />)} />
                   <Route path=":ds/tasks/:taskId?" element={<TasksRedirect />} />{/* TES-879: Tasks is the Inbox's All tasks tab */}
                   <Route path=":ds/help/*" element={page(<HelpPage inProject />)} />

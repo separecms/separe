@@ -6,8 +6,6 @@ updated: 2026-12-31
 
 Connect Claude Code, Cursor, claude.ai or another MCP client to Separe's MCP server at `/mcp`, choose what the agent may do, and install the agent skills. The agent can then read the schema, query content, write drafts and run administration tasks.
 
-In the Studio: [Give an AI a part of your content](../manual/mcp-servers.md).
-
 A coding agent that should do all of this itself follows the [Quickstart for AI coding agents](ai-coding-agents.md), which is written for the agent.
 
 **On this page**

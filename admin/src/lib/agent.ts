@@ -149,13 +149,33 @@ export function accountConnection(origin: string, projectId?: string) {
   const url = `${origin}/mcp${projectId ? `?project=${encodeURIComponent(projectId)}` : ''}`
   return { ...connectionSnippets({ url, name: 'separe' }, projectId ? ' --scope project' : ''), configure: `npx separe agents mcp --url ${origin}${projectId ? ` --scope project --project ${projectId}` : ''}` }
 }
-/** The Claude Code command and the JSON config of an MCP server; `secret`: with a token instead of a person's sign-in. */
-export function connectionSnippets({ url, name }: McpTarget, flags = '', secret?: string) {
-  const headers = secret ? { headers: { Authorization: `Bearer ${secret}` } } : {}
-  return {
-    url,
-    claudeCode: `claude mcp add --transport http${flags} ${name} ${url}${secret ? ` --header "Authorization: Bearer ${secret}"` : ''}`,
-    json: JSON.stringify({ mcpServers: { [name]: { type: 'http', url, ...headers } } }, null, 2),
+/** The Claude Code command and the JSON config of an MCP server a person signs in to. */
+export const connectionSnippets = ({ url, name }: McpTarget, flags = '') => ({
+  url,
+  claudeCode: `claude mcp add --transport http${flags} ${name} ${url}`,
+  json: JSON.stringify({ mcpServers: { [name]: { type: 'http', url } } }, null, 2),
+})
+
+/** The clients that take a token; claude.ai, Claude Desktop and ChatGPT sign in with an account only. */
+export const TOKEN_CLIENTS = [{ id: 'claude', label: 'Claude Code' }, { id: 'cursor', label: 'Cursor' }, { id: 'codex', label: 'Codex' }, { id: 'other', label: 'Other' }] as const
+/** A secret as it is shown: enough to tell it from another one, never enough to use it ("tsm_tPIV…tperRw"). */
+export const shortSecret = (secret: string) => (secret.length > 20 ? `${secret.slice(0, 8)}…${secret.slice(-6)}` : secret)
+/**
+ * One client's setup with a token: `code` is what is shown (the token shortened, a long command broken with
+ * backslashes), `copy` what the Copy button gives (the whole token; a command in one line, for any shell).
+ */
+export function tokenClientSetup(id: (typeof TOKEN_CLIENTS)[number]['id'], { url, name }: McpTarget, secret: string): { label: string; lang: string; code: string; copy: string; note: string } {
+  const both = (of: (token: string) => string) => ({ code: of(shortSecret(secret)), copy: of(secret) })
+  // The header in one line: JSON.stringify gives it three.
+  const json = both((token) => JSON.stringify({ mcpServers: { [name]: { type: 'http', url, headers: { Authorization: `Bearer ${token}` } } } }, null, 2).replace(/\{\s+("Authorization": "[^"]+")\s+\}/, '{ $1 }'))
+  switch (id) {
+    case 'claude': {
+      const parts = (token: string) => [`claude mcp add --transport http ${name}`, url, `--header "Authorization: Bearer ${token}"`]
+      return { label: 'In a terminal', lang: 'bash', code: parts(shortSecret(secret)).join(' \\\n  '), copy: parts(secret).join(' '), note: 'Run it once. Claude Code remembers the server.' }
+    }
+    case 'cursor': return { label: '.cursor/mcp.json', lang: 'json', ...json, note: 'Add it to this file in your project, and keep the file out of the repository.' }
+    case 'codex': return { label: '~/.codex/config.toml', lang: 'toml', ...both((token) => `[mcp_servers.${name}]\nurl = "${url}"\nhttp_headers = { Authorization = "Bearer ${token}" }`), note: 'Add it at the end of this file.' }
+    default: return { label: 'JSON config', lang: 'json', ...json, note: 'Most clients read this form. claude.ai and ChatGPT take no token: people connect them with their account.' }
   }
 }
 /** TES-778: the clients the "Connect your agent" step offers, in its order. */

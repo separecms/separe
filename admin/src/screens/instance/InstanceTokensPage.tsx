@@ -26,6 +26,7 @@ import { DataTable, type Column } from '@/components/app/data-table'
 import { EmptyState } from '@/components/app/common'
 import { PageHeader } from '@/components/app/layout'
 import { ToneBadge, type Tone } from '@/components/app/ToneBadge'
+import { mcpUrl } from '@/components/agent/ConnectAgentDialog'
 import { OptionCard, TokenCreatedView, TokenDialog, TokenName, useRevokeToken, type StepUpRun } from '@/components/access/TokenParts'
 import { TimeAgo } from '@/components/app/TimeAgo'
 
@@ -146,7 +147,7 @@ function NewInstanceTokenDialog({ onClose, view, onCreated }: { onClose: () => v
       submit={submit} onClose={onClose} testId="instance-token-form" actionTestId="instance-token-create"
       created={(r) => (
         <TokenCreatedView description={<>{r.token.label} · {SCOPES.find((s) => s.scope === r.token.scope)?.title} · expires {fullDate(r.token.expiresAt)}</>}
-          secret={r.secret} mcp={r.mcp?.claudeCode} onDone={onClose} testId="instance-token-created" secretTestId="instance-token-secret" doneTestId="instance-token-done" />
+          secret={r.secret} connect={r.mcp ? { url: mcpUrl(), name: 'separe' } : null} onDone={onClose} testId="instance-token-created" secretTestId="instance-token-secret" doneTestId="instance-token-done" />
       )}>
       <div className="grid gap-4 sm:grid-cols-2">
         <div className="space-y-2"><Label htmlFor="itk-label">Name</Label><Input id="itk-label" autoFocus value={label} maxLength={200} onChange={(e) => setLabel(e.target.value)} placeholder="Search indexer" /></div>

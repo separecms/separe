@@ -98,7 +98,7 @@ test('Connect an agent: the account connection (this project as the default); a 
   await token.getByLabel('Name', { exact: true }).fill(label)
   await token.getByRole('button', { name: 'Create token' }).click()
   await expect(page.getByRole('heading', { name: 'Token created' })).toBeVisible()
-  await expect(page.getByRole('dialog')).toContainText('MCP JSON config')
+  await expect(page.getByRole('dialog')).toContainText('claude mcp add')
   await page.getByRole('button', { name: 'Done' }).click()
   const row = page.getByRole('row').filter({ hasText: label })
   await expect(row).toContainText('Contributor')

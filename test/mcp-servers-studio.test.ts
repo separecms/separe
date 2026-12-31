@@ -4,11 +4,11 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { studioModule } from './studio-modules.ts'
 import { offeredTools, SERVER_TOOL_GROUPS, SERVER_TOOL_NAMES } from '../src/mcp-servers/tool-names.ts'
-import { readDefinition, SERVER_LIMITS } from '../src/mcp-servers/model.ts'
+import { describeServer, readDefinition, SERVER_LIMITS } from '../src/mcp-servers/model.ts'
 
 type Any = any
 const m = await studioModule('lib/mcp-servers')
-const { agentClientSetup, connectionSnippets } = await studioModule('lib/agent')
+const { agentClientSetup, shortSecret, tokenClientSetup, TOKEN_CLIENTS } = await studioModule('lib/agent')
 const schema = { types: [
   { name: 'page', title: 'Page', type: 'document', fields: [{ name: 'title', type: 'string', localized: true }] },
   { name: 'home', title: 'Home', type: 'document', singleton: true, fields: [{ name: 'title', type: 'string' }] },
@@ -16,7 +16,7 @@ const schema = { types: [
   { name: 'contact', title: 'Contact', type: 'document', visibility: 'private', form: {}, fields: [{ name: 'email', type: 'string' }] },
   { name: 'seo', type: 'object', fields: [] },
 ] }
-const project = { schema, dataset: 'production', locales: [{ id: 'en' }, { id: 'de' }], defaultLocale: 'en', canReadType: () => true, canWriteType: () => true }
+const project = { schema, dataset: 'production', locales: [{ id: 'en' }, { id: 'de' }], defaultLocale: 'en', canReadType: () => true, canWriteType: () => true, permalinks: ['page'] }
 const save = (d: Any) => m.inputOf(d, SERVER_TOOL_GROUPS)
 const problems = (d: Any, unfinished: string[] = []) => Object.keys(m.draftProblems(d, schema, new Set(unfinished), SERVER_LIMITS, ['en', 'de']))
 
@@ -31,7 +31,8 @@ test('every example is a definition the server takes, comes back as the same for
     assert.ok(s.title.length <= SERVER_LIMITS.title && s.instructions.length <= SERVER_LIMITS.instructions)
   }
   const { website, support, translator } = Object.fromEntries(['website', 'support', 'translator'].map((id) => [id, save(m.presetDraft(id, project)).definition])) as Any
-  assert.equal(website.access, 'read'); assert.equal(website.perspective, 'published'); assert.ok(!website.types.memo)
+  assert.equal(website.access, 'read'); assert.equal(website.perspective, 'published'); assert.deepEqual(Object.keys(website.types), ['page'], 'what has a page on the website')
+  assert.deepEqual(Object.keys(save(m.presetDraft('website', { ...project, permalinks: [] })).definition.types), ['page', 'home'], 'else every public type')
   assert.equal(support.types.memo.private, true)
   assert.deepEqual(translator.types, { page: { write: true, filter: null, private: false } }); assert.deepEqual(translator.locales, ['de'])
   const reader = { ...project, canReadType: (t: string) => t === 'page', canWriteType: () => false }
@@ -68,6 +69,23 @@ test('the commands of a custom server name its address, never the whole server\'
     const text = JSON.stringify(agentClientSetup(id, 'https://cms.example.com', undefined, server))
     assert.ok(text.includes(server.url), id); assert.ok(!text.includes('separe agents mcp'), id)
   }
-  assert.equal(connectionSnippets(server, '', 'tsm_x').claudeCode, `claude mcp add --transport http website-assistant ${server.url} --header "Authorization: Bearer tsm_x"`)
   assert.equal(m.clientName('知識'), 'mcp-server')
+})
+
+test('a new token: the setup of each client shows it shortened and copies all of it', () => {
+  const server = { url: 'https://cms.example.com/mcp/website-assistant-abc123', name: 'website-assistant' }, secret = 'tsm_tPIVJhyJ4LabcdefghijklmnopqrstuvwxyztperRw'
+  assert.equal(shortSecret(secret), 'tsm_tPIV…tperRw')
+  for (const { id } of TOKEN_CLIENTS) {
+    const x = tokenClientSetup(id, server, secret)
+    assert.ok(!x.code.includes(secret) && x.code.includes('tsm_tPIV…tperRw'), id); assert.ok(x.copy.includes(`Bearer ${secret}`) && x.copy.includes(server.url), id)
+    if (x.lang === 'json') assert.equal(JSON.parse(x.copy).mcpServers['website-assistant'].headers.Authorization, `Bearer ${secret}`)
+  }
+  assert.equal(tokenClientSetup('claude', server, secret).copy, `claude mcp add --transport http website-assistant ${server.url} --header "Authorization: Bearer ${secret}"`)
+})
+
+test('the consent screen names the types so that people can read them', () => {
+  const summary = (types: string[], write: string[] = []) => ({ types, summary: describeServer({ access: write.length ? 'draft' : 'read', perspective: write.length ? 'drafts' : 'published', approval: write.length ? 'writes' : 'none', types: Object.fromEntries(types.map((t) => [t, { write: write.includes(t), filter: null, private: false }])) } as Any) })
+  assert.equal(m.readableSummary(summary(['siteSettings', 'post'])), 'Reads published Site settings and Post')
+  assert.equal(m.readableSummary(summary(['post', 'page', 'pressRelease'], ['post', 'pressRelease'])), 'Reads Post, Page and Press release; writes drafts of Post, Press release after a person approves')
+  assert.equal(m.readableSummary(summary(['a', 'b', 'c', 'd', 'e', 'f'])), 'Reads published A, B, C, D and 2 more')
 })

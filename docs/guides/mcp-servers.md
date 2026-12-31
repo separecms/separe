@@ -6,6 +6,8 @@ updated: 2026-12-31
 
 Give an AI a part of your content and nothing else. A custom MCP server is a named doorway into one project: it has an address of its own, the documents you chose, a few tools and its own tokens.
 
+In the Studio: [Give an AI a part of your content](../manual/mcp-servers.md).
+
 It is an optional module, off by default. To connect an agent that works in the whole project, read [Connect an agent](../getting-started/connect-an-agent.md) instead.
 
 **On this page**

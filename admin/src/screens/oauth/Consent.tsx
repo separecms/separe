@@ -31,6 +31,7 @@ import { oauthApi, type ConsentInfo } from '@/lib/agent'
 import { ChoiceOption, PermissionList, ReachChooser, reachAll, reachInput, reachProjects, reachValid, type Reach } from '@/components/agent/AccessChooser' // TES-446, TES-755; TES-758: shared with the agent token dialog
 import { approveBody, datasetChoice, datasetsOfExisting, datasetSummary, offeredPresets, offersCustom, presetOf, presetScopes, presetUsable, reachOfExisting, reachSummary, rememberedPreset, rememberPreset, type ConsentPreset, type PresetId } from '@/lib/consent'
 import { storage } from '@/lib/hooks'
+import { readableSummary } from '@/lib/mcp-servers' // TES-1012
 import { plainLimit } from '@/lib/identity' // TES-583
 import { describeError } from '@/lib/api'
 import { useAuth } from '@/lib/auth'
@@ -309,7 +310,7 @@ function ServerScope({ server: s }: { server: NonNullable<ConsentInfo['server']>
       <div className="mt-3 space-y-1.5 rounded-lg border bg-muted/30 px-3.5 py-3 text-sm">
         <p className="font-medium [overflow-wrap:anywhere]">{s.title}</p>
         {s.description && <p className="[overflow-wrap:anywhere]">{s.description}</p>}
-        <p className="text-muted-foreground [overflow-wrap:anywhere]" data-testid="consent-server-summary">{s.summary}. The app sees nothing else of the project.</p>
+        <p className="text-muted-foreground [overflow-wrap:anywhere]" data-testid="consent-server-summary">{readableSummary(s)}. The app sees nothing else of the project.</p>
       </div>
     </section>
   )
