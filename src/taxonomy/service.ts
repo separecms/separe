@@ -5,6 +5,7 @@ import type { App } from '../server/context.ts'
 import type { Ctx, Mutation, WriteResult } from '../content/service.ts'
 import type { Doc } from '../query/index.ts'
 import type { FieldDef, TypeDef } from '../schema/types.ts'
+import { documentTitle } from '../schema/title.ts'
 import { SepareError, notFound, forbidden } from '../lib/errors.ts'
 import { can, assertCan } from '../auth/permissions.ts'
 import { clone, isObj, type Obj } from '../lib/json.ts'
@@ -217,13 +218,13 @@ class TaxonomyService {
     if (!term) throw notFound(`Term ${base}`)
     this.taxonomy(ctx, term._type)
     const loc = ctx.project.settings.i18n.defaultLanguage
+    const schema = this.app.schemas.get(ctx.project.id)
     const usage = this.#usage(ctx, term._type, base)
     // WS-B: documents outside the principal's read scope are counted but not listed
     const hiddenCount = [...usage].filter(([, u]) => !this.app.content.canReadType(ctx, u.type)).length
     const documents = [...usage].filter(([, u]) => this.app.content.canReadType(ctx, u.type)).map(([docId, u]) => {
       const d = raw.get(draftOf(docId)) ?? raw.get(docId)!
-      const title = localeValue(d.title ?? d.name ?? d.heading, loc, loc)
-      return { id: docId, type: u.type, title: typeof title === 'string' ? title : docId, status: u.draft && u.published ? 'changed' : u.draft ? 'draft' : 'published' }
+      return { id: docId, type: u.type, title: documentTitle(schema.get(u.type), d, loc) || docId, status: u.draft && u.published ? 'changed' : u.draft ? 'draft' : 'published' }
     })
     return { id: base, total: documents.length + hiddenCount, documents, ...(hiddenCount ? { hidden: hiddenCount } : {}) }
   }

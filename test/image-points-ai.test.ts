@@ -67,7 +67,7 @@ test('setup: a lookbook type with points to products, products, an uploaded phot
       { name: 'photo', type: 'image', options: { hotspot: true, points: { to: [{ type: 'product' }], max: 4 } }, fields: [{ name: 'alt', type: 'string' }] },
       { name: 'plain', type: 'image' },
     ] },
-    { name: 'product', type: 'document', fields: [{ name: 'title', type: 'string' }, { name: 'slug', type: 'slug' }] },
+    { name: 'product', type: 'document', fields: [{ name: 'headline', type: 'string' }, { name: 'slug', type: 'slug' }] },
   ] }
   const put = await call('POST', `/v1/projects/${pid}/schema/deploy`, { body: { schema } })
   assert.equal(put.status, 200, JSON.stringify(put.json))
@@ -79,9 +79,9 @@ test('setup: a lookbook type with points to products, products, an uploaded phot
   assert.equal(up.status, 201)
   assetId = up.json.document._id
   const r = await actions([
-    { actionType: 'sanity.action.document.create', publishedId: 'shirt', attributes: { _type: 'product', title: 'Linen shirt', slug: { current: 'linen-shirt' } } },
+    { actionType: 'sanity.action.document.create', publishedId: 'shirt', attributes: { _type: 'product', headline: 'Linen shirt', slug: { current: 'linen-shirt' } } },
     { actionType: 'sanity.action.document.publish', publishedId: 'shirt' },
-    { actionType: 'sanity.action.document.create', publishedId: 'hat', attributes: { _type: 'product', title: 'Straw hat', slug: { current: 'straw-hat' } } },
+    { actionType: 'sanity.action.document.create', publishedId: 'hat', attributes: { _type: 'product', headline: 'Straw hat', slug: { current: 'straw-hat' } } },
     { actionType: 'sanity.action.document.publish', publishedId: 'hat' },
     { actionType: 'sanity.action.document.create', publishedId: 'look', attributes: { _type: 'lookbook', title: 'Summer', plain: assetId,
       photo: { asset: assetId, points: [{ x: 0.42, y: 0.31, ref: 'shirt', label: 'Linen shirt' }] } } },
@@ -97,7 +97,7 @@ test('a referenced product cannot be deleted, its backlinks list the lookbook, G
   const bl = await call('GET', `/p/${pid}/v1/data/backlinks/production/shirt`)
   assert.equal(bl.status, 200, bl.text)
   assert.ok(JSON.stringify(bl.json).includes('"look"'), bl.text)
-  const q = encodeURIComponent('*[_id == "look"][0]{"points": photo.points[]{x, y, label, "product": ref->title, "slug": ref->slug.current}}')
+  const q = encodeURIComponent('*[_id == "look"][0]{"points": photo.points[]{x, y, label, "product": ref->headline, "slug": ref->slug.current}}')
   const res = await call('GET', `/p/${pid}/v1/data/query/production?query=${q}`)
   assert.equal(res.status, 200, res.text)
   assert.deepEqual(res.json.result.points, [{ x: 0.42, y: 0.31, label: 'Linen shirt', product: 'Linen shirt', slug: 'linen-shirt' }])
