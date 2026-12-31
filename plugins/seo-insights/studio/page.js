@@ -228,7 +228,7 @@ export function InsightsTool() {
   const [site, setSite] = useParam('site')
   const [, setParams] = useSearchParams()
   const s = st.data
-  const sitesQ = useQuery({ queryKey: keyOf(pid, 'site', '', 'sites'), queryFn: () => api.get('/site'), enabled: !!s?.connected, retry: false, select: (d) => d.sites ?? [] })
+  const sitesQ = useQuery({ queryKey: keyOf(pid, 'site', '', 'sites'), queryFn: () => api.get('/site'), enabled: !!s, retry: false, select: (d) => d.sites ?? [] })
   const sites = sitesQ.data ?? []
   const current = TABS.some(([k]) => k === tab) ? tab : 'overview'
   const onTab = (k, kind) => setParams((cur) => { const n = new URLSearchParams(); if (cur.get('site')) n.set('site', cur.get('site')); if (k !== 'overview') n.set('tab', k); if (kind) n.set('kind', kind); return n })

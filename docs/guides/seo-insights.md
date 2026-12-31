@@ -350,7 +350,7 @@ Reading needs `content:read`:
 - `GET /site?site`: the site overview.
 - `GET /pages?site&sort&order&q&page&pageSize`: the page list. `sort` is `clicks`, `impressions`, `ctr`, `position` or `change`.
 - `GET /opportunities?site&kind&page&pageSize`: the opportunities, with `counts` per kind.
-- `GET /orphans?site&page&pageSize`: pages no other page links to.
+- `GET /orphans?site&page&pageSize`: pages of a site (default: the first) that no other page and no menu links to.
 
 Writing needs `content:write`:
 

@@ -376,11 +376,12 @@ export function documentLinks(ctx, id, { limit = 8 } = {}) {
   }
 }
 
-/** Published pages no other page and no menu links to. */
+/** Published pages of a site (default: the first, like the other views) that no other page and no menu links to. */
 export function orphanList(ctx, { site, page, pageSize } = {}) {
   const map = routeMap(ctx)
+  const s = pickSite(ctx, map, site)
   const corpus = corpusFor(ctx, map)
-  const rows = findOrphans(corpus).filter((d) => !corpus.inMenus.has(d.id) && (!site || d.site === site)).map((d) => ({ id: d.id, type: d.type, title: d.title, url: d.url, lang: d.lang ?? null }))
+  const rows = findOrphans(corpus).filter((d) => !corpus.inMenus.has(d.id) && d.site === (s?.id ?? null)).map((d) => ({ id: d.id, type: d.type, title: d.title, url: d.url, lang: d.lang ?? null }))
   rows.sort((a, b) => String(a.title).localeCompare(String(b.title)))
   return { ...paged(rows, page, pageSize), corpus: { documents: corpus.size, truncated: !!corpus.truncated } }
 }

@@ -98,6 +98,8 @@ test('two sites on one domain: each has its own totals, and a link in the second
   assert.ok(!sites[0].queries.some((q: any) => /mugs|kettles/.test(q.query)), JSON.stringify(sites[0].queries))
   const orphans = (await call('GET', P('/orphans?site=shop'))).json.items.map((x: any) => x.id)
   assert.deepEqual(orphans, ['mugs'], 'mugs links to /kettles of its own site')
+  assert.deepEqual((await call('GET', P('/orphans'))).json.items.map((x: any) => x.id).sort(), ['coffee', 'roasting'], 'without a site: the first one')
+  assert.equal((await call('GET', P('/orphans?site=nope'))).status, 404)
 })
 
 test('link suggestions are read as a visitor sees the pages: no word of a private field, whoever asks first', async () => {
