@@ -19,13 +19,14 @@ import { guardedFetch, linkLocalGuardedLookup } from '../lib/outbound.ts'
 import { signV4, sha256hex } from '../dataops/targets/sigv4.ts'
 import {
   type EmailTransport, EmailSendError, CaptureTransport, LogTransport, SmtpTransport, ResendTransport, PostmarkTransport, SesTransport,
-  MailgunTransport, SendgridTransport, BrevoTransport, API_TRANSPORTS, testApiUrl, formatFrom,
+  MailgunTransport, SendgridTransport, BrevoTransport, API_TRANSPORTS, assertSendableCredentials, testApiUrl, formatFrom,
 } from './mailer.ts'
 import { smtpVerify, newSmtpProgress, type SmtpOptions } from './smtp.ts'
 import { KIND_LABEL, domainOfAddress, explainSmtpError, localSteps, providerVerifySteps, smtpSteps, verdictOf, type CheckStep } from './check.ts'
 import { SettingsReader, bareHost, isLinkLocalHost, mergeStored, missingProviderFields, type ProviderFields } from './provider-settings.ts'
 import { senderProvenAt } from './store.ts'
 import { sealSecrets, type StoredSecrets } from '../lib/secrets.ts'
+import { headerCredentials, hideCredentials } from '../lib/redact.ts'
 
 export const META_KEY = 'instance.email'
 const INSTANCE_KINDS = ['smtp', 'capture', 'log', ...API_TRANSPORTS] as const
@@ -317,17 +318,20 @@ export async function verifyProvider(s: InstanceEmailSettings, plain: Record<str
   const trace = (l: string) => { if (transcript.length < 200) transcript.push(l) }
   const ctx = { from: s.fromAddress, mailgun: s.mailgun, ses: { region: s.ses.region }, provenAt: provenAt(domainOfAddress(s.fromAddress)) }
   const c = providerCheck(s, plain)
+  const hide = (l: string) => hideCredentials(l, headerCredentials(c.headers)) // TES-1017: a provider may repeat the key
+  try { assertSendableCredentials(c.headers) } catch (e) { throw new SepareError(422, 'invalid_email_settings', (e as Error).message, { details: { field: 'secrets' }, hint: (e as EmailSendError).hint }) }
   trace(`> ${c.what}`)
   let res: Response
   try {
     res = await guardedFetch(c.url, { headers: c.headers, signal: AbortSignal.timeout(15_000) }, !!testApiUrl())
   } catch (e) {
-    trace(`! ${(e as Error).message}`)
-    const v = providerVerifySteps(s.kind, { error: (e as Error).message }, ctx)
-    throw transportInvalid(v.failure!.message, v.failure!.hint, { kind: s.kind, stage: 'connect', cause: 'unreachable', response: (e as Error).message, steps: v.steps, transcript })
+    const said = hide((e as Error).message)
+    trace(`! ${said}`)
+    const v = providerVerifySteps(s.kind, { error: said }, ctx)
+    throw transportInvalid(v.failure!.message, v.failure!.hint, { kind: s.kind, stage: 'connect', cause: 'unreachable', response: said, steps: v.steps, transcript })
   }
   // The whole answer for the steps (Resend's domain list), a shorter one for the transcript and details.
-  const full = (await res.text()).slice(0, 200_000)
+  const full = hide(await res.text()).slice(0, 200_000)
   const text = full.slice(0, 1000)
   trace(`< ${res.status} ${text.slice(0, 300)}`)
   const v = providerVerifySteps(s.kind, { status: res.status, text: full }, ctx)

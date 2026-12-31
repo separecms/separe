@@ -448,7 +448,7 @@ Organization administrators are not instance admins. So their SMTP hosts follow 
 
 - A literal private or loopback address (`10.0.0.5`, `127.0.0.1`, `[::1]`) and `localhost` are refused when saved: `422 email_host_blocked`, with `details.field: "smtp.host"`.
 - A link-local address (`169.254.169.254`) is `422 invalid_email_settings` with the same field, also where private networks are allowed.
-- Every connection resolves the host through the outbound guard. So a name that resolves to a private address fails too. Verify answers `422 email_transport_invalid` with `stage: "connect"`, and a send fails with `email_host_blocked`.
+- Every connection resolves the host through the outbound guard. So a name that resolves to a private address fails too. Verify answers `422 email_transport_invalid` with `stage: "connect"`. A send fails with `email_host_blocked` and is not retried.
 - A self-hosted server can allow private networks for organizations and projects alike, with `SEPARE_ALLOW_PRIVATE_NETWORK=1`. On a loopback `SEPARE_PUBLIC_URL`, they are allowed by default.
 - The view's `privateNetwork` says which rule applies.
 - A host saved while private networks were allowed is refused at send time once they are not.
@@ -982,10 +982,10 @@ CLI: `separe api` with the email routes ([CLI reference](../reference/cli/conten
 ## Troubleshooting
 
 - **Status `captured`, nothing arrives.** The project uses the dev inbox or the server log, often because it inherits a development server's default. Choose a provider.
-- **`email_not_configured`.** A credential or field is missing, or `SEPARE_SECRET_KEY` changed so a credential cannot be decrypted. Enter it again.
+- **`email_not_configured`.** A credential or field is missing, a stored credential contains a line break, or `SEPARE_SECRET_KEY` changed so a credential cannot be decrypted. Enter it again.
 - **`email_auth_failed`.** Wrong SMTP password or API key, or the key may not send from this domain.
 - **`email_rejected` with `550` or `422`.** The server refused the sender or the recipient. Check that From is on a verified domain.
-- **`email_host_blocked`.** The SMTP host of a project or an organization is a private address on a public server. Use a public relay, or set `SEPARE_ALLOW_PRIVATE_NETWORK=1` for a trusted internal relay. A link-local address is always refused.
+- **`email_host_blocked`.** The SMTP host of a project or an organization is, or resolves to, a private address on a public server. Use a public relay, or set `SEPARE_ALLOW_PRIVATE_NETWORK=1` for a trusted internal relay. A link-local address is always refused.
 - **`SMTP server does not offer STARTTLS`.** Use port 465 with TLS, or (local relays only) encryption **None**.
 - **Stuck in `queued` with `email_rate_limited`.** More than `rateLimitPerHour` emails in the last hour. Raise the limit if that is expected.
 - **Mail lands in spam.** Run the domain check, and add the SPF, DKIM and DMARC records it suggests.
