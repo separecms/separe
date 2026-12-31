@@ -112,6 +112,22 @@ test('an administrator sets it up from nothing, and a new person joins with it',
   await form.getByRole('textbox').press('Enter')
   await choose(other, email)
   await expect(other.getByTestId('sso-session-notice')).toContainText(name)
+  // TES-1008: what is about her whole account is not in such a session; its address says where to sign in for it.
+  await other.goto('/admin/account/profile')
+  await expect(other.getByTestId('account-email')).toHaveText(email)
+  await expect(other.getByTestId('account-section-connections')).toBeVisible()
+  for (const id of ['ai', 'chat']) await expect(other.getByTestId(`account-section-${id}`)).toHaveCount(0)
+  for (const [path, label] of [['ai', 'AI'], ['chat', 'Chat accounts']]) {
+    await other.goto(`/admin/account/${path}`)
+    await expect(other.getByTestId('closed-in-session')).toContainText(`Sign in with your own account to open ${label}`)
+    await expect(other.getByTestId('closed-in-session')).toContainText(name)
+  }
+  await other.goto('/admin/account/sessions')
+  await expect(other.getByRole('heading', { name: 'Active sessions' })).toBeVisible()
+  await expect(other.getByRole('heading', { name: 'Sign-in history' })).toHaveCount(0)
+  await other.goto('/admin/account/notifications')
+  await expect(other.getByTestId('account-notifications')).toBeVisible()
+  await expect(other.getByTestId('error-state')).toHaveCount(0)
   await page.reload()
   await expect(page.getByTestId(`sso-person-${email}`)).toBeVisible()
   await other.context().close()
