@@ -61,6 +61,26 @@ export function openDocument(app: App, ctx: Ctx, documentId: string): { id: stri
   } catch { return null }
 }
 
+/** A stored reference or picture. */
+const pointsAt = (v: unknown): boolean => isObj(v) && (typeof v._ref === 'string' || (isObj(v.asset) && typeof v.asset._ref === 'string'))
+/**
+ * TES-1014: a proposed value with its references as they will be stored. A model may give a reference by its id alone
+ * ("author": "ada"), and the write makes a reference of it; a card that got the bare text could not say which document it
+ * is. `stored`: the same value of the document after the dry run. Everything else stays as the model wrote it.
+ */
+export function withReferences(v: unknown, stored: unknown): unknown {
+  if (pointsAt(v)) return v
+  if (pointsAt(stored)) return stored
+  if (typeof v === 'string') {
+    // One id where the field holds a value per language, or a list.
+    const values = Array.isArray(stored) ? stored : isObj(stored) && stored._type === undefined ? Object.values(stored) : []
+    return values.length && values.every(pointsAt) ? stored : v
+  }
+  if (Array.isArray(v)) return Array.isArray(stored) && stored.length === v.length ? v.map((x, i) => withReferences(x, stored[i])) : v
+  if (isObj(v) && isObj(stored)) return Object.fromEntries(Object.entries(v).map(([k, x]) => [k, withReferences(x, stored[k])]))
+  return v
+}
+
 /** The localized display value of a field for proposal diffs (Portable Text stays as written by the model). */
 export function displayValue(v: unknown): unknown {
   if (Array.isArray(v) && v.some((b) => isObj(b) && (b as { _type?: string })._type === 'block')) {

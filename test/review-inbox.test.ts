@@ -17,6 +17,7 @@ import { agents } from '../src/agent/index.ts'
 import { agentRunner } from '../src/ai/runtime/runner.ts'
 import { runApprovals } from '../src/ai/runtime/approvals.ts'
 import { proposalStore } from '../src/ai/proposals.ts'
+import { withReferences } from '../src/ai/assistant/prompt.ts'
 import { instructionStore } from '../src/ai/instructions/service.ts'
 import { proposeInstruction } from '../src/ai/memory.ts'
 import type { ChatEvent, ChatRequest, LlmProvider, LlmRequest } from '../src/ai/provider.ts'
@@ -234,4 +235,41 @@ test('fields, values and learn are refused on other kinds', async () => {
   const r = await decide('review:production:p9', { decision: 'approve', fields: ['title'] })
   assert.equal(r.json.results[0].ok, false)
   assert.ok([400, 404].includes(r.json.results[0].error.status))
+})
+
+// TES-1014: a model may give a reference by its id alone; the card shows what will be stored, so it can name the document.
+test('a reference proposed by its bare id is shown as a reference, titled only for who may read the document', async () => {
+  fake.script = [
+    () => ({ calls: [{ name: 'propose_edit', args: { documentId: 'p2', set: { author: 'grace', excerpt: 'grace' }, summary: 'Author' } }] }),
+    () => ({ text: 'Proposed.' }),
+  ]
+  const s = await call('POST', R, { ...as(editor), body: { agent: 'copy', task: 'Set the author of p2' } })
+  assert.equal(s.status, 202, s.text)
+  await runner.runToEnd(s.json.run.id)
+  const id = `aiprop:${proposalStore(app.admin.db).forRun(s.json.run.id)[0].id}`
+  const details = async (who: typeof editor) => { const r = await call('GET', `${T}/${id}`, as(who)); assert.equal(r.status, 200, r.text); return r.json.task.details }
+  const d = await details(editor)
+  const after = (path: string) => d.view.changes.find((c: { path: string }) => c.path === path).after
+  assert.deepEqual(after('author'), { _type: 'reference', _ref: 'grace' })
+  assert.equal(after('excerpt'), 'grace', 'a text stays the text the model wrote')
+  assert.equal(d.refs.grace.title, 'Grace Hopper')
+  // Somebody who reads posts and no people gets the id, never the title.
+  const role = await call('POST', `/v1/projects/${pid}/roles`, { body: { name: 'Posts only', permissions: ['content:read', 'content:write'], datasets: ['production'], types: { read: ['post'], write: ['post'] } } })
+  assert.equal(role.status, 201, role.text)
+  const scoped = await h.member('posts@inbox.test', role.json.role.id)
+  const hidden = await details(scoped)
+  assert.deepEqual(hidden.refs, {})
+  assert.ok(!JSON.stringify(hidden).includes('Grace Hopper'))
+})
+
+test('withReferences: only what the write turns into a reference changes', () => {
+  const ref = (id: string) => ({ _type: 'reference', _ref: id })
+  assert.deepEqual(withReferences('ada', ref('ada')), ref('ada'))
+  assert.deepEqual(withReferences({ code: 'SK' }, ref('term-sk')), ref('term-sk'))
+  assert.deepEqual(withReferences('ada', { en: ref('ada'), sk: ref('eva') }), { en: ref('ada'), sk: ref('eva') }, 'a value per language')
+  assert.deepEqual(withReferences(['ada', ref('eva')], [{ ...ref('ada'), _key: 'a' }, { ...ref('eva'), _key: 'b' }]), [{ ...ref('ada'), _key: 'a' }, ref('eva')])
+  assert.deepEqual(withReferences({ person: 'ada', note: 'ada' }, { person: ref('ada'), note: 'ada' }), { person: ref('ada'), note: 'ada' })
+  assert.equal(withReferences('**Hi**', [{ _type: 'block', _key: 'a', children: [] }]), '**Hi**')
+  assert.equal(withReferences('about', { _type: 'slug', current: 'about' }), 'about')
+  assert.equal(withReferences('ada', undefined), 'ada')
 })

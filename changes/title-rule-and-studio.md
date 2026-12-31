@@ -3,8 +3,9 @@ Summary:
 - Fixed: **One title everywhere in the Studio.** Lists, pickers and the editor take a document's title from the same field as the server, and a type titled by `headline` can be created from the page picker.
 
 ### Changed
-- **Titles in feeds.** The feed of an author or a term, an item without a title of its own, its authors and its categories use the field that names the type's documents, in the feed's language and then in the default one. ([What an item carries](docs/guides/feeds.md#what-an-item-carries)).
+- **Titles in feeds.** The feed of an author or a term, an item without a title of its own, its authors and its categories use the field that names the type's documents, in the feed's language and then in the default one ([What an item carries](docs/guides/feeds.md#what-an-item-carries)).
 
 ### Fixed
+- **References in a proposed change.** When the assistant gives a reference by its id alone, its card, **Tasks** and the review show the document's title (its id for somebody who may not read it), and **Edit** offers the document picker.
 - **Titles in the Studio.** A `preview.select.title` that names a field the type does not have no longer leaves lists and pages without a title: the first title-like field is used. The editor's title field counts in every list.
 - **Create in the page picker and page lists** is offered for types titled by `headline` or `siteName`.
