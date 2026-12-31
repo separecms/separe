@@ -194,7 +194,7 @@ export function PersonaEditor({ scope, view, initial, onClose, onSaved }: {
                 )}
               </Section>
 
-              <Section title="Effort" id={fid('effort')} hint="How long the model thinks before it answers. Only models that support it use this (Anthropic).">
+              <Section title="Effort" id={fid('effort')} hint="How long the model thinks before it answers. Only models that support it use this (Anthropic, and reasoning models through OpenRouter).">
                 <RadioGroup value={effort || 'default'} onValueChange={(v) => setEffort(v === 'default' ? '' : v as PersonaEffort)} className="grid gap-2 sm:grid-cols-2" aria-labelledby={fid('effort')} data-testid="persona-effort">
                   {EFFORT_OPTIONS.map((o) => {
                     const v = o.value || 'default'

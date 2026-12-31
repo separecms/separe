@@ -36,7 +36,7 @@ import { sealSecrets, secretState, type StoredSecrets } from '../lib/secrets.ts'
 import { AnthropicProvider, ChainProvider, DEFAULT_ANTHROPIC_MODEL, OpenAiCompatibleProvider, transcriptionUnavailable, type ChainEntry, type LlmProvider } from './provider.ts'
 import { callErrorLog, ORGANIZATION_AI, providerFacts, SERVER_AI } from './provider-errors.ts'
 import { storedBudget, validateBudget, type AiBudget } from './settings.ts'
-import { listModels, type ListTarget, type ModelList } from './models.ts'
+import { listModels, openRouterEfforts, type ListTarget, type ModelList } from './models.ts'
 import { isOllamaKind, ollamaBaseUrl, ollamaChecks, ollamaHint, ollamaVision, runsInCloud, type ModelCheck } from './ollama.ts'
 
 export const META_KEY = 'instance.llm'
@@ -288,6 +288,7 @@ function buildOne(c: LlmConnection, model: string | null, plain: PlainSecrets[st
     name: c.kind, baseUrl: baseUrlOf(c), apiKey: plain?.apiKey, model: model!, headers: connectionHeaders(c, plain),
     maxTokensParam: c.kind === 'openai' || isOpenAiHost(baseUrlOf(c)) ? 'max_completion_tokens' : 'max_tokens', fetch,
     transcriptionModel: transcriptionModelOf(c, model, !!transcription), ...o,
+    ...(c.kind === 'openrouter' && model ? { efforts: () => openRouterEfforts(baseUrlOf(c), model, fetch) } : {}),
   })
   if (ollama) OLLAMA.set(p, { target: listTarget(c, plain), fetch })
   return p
@@ -574,7 +575,10 @@ function price(field: string, v: unknown): number | null {
 }
 function keyValue(field: string, v: unknown): string | null {
   if (v === null || v === '') return null
-  if (typeof v !== 'string' || /[\r\n]/.test(v) || v.length > 8192) throw invalid(field, 'must be one line of at most 8192 characters')
+  if (typeof v !== 'string' || /[\r\n\0]/.test(v) || v.length > 8192) throw invalid(field, 'must be one line of at most 8192 characters')
+  // As for email credentials (src/email/provider-settings.ts): an organization's administrators are not the server's
+  // operator, and a variable they name would go out as a key to an endpoint of their choice. The server has none either.
+  if (/^\s*env:/.test(v)) throw invalid(field, 'environment references (env:NAME) are not accepted for AI keys and header values', 'Paste the value itself: it is stored encrypted with SEPARE_SECRET_KEY and never shown again')
   return v.trim()
 }
 

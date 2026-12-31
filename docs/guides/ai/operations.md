@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-22
+updated: 2026-12-31
 ---
 
 # Server AI: security, agents and troubleshooting
@@ -25,6 +25,8 @@ Where the setting comes from, setting it up in the Studio and what AI stores are
   - `secrets.providers.<id>.apiKey` and `.headers.<name>` show only `set`, `hint` (the first and last four characters, such as `sk-o…9550`), and when they changed.
   - The audit log entry `instance.ai_updated` records the main provider and model, the changed fields, the fallbacks, `apiKey: "set" | "removed" | "kept"`, and which secrets changed by name (`openrouter.apiKey:set`). Never a value.
   - MCP masks `apiKey` and `secrets`.
+  - Paste the value itself, as one line. A line break or an environment reference (`env:NAME`) answers `422 invalid_llm_settings`, for the server and an organization alike.
+  - A provider's answer and a network error are shown and logged with the key and the header values replaced by `[redacted]`.
   - Saving a secret without a secret key answers `400 secret_key_missing`.
   - If the secret key changes, the stored values cannot be decrypted. `problem` says so, and entering them again fixes it.
 - **Private hosts are allowed, metadata hosts are not.** A base URL may point at a private or loopback host (Ollama or vLLM on your network), because only instance admins can set it.

@@ -258,7 +258,7 @@ GET /v1/auth/agent-access  tier=open anonymous=401:unauthorized
 DELETE /v1/auth/agent-grants/:id  tier=studio:tokens anonymous=401:unauthorized
 PATCH /v1/auth/agent-grants/:id  tier=studio:tokens anonymous=401:unauthorized
 POST /v1/auth/agent-tokens  tier=studio:tokens anonymous=401:unauthorized
-DELETE /v1/auth/agent-tokens/:id  tier=studio:tokens anonymous=401:unauthorized
+DELETE /v1/auth/agent-tokens/:id  tier=studio:tokens dry anonymous=401:unauthorized
 PATCH /v1/auth/agent-tokens/:id  tier=studio:tokens anonymous=401:unauthorized
 GET /v1/auth/ai/export  tier=open anonymous=401:unauthorized
 GET /v1/auth/ai/instructions  tier=open anonymous=401:unauthorized
@@ -706,7 +706,7 @@ DELETE /v1/organizations/:oid/sso/provider/draft  tier=studio:single-sign-on ano
 POST /v1/organizations/:oid/sso/test  tier=studio:single-sign-on anonymous=401:unauthorized
 GET /v1/organizations/:oid/tokens  tier=open anonymous=401:unauthorized
 POST /v1/organizations/:oid/tokens  tier=studio:tokens anonymous=401:unauthorized
-DELETE /v1/organizations/:oid/tokens/:id  tier=studio:tokens whileArchived anonymous=401:unauthorized
+DELETE /v1/organizations/:oid/tokens/:id  tier=studio:tokens dry whileArchived anonymous=401:unauthorized
 PATCH /v1/organizations/:oid/tokens/:id  tier=studio:tokens anonymous=401:unauthorized
 GET /v1/organizations/:oid/two-factor  tier=open anonymous=401:unauthorized
 PATCH /v1/organizations/:oid/two-factor  tier=studio:sign-in dry anonymous=401:unauthorized

@@ -115,7 +115,7 @@ function AccessLists({ data, onEdit, onCreate }: { data: AgentAccess; onEdit: (t
   const byPersonal = new Map(data.tokens.filter((t) => t.kind === 'oauth').map((t) => [t.id, t]))
   const [limiting, setLimiting] = useState<UserGrant | null>(null) // TES-583
   const refresh = () => qc.invalidateQueries({ queryKey: accessKeys.all })
-  const revoke = useRevokeToken<PersonalToken>({ revoke: (t) => agentAccessApi.revoke(t.id), effect: 'Agents using this token stop working immediately, in every organization.', keys: [accessKeys.all] })
+  const revoke = useRevokeToken<PersonalToken>({ revoke: (t, derived) => agentAccessApi.revoke(t.id, derived), derived: (t) => agentAccessApi.derived(t.id), effect: 'Agents using this token stop working immediately, in every organization.', keys: [accessKeys.all] })
   const disconnect = async (id: string, name: string) => {
     if (!(await confirmDialog({ title: `Disconnect ${name}?`, description: 'Its access and refresh tokens stop working immediately, in every organization. The app has to be connected again.', confirmLabel: 'Disconnect', destructive: true }))) return
     try { await agentAccessApi.disconnect(id); toast.success(`${name} disconnected`); refresh() } catch (e) { toastError(e) }

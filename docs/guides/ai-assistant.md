@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-24
+updated: 2026-12-31
 ---
 
 # AI assistant
@@ -430,7 +430,7 @@ Click **New persona**, or **Edit** in a persona's detail. A preview shows how th
 - **Name and description:** the description is one line under the name in the picker. The assistant reads it too.
 - **Id:** made from the name. Click **Change** to pick another one. Instructions and the API name the persona by its id, and it cannot change later.
 - **How it answers:** tone, length, structure, what to always or never do. The assistant follows it only while the persona is picked.
-- **Effort:** how long the model thinks before it answers. Low is fast, high takes longer and costs more. Only models that support it use this (Anthropic).
+- **Effort:** how long the model thinks before it answers. Low is fast, high takes longer and costs more. Only models that support it use this (Anthropic, and reasoning models through OpenRouter).
 - **Tools:** toolsets loaded with the first message, so answers that need them start faster. They never widen what the assistant may do.
 - **Suggested questions:** up to six clickable suggestions in an empty chat.
 

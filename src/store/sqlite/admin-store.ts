@@ -485,6 +485,11 @@ export class AdminStore {
     if (hash) this.cache.delete(`token:${hash}`)
   }
   tokens(projectId: string): ApiToken[] { return this.cache.get(`tokens:${projectId}`, () => this.#all('SELECT * FROM api_tokens WHERE project_id = ? ORDER BY created_at', projectId).map(toToken)) }
+  /** TES-976: the live tokens a credential created, in every project (not those of AI agents: they go with their agent). */
+  tokensCreatedBy(credentialId: string): ApiToken[] {
+    return this.#all(`SELECT * FROM api_tokens WHERE origin LIKE ? AND agent_id IS NULL AND (expires_at IS NULL OR expires_at >= ?) AND ${notInTrash()} ORDER BY created_at, id`, `%${credentialId}%`, nowIso())
+      .map(toToken).filter((t) => t.origin?.id === credentialId)
+  }
   tokenBySecret(secret: string): ApiToken | undefined {
     const hash = sha256(secret)
     // WS-X: unknown secrets are not cached (anyone can send them).

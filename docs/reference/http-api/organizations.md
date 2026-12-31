@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-24
+updated: 2026-12-31
 ---
 
 # HTTP API: organizations and dashboards
@@ -50,7 +50,7 @@ In the **Who** column, "superadmin" is an instance admin, and "member" means any
 | GET | `/v1/organizations/:oid/tokens` | administrator | `{ tokens: [{ id, organizationId, label, role, prefix, createdBy, createdByEmail, createdAt, expiresAt, lastUsedAt, agentPolicy, policySummary, rateLimit }], roles }`. |
 | POST | `/v1/organizations/:oid/tokens` | administrator (a person) | `{ label?, role?, expiresInDays?, policy?, rateLimit? }` → `201 { token, secret, mcp }`. |
 | PATCH | `/v1/organizations/:oid/tokens/:id` | administrator (a person) | `{ policy?, rateLimit? }` → `{ token }`: set the token's agent policy and/or rate limit, `null` removes either; a key left out keeps its value. Any other field: `400 bad_request`. Agents: `403 studio_only`. |
-| DELETE | `/v1/organizations/:oid/tokens/:id` | administrator (a person) | `204`. The token stops working at once. |
+| DELETE | `/v1/organizations/:oid/tokens/:id?dryRun=&derived=` | administrator (a person) | `204`. The token stops working at once. `dryRun=true` changes nothing and answers the [project tokens it created](#project-tokens-a-token-created); `derived=true` revokes them too. |
 | GET | `/v1/organizations/:oid/agent-connections` | administrator | Every personal agent connection of people that reaches the organization ([Connections](../../guides/organizations.md#connections)). |
 | DELETE | `/v1/organizations/:oid/agent-connections/:id` | administrator | Revoke one in this organization → `{ ok, connection }`. It keeps working in the person's other organizations. `409 already_revoked`. |
 | GET | `/v1/organizations/:oid/overview` | member | The organization home in one read. |
@@ -257,6 +257,7 @@ Administrators in a Studio session. Agents read the state with `get_settings` (`
   - `rateLimit` is 1–100000 requests per minute, or `null` for unlimited.
   - `policy` is an [agent policy](../../guides/organizations.md#require-approval-on-organization-tokens), `{ requireApproval: [tool or group names, or "writes"] }`. Its MCP calls wait in the Inbox of the project they act in. Its HTTP writes get `403 agent_policy_requires_mcp`.
   - Errors: agents get `403 studio_only`. Another role is `400 unknown_role`. An invalid policy is `400 bad_request`.
+- **DELETE `/v1/organizations/:oid/tokens/:id`**: see [Project tokens a token created](#project-tokens-a-token-created) for `dryRun` and `derived`.
 - **GET `/v1/organizations/:oid/agent-connections`**:
 
   ```text
@@ -266,6 +267,24 @@ Administrators in a Studio session. Agents read the state with `get_settings` (`
   ```
 
 - **DELETE `/v1/organizations/:oid/agent-connections/:id`**: `404 not_found` for a connection that does not reach the organization.
+
+#### Project tokens a token created
+
+`DELETE /v1/organizations/:oid/tokens/:id` and `DELETE /v1/auth/agent-tokens/:id` take two query parameters ([guide](../../guides/access-control/tokens.md#project-tokens-a-token-created)):
+
+- `dryRun=true` revokes nothing. It answers `200` with `dryRun: true` and the live project tokens that came from the token, directly or through one of them.
+- `derived=true` revokes them with the token and answers `200` with `ok: true` and the same list. Without it they stay.
+
+```text
+{ derivedTokens: [{ id, label, prefix, project: { id, name }, role, createdAt, lastUsedAt,
+    automations: [{ id, title }] }],
+  otherDerivedTokens }
+```
+
+- `derivedTokens` holds the ones in projects where the caller is an admin. Only these are revoked.
+- `otherDerivedTokens` is the number of the others.
+- `automations` are the enabled automations that run as the token.
+- A value other than `true` or `false` is `400 bad_request`.
 
 ### Modules and plugins
 

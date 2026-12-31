@@ -257,13 +257,21 @@ export function originLabel(o?: CredentialOrigin | null): string {
 
 export const accessKeys = { all: ['agent-access'] as const, groups: ['agent-tool-groups'] as const }
 
+/** TES-976: the live project tokens a credential created: those the caller may revoke, and how many more there are elsewhere. */
+export interface DerivedTokens {
+  derivedTokens: { id: string; label: string; prefix: string; project: { id: string; name: string }; role: string | null; createdAt: string; lastUsedAt: string | null; automations: { id: string; title: string }[] }[]
+  otherDerivedTokens: number
+}
+
 /** Account → Connections (personal agent tokens and connected apps of the signed-in user). */
 export type PersonalTokenCreated = { token: PersonalToken; secret: string; mcp: { claudeCode?: string; json?: unknown } & Record<string, unknown> }
 export const agentAccessApi = {
   get: () => api<AgentAccess>('/v1/auth/agent-access'),
   create: (body: PersonalTokenInput) => api<PersonalTokenCreated>('/v1/auth/agent-tokens', { body }),
   update: (id: string, body: PersonalTokenInput) => api<{ token: PersonalToken }>(`/v1/auth/agent-tokens/${encodeURIComponent(id)}`, { method: 'PATCH', body }),
-  revoke: (id: string) => api(`/v1/auth/agent-tokens/${encodeURIComponent(id)}`, { method: 'DELETE' }),
+  revoke: (id: string, derived = false) => api(`/v1/auth/agent-tokens/${encodeURIComponent(id)}${derived ? '?derived=true' : ''}`, { method: 'DELETE' }),
+  /** TES-976: the project tokens it created (a dry run of revoking it). */
+  derived: (id: string) => api<DerivedTokens>(`/v1/auth/agent-tokens/${encodeURIComponent(id)}?dryRun=true`, { method: 'DELETE' }),
   /** TES-583: a limit of its own on a connected app (null: none). */
   limitApp: (id: string, writeScope: WriteScope | null, proof?: object) => api(`/v1/auth/agent-grants/${encodeURIComponent(id)}`, { method: 'PATCH', body: { writeScope, ...proof } }),
   disconnect: (id: string) => api(`/v1/auth/agent-grants/${encodeURIComponent(id)}`, { method: 'DELETE' }),

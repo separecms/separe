@@ -9,7 +9,7 @@ import { useAuth } from './auth'
 import { storage } from './hooks'
 import type { NavEnv, NavNode, NavTree } from './nav-tree'
 import { create } from '@/components/app/store'
-import type { AgentPolicy } from './agent'
+import type { AgentPolicy, DerivedTokens } from './agent'
 import type { WriteScope } from './types'
 import type { ActivityEvent } from './activity'
 import type { BuiltinRole, BulkInviteResult, MemberPlan, OrgRoleDef } from './identity'
@@ -125,7 +125,9 @@ export const orgApi = {
   createToken: (oid: string, body: { label: string; role: OrgToken['role']; policy?: AgentPolicy | null; rateLimit?: number | null; currentPassword?: string; code?: string }) => api<OrgTokenCreated>(`${base(oid)}/tokens`, { body }),
   /** The agent policy and (TES-532) the rate limit of a token; a key left out keeps its value. */
   updateToken: (oid: string, id: string, patch: { policy?: AgentPolicy | null; rateLimit?: number | null; currentPassword?: string; code?: string }) => api<{ token: OrgToken }>(`${base(oid)}/tokens/${enc(id)}`, { method: 'PATCH', body: patch }),
-  revokeToken: (oid: string, id: string) => api(`${base(oid)}/tokens/${enc(id)}`, { method: 'DELETE' }),
+  revokeToken: (oid: string, id: string, derived = false) => api(`${base(oid)}/tokens/${enc(id)}${derived ? '?derived=true' : ''}`, { method: 'DELETE' }),
+  /** TES-976: the project tokens it created (a dry run of revoking it). */
+  derivedTokens: (oid: string, id: string) => api<DerivedTokens>(`${base(oid)}/tokens/${enc(id)}?dryRun=true`, { method: 'DELETE' }),
   /** TES-831: the organization read with ?usage=detail: quotas, usage, per project storage and AI spend, members by role, API requests per month. */
   usage: async (oid: string): Promise<OrgUsage> => {
     const d = await api<OrgDetail & { usageDetail: Omit<OrgUsage, 'quotas' | 'usage' | 'limitedTo'>; limitedTo?: string[] }>(`${base(oid)}?usage=detail`)

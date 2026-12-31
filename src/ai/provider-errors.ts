@@ -173,15 +173,15 @@ export function providerAnswerError(status: number | null, body: unknown): Provi
   return as('agent_provider_error')
 }
 
-/** The connection failed or broke off (no answer, a timeout, an answer that is not JSON); a request the caller cancelled stays that. */
-export function providerConnectionError(e: unknown): SepareError {
+/** The connection failed or broke off (no answer, a timeout, an answer that is not JSON); a request the caller cancelled stays that. `hide` takes the call's credentials out of what fetch says. */
+export function providerConnectionError(e: unknown, hide: (s: string) => string = (s) => s): SepareError {
   const x = e as { name?: unknown; message?: unknown; code?: unknown; cause?: { code?: unknown; message?: unknown } } | null
   if (e instanceof ProviderError || (e instanceof SepareError && e.code === 'client_closed')) return e
   if (x?.name === 'AbortError') return new SepareError(499, 'client_closed', 'The request was cancelled')
   const codes = `${String(x?.code ?? '')} ${String(x?.cause?.code ?? '')}`
   if (x?.name === 'TimeoutError' || /TIMEOUT|ETIMEDOUT/.test(codes)) return new ProviderError('agent_provider_timeout', { answer: String(x?.message ?? '') })
   if (x?.name === 'SyntaxError') return new ProviderError('agent_provider_error', { answer: 'The answer is not JSON (check the base URL)' })
-  return new ProviderError('agent_provider_unreachable', { answer: [x?.message, x?.cause?.message].filter(Boolean).join(': ') })
+  return new ProviderError('agent_provider_unreachable', { answer: hide([x?.message, x?.cause?.message].filter(Boolean).join(': ')) })
 }
 /** What a model call threw, as a Separe error: anything a provider did not word itself is a failure of the provider. */
 export const modelCallError = (e: unknown): SepareError => (e instanceof SepareError ? e
