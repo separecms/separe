@@ -207,6 +207,9 @@ export function sitemapCheck(ctx, { site, offset = 0, limit = 200 } = {}) {
   const assetUrls = new Map(Object.entries(loadAssets(ctx, refs)).map(([k, a]) => [k, a.url]))
   const { applies, codeRules } = appliesOf(ctx)
   const { entries, excluded, pageSize } = applySitemap(rows, { settings, docs, assetUrls, noIndexUrls: extended.noIndexUrls, typeNoIndexUrls: extended.typeNoIndexUrls, i18n: textOpts(ctx, null), applies, codeRules, extractOf })
+  // The canonical URL a page names, from the reading exclusionReason() made already (the same options, one memo).
+  const { defaultLocale, fallbacks } = textOpts(ctx, null)
+  const canonicalOf = (doc, locale) => extractOf(doc, { seoField: settings.seoField, locale, defaultLocale, fallbacks }).canonical
   const listed = new Set(entries.map((e) => e.url.replace(/\/+$/, '')))
   // Incoming links per document id and per path, from the published documents in the sitemap.
   const linkedFrom = new Map()
@@ -219,7 +222,7 @@ export function sitemapCheck(ctx, { site, offset = 0, limit = 200 } = {}) {
     if (x.reason === 'noindex' && from.length) warnings.push({ code: 'noindex_linked', severity: 'warning', url: x.url, id: x.id, linkedFrom: from, message: `${x.url} is noindex but ${from.length} page${from.length === 1 ? ' links' : 's link'} to it.`, fix: 'Remove the links, or index the page if people should find it.' })
     if (x.reason === 'canonical_elsewhere') {
       const doc = docs.get(x.id)
-      const target = extract(doc, { seoField: settings.seoField, locale: x.lang, ...textOpts(ctx, doc, settings) }).canonical
+      const target = canonicalOf(doc, x.lang)
       const ok = listed.has(target.replace(/\/+$/, ''))
       warnings.push({ code: ok ? 'canonical_elsewhere' : 'canonical_mismatch', severity: ok ? 'info' : 'warning', url: x.url, id: x.id, canonical: target,
         message: ok ? `${x.url} names ${target} as canonical and is left out of the sitemap.` : `${x.url} names ${target} as canonical, but that URL is not in the sitemap (noindex, missing, or another site).`,
@@ -229,7 +232,7 @@ export function sitemapCheck(ctx, { site, offset = 0, limit = 200 } = {}) {
   for (const e of entries) {
     const doc = e.id ? docs.get(e.id) : null
     if (!doc) continue
-    const canonical = extract(doc, { seoField: settings.seoField, locale: e.lang, ...textOpts(ctx, doc, settings) }).canonical
+    const canonical = canonicalOf(doc, e.lang)
     if (canonical && !/^https?:\/\//.test(canonical)) warnings.push({ code: 'canonical_relative', severity: 'warning', url: e.url, id: e.id, canonical, message: `${e.url} has a relative canonical "${canonical}".`, fix: 'Use an absolute URL or clear it.' })
   }
   const pages = Math.max(1, Math.ceil(entries.length / pageSize))
