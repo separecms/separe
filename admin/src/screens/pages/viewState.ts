@@ -13,7 +13,8 @@ import { toast } from 'sonner'
 import { useProject } from '@/lib/project'
 import type { DocumentView, TypeDef } from '@/lib/types'
 import { confirmDialog } from '@/components/app/confirm'
-import { invalidatePageTree, titleFieldOf } from '@/components/tree/api'
+import { invalidatePageTree } from '@/components/tree/api'
+import { textTitleFieldOf } from '@/lib/preview'
 import { invalidateDesk } from '@/components/structure/api'
 import { newDocAttributes } from '@/components/sites/DeskExtras'
 import { createDocument } from '@/screens/desk/actions'
@@ -261,9 +262,9 @@ export function useViewState(typeDef: TypeDef, opts: ViewStateOptions = {}) {
    * the board column it was added to, the title, and (tree types) a place at the end of the top level. Returns its id.
    */
   /** TES-522: the values the open view's filters give a new document ("is" filters), e.g. to prefill a record view. */
-  const filterValues = (): Record<string, unknown> => newPageValues(draft?.filter ?? [], fields.map((f) => ({ id: f.id, kind: f.builder.kind, field: f.field })), titleFieldOf(typeDef)?.name).set
+  const filterValues = (): Record<string, unknown> => newPageValues(draft?.filter ?? [], fields.map((f) => ({ id: f.id, kind: f.builder.kind, field: f.field })), textTitleFieldOf(typeDef)?.name).set
   const createPage = async (title: string, group?: { value: unknown }, more?: Record<string, unknown>): Promise<string> => {
-    const tf = titleFieldOf(typeDef)
+    const tf = textTitleFieldOf(typeDef)
     const attrs: Record<string, unknown> = { ...opts.initialValues, ...newDocAttributes(p, typeDef), ...more }
     if (tf && title.trim()) attrs[tf.name] = tf.localized ? { [p.defaultLocale]: title.trim() } : title.trim()
     if (typeDef.tree && typeDef.tree.orderable !== false) {

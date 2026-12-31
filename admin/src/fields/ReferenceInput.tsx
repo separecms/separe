@@ -7,7 +7,7 @@ import { toast } from 'sonner'
 import { namedType, thumb, isDraftId, baseId } from '@/lib/schema'
 import { useOptionalProject } from '@/lib/project'
 import { useRefUrl } from '@/lib/forms'
-import { titleSelectExpr, mediaSelectExpr, display, mediaRef, previewExprs } from '@/lib/preview'
+import { titleSelectExpr, mediaSelectExpr, display, mediaRef, titleFieldOf } from '@/lib/preview'
 import { typeIcon } from '@/lib/icons'
 import type { TypeDef } from '@/lib/types'
 import { Button } from '@/components/ui/button'
@@ -164,8 +164,7 @@ function CreateReferencedDialog({ open, onOpenChange, types, onCreated }: { open
   const [title, setTitle] = useState('')
   const [busy, setBusy] = useState(false)
   const t = types.find((x) => x.name === typeName) ?? types[0]
-  const titleField = t ? (previewExprs(t).title.match(/^separe::locale\((\w+)/)?.[1] ?? (/^\w+$/.test(previewExprs(t).title) ? previewExprs(t).title : undefined)) : undefined
-  const fieldDef = t?.fields.find((x) => x.name === titleField)
+  const fieldDef = titleFieldOf(t) ?? t?.fields.find((x) => x.type === 'string')
   const submit = async () => {
     if (!t) return
     setBusy(true)

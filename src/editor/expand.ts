@@ -14,6 +14,7 @@
 // Meta-validation: src/editor/meta.ts. Docs: docs/guides/notion-style-pages.md, docs/reference/schema/types.md#document-mode.
 import type { FieldDef, MemberDef, TypeDef } from '../schema/types.ts'
 import { isObj } from '../lib/json.ts'
+import { editorTitle, hasEditorOption } from '../schema/type-options.ts'
 import { defaultArticleImage, resolvePanels, type ResolvedPanel, type EditorPanel } from './layout.ts'
 
 /** Field names the option can add; the type's own fields may not reuse a name whose flag is on. */
@@ -87,10 +88,6 @@ export interface ResolvedEditor {
   panels?: ResolvedPanel[]
 }
 
-/** A document type with the `editor` option (taxonomies and singletons are refused by meta-validation and ignored here). */
-export const hasEditorOption = (t: { type?: string; editor?: unknown; taxonomy?: unknown; singleton?: unknown } | undefined): boolean =>
-  t?.type === 'document' && isObj(t.editor) && !t.taxonomy && !t.singleton
-
 /** A Portable Text field: an array with a `block` member. */
 export const isPortableText = (f: Pick<FieldDef, 'type' | 'of'> | undefined): boolean =>
   f?.type === 'array' && Array.isArray(f.of) && f.of.some((m: MemberDef) => m?.type === 'block')
@@ -111,8 +108,7 @@ export function editorOptions(t: TypeDef | undefined): ResolvedEditor | null {
   const fields = (Array.isArray(t.fields) ? t.fields : []).filter((f): f is FieldDef => isObj(f) && typeof f.name === 'string')
   const flags = { icon: o.icon === true, cover: o.cover === true, noteProperties: o.noteProperties === true }
   const builtIn = new Set<string>([...EDITOR_FIELD_NAMES.filter((n) => flags[n]), ...(flags.noteProperties ? [NOTE_PROPERTIES_FIELD] : [])])
-  const title = typeof o.title === 'string' && o.title ? o.title
-    : fields.find((f) => f.name === 'title' && f.type === 'string')?.name ?? null
+  const title = editorTitle(t)
   const body = typeof o.body === 'string' && o.body ? o.body : fields.find((f) => isPortableText(f))?.name ?? null
   const skip = new Set([title, body, ...builtIn, ...treeFields(t)].filter((x): x is string => !!x))
   const properties = Array.isArray(o.properties)

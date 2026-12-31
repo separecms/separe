@@ -502,3 +502,16 @@ test('TES-982: a feed does not carry an image that is private in the media libra
   await set('public')
   assert.ok((await xml()).includes(name))
 })
+
+test('TES-1004: author and term feeds are named by the type\'s title field, not by the document id', async () => {
+  const types = SCHEMA.types.map((t) => (t.name === 'author' ? { ...t, preview: { select: { title: 'headline' } }, fields: [...t.fields.filter((f) => f.name !== 'name'), { name: 'headline', type: 'string' }] } : t))
+  const deploy = await call('POST', `/v1/projects/${pid}/schema/deploy`, { body: { schema: { types }, force: true } })
+  assert.equal(deploy.status, 200, deploy.text)
+  assert.equal((await act(publish('cyd', { _type: 'author', headline: 'Cyd the Editor', slug: { current: 'cyd' } }))).status, 200)
+  assert.equal((await act(publish('p-cyd', { _type: 'post', title: { en: 'By Cyd' }, slug: { current: 'by-cyd' }, publishedAt: '2026-06-01T00:00:00Z', author: { _type: 'reference', _ref: 'cyd' } }))).status, 200)
+  assert.equal((await settings({ types: { post: { enabled: true } }, authors: true })).status, 200)
+  const feed = await anon(`${F()}/feed?path=/authors/cyd/feed.json`)
+  assert.equal(feed.status, 200, feed.text)
+  assert.match(feed.json.title, /^Cyd the Editor – /)
+  assert.deepEqual(feed.json.items[0].authors.map((a: any) => a.name), ['Cyd the Editor'])
+})

@@ -8,7 +8,7 @@ import { savedViewsApi } from '@/lib/saved-views'
 import type { ProjectCtxValue } from '@/lib/project'
 import type { DocumentView, TypeDef, ViewHeader, ViewRows } from '@/lib/types'
 import { baseId, isObj } from '@/lib/schema'
-import { titleFieldOf } from '@/components/tree/api'
+import { textTitleFieldOf } from '@/lib/preview'
 
 type P = Pick<ProjectCtxValue, 'pid' | 'ds' | 'papi'>
 
@@ -114,7 +114,7 @@ export async function readPage(p: P, id: string): Promise<Record<string, any> | 
 
 /** Rename a page: its title field (a localized title keeps its other languages). */
 export async function renamePage(p: P & { defaultLocale: string }, typeDef: TypeDef, id: string, title: string, locale?: string) {
-  const tf = titleFieldOf(typeDef)
+  const tf = textTitleFieldOf(typeDef)
   if (!tf) return
   if (!tf.localized) return patchPage(p, id, { [tf.name]: title.trim() })
   const doc = await readPage(p, id)

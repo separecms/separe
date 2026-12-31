@@ -20,7 +20,7 @@ import { docPath } from '@/lib/links'
 import { holdReason, type ReadBefore } from '@/lib/ai-agents'
 import type { Change, SchemaCard } from '@/lib/assistant'
 import { useShortcut } from '@/lib/hooks'
-import { qk } from '@/lib/queries'
+import { qk, useDocInfo } from '@/lib/queries'
 import { toastError } from '@/lib/toast'
 import { cn } from '@/lib/utils'
 import { Badge } from '@/components/ui/badge'
@@ -32,7 +32,8 @@ import { Textarea } from '@/components/ui/textarea'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { FieldChangeList, editableChange, sameAsProposed, type DiffRefs } from '@/components/app/FieldDiff'
 import { ShortcutKeys } from '@/components/app/ShortcutKeys'
-import { fieldAt } from '@/lib/schema'
+import { fieldAt, isObj, namedType } from '@/lib/schema'
+import { hasDocumentVisibility, inheritsVisibility, isPrivateDocument } from '@/lib/forms'
 import type { SchemaDef } from '@/lib/types'
 import { TimeAgo } from '@/components/app/TimeAgo'
 import { SchemaChangeBody } from '@/components/assistant/SchemaProposalCard'
@@ -342,6 +343,19 @@ function DecisionLine({ t, d }: { t: Task; d?: Decision | null }) {
   )
 }
 
+/**
+ * TES-1011: is the document a proposal changes private? Its type says so, or the document itself where each one chooses
+ * (read only then, while the fields are edited). A new page takes it from the parent page the proposal gives it.
+ */
+function useProposalPrivate(t: Task, v: Partial<ProposalDetails['view']>, editing: boolean): boolean {
+  const p = useProject()
+  const type = namedType(p.schema, v.type ?? '')
+  const parent = v.created && inheritsVisibility(type) ? v.changes?.find((c) => c.path === 'parent')?.after : undefined
+  const id = v.created ? (isObj(parent) && typeof parent._ref === 'string' ? parent._ref : '') : t.document?.id ?? ''
+  const info = useDocInfo(p.papi, p.pid, t.document?.dataset ?? p.ds, id, editing && !!id && hasDocumentVisibility(type))
+  return isPrivateDocument(type, (info.data?.draft ?? info.data?.published) as Record<string, unknown> | null | undefined)
+}
+
 function ProposalItem({ draft, onDraft, ...props }: ItemProps & { draft: Draft; onDraft: (f: (d: Draft) => Draft) => void }) {
   const { t, busy } = props
   const p = useProject()
@@ -352,6 +366,7 @@ function ProposalItem({ draft, onDraft, ...props }: ItemProps & { draft: Draft; 
   const open = t.status === 'open' && t.canDecide
   const kept = changes.filter((c) => !draft.skipped.has(c.path)).length
   const editable = open && v.kind !== 'schema' && changes.some(editableChange)
+  const isPrivate = useProposalPrivate(t, v, editable && draft.editing)
   const label = v.kind === 'schema' ? (v.schema?.forceRequired ? 'Apply anyway' : 'Apply') : kept < changes.length ? `Apply ${kept} of ${changes.length}` : 'Apply to draft'
   return (
     <Item {...props}>
@@ -378,7 +393,7 @@ function ProposalItem({ draft, onDraft, ...props }: ItemProps & { draft: Draft; 
               changes={changes.map((c) => ({ key: c.path, label: c.label || c.path, path: c.label && c.label !== c.path ? c.path : undefined, before: c.before, after: c.after, refTypes: refTypesOf(p.schema, v.type, c.path), field: c.path.includes('[') ? undefined : fieldAt(p.schema, v.type, c.path) }))}
               selection={open && changes.length > 1 ? { skipped: draft.skipped, disabled: !!busy, toggle: (k, on) => onDraft((x) => { const s = new Set(x.skipped); if (on) s.delete(k); else s.add(k); return { ...x, skipped: s } }) } : undefined}
               notApplied={!open && d.decision?.skippedPaths ? new Set(d.decision.skippedPaths) : null} edited={!open && d.decision?.editedPaths ? new Set(d.decision.editedPaths) : null}
-              editing={open ? { open: draft.editing, values: draft.values, picked: draft.picked, disabled: !!busy, set: (k, val, picked) => onDraft((x) => { const { [k]: _old, ...rest } = x.values; return { ...x, values: val === undefined ? rest : { ...rest, [k]: val }, picked: picked ? { ...x.picked, ...picked } : x.picked } }) } : undefined} />
+              editing={open ? { open: draft.editing, values: draft.values, picked: draft.picked, disabled: !!busy, private: isPrivate, set: (k, val, picked) => onDraft((x) => { const { [k]: _old, ...rest } = x.values; return { ...x, values: val === undefined ? rest : { ...rest, [k]: val }, picked: picked ? { ...x.picked, ...picked } : x.picked } }) } : undefined} />
           </div>
         )}
       </ApprovalCard>

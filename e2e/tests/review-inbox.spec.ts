@@ -4,6 +4,8 @@
 // chip with the person's name), and the keyboard moves the focus. The first proposal is applied in part (one field
 // unticked) with an edited excerpt and another author picked in place of the proposed one (TES-843); the second is rejected with `R`, a reason and "Suggest this reason as an
 // instruction", which then waits in the same inbox and is accepted. The API confirms what was written.
+// TES-1014: the mock gives the author by the bare id. TES-1011: a run of its own proposes covers for a memo (a private type), a private
+// brief (each brief chooses) and a post.
 import { spawn, type ChildProcess } from 'node:child_process'
 import { createServer, type Server } from 'node:http'
 import { existsSync, readFileSync } from 'node:fs'
@@ -19,12 +21,19 @@ let url = ''
 let PID = ''
 let auth: { cookie: string; csrf: string } = { cookie: '', csrf: '' }
 const TASK = 'Tighten the copy of the two posts'
+const COVERS = 'Give the memo, the brief and the third post a cover'
+let cover = ''
 
 /** The mock model: one proposal per post, then a report. */
 function reply(body: any): { content: string; toolCalls?: { id: string; name: string; arguments: string }[] } {
   const tools = (body.messages as { role: string }[]).filter((m) => m.role === 'tool').length
+  if (JSON.stringify(body.messages).includes(COVERS)) {
+    const id = ['m1', 'b1', 'p3'][tools]
+    if (!id) return { content: 'I proposed three covers.' }
+    return { content: '', toolCalls: [{ id: `call_${id}`, name: 'propose_edit', arguments: JSON.stringify({ documentId: id, summary: 'A cover', set: { cover: { _type: 'image', asset: { _type: 'reference', _ref: cover } } } }) }] }
+  }
   if (tools === 0) return { content: '', toolCalls: [{ id: 'call_p1', name: 'propose_edit', arguments: JSON.stringify({ documentId: 'p1', summary: 'Sharper copy',
-    set: { title: 'Hello, structured world', excerpt: 'A sharper excerpt', author: { _type: 'reference', _ref: 'ada' } } }) }] }
+    set: { title: 'Hello, structured world', excerpt: 'A sharper excerpt', author: 'ada' } }) }] }
   if (tools === 1) return { content: '', toolCalls: [{ id: 'call_p2', name: 'propose_edit', arguments: JSON.stringify({ documentId: 'p2', summary: 'Title case', set: { title: 'A Second Post In Title Case' } }) }] }
   return { content: 'I proposed two changes.' }
 }
@@ -78,7 +87,9 @@ test.beforeAll(async ({}, info) => {
   await ok(api.put(`/v1/projects/${PID}/schema`, { data: { types: [
     { name: 'person', type: 'document', title: 'Person', fields: [{ name: 'name', type: 'string', title: 'Name' }] },
     { name: 'post', type: 'document', title: 'Post', fields: [{ name: 'title', type: 'string', title: 'Title' }, { name: 'excerpt', type: 'text', title: 'Excerpt' },
-      { name: 'author', type: 'reference', title: 'Author', to: [{ type: 'person' }] }] },
+      { name: 'author', type: 'reference', title: 'Author', to: [{ type: 'person' }] }, { name: 'cover', type: 'image', title: 'Cover' }] },
+    { name: 'memo', type: 'document', title: 'Memo', visibility: 'private', fields: [{ name: 'title', type: 'string', title: 'Title' }, { name: 'cover', type: 'image', title: 'Cover' }] },
+    { name: 'brief', type: 'document', title: 'Brief', perDocumentVisibility: true, fields: [{ name: 'title', type: 'string', title: 'Title' }, { name: 'cover', type: 'image', title: 'Cover' }] },
   ] } }))
   await ok(api.patch(`/v1/projects/${PID}/ai`, { data: { enabled: true } }))
   await ok(api.post(`/p/${PID}/v1/data/mutate/production`, { data: { mutations: [
@@ -86,8 +97,11 @@ test.beforeAll(async ({}, info) => {
     { createOrReplace: { _id: 'grace', _type: 'person', name: 'Grace Hopper' } },
     { createOrReplace: { _id: 'p1', _type: 'post', title: 'Hello world', excerpt: 'Old excerpt' } },
     { createOrReplace: { _id: 'p2', _type: 'post', title: 'Second post' } },
+    { createOrReplace: { _id: 'p3', _type: 'post', title: 'Third post' } },
+    { createOrReplace: { _id: 'm1', _type: 'memo', title: 'Board memo' } },
+    { createOrReplace: { _id: 'b1', _type: 'brief', _visibility: 'private', title: 'Launch brief' } },
   ] } }))
-  await ok(api.post(`/v1/projects/${PID}/ai/agents`, { data: { name: 'Copy editor', slug: 'copy', role: 'editor', autonomy: 'suggest', enabled: true } }))
+  await ok(api.post(`/v1/projects/${PID}/ai/agents`, { data: { name: 'Copy editor', slug: 'copy', role: 'editor', autonomy: 'suggest', enabled: true, scope: { types: { read: ['*', 'memo', 'brief'] } } } }))
   const run = await ok(api.post(`/v1/projects/${PID}/ai/runs`, { data: { agent: 'copy', task: TASK } }))
   const runId = (await run.json()).run.id
   await expect.poll(async () => (await (await api.get(`/v1/projects/${PID}/ai/runs/${runId}`)).json()).run?.status, { timeout: 30_000 }).toBe('succeeded')
@@ -182,6 +196,46 @@ test('review inbox: group by run, field diff, keyboard, apply some fields with a
     // Closed: the rejected proposal shows its reason.
     await page.getByRole('radio', { name: 'All' }).click()
     await expect(page.getByTestId('ai-proposal-task').filter({ hasText: 'Second post' }).getByTestId('review-decision')).toContainText('Titles are in sentence case')
+  } finally {
+    await api.dispose()
+    await context.close()
+  }
+})
+
+test('review inbox: the image picker of a proposed change says which files are public when the document is private', async ({ browser }, info) => {
+  test.skip(info.project.name === 'mobile', 'the Studio is desktop first')
+  test.setTimeout(120_000)
+  const [name, value] = auth.cookie.split('=')
+  const context = await browser.newContext({ baseURL: url, viewport: { width: 1280, height: 720 } })
+  await context.addCookies([{ name, value, url }])
+  const page = await context.newPage()
+  const api = await apiOf()
+  try {
+    const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==', 'base64')
+    const up = await api.post(`/p/${PID}/v1/assets/images/production?filename=cover.png`, { data: png, headers: { 'content-type': 'image/png' } })
+    expect(up.status(), await up.text()).toBe(201)
+    cover = (await up.json()).document._id
+    const run = await api.post(`/v1/projects/${PID}/ai/runs`, { data: { agent: 'copy', task: COVERS } })
+    expect(run.ok(), await run.text()).toBe(true)
+    const runId = (await run.json()).run.id
+    await expect.poll(async () => (await (await api.get(`/v1/projects/${PID}/ai/runs/${runId}`)).json()).run?.status, { timeout: 30_000 }).toBe('succeeded')
+    await page.goto(studio('/inbox?tab=tasks&view=review'))
+    const picker = async (title: string) => {
+      const card = page.getByTestId('ai-proposal-task').filter({ hasText: title })
+      await card.getByTestId('ai-proposal-edit').click()
+      await card.getByTestId('proposal-edit-image').click()
+      const dialog = page.getByRole('dialog')
+      await expect(dialog.getByRole('button', { name: /^Details of / }).first()).toBeAttached()
+      return dialog
+    }
+    for (const title of ['Board memo', 'Launch brief']) {
+      const dialog = await picker(title)
+      await expect(dialog.getByTestId('picker-public-files')).toContainText('This document is private, but a public file stays public in it')
+      await page.keyboard.press('Escape')
+      await expect(dialog).toBeHidden()
+    }
+    const post = await picker('Third post')
+    await expect(post.getByTestId('picker-public-files')).toHaveCount(0)
   } finally {
     await api.dispose()
     await context.close()

@@ -1,4 +1,5 @@
-// TES-750: the type options the type builder reads the way the server does (the featured image, the corrections log),
+// TES-750: the type options the type builder reads the way the server does (the featured image, the corrections log, the
+// editor's title),
 // in one Studio-safe module (types, ../lib/json.ts and ../lib/names.ts only; @separecms/type-editor imports it).
 // ./featured.ts and ./corrections.ts expand and check the options and re-export these.
 import type { TypeDef } from './types.ts'
@@ -28,6 +29,18 @@ export function featuredImageField(t: TypeDef | undefined): string | null {
   if (!o) return null
   if (o.builtIn) return o.field
   return (t?.fields ?? []).some((f) => f?.name === o.field && f.type === 'image' && !f.localized) ? o.field : null
+}
+
+/** A document type with the `editor` option (taxonomies and singletons are refused by meta-validation and ignored here). */
+export const hasEditorOption = (t: { type?: string; editor?: unknown; taxonomy?: unknown; singleton?: unknown } | undefined): boolean =>
+  t?.type === 'document' && isObj(t.editor) && !t.taxonomy && !t.singleton
+
+/** The title field of a type with the `editor` option: the one it names, else a string field called `title`; else null. */
+export function editorTitle(t: { type?: string; editor?: unknown; taxonomy?: unknown; singleton?: unknown; fields?: readonly { name: string; type: string }[] } | undefined): string | null {
+  if (!t || !hasEditorOption(t)) return null
+  const named = (t.editor as { title?: unknown }).title
+  if (typeof named === 'string' && named) return named
+  return (Array.isArray(t.fields) ? t.fields : []).find((f) => f?.name === 'title' && f.type === 'string')?.name ?? null
 }
 
 /** The name of the built-in field `options.corrections: true` adds. */

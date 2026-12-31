@@ -19,6 +19,7 @@
 // form with every field.
 import { featuredImageField, featuredImageOption } from '../schema/type-options.ts'
 import { fieldGroups } from '../schema/groups.ts'
+import { titleField, type TitledType } from '../schema/title.ts'
 
 /** The keys of a panel. */
 export const PANEL_KEYS = ['name', 'title', 'position', 'group', 'fields', 'collapsed', 'description'] as const
@@ -91,7 +92,6 @@ export function defaultArticleImage(t: { type?: unknown; featuredImage?: unknown
 // ------------------------------------------------------------------------------------------------ the Studio's layout
 
 interface LayoutField { name: string; type: string; hidden?: unknown; of?: unknown; group?: unknown }
-const TITLE_FIELDS = ['title', 'name', 'label', 'heading', 'headline']
 
 /** A panel with its fields (fields the type does not have, or hidden ones, are left out). */
 export type LayoutPanel<F extends LayoutField> = Omit<ResolvedPanel, 'fields'> & { fields: F[] }
@@ -122,7 +122,7 @@ export interface EditorLayout<F extends LayoutField> {
  * Types without the option, and Notion-style pages, have no canvas and no panels here (a page has its own layout:
  * admin/src/fields/properties/model.ts pageLayout).
  */
-export function editorLayout<F extends LayoutField>(t: { type?: string; fields: F[]; editor?: unknown; featuredImage?: unknown }): EditorLayout<F> {
+export function editorLayout<F extends LayoutField>(t: { type?: string; fields: F[]; editor?: unknown; featuredImage?: unknown; preview?: TitledType['preview'] }): EditorLayout<F> {
   const o = isObj(t.editor) ? t.editor : {}
   const mode = o.mode === 'document' || o.mode === 'article' ? o.mode : 'form'
   const byName = new Map(t.fields.map((f) => [f.name, f]))
@@ -131,7 +131,8 @@ export function editorLayout<F extends LayoutField>(t: { type?: string; fields: 
   if (mode === 'document' || t.type === 'object') return { mode, title: null, lead: null, body: null, image: null, panels: [], sidebar: false, inCanvas: new Set(), inPanels: new Set() }
   let title: F | null = null, lead: F | null = null, body: F | null = null, image: F | null = null
   if (mode === 'article') {
-    const tc = named('title') ?? TITLE_FIELDS.map((n) => byName.get(n)).find((f) => visible(f) && f.type === 'string')
+    // The heading is typed into: the shared title rule, over the visible string fields.
+    const tc = named('title') ?? byName.get(titleField({ ...t, fields: t.fields.filter((f) => visible(f) && f.type === 'string') }) ?? '')
     title = visible(tc) && tc.type === 'string' ? tc : null
     const bc = named('body') ?? t.fields.find((f) => visible(f) && isPT(f))
     body = visible(bc) && isPT(bc) ? bc : null

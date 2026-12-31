@@ -25,7 +25,7 @@ import { searchExprs, searchTerms } from '@/lib/doclist'
 import { useDebounced } from '@/lib/hooks'
 import { typeIcon } from '@/lib/icons'
 import { BLOCK_PARAM, docPath, docUrl, foldVersions, linksKey, parentTitleProjection, parseDocUrl, useLinkDocs, type LinkDoc } from '@/lib/links'
-import { titleSelectExpr } from '@/lib/preview'
+import { textTitleFieldOf, titleSelectExpr } from '@/lib/preview'
 import { useOptionalProject, useProject, type ProjectCtxValue } from '@/lib/project'
 import { recentDocs } from '@/lib/recent'
 import { documentTypes, isObj, namedType } from '@/lib/schema'
@@ -33,7 +33,6 @@ import type { MemberDef, TypeDef } from '@/lib/types'
 import { toastError } from '@/lib/toast'
 import { cn } from '@/lib/utils'
 import { StatusBadge, copy, modKey } from '@/components/app/common'
-import { titleFieldOf } from '@/components/tree/api'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
@@ -177,13 +176,13 @@ export async function searchLinkDocs(p: P, targets: LinkTargets, keyword: string
  */
 export function creatableType(p: Pick<ProjectCtxValue, 'schema' | 'canReadType' | 'canCreateType' | 'can'>, targets: LinkTargets, prefer?: string): TypeDef | null {
   if (!p.can('content:write')) return null
-  const ok = targetTypes(p, targets).filter((t) => !t.singleton && !t.plugin && (!!t.tree || t.editor?.mode === 'document') && p.canCreateType(t.name) && !!titleFieldOf(t))
+  const ok = targetTypes(p, targets).filter((t) => !t.singleton && !t.plugin && (!!t.tree || t.editor?.mode === 'document') && p.canCreateType(t.name) && !!textTitleFieldOf(t))
   return ok.find((t) => t.name === prefer) ?? ok[0] ?? null
 }
 
 /** Create a draft page with that title (as the tree picker does); returns its id. */
 export async function createLinkedPage(p: Pick<ProjectCtxValue, 'papi' | 'ds' | 'defaultLocale' | 'startValues'>, t: TypeDef, title: string): Promise<string> {
-  const tf = titleFieldOf(t)
+  const tf = textTitleFieldOf(t)
   return createDocument(p, t.name, tf && title.trim() ? { [tf.name]: tf.localized ? { [p.defaultLocale]: title.trim() } : title.trim() } : undefined)
 }
 
