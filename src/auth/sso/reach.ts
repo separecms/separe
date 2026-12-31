@@ -19,6 +19,7 @@ import type { SessionRow } from '../../store/sqlite/admin-store.ts'
 import { inOrganizationScope, reachOf, reachesProject, userReaches, withReach, type Principal, type SessionReach } from '../permissions.ts'
 import { seeAsPrincipal } from '../../identity/see-as.ts'
 import { SepareError } from '../../lib/errors.ts'
+import { safeDecode } from '../../lib/route-path.ts'
 import { sessionClock, DAY } from '../sessions.ts'
 import type { SsoConnection } from './store.ts'
 
@@ -150,7 +151,6 @@ export function adminLeftOut(app: App, p: Principal): SepareError | null {
 }
 
 // ------------------------------------------------------------------------------------------------ the gate
-const safeDecode = (s: string) => { try { return decodeURIComponent(s) } catch { return s } }
 /** The organization a path is about, or null. `delivery`: the content API, which also serves the public. */
 export function organizationOfPath(app: App, path: string): { organizationId: string | null; delivery: boolean } | null {
   let m = /^\/v1\/organizations\/([^/]+)/.exec(path) ?? /^\/v1\/dashboards\/organization\/([^/]+)/.exec(path)

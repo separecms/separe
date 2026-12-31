@@ -8,6 +8,7 @@ import { errorBody } from '../graphql/errors.ts'
 import { SepareError, badRequest, unauthorized, forbidden, isSqliteBusy, databaseBusy, logBusy } from '../lib/errors.ts'
 import { providerErrorFor } from '../ai/provider-errors.ts' // TES-934
 import { holdsNul } from '../lib/names.ts' // TES-509
+import { safeDecode } from '../lib/route-path.ts'
 import { writePause, maintenanceInProgress } from '../store/maintenance/pause.ts' // TES-460
 import { installModuleMiddleware, registerModuleRoutes } from '../modules/index.ts' // TES-894
 import { Routes, assertRouteFacts, routeOf } from './route-facts.ts' // TES-894
@@ -174,7 +175,6 @@ function apiGrantPrincipal(app: App, secret: string, path: string): Principal {
   }
   return token ? { kind: 'token', token: { ...token, credential: 'personal' } } : p
 }
-const safeDecode = (s: string) => { try { return decodeURIComponent(s) } catch { return s } }
 
 /** Does the route of this request only read, whatever its method? (A request no route answers does not.) */
 const onlyReads = (c: Context<Env>) => !!routeOf(c)?.facts.reads

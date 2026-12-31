@@ -7,6 +7,7 @@ import { CREDIT_TYPE, bylineRoles } from './byline.ts'
 import { sentenceCase } from './labels.ts'
 import { dateOnly, fullDate } from './time.ts'
 import type { ValueReader } from './value-text.ts'
+import { isObj } from '../../../src/lib/json.ts'
 
 /** What the walk reads of a field or a list member (lib/schema-types FieldDef and MemberDef fit). */
 export interface DiffField {
@@ -32,7 +33,6 @@ export interface ChangedPart {
 }
 
 type Obj = Record<string, unknown>
-const isObj = (v: unknown): v is Obj => !!v && typeof v === 'object' && !Array.isArray(v)
 const none = (v: unknown) => v === null || v === undefined
 const empty = (v: unknown) => none(v) || v === '' || (Array.isArray(v) && !v.length)
 const plain = (v: unknown) => typeof v !== 'object' || v === null

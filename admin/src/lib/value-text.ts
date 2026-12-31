@@ -3,8 +3,8 @@
 // TES-950: with a `reader` (lib/value-diff.ts makes one from the schema) the labels are the fields' titles and a value
 // reads as the editor shows it (an option's title, a date).
 import { sentenceCase } from './labels.ts'
+import { isObj } from '../../../src/lib/json.ts'
 
-const isObject = (v: unknown): v is Record<string, unknown> => !!v && typeof v === 'object' && !Array.isArray(v)
 const plain = (v: unknown) => typeof v === 'string' || typeof v === 'number' || typeof v === 'boolean'
 
 export interface ValueReader {
@@ -23,14 +23,14 @@ export function valueText(v: unknown, indent = '', reader?: ValueReader): string
   const read = reader?.text(v)
   if (typeof read === 'string') return read
   if (typeof v === 'boolean') return v ? 'Yes' : 'No'
-  if (!isObject(v) && !Array.isArray(v)) return String(v)
+  if (!isObj(v) && !Array.isArray(v)) return String(v)
   if (Array.isArray(v)) {
     if (v.every(plain)) return v.map((x) => valueText(x, '', reader?.item(x))).join(', ')
     return v.map((x) => `${indent}- ${valueText(x, `${indent}  `, reader?.item(x)).trimStart()}`).join('\n')
   }
-  if (v._type === 'block' && Array.isArray(v.children)) return v.children.map((c) => (isObject(c) && typeof c.text === 'string' ? c.text : '')).join('')
+  if (v._type === 'block' && Array.isArray(v.children)) return v.children.map((c) => (isObj(c) && typeof c.text === 'string' ? c.text : '')).join('')
   if (typeof v.current === 'string' && Object.keys(v).every((k) => k === 'current' || k === '_type')) return v.current
-  const asset = isObject(v.asset) ? v.asset._ref : undefined
+  const asset = isObj(v.asset) ? v.asset._ref : undefined
   const lines = Object.entries(v).filter(([k, x]) => !k.startsWith('_') && k !== 'asset' && x !== null && x !== undefined && x !== '')
     .map(([k, x]) => { const f = reader?.key(k); const t = valueText(x, `${indent}  `, f?.reader); return `${indent}${f?.title ?? sentenceCase(k)}: ${t.includes('\n') ? `\n${t}` : t.trim()}` })
   const ref = typeof v._ref === 'string' ? v._ref : typeof asset === 'string' ? asset : null

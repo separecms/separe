@@ -20,6 +20,7 @@ import { CopyButton, EmptyState, ErrorState, copy } from '@/components/app/commo
 import { highlight } from '@/components/app/CodeEditor'
 import { cn } from '@/lib/utils'
 import { SearchField } from '@/components/app/SearchField'
+import { isObj } from '../../../../src/lib/json.ts'
 
 /** The built-in JSON tab's key in the editor's tab row (plugin views are `<plugin>.<name>`, so they cannot clash). */
 export const JSON_VIEW = 'json'
@@ -136,7 +137,6 @@ type Seg = string | number
 interface Row { path: string; depth: number; key: Seg | null; value: unknown; kind: 'open' | 'close' | 'leaf' | 'more'; last: boolean; count?: number; parent: string | null }
 
 const IDENT = /^[A-Za-z_$][A-Za-z0-9_$]*$/
-const isObj = (v: unknown): v is Record<string, unknown> => !!v && typeof v === 'object' && !Array.isArray(v)
 const isContainer = (v: unknown) => !!v && typeof v === 'object'
 const CAP = 500
 

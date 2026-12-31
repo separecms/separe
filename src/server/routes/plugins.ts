@@ -13,9 +13,8 @@ import { splitSwitchName } from '../../plugins/parts.ts' // TES-892
 import { checkSwitchChanges, instanceSwitches } from '../../lib/switches.ts'
 import { installPlugin, pluginChangelog, pluginDetails, pluginReadme, testPlugin, uninstallPlugin } from '../../plugins/install.ts' // 0.21 (WS-W)
 import { findPage, instancePageView, instanceSettingsList, loadedPlugin, projectPageView, projectPreview, projectSettingsList, putInstancePage, putProjectPage, type SettingsPreviewImage } from '../../plugins/settings-api.ts' // 2026-11-17
-import { isObj } from '../../lib/json.ts'
 import { jobView, listProjectJobs } from '../../plugins/jobs.ts' // TES-534
-import type { Env, Http, Helpers } from './shared.ts'
+import { objectBody, type Env, type Http, type Helpers } from './shared.ts'
 import type { Project } from '../../store/types.ts'
 
 /** The instance view: every installed plugin with its version, health, warnings and instance switch, plus entries that failed to load. */
@@ -93,7 +92,7 @@ export function registerPlugins(http: Http, app: App, h: Helpers) {
     if (typeof v !== 'boolean') throw new SepareError(400, 'bad_request', `${name} must be true or false`)
     return v
   }
-  const bodyOf = async (c: Context<Env>) => { const b = await h.body(c).catch(() => ({})); return isObj(b) ? b : {} }
+  const bodyOf = (c: Context<Env>) => objectBody(h, c)
   http.get('/v1/instance/plugins/:name', (c) => {
     h.instanceAdmin(c)
     c.header('Cache-Control', 'private, no-store')

@@ -14,14 +14,12 @@ import { ANN, toolHelpers, registerGlobalToolProvider } from './registry.ts'
 import { noteUntrusted } from '../lib/read-tracker.ts'
 import { callApi, readsAt, routeFor, routeTable, type ApiCall } from './dispatch.ts'
 import { SepareError } from '../lib/errors.ts'
-import { routePath } from '../lib/route-path.ts'
+import { routePath, safeDecode } from '../lib/route-path.ts'
 import { changesPublished } from './policy.ts'
 import { can, reachOf, withReach, type Principal } from '../auth/permissions.ts'
 import { PUBLISHING_BULK } from '../content/bulk.ts' // TES-533
 import { searchDocs } from '../server/routes/docs.ts' // TOOL-3: the docs section of a route
 import { mediaChangeOf, opensGroups } from '../media/opens.ts' // TES-982
-
-const safeDecode = (s: string) => { try { return decodeURIComponent(s) } catch { return s } }
 
 const METHODS = ['GET', 'POST', 'PUT', 'PATCH', 'DELETE'] as const
 type Method = (typeof METHODS)[number]

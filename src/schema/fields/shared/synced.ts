@@ -2,9 +2,9 @@
 // blocks, which are the page's own from then on (the original and the other pages that show it are unchanged). The
 // Studio (the synced block's Unsync) and MCP unsync_block make the same copy with this function.
 // Docs: docs/guides/notion-style-pages/connected-pages.md#unsync.
+import { isObj } from '../../../lib/json.ts'
 
 type Obj = Record<string, unknown>
-const isObj = (v: unknown): v is Obj => typeof v === 'object' && v !== null && !Array.isArray(v)
 
 /**
  * A copy of an original's blocks to put in a page: each top-level block with a new `_key` from `newKey` (keys inside a

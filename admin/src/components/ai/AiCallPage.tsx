@@ -26,6 +26,7 @@ import { formatBytes } from '@/lib/format'
 import { useProjects } from '@/lib/queries'
 import { TimeAgo } from '@/components/app/TimeAgo'
 import { ToneBadge } from '@/components/app/ToneBadge'
+import { isObj } from '../../../../src/lib/json.ts'
 
 /**
  * Where AI › Calls of a scope lives (Server admin › AI › Calls or a project's Settings › AI › Calls): its list is
@@ -112,7 +113,6 @@ function CallBody({ d, back, scope, paths }: { d: AiCallDetail; back: ReactNode;
 // ------------------------------------------------------------------------------------------------ prompt and response
 interface Msg { role?: string; content?: unknown; images?: { mediaType: string; bytes: number }[]; toolCalls?: unknown; tool_calls?: unknown; name?: string }
 const asText = (v: unknown) => (typeof v === 'string' ? v : JSON.stringify(v, null, 2))
-const isObj = (v: unknown): v is Record<string, unknown> => !!v && typeof v === 'object' && !Array.isArray(v)
 const hasTruncation = (v: unknown): boolean => typeof v === 'string' ? v.includes('…[truncated') : Array.isArray(v) ? v.some(hasTruncation) : isObj(v) ? Object.values(v).some(hasTruncation) : false
 
 function Bodies({ c, body }: { c: AiCall; body: AiCallDetail['body'] }) {

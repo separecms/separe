@@ -20,12 +20,13 @@
 import type { App } from '../server/context.ts'
 import type { Principal } from './permissions.ts'
 import { SepareError } from '../lib/errors.ts'
-import { routePathOf } from '../lib/route-path.ts'
+import { routePathOf, safeDecode } from '../lib/route-path.ts'
 import { callScope } from '../activity/scope.ts'
 import { aiCall } from '../ai/runtime/scope.ts'
 import { DigestStore } from '../digest/store.ts'
 import { changesTargets, targetsOf } from '../digest/audience.ts'
 import { ownPause, PARTS, type Place } from '../notifications/pause.ts'
+import { isObj } from '../lib/json.ts'
 
 export type Tier = 'agent' | 'approval' | 'studio'
 
@@ -94,7 +95,6 @@ const studio = (area: AreaId): Boundary => ({ tier: 'studio', area })
 const approval = (area: AreaId): Boundary => ({ tier: 'approval', area })
 
 type Obj = Record<string, unknown>
-const isObj = (v: unknown): v is Obj => !!v && typeof v === 'object' && !Array.isArray(v)
 const dry = (v: unknown) => isObj(v) && v.dryRun === true
 const has = (v: unknown, ...keys: string[]) => isObj(v) && keys.some((k) => v[k] !== undefined)
 
@@ -341,7 +341,6 @@ function compile(): Compiled[] {
     return { methods, re: new RegExp(`^${body}${below ? '(?:/.*)?' : ''}/?$`), keys, boundary }
   })
 }
-const decode = (s: string) => { try { return decodeURIComponent(s) } catch { return s } }
 
 /** The rule of a request, with its path parameters, or null (a read nobody restricts, or a path no rule names). */
 export function routeRule(method: string, path: string): { boundary: RouteRule[2]; params: Record<string, string> } | null {
@@ -350,7 +349,7 @@ export function routeRule(method: string, path: string): { boundary: RouteRule[2
     if (r.methods && !r.methods.has(m)) continue // a write rule never answers a read; '*' rules cover reads too
     const hit = r.re.exec(path)
     if (!hit) continue
-    return { boundary: r.boundary, params: Object.fromEntries(r.keys.map((k, i) => [k, decode(hit[i + 1])])) }
+    return { boundary: r.boundary, params: Object.fromEntries(r.keys.map((k, i) => [k, safeDecode(hit[i + 1])])) }
   }
   return null
 }

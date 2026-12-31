@@ -6,6 +6,7 @@
 import type { App } from '../server/context.ts'
 import type { Ctx } from '../content/service.ts'
 import type { Obj } from '../lib/json.ts'
+import { safeDecode } from '../lib/route-path.ts'
 import { PUBLIC_MEDIA } from '../mcp/policy.ts'
 import { mediaLibrary } from './library.ts'
 import { assetFolders } from './folders.ts'
@@ -56,21 +57,20 @@ export function opens(app: App, ctx: () => Ctx, c: MediaChange): number {
 export const opensGroups = (app: App, ctx: () => Ctx, c: MediaChange): string[] => (opens(app, ctx, c) ? ['content.publish', PUBLIC_MEDIA] : [])
 
 const obj = (v: unknown): Obj => (v && typeof v === 'object' && !Array.isArray(v) ? v as Obj : {})
-const text = (v: string) => { try { return decodeURIComponent(v) } catch { return v } }
 
 /** The media change an HTTP call makes (`rest`: the path after /p/<project>/<version>), with its dataset (undefined: the default); null for other calls. */
 export function mediaChangeOf(method: string, rest: string, query: unknown, body: unknown): { dataset?: string; change: MediaChange } | null {
   const q = obj(query), b = obj(body)
   if (rest === '/preview-links') return method === 'POST' && b.files !== undefined ? { dataset: typeof b.dataset === 'string' && b.dataset ? b.dataset : undefined, change: { kind: 'share', files: b.files } } : null
   const link = /^\/preview-links\/([^/]+)$/.exec(rest)
-  if (link) return method === 'PATCH' ? { change: { kind: 'reshare', link: text(link[1]), patch: b } } : null
+  if (link) return method === 'PATCH' ? { change: { kind: 'reshare', link: safeDecode(link[1]), patch: b } } : null
   let m = /^\/assets\/(images|files|import)\/([^/]+)$/.exec(rest)
-  if (m) return method === 'POST' ? { dataset: text(m[2]), change: { kind: 'upload', visibility: m[1] === 'import' ? b.visibility : q.visibility } } : null
+  if (m) return method === 'POST' ? { dataset: safeDecode(m[2]), change: { kind: 'upload', visibility: m[1] === 'import' ? b.visibility : q.visibility } } : null
   m = /^\/assets\/([^/]+)\/bulk$/.exec(rest)
-  if (m) return method === 'POST' && b.action === 'update' ? { dataset: text(m[1]), change: { kind: 'files', ids: b.ids, folder: b.folder, visibility: b.visibility } } : null
+  if (m) return method === 'POST' && b.action === 'update' ? { dataset: safeDecode(m[1]), change: { kind: 'files', ids: b.ids, folder: b.folder, visibility: b.visibility } } : null
   m = /^\/assets\/([^/]+)\/folders\/([^/]+)$/.exec(rest)
   if (!m) return null
-  const dataset = text(m[1]), folder = text(m[2])
+  const dataset = safeDecode(m[1]), folder = safeDecode(m[2])
   if (method === 'PATCH') return { dataset, change: { kind: 'folder', folder, parent: b.parent, visibility: b.visibility } }
   return method === 'DELETE' ? { dataset, change: { kind: 'delete-folder', folder, moveTo: q.moveTo } } : null
 }

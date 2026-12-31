@@ -3,6 +3,7 @@
 // (RFC 7946: positions are [lng, lat], polygon rings are closed). These helpers validate and normalize them, check
 // per-field bounds and describe the shapes for typegen, JSON Schema and agents.
 import type { FieldIssue } from '../registry.ts'
+import { isObj } from '../../../lib/json.ts'
 
 export const GEOMETRIES = ['point', 'points', 'line', 'polygon', 'any'] as const
 export type Geometry = (typeof GEOMETRIES)[number]
@@ -19,7 +20,6 @@ export interface Bounds { west: number; south: number; east: number; north: numb
 
 type Pos = [number, number]
 type Obj = Record<string, unknown>
-const isObj = (v: unknown): v is Obj => typeof v === 'object' && v !== null && !Array.isArray(v)
 const num = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v)
 
 /** options.geometry of a field (anything unknown counts as the default, "point"). */

@@ -10,12 +10,11 @@
 import type { Context } from 'hono'
 import type { App } from '../context.ts'
 import type { Ctx } from '../../content/service.ts'
-import { isObj } from '../../lib/json.ts'
 import { templates } from '../../templates/service.ts'
-import { type Env, type Http, type Helpers } from './shared.ts'
+import { objectBody, type Env, type Http, type Helpers } from './shared.ts'
 
 export function registerTemplates(http: Http, app: App, h: Helpers) {
-  const { access, need, body } = h
+  const { access, need } = h
   const P = '/v1/projects/:pid/datasets/:dataset'
   const ctxFor = (c: Context<Env>): Ctx => {
     const a = access(c, c.req.param('pid')!)
@@ -26,8 +25,7 @@ export function registerTemplates(http: Http, app: App, h: Helpers) {
   const nostore = (c: Context<Env>) => c.header('Cache-Control', 'private, no-store')
   const svc = () => templates(app)
   const input = async (c: Context<Env>) => {
-    const raw = await body(c).catch(() => ({}))
-    const b = isObj(raw) ? raw : {}
+    const b = await objectBody(h, c)
     return { b, dryRun: h.bool(c.req.query('dryRun')) || b.dryRun === true }
   }
 

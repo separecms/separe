@@ -3,7 +3,7 @@
 // changed, with the fields that changed and their values before and after), the order of the steps and the settings.
 // Canvas positions (`ui`) are layout, not behaviour, and are left out. Pure: no server state.
 import type { AutomationDefinition } from './types.ts'
-import { stableStringify } from '../../lib/json.ts'
+import { isObj, stableStringify } from '../../lib/json.ts'
 
 /** One field that changed: its path inside the part (`with.url`, `cron`, `concurrency`), and the values. */
 export interface FieldChange { path: string; before?: unknown; after?: unknown }
@@ -26,7 +26,6 @@ const MAX_FIELDS = 30
 const MAX_DEPTH = 6
 
 type Obj = Record<string, unknown>
-const isObj = (v: unknown): v is Obj => !!v && typeof v === 'object' && !Array.isArray(v)
 const same = (a: unknown, b: unknown) => stableStringify(a ?? null) === stableStringify(b ?? null)
 /** An expression or a secret reference is one value, not an object to walk into. */
 const leaf = (v: unknown) => !isObj(v) || (Object.keys(v).length === 1 && ('expr' in v || 'secret' in v))

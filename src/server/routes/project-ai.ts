@@ -24,7 +24,6 @@ import type { App } from '../context.ts'
 import type { Access } from '../../auth/permissions.ts'
 import { can } from '../../auth/permissions.ts'
 import { SepareError, forbidden } from '../../lib/errors.ts'
-import { isObj } from '../../lib/json.ts'
 import { agents } from '../../agent/index.ts'
 import { describeProjectModels, detectProjectVision, instanceConnections, instanceModelKeys, llmStatus, testCurrentLlm, testProjectModels } from '../../ai/instance.ts'
 import { organizationConnection, projectConnection } from '../../ai/connection.ts' // TES-864
@@ -34,7 +33,7 @@ import { budgetState, budgetStates, overOrganizationBudget } from '../../ai/budg
 import { AI_CALL_DIMS, AI_CALL_GRAMMAR, AI_CALL_SORTS, AI_FACET_DIMS, aiCallFacets, aiUsage, getAiCall, getAiCallBody, listAiCalls, withoutCause, type AiCallFilter, type AiCallSort, type AiFacetDim } from '../../ai/log.ts'
 import { parseCompare, parseFilters } from '../../lib/filters.ts'
 import { parseRange } from '../../analytics/filters.ts'
-import { queryInt, type Env, type Http, type Helpers } from './shared.ts'
+import { objectBody, queryInt, type Env, type Http, type Helpers } from './shared.ts'
 import type { Ctx } from '../../content/service.ts'
 import { inDatasetScope } from '../../auth/permissions.ts'
 import { unauthorized } from '../../lib/errors.ts'
@@ -98,7 +97,7 @@ function facetDims(c: Context<Env>, instance: boolean): AiFacetDim[] {
 const facetLimit = (c: Context<Env>) => queryInt(c.req.query('limit'), { def: 50, max: 100, name: 'limit' })
 
 export function registerProjectAi(http: Http, app: App, h: Helpers) {
-  const json = async (c: Context<Env>): Promise<Record<string, unknown>> => { const b = await h.body(c).catch(() => ({})); return isObj(b) ? b : {} }
+  const json = (c: Context<Env>) => objectBody(h, c)
   const projectAdmin = (a: Access) => can(a, 'admin')
 
   /** The settings as GET returns them (instance models and connections only for admins). */

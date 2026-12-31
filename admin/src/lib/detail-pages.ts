@@ -5,6 +5,7 @@
 // a conversation's totals. Only import-free imports (lib/labels.ts): node's test runner and the server typecheck load
 // it (test/detail-pages.test.ts), so the shapes it reads are spelled out here (lib/email.ts, lib/ai-governance.ts).
 import { sentenceCase } from './labels.ts'
+import { isObj } from '../../../src/lib/json.ts'
 
 /** The parts of an email log entry (lib/email.ts EmailMessage) and its delivery events the timeline reads. */
 export interface TimelineMessage {
@@ -49,7 +50,6 @@ export const isActivityTab = (seg: string | undefined) => !!seg && (ACTIVITY_TAB
 // ------------------------------------------------------------------------------------------------ activity
 export interface ChangePair { field: string; before: unknown; after: unknown }
 const PAIRS: [string, string][] = [['before', 'after'], ['from', 'to'], ['old', 'new'], ['previous', 'next']]
-const isObj = (v: unknown): v is Record<string, unknown> => !!v && typeof v === 'object' && !Array.isArray(v)
 
 /**
  * The before/after values an event's details carry: `{ from, to }` (an email change, the site address), `{ before,

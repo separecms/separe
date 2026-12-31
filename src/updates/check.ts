@@ -21,6 +21,7 @@ import { VERSION } from '../version.ts'
 import { SepareError } from '../lib/errors.ts'
 import { changeKind, compareVersions, isNewer, isPrerelease, normalizeVersion } from '../lib/semver.ts'
 import { parseNotesBody, summarizeNotes, type NotesSections, type NotesSummary } from './notes.ts'
+import { isObj } from '../lib/json.ts'
 
 export const DEFAULT_UPDATE_SOURCE = 'https://registry.npmjs.org/@separecms%2fserver'
 export const RELEASES_API = 'https://api.github.com/repos/separecms/separe/releases?per_page=50'
@@ -140,8 +141,6 @@ async function getJson(f: typeof fetch, url: string, headers: Record<string, str
     return { ok: false, reason: name === 'TimeoutError' || name === 'AbortError' ? 'timeout' : 'malformed' }
   }
 }
-
-const isObj = (v: unknown): v is Record<string, unknown> => !!v && typeof v === 'object' && !Array.isArray(v)
 
 /** The registry document → stable versions, deprecations and the latest tag. Null when it is not one. */
 export function parsePackument(doc: unknown): Pick<RawCheck, 'latestTag' | 'versions'> | null {

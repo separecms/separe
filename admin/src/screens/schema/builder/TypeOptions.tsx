@@ -22,9 +22,9 @@ import { Switch } from '@/components/ui/switch'
 import { Checkbox } from '@/components/ui/checkbox'
 import { useOptionalProject } from '@/lib/project'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
+import { isObj } from '../../../../../src/lib/json.ts'
 
 const NONE = '__none'
-const isObj = (v: unknown): v is Json => typeof v === 'object' && v !== null && !Array.isArray(v)
 const PLAIN = /^[a-zA-Z_][a-zA-Z0-9_]*$/
 const TEXT_TYPES = ['string', 'text', 'slug', 'email', 'url', 'number', 'date', 'datetime', 'time', 'country', 'color']
 const SORT_TYPES = ['string', 'text', 'number', 'date', 'datetime', 'time', 'boolean', 'email', 'url', 'range', 'country']

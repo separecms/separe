@@ -22,6 +22,7 @@ import { live, eventFor, type LiveView, type LiveRecord } from '../live/index.ts
 import { baseOf } from '../lib/names.ts'
 import { META, modernResult } from './protocol.ts'
 import { splitResourceUri } from './resources.ts'
+import { isObj } from '../lib/json.ts'
 
 /** The timings and limits of a subscription stream. Tests shorten them. */
 export const LISTEN = {
@@ -61,8 +62,6 @@ export interface ListenPlan {
   lists: ListenLists
 }
 
-const isObject = (v: unknown): v is Record<string, unknown> => !!v && typeof v === 'object' && !Array.isArray(v)
-
 /** The readable project a resource URI names for this credential, or null. */
 function readable(cred: McpCredential, projectId: string | null) {
   const pid = projectId ?? cred.defaultProjectId()
@@ -77,7 +76,7 @@ function readable(cred: McpCredential, projectId: string | null) {
  * credential cannot read, or of an unknown dataset is left out of the acknowledgement.
  */
 export function planListen(app: App, cred: McpCredential, id: string | number, notifications: unknown, lists: ListenLists): ListenPlan | { error: string } {
-  if (!isObject(notifications)) return { error: 'subscriptions/listen needs "notifications" (the filter, an object)' }
+  if (!isObj(notifications)) return { error: 'subscriptions/listen needs "notifications" (the filter, an object)' }
   const filter: ListenFilter = {}
   for (const k of ['toolsListChanged', 'promptsListChanged', 'resourcesListChanged'] as const) {
     const v = notifications[k]

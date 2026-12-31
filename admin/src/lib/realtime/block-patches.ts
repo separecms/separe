@@ -10,8 +10,9 @@
 //
 // The whole field is sent instead when that is simpler or not smaller: a short field, blocks moved, no block kept, keys
 // a path cannot name, or a change that touches most blocks (a paste, a restore).
-// No imports outside this folder, so the server's tests load it as it is (test/realtime-merge.test.ts).
+// Only relative imports, so the server's tests load it as it is (test/realtime-merge.test.ts).
 import { fieldHash, sameValue } from './hash.ts'
+import { isObj } from '../../../../src/lib/json.ts'
 
 /** One edit action's patch (src/content/types.ts PatchSpec, the parts used here). */
 export interface EditPatch {
@@ -43,7 +44,6 @@ type Block = Record<string, unknown> & { _key: string }
 const KEY = /^[A-Za-z0-9_-]{1,64}$/
 /** A field or locale name a dotted path can name. */
 const NAME = /^[A-Za-z_][A-Za-z0-9_]*$/
-const isObj = (v: unknown): v is Record<string, unknown> => !!v && typeof v === 'object' && !Array.isArray(v)
 const keyed = (v: unknown): v is Block[] => Array.isArray(v) && v.every((b) => isObj(b) && typeof b._key === 'string' && KEY.test(b._key)) && new Set(v.map((b) => (b as Block)._key)).size === v.length
 const at = (path: string, key: string) => `${path}[_key=="${key}"]`
 

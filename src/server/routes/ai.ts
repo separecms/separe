@@ -16,15 +16,14 @@
 import type { Context } from 'hono'
 import type { App } from '../context.ts'
 import { SepareError } from '../../lib/errors.ts'
-import { isObj } from '../../lib/json.ts'
 import { instanceLlmView, listInstanceModels, putInstanceLlm, resetInstanceLlm, testCurrentLlm } from '../../ai/instance.ts'
 import { allowPrivateNetwork } from '../../lib/outbound.ts'
 import { connectionsOfProjects } from '../../ai/connection.ts'
 import { organizationBudgetState, overOrganizationBudget } from '../../ai/budget.ts'
-import type { Env, Http, Helpers } from './shared.ts'
+import { objectBody, type Env, type Http, type Helpers } from './shared.ts'
 
 export function registerInstanceAi(http: Http, app: App, h: Helpers) {
-  const json = async (c: Context<Env>): Promise<Record<string, unknown>> => { const b = await h.body(c).catch(() => ({})); return isObj(b) ? b : {} }
+  const json = (c: Context<Env>) => objectBody(h, c)
   const flag = (v: unknown, name: string): boolean => {
     if (v === undefined || v === null) return false
     if (typeof v !== 'boolean') throw new SepareError(400, 'bad_request', `${name} must be true or false`)
