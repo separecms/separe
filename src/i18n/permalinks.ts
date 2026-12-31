@@ -1,10 +1,12 @@
-// WS-K (TES-131): the permalink engine. Pure TypeScript with no imports and no store access, so the server
+// WS-K (TES-131): the permalink engine. Pure TypeScript with no store access (its one import is Studio-safe), so the server
 // (src/i18n/routeIndex.ts) and the Studio's live URL preview
 // (bundled via the `@separecms/permalinks` Vite alias) compute identical URLs.
 //
 //   settings.i18n ──normalizeI18n──▶ I18nSettings ──routingConfig(site)──▶ RoutingConfig
 //   schema types  ──typeRouteInfo──▶ TypeRouteInfo
 //   published docs + both ─────────buildRouteIndex──▶ RouteIndex { rows, conflicts, problems }
+
+import { titleField } from '../schema/title.ts'
 
 // ---------------------------------------------------------------- settings model
 
@@ -351,6 +353,7 @@ export interface TypeLike {
   /** WS-H taxonomy term types: terms merged into another term (`mergedInto`) are not routed. */
   taxonomy?: unknown
   preview?: { select?: { title?: string } }
+  editor?: unknown
   fields?: { name: string; type: string; localized?: boolean; to?: { type: string }[]; options?: Record<string, unknown> }[]
 }
 
@@ -382,14 +385,10 @@ function primaryArrays(fields: NonNullable<TypeLike['fields']>): { array: string
   return out
 }
 
-const TITLE_FIELDS = ['title', 'name', 'label', 'heading', 'headline', 'siteName']
-
 export function typeRouteInfo(t: TypeLike, p?: Permalink): TypeRouteInfo {
   const fields = t.fields ?? []
   const slugField = p?.slugField || 'slug'
-  const sel = t.preview?.select?.title?.trim()
-  const fromSel = sel && /^[a-zA-Z_]\w*$/.test(sel) ? sel : sel?.match(/^separe::locale\(\s*([a-zA-Z_]\w*)/)?.[1]
-  const titleField = (fromSel && fields.some((f) => f.name === fromSel) ? fromSel : undefined) ?? TITLE_FIELDS.find((n) => fields.some((f) => f.name === n))
+  const title = titleField(t)
   const primaries = primaryArrays(fields)
   const cat = (p?.categoryField ? primaries.find((x) => x.array === p.categoryField) : undefined) ?? primaries[0]
   return {
@@ -400,8 +399,8 @@ export function typeRouteInfo(t: TypeLike, p?: Permalink): TypeRouteInfo {
     private: t.visibility === 'private' && t.perDocumentVisibility !== true,
     slugField,
     slugLocalized: !!fields.find((f) => f.name === slugField)?.localized,
-    titleField,
-    titleLocalized: !!fields.find((f) => f.name === titleField)?.localized,
+    titleField: title,
+    titleLocalized: !!fields.find((f) => f.name === title)?.localized,
     ...(p?.parentField ? { parentField: p.parentField } : {}),
     ...(p?.dateField ? { dateField: p.dateField } : fields.some((f) => f.name === 'publishedAt' && (f.type === 'date' || f.type === 'datetime')) ? { dateField: 'publishedAt' } : {}),
     ...(cat ? { categoryArray: cat.array, categoryField: cat.field } : {}),

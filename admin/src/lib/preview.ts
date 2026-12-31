@@ -2,19 +2,14 @@
 import type { PreviewSelect, TypeDef } from './types'
 import { featuredImageField, isObj } from './schema'
 import { bylineSubtitleExpr } from './byline'
+import { titleExprOf } from './title-field'
 
-/** Field names that hold a document's title when its type names none (preview.select.title). */
-export const TITLE_FIELDS = ['title', 'name', 'label', 'heading', 'siteName', 'headline']
+export { TITLE_FIELDS, textTitleFieldOf, titleFieldOf } from './title-field'
 
 export function previewExprs(type?: TypeDef) {
   const sel: PreviewSelect = type?.preview?.select ?? {}
   const fields = type?.fields ?? []
-  const has = (n: string) => fields.some((f) => f.name === n)
-  let title = sel.title
-  if (!title) {
-    const tf = TITLE_FIELDS.find(has) ?? fields.find((f) => f.type === 'string')?.name
-    title = tf ? `separe::locale(${tf}, $lang)` : '_id'
-  }
+  const title = titleExprOf(type)
   // 0.43 (TES-413): the featured image is the document's media unless preview.select.media says otherwise.
   const media = sel.media || featuredImageField(type)?.name || fields.find((f) => f.type === 'image')?.name
   // TES-569: a second line that names a byline field reads "Ada Lovelace and 2 others".

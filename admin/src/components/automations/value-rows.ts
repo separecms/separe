@@ -5,6 +5,7 @@
 // (ValueView.tsx) keeps a JSON tab for developers; agents read the same values as JSON over MCP and HTTP, unchanged.
 // Pure (no React, no network), so test/automations-value-rows.test.ts runs it under plain Node.
 import { keyLabel } from './form-hints.ts' // relative: test/ imports this file under Node
+import { TITLE_FIELDS } from '../../lib/title-field.ts'
 
 export interface ValueSchema {
   type?: string | string[]; title?: string; description?: string; format?: string; enum?: unknown[]
@@ -46,8 +47,6 @@ export const LONG_TEXT = 160
 const ISO_DATE = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(:\d{2}(\.\d+)?)?(Z|[+-]\d{2}:?\d{2})$/
 const URL_RE = /^https?:\/\/[^\s]+$/
 const SECRET = /^\[secret:([A-Za-z0-9_]+)\]$/
-/** Fields that hold a document's title, in order (as lib/preview.ts TITLE_FIELDS). */
-const TITLE_FIELDS = ['title', 'name', 'label', 'heading', 'siteName', 'headline']
 /** Keys that hold a document id wherever they appear. */
 const DOC_ID_KEYS = new Set(['documentId', 'docId'])
 /** System fields of a document that the rows leave out (the link shows the id and type). */

@@ -7,7 +7,7 @@ import { AlertCircle, Check, Link2 } from 'lucide-react'
 import { useProject } from '@/lib/project'
 import { useDocInfo } from '@/lib/queries'
 import { namedType, baseId } from '@/lib/schema'
-import { display, mediaRef, TITLE_FIELDS } from '@/lib/preview'
+import { display, mediaRef, TITLE_FIELDS, titleFieldOf } from '@/lib/preview'
 import { typeIcon } from '@/lib/icons'
 import { ago, fullDate } from '@/lib/time'
 import { describeError } from '@/lib/api'
@@ -70,7 +70,7 @@ export function DocumentPeekCard({ id, type, title, testId = 'palette-peek', fie
   const t = namedType(p.schema, type)
   const Icon = typeIcon(t)
   const doc = info.data ? (info.data.draft ?? info.data.published) : null
-  const titleField = doc ? TITLE_FIELDS.find((f) => display(doc[f], p.defaultLocale)) : undefined
+  const titleField = doc ? [titleFieldOf(t)?.name, ...TITLE_FIELDS].find((f) => f && display(doc[f], p.defaultLocale)) : undefined
   const name = (doc && titleField ? display(doc[titleField], p.defaultLocale) : '') || title || 'Untitled'
   const textField = doc ? TEXT_FIELDS.find((f) => display(doc[f], p.defaultLocale).length > 0) : undefined
   const text = doc && textField ? display(doc[textField], p.defaultLocale) : ''
@@ -79,7 +79,7 @@ export function DocumentPeekCard({ id, type, title, testId = 'palette-peek', fie
   const updated = doc?._updatedAt as string | undefined
   const errors = info.data?.validation.errors.length ?? 0
   const warnings = info.data?.validation.warnings.length ?? 0
-  const main = fields && doc ? peekFields(t, doc, p.defaultLocale, [...TITLE_FIELDS, ...(textField ? [textField] : []), 'slug']) : []
+  const main = fields && doc ? peekFields(t, doc, p.defaultLocale, [...TITLE_FIELDS, ...(titleField ? [titleField] : []), ...(textField ? [textField] : []), 'slug']) : []
   return (
     <section className="flex h-full min-w-0 flex-col gap-3 p-4 text-sm" aria-label={`Preview of ${name}`} data-testid={testId} data-id={baseId(id)}>
       <div className="flex items-center gap-2 text-xs text-muted-foreground"><Icon className="size-3.5" />{t?.title ?? type}</div>

@@ -58,8 +58,7 @@ export class FeedService {
   configOf(project: Project, index: RouteIndex, site?: string | null): SiteFeedConfig {
     const cfg = (site && index.configs.get(site)) || index.config()
     const routed = new Set(index.types.keys())
-    const titles = new Map([...index.types].map(([k, v]) => [k, v.titleField]))
-    return siteFeedConfig(project.settings, this.app.schemas.get(project.id), cfg?.site ?? '', routed, titles)
+    return siteFeedConfig(project.settings, this.app.schemas.get(project.id), cfg?.site ?? '', routed)
   }
 
   /** The catalog of a site's feeds (memoized). */

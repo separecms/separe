@@ -25,7 +25,7 @@ import { PrivateIcon, isPrivate } from '@/components/app/Private'
 import { takeDown } from '@/components/reviews/Takedown'
 import { confirmDialog } from '@/components/app/confirm'
 import { invalidateDesk } from '@/components/structure/api'
-import { titleFieldOf } from '@/components/tree/api'
+import { textTitleFieldOf } from '@/lib/preview'
 import { newDocAttributes } from '@/components/sites/DeskExtras'
 import { isSiteScoped } from '@/lib/sites'
 import { createDocument } from '@/screens/desk/actions'
@@ -49,7 +49,7 @@ export function FlatPages({ typeDef, selected, pane, title, Icon, top, after, ba
   const type = typeDef.name
   const canWrite = p.can('content:write') && p.canWriteType(type)
   const canPublish = p.can('content:publish')
-  const titled = !!titleFieldOf(typeDef)
+  const titled = !!textTitleFieldOf(typeDef)
   const [search, setSearch] = useState('')
   const debounced = useDebounced(search, 250)
   const spec = useMemo<ListSpec>(() => ({ types: [typeDef], filter: null, params: { site: p.site ?? null }, siteTypes: p.site && isSiteScoped(typeDef) ? [type] : [] }), [typeDef, p.site])
@@ -69,7 +69,7 @@ export function FlatPages({ typeDef, selected, pane, title, Icon, top, after, ba
     if (titled && !t.trim()) return
     setBusy('__add__')
     try {
-      const tf = titleFieldOf(typeDef)
+      const tf = textTitleFieldOf(typeDef)
       const id = await createDocument(p, type, { ...newDocAttributes(p, typeDef), ...(tf && t.trim() ? { [tf.name]: tf.localized ? { [p.defaultLocale]: t.trim() } : t.trim() } : {}) })
       setAdding(null)
       await refresh()

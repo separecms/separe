@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-23
+updated: 2026-12-31
 ---
 
 # Feeds
@@ -125,7 +125,7 @@ Every item has a title, a link, the published and modified dates, its authors, i
 
 Separe reads them from the type's fields. These are the defaults:
 
-- **Title**: `title`, `name` or `heading`.
+- **Title**: the field that names the type's documents: the editor's title field, else the one `preview.select.title` names, else the first of `title`, `name`, `label`, `heading`, `headline` and `siteName` that the type has. Term and author feeds are named by it too.
 - **Summary**: `excerpt`, `summary`, `description`, `lead`, `intro`, `standfirst` or `subtitle`, up to 1,000 characters. Else the start of the text (300 characters).
 - **Text**: `body`, `content` or `text`, the first Portable Text field otherwise.
 - **Image**: the type's featured image, else an image field such as `mainImage`.

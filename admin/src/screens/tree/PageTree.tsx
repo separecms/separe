@@ -39,7 +39,8 @@ import { structureIcon } from '@/components/structure/icons'
 import { INDENT } from '@/components/tree/dnd'
 import { SortableTree, type SortableTreeHandle, type SortableTreeMove, type SortableTreeRowState } from '@/components/tree/SortableTree' // TES-727: shared with the taxonomy manager and the Menus plugin
 import { applyFlatMove, childrenMap, moveBody, type MoveBody } from '@/components/tree/flat'
-import { LAZY_ABOVE, LEVEL_LIMIT, indexPages, usePageMedia, type PageMedia, invalidatePageTree, newPageAttributes, titleFieldOf, treeApi, treeSite, usePageNodes, type PageNode } from '@/components/tree/api'
+import { LAZY_ABOVE, LEVEL_LIMIT, indexPages, usePageMedia, type PageMedia, invalidatePageTree, newPageAttributes, treeApi, treeSite, usePageNodes, type PageNode } from '@/components/tree/api'
+import { textTitleFieldOf } from '@/lib/preview'
 import { MoveToDialog } from '@/components/tree/MoveToDialog'
 import { deletePage } from '@/components/tree/actions'
 import { SyncStructureDialog } from '@/components/tree/SyncStructureDialog'
@@ -100,7 +101,7 @@ export function PageTree({ typeDef, selected, pane, variant, top, actions, back,
   const orderable = typeDef.tree?.orderable !== false
   const canWrite = p.can('content:write') && p.canWriteType(type)
   const canPublish = p.can('content:publish')
-  const titled = !!titleFieldOf(typeDef)
+  const titled = !!textTitleFieldOf(typeDef)
   const Icon = pane.icon ? structureIcon(pane.icon, typeIcon(typeDef)) : typeIcon(typeDef)
   const listTitle = pane.title || typeDef.title || type
 
