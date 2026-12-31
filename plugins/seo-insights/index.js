@@ -139,7 +139,7 @@ export const mcpTools = () => [
   },
   {
     name: 'seo_insights_links', egress: false, title: 'Internal link suggestions', permission: 'content:read', annotations: read,
-    description: 'Content insights for a document (works without Google): its most prominent words, related published pages it does not link to yet (linkTo), related pages that do not link to it yet (linkFrom), how many pages link to it (inbound) and the shared words. Use it to add internal links; apply them with the core edit tools as a draft.',
+    description: 'Content insights for a document (works without Google): its most prominent words, related published pages it does not link to yet (linkTo), related pages that do not link to it yet (linkFrom), how many pages link to it (inbound; inMenu: a published menu links to it) and the shared words. Use it to add internal links; apply them with the core edit tools as a draft.',
     inputSchema: { type: 'object', properties: { id, limit: { type: 'integer', minimum: 1, maximum: 20 } }, required: ['id'], additionalProperties: false },
     run: ({ id: docId, limit }, ctx) => documentLinks(ctx, docId, { limit }),
   },

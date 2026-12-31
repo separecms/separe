@@ -232,7 +232,7 @@ The Links tab reads the draft, so a link you add shows at once. The other pages 
 - **Overview**: the site's clicks, impressions, CTR and position with their changes, the daily chart, opportunities per kind, top queries and top pages.
 - **Pages**: every page with search data, sortable by clicks, change, impressions, CTR or position, and searchable by URL or query. A page links to its document.
 - **Opportunities**: every page with advice, the most potential clicks first, filtered by kind.
-- **Unlinked pages**: published pages no other page links to (homepages excepted). Works without Google.
+- **Unlinked pages**: published pages that no other page and no menu of the [Menus plugin](menus.md) links to (homepages excepted). Works without Google.
 
 The header shows when the data was fetched, **Refresh** (needs `content:write`) and, for admins, **Test connection**.
 
@@ -332,7 +332,7 @@ The tools are in the `seo-insights` toolset (`…/mcp?toolsets=core,seo-insights
 - **`seo_insights_site`** `{ site?, sort?, order?, page?, pageSize? }`: start here. `status` says whether Search Console is connected, when the data was fetched, the window, the property per site, and any problem with its hint. Then the site's totals, daily series, top 10 queries and pages and opportunity counts. With `sort`, one page of the page list too.
 - **`seo_insights_document`** `{ id }`: one document's numbers per URL, change, trend, top queries and opportunities.
 - **`seo_insights_opportunities`** `{ site?, kind?, page?, pageSize? }`: pages with advice, the most potential first, 20 per page (`pageSize` up to 100).
-- **`seo_insights_links`** `{ id, limit? }`: prominent words, `linkTo`, `linkFrom`, `inbound`. Works without Google.
+- **`seo_insights_links`** `{ id, limit? }`: prominent words, `linkTo`, `linkFrom`, `inbound`, and `inMenu` when a published menu links to it. Works without Google.
 - **`seo_insights_sync`**: refresh now (`content:write`).
 - **`seo_insights_test_connection`**: the connection test (admins).
 

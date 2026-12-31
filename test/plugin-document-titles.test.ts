@@ -89,9 +89,15 @@ test('Menus: an item without a label takes the title of its page, whatever field
 
 test('SEO insights: the lists and the title the checks read', async () => {
   const rows = (await call('GET', `/plugins/seo-insights/${pid}/orphans`, { token: reader })).json.items
+  const links = (await call('GET', `/plugins/seo-insights/${pid}/documents/about/links`, { token: reader })).json
   const titles = Object.fromEntries(rows.map((r: any) => [r.id, r.title]))
+  // Every page is in the header menu: none is unlinked. Without the menu (unpublished) two are; award has a mention in goulash.
+  assert.deepEqual(titles, {})
+  assert.deepEqual([links.inMenu, links.inbound], [true, 0])
+  await call('POST', `/p/${pid}/v1/data/actions/production`, { body: { actions: [{ actionType: 'sanity.action.document.unpublish', publishedId: 'header-menu' }] } })
+  const after = (await call('GET', `/plugins/seo-insights/${pid}/orphans`, { token: reader })).json.items
   // In lists for editors a document is called what the Studio calls it: by the field its type names.
-  assert.deepEqual(titles, { goulash: 'Beef goulash', about: 'About (2026 relaunch)' }, 'award has a mention in goulash')
+  assert.deepEqual(Object.fromEntries(after.map((r: any) => [r.id, r.title])), { goulash: 'Beef goulash', about: 'About (2026 relaunch)' })
   const { seoTitleIn } = await import('../plugins/seo-insights/lib/data.js' as string)
   const ctx = { project: { defaultLocale: 'en', settings: {} }, schema: { titleField: (t: string) => ({ recipe: 'dish', page: 'internalName' })[t] ?? null } }
   assert.equal(seoTitleIn(ctx, { _type: 'recipe', dish: { en: 'Beef goulash', de: 'Rindergulasch' } }, 'de'), 'Rindergulasch')

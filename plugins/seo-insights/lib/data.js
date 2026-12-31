@@ -4,7 +4,7 @@
 import { createHash, randomUUID } from 'node:crypto'
 import { fail } from './errors.js'
 import { DEFAULTS, OPPORTUNITY_KINDS, addWeeks, metrics, opportunities, queryInTitle, summarize, change } from './insights.js'
-import { buildCorpus, linkSuggestions, orphans as findOrphans } from './content.js'
+import { buildCorpus, linkSuggestions, orphans as findOrphans, outgoingLinks } from './content.js'
 import { normalizeUrl, originOf } from './urls.js'
 import { runningSync, siteKey, stale } from './sync.js'
 import { keyOf } from './sync.js'
@@ -348,6 +348,8 @@ export function corpusFor(ctx, map = routeMap(ctx)) {
   const resolvers = new Map(map.sites.map((s) => [s.id, hrefResolver(map, s.id)]))
   const corpus = buildCorpus(entries, { locales: ctx.project.locales ?? [], hrefToId: (href, site) => resolvers.get(site)?.(href) ?? null })
   corpus.truncated = byId.size > MAX_CORPUS
+  // A page in a published menu (the Menus plugin) has a link from every page that shows the menu.
+  corpus.inMenus = new Set(ctx.plugins?.enabled('menus') ? (ctx.content.query('*[_type == "menu" && count(locations) > 0]', {}, 'published') ?? []).flatMap((m) => [...outgoingLinks(m)]) : [])
   for (const k of corpusCache.keys()) if (k.startsWith(`${ctx.project.id}\u0000${ctx.dataset?.name}\u0000${scope}\u0000`)) corpusCache.delete(k)
   corpusCache.set(key, corpus)
   // Bounded by documents, not entries: drop the least recently used corpora (never the one just built).
@@ -369,16 +371,16 @@ export function documentLinks(ctx, id, { limit = 8 } = {}) {
   return {
     id: base, type: doc._type, published: !!own, url: own?.url ?? null,
     words: r.words, linkTo: r.linkTo, linkFrom: r.linkFrom, linked: r.linked,
-    inbound: r.inbound, inboundFrom: r.inboundFrom.map((x) => ({ id: x, type: t.get(x)?.type ?? null, title: t.get(x)?.title ?? x })),
+    inMenu: corpus.inMenus.has(base), inbound: r.inbound, inboundFrom: r.inboundFrom.map((x) => ({ id: x, type: t.get(x)?.type ?? null, title: t.get(x)?.title ?? x })),
     outbound: r.outbound, corpus: { documents: corpus.size, truncated: !!corpus.truncated },
   }
 }
 
-/** Published pages no other page links to. */
+/** Published pages no other page and no menu links to. */
 export function orphanList(ctx, { site, page, pageSize } = {}) {
   const map = routeMap(ctx)
   const corpus = corpusFor(ctx, map)
-  const rows = findOrphans(corpus).filter((d) => !site || d.site === site).map((d) => ({ id: d.id, type: d.type, title: d.title, url: d.url, lang: d.lang ?? null }))
+  const rows = findOrphans(corpus).filter((d) => !corpus.inMenus.has(d.id) && (!site || d.site === site)).map((d) => ({ id: d.id, type: d.type, title: d.title, url: d.url, lang: d.lang ?? null }))
   rows.sort((a, b) => String(a.title).localeCompare(String(b.title)))
   return { ...paged(rows, page, pageSize), corpus: { documents: corpus.size, truncated: !!corpus.truncated } }
 }

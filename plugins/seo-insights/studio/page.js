@@ -174,7 +174,7 @@ function Unlinked({ site }) {
     retry: false,
   })
   return h('section', { className: 'space-y-3', 'aria-label': 'Unlinked pages' },
-    h('p', { className: 'text-sm text-muted-foreground' }, 'Published pages that no other page links to. Open one and use its SEO insights panel › Links to find pages that should link to it. Works without Google.',
+    h('p', { className: 'text-sm text-muted-foreground' }, 'Published pages that no other page and no menu links to. Open one and use its SEO insights panel › Links to find pages that should link to it. Works without Google.',
       q.data?.corpus?.truncated ? ` This site has more pages than the check reads (${num(q.data.corpus.documents)}): a page listed here may have a link from one of the others.` : null),
     h(DataTable, {
       label: 'Unlinked pages', columns: ORPHAN_COLUMNS, rows: q.data?.items, total: q.data?.total, rowKey: (r) => r.id, state: t,
