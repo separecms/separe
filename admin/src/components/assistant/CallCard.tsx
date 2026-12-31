@@ -10,7 +10,7 @@ import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { holdReason } from '@/lib/ai-agents'
 import { cn } from '@/lib/utils'
-import { CopyButton, SecretOnce } from '@/components/app/common'
+import { CopyButton, OnceNote } from '@/components/app/common'
 import { timeOnly } from '@/lib/time'
 
 /** Why a call waits, in plain words (the server's floor reasons, src/ai/autonomy.ts). */
@@ -72,7 +72,7 @@ export function CallCard({ call: c, anchor, to, dataset, onNavigate, busy, appli
         <div className="mt-2 text-xs" role="status" data-testid="call-outcome">
           {c.status === 'ran' && <p className="flex items-start gap-1.5 text-emerald-700 dark:text-emerald-300"><Check className="mt-0.5 size-3.5 shrink-0" /><span className="min-w-0 [overflow-wrap:anywhere]">{ranText(c.result)}</span></p>}
           {c.status === 'ran' && !!secrets?.length && (
-            <SecretOnce compact className="mt-2" testId="call-secrets" title="Shown once: copy it now" description="The assistant did not see it, and it is not kept in the conversation.">
+            <div className="mt-2 space-y-1.5 rounded-md border p-2" data-testid="call-secrets">
               {secrets.map((x) => (
                 <div key={x.path} className="flex min-w-0 items-center gap-1.5">
                   <span className="shrink-0 text-[11px] text-muted-foreground">{x.path}</span>
@@ -80,7 +80,8 @@ export function CallCard({ call: c, anchor, to, dataset, onNavigate, busy, appli
                   <CopyButton text={x.value} size="icon-xs" variant="ghost" label={`Copy ${x.path}`} />
                 </div>
               ))}
-            </SecretOnce>
+              <OnceNote className="text-xs">The assistant did not see it, and it is not kept in the conversation.</OnceNote>
+            </div>
           )}
           {c.status === 'failed' && (
             <div className="text-destructive">

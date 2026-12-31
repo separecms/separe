@@ -40,7 +40,7 @@ test('notifications: add a signed webhook, send a test, preview the demo rule', 
     await sheet.getByRole('button', { name: 'Add channel' }).click()
     const secret = page.getByRole('dialog', { name: 'Signing secret' })
     await expect(secret).toBeVisible()
-    await expect(secret).toContainText('whsec_')
+    await expect(secret.getByTestId('channel-secret')).toHaveValue(/^whsec_/)
     await secret.getByRole('button', { name: 'Done' }).click()
     const channels = (await (await api.get(`${base}/notification-channels`)).json()).channels as { id: string; name: string; target: string }[]
     const channel = channels.find((c) => c.name === name)!

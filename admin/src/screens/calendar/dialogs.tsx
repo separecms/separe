@@ -22,7 +22,7 @@ import { Checkbox } from '@/components/ui/checkbox'
 import { Skeleton } from '@/components/ui/skeleton'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
-import { CopyButton, EmptyState, ErrorState, SecretOnce } from '@/components/app/common'
+import { EmptyState, ErrorState, SecretField } from '@/components/app/common'
 import { confirmDialog } from '@/components/app/confirm'
 import { LocaleLabel } from '@/components/i18n/LocalePicker'
 
@@ -171,11 +171,7 @@ export function FeedDialog({ open, onOpenChange, filter }: { open: boolean; onOp
         </DialogHeader>
         {made ? (
           <div className="space-y-3" data-testid="calendar-feed-made">
-            <SecretOnce title={null} description={<>Copy the address of <span className="font-medium text-foreground">{made.name}</span> now. It is shown only once, and anyone who has it can read this calendar as you.</>} />
-            <div className="flex items-center gap-2">
-              <Input readOnly value={made.url} aria-label="Feed address" className="font-mono text-xs" onFocus={(e) => e.currentTarget.select()} data-testid="calendar-feed-url" />
-              <CopyButton text={made.url} />
-            </div>
+            <SecretField label={`Address of ${made.name}`} secret={made.url} autoFocus valueTestId="calendar-feed-url" note="Anybody who has it can read this calendar as you." />
             <p className="text-xs text-muted-foreground">In the calendar app choose “Add calendar from URL” (or “Subscribe”) and paste it. Apps refresh on their own schedule, usually within a few hours.</p>
           </div>
         ) : (

@@ -16,6 +16,7 @@ Summary:
 
 ### Changed
 - **The dialog of a new token** (project, organization, personal, server and MCP server tokens) shows the secret in one line with **Copy**, and one command at a time for Claude Code, Cursor, Codex or another client. The command shows the token shortened; **Copy** gives all of it.
+- **Every other secret that is shown once** has the same field and one quiet line under it: signing secrets of webhooks and channels, hook addresses of automations, calendar addresses, the email events address, form tokens and the backup passphrase.
 
 ### Fixed
 - A refusal at `/mcp` with a character outside ASCII in its message answers `401`. It answered `500`, so the client could not start the sign-in.

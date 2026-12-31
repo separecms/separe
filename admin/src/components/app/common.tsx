@@ -2,7 +2,6 @@
 // Page layout (Page, PageHeader, EmptyState, SectionCard, Toolbar) lives in ./layout and is re-exported here.
 import { type ComponentProps, useId, useMemo, useState, type CSSProperties, type ReactNode } from 'react'
 import { Check, Copy, TriangleAlert, type LucideIcon } from 'lucide-react'
-import { Notice } from '@/components/app/Notice'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
@@ -51,35 +50,28 @@ export function StatusDot({ status, label, className, ...rest }: Omit<ComponentP
   return <span role={label ? 'img' : undefined} aria-label={label} aria-hidden={label ? undefined : true} {...rest} className={cn('size-1.5 shrink-0 rounded-full', statusDot(status), className)} />
 }
 
-/**
- * The warning above a secret the server shows only once (tokens, signing secrets, feed addresses). `title: null` for a
- * single sentence; `children` go inside the panel below the description (the values themselves, in compact places such
- * as a chat card, with `compact`).
- */
-export function SecretOnce({ title = 'Copy the secret now', description = 'It will not be shown again.', children, compact, className, testId }: {
-  title?: ReactNode | null; description?: ReactNode; children?: ReactNode; compact?: boolean; className?: string; testId?: string
-}) {
-  return (
-    <Notice size={compact ? 'sm' : 'default'} title={title ?? undefined} className={className} data-testid={testId}>
-      {description}
-      {children && <div className="mt-1.5 min-w-0 text-foreground">{children}</div>}
-    </Notice>
-  )
+/** The quiet line under something the server shows only now. `children`: what else to know, after the first sentence. */
+export function OnceNote({ lead = 'Copy it now, it is not shown again.', children, id, className }: { lead?: ReactNode; children?: ReactNode; id?: string; className?: string }) {
+  return <p id={id} className={cn('flex items-start gap-1.5 text-sm text-muted-foreground', className)}><TriangleAlert className="mt-0.5 size-4 shrink-0 text-amber-600 dark:text-amber-400" aria-hidden /><span className="min-w-0">{lead}{children && <> {children}</>}</span></p>
 }
 /**
- * TES-1012: a secret that is shown only now: one line that never wraps (it scrolls inside the field), a clear Copy, and a
- * quiet warning under it. Copy always gives the whole value.
+ * TES-1012: a secret that is shown only now (a token, a signing secret, an address with a key in it), the same everywhere:
+ * one line that never wraps (it scrolls inside the field), a clear Copy, and a quiet warning under it. Copy always gives
+ * the whole value. Two in one dialog: `note={null}` on the first, so the warning is said once.
  */
-export function SecretField({ label = 'Secret', secret, note, autoFocus, testId }: { label?: string; secret: string; /** After "it is not shown again": what it is good for, where to keep it. */ note?: ReactNode; autoFocus?: boolean; testId?: string }) {
+export function SecretField({ label = 'Secret', secret, lead, note, autoFocus, testId, valueTestId }: {
+  label?: string; secret: string; /** Instead of "Copy it now, it is not shown again." */ lead?: ReactNode
+  /** After that sentence: what it is good for, where to keep it. null: no warning here. */ note?: ReactNode; autoFocus?: boolean; testId?: string; valueTestId?: string
+}) {
   const id = useId()
   return (
     <div className="min-w-0 space-y-2" data-testid={testId}>
       <Label htmlFor={id}>{label}</Label>
       <div className="flex min-w-0 items-center gap-2">
-        <Input id={id} readOnly value={secret} spellCheck={false} autoComplete="off" aria-describedby={`${id}-note`} onFocus={(e) => e.target.select()} className="h-10 bg-muted/40 font-mono text-ellipsis md:text-sm" />
+        <Input id={id} readOnly value={secret} spellCheck={false} autoComplete="off" aria-describedby={note === null ? undefined : `${id}-note`} onFocus={(e) => e.target.select()} className="h-10 bg-muted/40 font-mono text-ellipsis md:text-sm" data-testid={valueTestId} />
         <CopyButton text={secret} size="lg" variant="default" autoFocus={autoFocus} toast={`${label} copied`} className="h-10 min-w-28 shrink-0" />
       </div>
-      <p id={`${id}-note`} className="flex items-start gap-1.5 text-sm text-muted-foreground"><TriangleAlert className="mt-0.5 size-4 shrink-0 text-amber-600 dark:text-amber-400" aria-hidden /><span>Copy it now, it is not shown again.{note && <> {note}</>}</span></p>
+      {note !== null && <OnceNote id={`${id}-note`} lead={lead}>{note}</OnceNote>}
     </div>
   )
 }

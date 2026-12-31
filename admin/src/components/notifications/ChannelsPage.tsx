@@ -22,7 +22,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { Sheet, SheetContent, SheetDescription, SheetFooter, SheetHeader, SheetTitle } from '@/components/ui/sheet'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
-import { ActionError, EmptyState, SecretOnce } from '@/components/app/common'
+import { ActionError, EmptyState, SecretField } from '@/components/app/common'
 import { DataTable, type Column } from '@/components/app/data-table'
 import { StatusChip } from '@/components/app/ToneBadge'
 import { TimeAgo } from '@/components/app/TimeAgo'
@@ -252,7 +252,7 @@ function ChannelSheet({ base, channel, onClose, onSaved }: { base: string; chann
       <Dialog open={!!signing} onOpenChange={(o) => { if (!o) { setSigning(null); onClose() } }}>
         <DialogContent>
           <DialogHeader><DialogTitle>Signing secret</DialogTitle><DialogDescription>The receiver checks the separe-signature header with it.</DialogDescription></DialogHeader>
-          <SecretOnce>{signing}</SecretOnce>
+          {signing && <SecretField label="Signing secret" secret={signing} autoFocus valueTestId="channel-secret" />}
           <DialogFooter><Button onClick={() => { setSigning(null); onClose() }}>Done</Button></DialogFooter>
         </DialogContent>
       </Dialog>

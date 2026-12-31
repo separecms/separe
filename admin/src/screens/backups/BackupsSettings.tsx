@@ -16,7 +16,7 @@ import { Skeleton } from '@/components/ui/skeleton'
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
-import { CopyButton, ErrorState } from '@/components/app/common'
+import { ErrorState, SecretField } from '@/components/app/common'
 import { confirmDialog } from '@/components/app/confirm'
 import { Section } from '@/screens/identity/Shell'
 import { cn } from '@/lib/utils'
@@ -217,8 +217,8 @@ function EncryptionCard({ v }: { v: BackupsView }) {
       </div>
       <Dialog open={!!shown} onOpenChange={(o) => !o && setShown(null)}>
         <DialogContent className="sm:max-w-md">
-          <DialogHeader><DialogTitle>Save the backup passphrase now</DialogTitle><DialogDescription>It is shown once. Keep it in a password manager, away from the server: restoring an archive needs it.</DialogDescription></DialogHeader>
-          <div className="flex items-center gap-2"><code className="min-w-0 flex-1 rounded-md border bg-muted px-3 py-2 font-mono text-sm break-all" data-testid="generated-passphrase">{shown}</code>{shown && <CopyButton text={shown} label="Copy" />}</div>
+          <DialogHeader><DialogTitle>Save the backup passphrase now</DialogTitle><DialogDescription>Restoring an archive needs it.</DialogDescription></DialogHeader>
+          {shown && <SecretField label="Passphrase" secret={shown} autoFocus valueTestId="generated-passphrase" note="Keep it in a password manager, away from the server." />}
           <DialogFooter><Button onClick={() => setShown(null)}>I saved it</Button></DialogFooter>
         </DialogContent>
       </Dialog>

@@ -18,7 +18,7 @@ import { Skeleton } from '@/components/ui/skeleton'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
-import { CodeBlock, EmptyState, ErrorState, SecretOnce } from '@/components/app/common'
+import { EmptyState, ErrorState, SecretField } from '@/components/app/common'
 import { useTableState, type Column } from '@/components/app/data-table'
 import { LogList } from '@/components/app/LogList' // TES-517 (B14): the shared log list
 import { confirmDialog } from '@/components/app/confirm'
@@ -201,8 +201,7 @@ function SecretDialog({ secret, onClose, title, description }: { secret: string 
     <Dialog open={!!secret} onOpenChange={(o) => { if (!o) onClose() }}>
       <DialogContent className="max-h-[90svh] overflow-y-auto sm:max-w-lg">
         <DialogHeader><DialogTitle>{title}</DialogTitle><DialogDescription>{description}</DialogDescription></DialogHeader>
-        <SecretOnce description={<>It will not be shown again. The receiving service verifies the <code>separe-signature</code> header with it.</>} />
-        {secret && <CodeBlock label="Signing secret" code={secret} />}
+        {secret && <SecretField label="Signing secret" secret={secret} autoFocus testId="webhook-secret" valueTestId="webhook-secret-value" note={<>The receiving service checks the <code className="text-xs">separe-signature</code> header with it.</>} />}
         <DialogFooter><Button onClick={onClose}>Done</Button></DialogFooter>
       </DialogContent>
     </Dialog>
