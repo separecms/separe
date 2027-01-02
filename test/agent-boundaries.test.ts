@@ -211,6 +211,38 @@ test('approval tier: a call waits for a person even with an empty policy, over M
   assert.equal(self.json.results?.[0]?.error?.code ?? self.json.error?.code, 'human_required')
 })
 
+test('TES-1032: a new address for form submissions waits for a person, over MCP and HTTP; the rest of a form does not', async () => {
+  assert.equal((await call('PATCH', `${P}/modules`, { body: { modules: { forms: true } } })).status, 200)
+  assert.ok((await call('PUT', `${P}/schema/owner`, { body: { owner: 'live' } })).status < 300)
+  const made = await call('POST', `${P}/forms`, { body: { title: 'Lead', typeName: 'recipientsLead', fields: [{ name: 'email', type: 'email' }], notify: ['team@acme.test', 'boss@acme.test'] } })
+  assert.ok(made.status < 300, made.text)
+  const emails = () => app.admin.project(pid)!.settings.forms?.recipientsLead?.notify?.emails ?? []
+  const F = `${P}/forms/recipientsLead`
+  // An agent: other settings, a dry run, the same addresses in another spelling and taking one away.
+  for (const body of [{ retentionDays: 90 }, { notify: ['eve@evil.test'], dryRun: true }, { notify: { emails: ['Team@Acme.test ', 'boss@acme.test'] } }, { notify: ['team@acme.test'] }]) {
+    const r = await call('PATCH', F, { token: projectToken, body })
+    assert.equal(r.status, 200, `${JSON.stringify(body)} ${r.text}`)
+  }
+  assert.deepEqual(emails(), ['team@acme.test'])
+  for (const notify of [['team@acme.test', 'eve@evil.test'], { emails: ['eve@evil.test'] }]) {
+    const http = await call('PATCH', F, { token: projectToken, body: { notify } })
+    assert.deepEqual([http.status, http.json.status], [202, 'approval_required'], http.text)
+  }
+  const create = await call('POST', `${P}/forms`, { token: projectToken, body: { title: 'Two', typeName: 'recipientsTwo', fields: [{ name: 'email', type: 'email' }], notify: ['eve@evil.test'] } })
+  assert.deepEqual([create.status, create.json.status], [202, 'approval_required'], create.text)
+  const held = await mcp(projectToken, 'update_form', { type: 'recipientsLead', notify: ['team@acme.test', 'new@acme.test'] })
+  assert.equal(held.data.status, 'approval_required', JSON.stringify(held.raw))
+  const free = await mcp(projectToken, 'update_form', { type: 'recipientsLead', notify: ['team@acme.test'], retentionDays: 60 })
+  assert.notEqual(free.data.status, 'approval_required', JSON.stringify(free.raw))
+  assert.deepEqual(emails(), ['team@acme.test'], 'nothing was added yet')
+  const yes = await call('POST', `${P}/tasks/decide`, { body: { ids: [`call:${held.data.approval.id}`], decision: 'approve' } })
+  assert.equal(yes.status, 200, yes.text)
+  assert.deepEqual(emails(), ['team@acme.test', 'new@acme.test'], 'the approved call added it')
+  // A person in the Studio adds one at once.
+  assert.equal((await call('PATCH', F, { body: { notify: ['team@acme.test', 'person@acme.test'] } })).status, 200)
+  assert.deepEqual(emails(), ['team@acme.test', 'person@acme.test'])
+})
+
 test('a person in the Studio keeps the same routes', async () => {
   const t = await call('POST', `${P}/tokens`, { body: { label: 'person', permissions: ['content:read'], currentPassword: PW } })
   assert.equal(t.status, 201, t.text)

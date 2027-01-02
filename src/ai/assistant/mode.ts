@@ -64,7 +64,7 @@ export interface DoItContext { app: App; access: Access; agent: Pick<AgentProfil
  */
 function ruled(c: DoItContext, tool: { name: string; group: string; args: Record<string, unknown> }, facts: TaskFacts): boolean {
   const place = projectPlace(c.access.projectId)
-  const boundary = toolBoundary(tool.name, tool.args, c.app).tier !== 'agent'
+  const boundary = toolBoundary(tool.name, tool.args, c.app, c.access.projectId).tier !== 'agent'
   if (holdingRules(c.app, place, 'agent', { ...tool, readOnly: false }, { boundary, policy: { requireApproval: c.agent.requireApproval } as never, kind: 'ai_call' }).length) return true
   return rulesAt(c.app, place).some((r) => !r.review && matches(r, facts))
 }

@@ -14,6 +14,7 @@ Summary:
 - **SEO insights:** one service account serves the whole server, so a project admin could use the property of another organization. Properties are assigned per organization, and what was stored without the right is deleted with the next refresh.
 - **Agents:** the HTTP routes behind `seo_llms_txt_update` and `seo_card_font` wait for a person's approval as the tools do ([Agent boundaries](docs/reference/permissions.md#agent-boundaries)).
 - **Forms:** `captcha.secretEnv` names a variable of the server. Only an instance admin sets it, and never one of Separe's own ([Captcha per provider](docs/guides/forms.md#captcha-per-provider)).
+- **Form notifications:** an email address that an agent adds to a form waits for a person's approval before it gets submissions. Taking one away and the form's other settings run at once.
 - **Evals:** cases and results need `admin`, over MCP too.
 - **Public plugin routes** have a time budget per network for answers that are built, as anonymous queries have. `llms.txt` is built once per website and language, whatever else the address asks.
 - **Plugin routes** answer for a private project as for an unknown one.

@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-31
+updated: 2027-01-02
 ---
 
 # Permissions reference
@@ -571,6 +571,7 @@ These calls wait for a person whatever the agent's policy says. [Approval rules]
 - `promote_dataset`, `import_project_settings` (`PUT …/settings-file`) and copying a project to another server.
 - Allowing more preview link sharing: **Who can share** set to `editors` or `admins` (`PATCH …/preview-links/settings`, `update_settings` section `previewLinks`). Setting it to `nobody` is agent work.
 - Recording more client details: an area (`forms`, `security`) set to `true`, or to `null` to follow the level above again, at any level (`PATCH …/client-details`, `update_settings` section `clientDetails`). Turning an area off and the IP mode are agent work.
+- A new email address that gets a form's submissions (`notify` in `POST …/forms` and `PATCH …/forms/:type`, `create_form`, `update_form`). Taking one away and the form's other settings are agent work.
 - Making this server a probe for other servers' Check from outside (`PUT /v1/instance/site-address/serve-probe`), on or off.
 
 ### Agent

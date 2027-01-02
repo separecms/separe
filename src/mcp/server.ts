@@ -227,7 +227,7 @@ const holdsListed = (app: App, cred: McpCredential, project: Project | null, t: 
 export function callRefusal(t: Tool, args: unknown, app?: App, projectId?: string | null): SepareError | null {
   const a = args && typeof args === 'object' && !Array.isArray(args) ? args as Record<string, unknown> : {}
   // TES-856: a Studio-only call of the agent boundaries is refused outright (never held for a person who cannot let it through).
-  const b = toolBoundary(t.name, a, app)
+  const b = toolBoundary(t.name, a, app, projectId)
   if (b.tier === 'studio' && app) return studioOnly(app, b.area!, toolIds(t.name, a, projectId ?? null, null), { read: policyTool(t, a).readOnly })
   if (!t.check) return null
   try { t.check(a); return null } catch (e) {
@@ -767,7 +767,7 @@ async function execute(app: App, cred: McpCredential, project: Project | null, a
       if ('check' in tool) tool.check?.(args)
       // TES-856: the agent boundaries (src/auth/agent-boundaries.ts). A Studio-only call is refused before anything else
       // decides it; an approval-tier call waits for a person whatever the policy says (its dry run does not).
-      const boundary = toolBoundary(tool.name, args, app)
+      const boundary = toolBoundary(tool.name, args, app, project?.id)
       if (boundary.tier === 'studio') throw studioOnly(app, boundary.area!, toolIds(tool.name, args, project?.id ?? null, cred.organizationId), { read: pf.readOnly })
       // TES-890: one evaluator for every reason a call waits: the boundary, the agent's own policy, and the rules of the
       // server, the organization and the project. The calls an approved call makes were part of what the person approved.
