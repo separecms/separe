@@ -4,7 +4,7 @@
 import { withoutPrivateFields } from '../content/private-fields.ts' // TES-858
 import { AsyncLocalStorage } from 'node:async_hooks'
 import { createHash } from 'node:crypto'
-import { existsSync, statSync } from 'node:fs'
+import { existsSync, readdirSync, rmSync, statSync } from 'node:fs'
 import { dirname, join, relative, resolve, sep } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { Hono, type Context } from 'hono'
@@ -13,7 +13,7 @@ import type { Ctx, WriteHooks } from '../content/service.ts'
 import type { Doc } from '../query/index.ts'
 import type { SitemapRow } from '../i18n/resolver.ts'
 import type { Access } from '../auth/permissions.ts'
-import { can, isWriteOnly, assertCan } from '../auth/permissions.ts'
+import { can, isWriteOnly, assertCan, type Principal } from '../auth/permissions.ts'
 import type { Dataset, Permission, Project } from '../store/types.ts'
 import type { FieldDef, PluginRule, TypeDef } from '../schema/types.ts'
 import type { PluginRuleInfo, PluginRuleIssue } from '../schema/validate.ts'
@@ -25,6 +25,9 @@ import { assertWritable } from '../content/archive.ts' // WS-O3 (O3-10)
 import { getLocaleConfig } from '../content/i18n.ts'
 import { chargeApiRequest } from '../organizations/usage.ts' // WS-O3 (O3-10)
 import { clientIp } from '../identity/request.ts'
+import { CostBucket, networkKey } from '../lib/rate-limit.ts' // TES-1029
+import { ANONYMOUS_QUERY_BUDGET } from '../server/routes/read-context.ts'
+import { isPublicProject, reachesProject } from '../auth/project-boundary.ts' // TES-1031
 import { SepareError, forbidden, unauthorized } from '../lib/errors.ts'
 import { isObj, clone, type Obj } from '../lib/json.ts'
 import { nowIso } from '../lib/ids.ts'
@@ -63,6 +66,10 @@ export { PLUGIN_API_VERSION, SUPPORTED_PLUGIN_API_VERSIONS }
 /** Async hooks that run longer than this are reported as timed out (they keep running; we stop waiting). */
 const HOOK_TIMEOUT_MS = 30_000
 const HEALTH_LIMIT = 20
+
+const pluginRateLimited = (retryAfter: number) => new SepareError(429, 'rate_limited', 'This network used its time for plugin answers without a token', {
+  details: { retryAfter }, hint: `Wait ${retryAfter} s. Answers you already have cost nothing (send If-None-Match); a website's server should send a read token, which this limit does not apply to`, headers: { 'Retry-After': String(retryAfter) },
+})
 const SECRET_MASK = '••••••'
 
 export interface HealthEntry { at: string; where: string; projectId?: string; message: string; /** Repeats of the same error in a row. */ count?: number }
@@ -762,6 +769,11 @@ export class PluginRuntime implements PluginStepHost {
         locales: lc.locales, defaultLocale: lc.defaultLocale,
         get modules() { return projectModules(app, pid) },
       } as never,
+      // TES-1025: whose project this is, and whether the server has other organizations (a service they share needs a border).
+      get organization() {
+        const all = app.identity.orgs.list(), own = all.find((o) => o.id === project.organizationId)
+        return { id: project.organizationId, slug: own?.slug ?? null, name: own?.name ?? null, only: all.length < 2 }
+      },
       dataset: ds ? { name: ds.name, visibility: ds.visibility } : null,
       options,
       get parts() { return app.plugins.partsOf(project, lp) }, // TES-892
@@ -1184,11 +1196,22 @@ export class PluginRuntime implements PluginStepHost {
       cache: (c: Context, pctx: PluginContext<any>, opts: { tags?: string[]; extra?: unknown } = {}) => this.#httpCache(lp, c, pctx, opts),
       // TES-471: the caller's address as the core sees it (X-Forwarded-For only from SEPARE_TRUSTED_PROXIES), for rate limits.
       clientIp: (c: Context) => clientIp(c),
+      // TES-1036: one way to read a JSON body, whatever the content type says; no body is {} only where the route allows it.
+      body: async (c: Context, opts: { optional?: boolean } = {}): Promise<Obj> => {
+        const text = await c.req.text()
+        let b: unknown
+        try { b = text.trim() ? JSON.parse(text) : opts.optional ? {} : undefined } catch { b = undefined }
+        if (!isObj(b)) throw new SepareError(400, 'bad_request', 'The body must be a JSON object', { hint: 'Send a JSON object, such as { "dryRun": true }' })
+        return b
+      },
     })
     // TES-323: a plugin that is off for the instance has no routes at all (project enablement is checked by api.context).
     router.use('*', async (c, next) => {
       if (!this.instanceEnabled(lp.name) || this.plugins.get(lp.name) !== lp) throw new SepareError(404, 'plugin_disabled', `Plugin "${lp.name}" is off for this instance`, { hint: 'An instance admin turns it on in Server admin › Modules & plugins (PATCH /v1/instance/plugins, MCP update_settings { scope: "instance", section: "plugins" })' })
       await next()
+      const spend = this.#spending.get(c.req.raw)
+      // At most a second per answer: a card waits for its turn to be drawn, and that is not the caller's time.
+      if (spend && !spend.free) this.#anonymousTime.charge(spend.key, Math.min(1000, Math.max(ANONYMOUS_QUERY_BUDGET.minMissMs, performance.now() - spend.from)))
     })
     try {
       lp.def.routes!(router as never, apiFor() as never)
@@ -1239,7 +1262,11 @@ export class PluginRuntime implements PluginStepHost {
     const tags = [projectTag(project.id), datasetTag(project.id, ds.name), pluginTag(project.id, lp.name), ...(opts.tags ?? []).filter((t) => typeof t === 'string' && /^[\w:.-]{1,100}$/.test(t)).map((t) => pluginCustomTag(project.id, t))]
     c.header('Cache-Tag', tags.join(','))
     c.header('Surrogate-Key', tags.join(' '))
-    return c.req.header('if-none-match') === etag ? c.body(null, 304) : null
+    const spend = this.#spending.get(c.req.raw)
+    if (c.req.header('if-none-match') === etag) { if (spend) spend.free = true; return c.body(null, 304) }
+    // TES-1029: the answer has to be built: a network that used up its time waits.
+    if (spend) { const left = this.#anonymousTime.check(spend.key); if (!left.ok) { spend.free = true; throw pluginRateLimited(left.retryAfter) } }
+    return null
   }
 
   /**
@@ -1253,6 +1280,25 @@ export class PluginRuntime implements PluginStepHost {
     return Object.fromEntries(Object.entries(this.options(project, name)).filter(([k]) => !lp.secrets.includes(k)))
   }
 
+  /**
+   * TES-1029: the time anonymous callers may spend on a plugin's public answers (llms.txt, page metadata, share cards), per
+   * network across the server, like the time for uncached queries (src/server/routes/read-context.ts) and beside it. An
+   * answer the caller has already (304) is free; signed-in callers and tokens are not limited.
+   */
+  #anonymousTime = new CostBucket(ANONYMOUS_QUERY_BUDGET.burstMs, ANONYMOUS_QUERY_BUDGET.refillMsPerSecond)
+  #spending = new WeakMap<Request, { key: string; from: number; free?: boolean }>()
+  /** For tests: the time anonymous callers have left. */
+  get anonymousTime(): CostBucket { return this.#anonymousTime }
+
+  /** TES-1033: delete the files plugins keep to answer faster (`ctx.cacheDir`): those of a project deleted for good, or of an uninstalled plugin. */
+  dropCachedFiles(of: { projectId: string } | { plugin: string }): void {
+    const root = join(this.app.config.dataDir, 'cache', 'plugins')
+    if (!existsSync(root)) return
+    const safe = (name: string) => /^[A-Za-z0-9_-]+$/.test(name)
+    if ('plugin' in of) { if (safe(of.plugin)) rmSync(join(root, of.plugin), { recursive: true, force: true }); return }
+    if (safe(of.projectId)) for (const plugin of readdirSync(root)) rmSync(join(root, plugin, of.projectId), { recursive: true, force: true })
+  }
+
   /** Requests already counted toward the organization's API requests (a handler may ask for its context twice). */
   #charged = new WeakSet<Request>()
 
@@ -1264,7 +1310,12 @@ export class PluginRuntime implements PluginStepHost {
     if (inherited && inherited.projectId !== pid) throw new SepareError(403, 'forbidden', 'ctx.plugins.call stays in the calling project', { hint: `Call /${inherited.projectId}/… routes` })
     // 0.121: a website calls /plugins/<name>/<project>/…; a wrong project id says where the ids are.
     const project = this.app.admin.project(pid)
-    if (!project) throw new SepareError(404, 'not_found', `Project ${pid} not found`, { hint: `The project id follows the plugin name: /plugins/${lp.name}/<project>/… (Settings › API shows it; GET /v1/projects lists yours)` })
+    const unknown = () => new SepareError(404, 'not_found', `Project ${pid} not found`, { hint: `The project id follows the plugin name: /plugins/${lp.name}/<project>/… (Settings › API shows it; GET /v1/projects lists yours)` })
+    if (!project) throw unknown()
+    // TES-1031: outside the project, one without a public dataset answers like an unknown one, as the core's routes do. A
+    // route without a permission (an incoming webhook) checks its caller itself.
+    const caller = c.get('principal') as Principal
+    if (!inherited && opts.permission !== null && !reachesProject(this.app, caller, pid) && !isPublicProject(this.app, pid)) throw unknown()
     if (!this.isEnabled(project, lp.name)) throw new SepareError(404, 'plugin_disabled', `Plugin "${lp.name}" is not enabled in project ${pid}`, { hint: `A project admin turns it on in Settings › Modules & plugins (MCP update_settings { section: "plugins", value: { "${lp.name}": true } })` })
     if (!this.partOn(project, lp, part)) {
       const name = `${lp.name}.${part}`
@@ -1284,6 +1335,7 @@ export class PluginRuntime implements PluginStepHost {
     const perm = opts.permission === undefined ? 'content:read' : opts.permission
     const ds = this.app.dataset(project, opts.dataset ?? c.req.query('dataset') ?? undefined)
     if (perm === 'public') {
+      if (!inherited && access.principal.kind === 'anonymous' && !this.#spending.has(c.req.raw)) this.#spending.set(c.req.raw, { key: networkKey(clientIp(c)), from: performance.now() })
       // A website-facing route: published content of a public dataset is open to everyone, like the delivery API; a
       // private dataset needs content:read (401 for anonymous callers). ctx.content still applies the caller's read rules.
       if (isWriteOnly(access)) throw new SepareError(403, 'write_only_token', 'This token can only create documents; it cannot read content')

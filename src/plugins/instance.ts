@@ -175,7 +175,9 @@ export function putInstanceOptions(app: App, lp: LoadedPlugin, body: unknown, o:
     if (v === undefined || v === SECRET_MASK) continue
     if (v === null || v === '') secretUpdates[s] = null
     else if (typeof v === 'string') {
-      if (v.length > 8192 || /[\r\n]/.test(v)) throw new SepareError(422, 'invalid_options', `Option "${s}" must be a single line of at most 8192 characters`, { details: [{ path: s, message: 'too long or has line breaks' }] })
+      // TES-1034: a `text` secret is a file pasted whole (a Google key), line breaks included.
+      const lines = lp.optionFields?.find((f) => f.name === s)?.type === 'text'
+      if (v.length > 8192 || (!lines && /[\r\n]/.test(v))) throw new SepareError(422, 'invalid_options', `Option "${s}" must be ${lines ? '' : 'a single line of '}at most 8192 characters`, { details: [{ path: s, message: 'too long or has line breaks' }] })
       secretUpdates[s] = v
     } else throw new SepareError(422, 'invalid_options', `Option "${s}" must be a string`, { details: [{ path: s, message: 'must be a string' }] })
   }

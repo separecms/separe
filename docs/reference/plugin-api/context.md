@@ -23,6 +23,7 @@ Identity and settings:
 
 - **`plugin`**: `{ name, version, apiVersion }`.
 - **`project`**: `{ id, name, settings, locales, defaultLocale, modules }`. `modules` says which [optional modules](../../self-hosting/modules.md) are on.
+- **`organization`**: `{ id, slug, name, only }`, the project's organization. `only` is `true` while the server has no other one. A plugin with one credential for the whole server checks it, so an organization never reads another's data.
 - **`dataset`**: `{ name, visibility }`, or `null` where the plugin runs for the project and not for one dataset.
 - **`options`**: effective options, secrets included. `image` options carry their asset's `url`, `width`, `height` and `alt`.
 - **`siteOptions(site?)`**: the options of one site, its [per-site values](options-and-hooks.md#per-site-options) over the project-wide ones. Without a site, the project-wide options.

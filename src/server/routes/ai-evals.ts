@@ -57,9 +57,10 @@ export function registerAiEvals(http: Http, app: App, h: Helpers) {
     return c.json(listFeedback(app, a.projectId, { rating, agentId: agent ? getAgent(app, a.projectId, agent).id : null, limit: Number.isFinite(limit) ? limit : 100 }))
   })
 
-  // ---------------------------------------------------------------------------------------------- eval cases
+  // ---------------------------------------------------------------------------------------------- eval cases and runs
+  // TES-1028: admins only: a task and an answer of an admin's run can hold what came from private documents.
   const C = `${P}/evals/cases`
-  http.get(C, (c) => { const a = projectAccess(c); h.need(a, 'content:read'); nocache(c); return c.json(listCases(app, a.projectId, c.req.query('agent') || null)) })
+  http.get(C, (c) => { const a = projectAccess(c); h.need(a, 'admin'); nocache(c); return c.json(listCases(app, a.projectId, c.req.query('agent') || null)) })
   http.post(C, { dryRun: true }, async (c) => {
     const a = projectAccess(c); h.need(a, 'admin')
     const { dry, rest } = dryOf(c, await body(c))
@@ -72,7 +73,7 @@ export function registerAiEvals(http: Http, app: App, h: Helpers) {
     if (typeof b.runId !== 'string' || !b.runId) throw new SepareError(400, 'bad_request', 'runId is required', { hint: 'Send { "runId": "run_…" } of a run of a custom agent or of your own assistant turn (MCP list_ai_runs lists them)' })
     return c.json(caseFromRun(app, a, b.runId))
   })
-  http.get(`${C}/:id`, (c) => { const a = projectAccess(c); h.need(a, 'content:read'); requireModule(app, 'agents', a.projectId); nocache(c); return c.json({ case: caseView(app, getCase(app, a.projectId, c.req.param('id')!)) }) })
+  http.get(`${C}/:id`, (c) => { const a = projectAccess(c); h.need(a, 'admin'); requireModule(app, 'agents', a.projectId); nocache(c); return c.json({ case: caseView(app, getCase(app, a.projectId, c.req.param('id')!)) }) })
   http.put(`${C}/:id`, { dryRun: true }, async (c) => {
     const a = projectAccess(c); h.need(a, 'admin')
     const { dry, rest } = dryOf(c, await body(c))
@@ -97,8 +98,8 @@ export function registerAiEvals(http: Http, app: App, h: Helpers) {
     const r = startEval(app, a, input, { dryRun: dry })
     return c.json(r, dry ? 200 : 202)
   })
-  http.get(`${P}/evals/runs`, (c) => { const a = projectAccess(c); h.need(a, 'content:read'); nocache(c); return c.json(listEvalRuns(app, a.projectId, Number(c.req.query('limit') ?? 50) || 50)) })
-  http.get(`${P}/evals/runs/:id`, (c) => { const a = projectAccess(c); h.need(a, 'content:read'); requireModule(app, 'agents', a.projectId); nocache(c); return c.json({ run: getEvalRun(app, a.projectId, c.req.param('id')!) }) })
+  http.get(`${P}/evals/runs`, (c) => { const a = projectAccess(c); h.need(a, 'admin'); nocache(c); return c.json(listEvalRuns(app, a.projectId, Number(c.req.query('limit') ?? 50) || 50)) })
+  http.get(`${P}/evals/runs/:id`, (c) => { const a = projectAccess(c); h.need(a, 'admin'); requireModule(app, 'agents', a.projectId); nocache(c); return c.json({ run: getEvalRun(app, a.projectId, c.req.param('id')!) }) })
   http.post(`${P}/evals/runs/:id/cancel`, (c) => { const a = projectAccess(c); h.need(a, 'admin'); return c.json({ run: cancelEval(app, a, c.req.param('id')!) }) })
 
   // ---------------------------------------------------------------------------------------------- usage per agent

@@ -1015,7 +1015,7 @@ async function seedDemo(app: App, opts: { quiet?: boolean; previewSecret?: strin
   app.schemas.save(project.id, deployed, { author: owner.id, via: 'code' })
   seedPressReleases(app, ctx) // TES-559: one published, one under embargo with its publish scheduled for the embargo time
   seedProjects(app, ctx) // TES-858: two client projects with a private Internal tab
-  for (const [type, s] of Object.entries(DEMO_FORM_SETTINGS)) saveFormSettings(app, project.id, type, s)
+  for (const [type, s] of Object.entries(DEMO_FORM_SETTINGS)) saveFormSettings(app, project.id, type, s, { envRefs: true })
 
   // Drawn pictures, portraits and client logos (src/cli/seed/images.ts), rendered and uploaded in parallel.
   const drawn = await renderDemoPictures()

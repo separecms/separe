@@ -76,7 +76,7 @@ export const registerAiMemoryTools = () => registerToolProvider((tc: ToolContext
       },
     },
     {
-      name: 'list_ai_eval_cases', toolset: 'ai', title: 'List eval cases', group: 'evals', perm: 'content:read', module: 'agents', annotations: { title: 'List eval cases', ...ANN.read },
+      name: 'list_ai_eval_cases', toolset: 'ai', title: 'List eval cases', group: 'evals', perm: 'admin', module: 'agents', annotations: { title: 'List eval cases', ...ANN.read },
       description: 'The eval cases of this project\'s custom agents and the assistant: each a task with checks of what the agent should (not) do. agent narrows them. Run them with run_ai_evals.',
       inputSchema: obj({ agent: str('A custom agent (slug or id), or assistant') }),
       run: (a) => callApi(tc.app, tc.access.principal, { method: 'GET', path: `${P}/evals/cases`, query: typeof a.agent === 'string' && a.agent ? { agent: a.agent } : undefined }),
@@ -93,7 +93,7 @@ export const registerAiMemoryTools = () => registerToolProvider((tc: ToolContext
       run: (a) => callApi(tc.app, tc.access.principal, { method: 'POST', path: `${P}/evals/run`, body: a }),
     },
     {
-      name: 'get_ai_eval_run', toolset: 'ai', untrustedOutput: true, title: 'Get an eval run', group: 'evals', perm: 'content:read', module: 'agents', annotations: { title: 'Get an eval run', ...ANN.read },
+      name: 'get_ai_eval_run', toolset: 'ai', untrustedOutput: true, title: 'Get an eval run', group: 'evals', perm: 'admin', module: 'agents', annotations: { title: 'Get an eval run', ...ANN.read },
       description: 'One eval run, or (without id) the latest ones: status (running, succeeded, failed, cancelled), summary per variant (passed, failed, held, errors, passRate), and per case and variant the agent run (runId), status and every check with pass and detail, and the cost.',
       inputSchema: obj({ id: str('The eval run (aer_…); omit for the list') }),
       run: (a) => (typeof a.id === 'string' && a.id ? callApi(tc.app, tc.access.principal, { method: 'GET', path: `${P}/evals/runs/${enc(a.id)}` }) : callApi(tc.app, tc.access.principal, { method: 'GET', path: `${P}/evals/runs` })),

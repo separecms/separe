@@ -246,7 +246,7 @@ export function useCaseKit(app: App, project: Project, owner: User, people: Part
         actor: { kind: 'user', id: u.id, label: u.name || u.email },
         subject: { title: `${u.name || u.email} asks you to review “${doc.title}”`, text, path: `content/${doc.type}/${doc.id}`, documentId: doc.id, type: doc.type } })
     },
-    formSettings(type, settings) { saveFormSettings(app, project.id, type, settings) },
+    formSettings(type, settings) { saveFormSettings(app, project.id, type, settings, { envRefs: true }) },
     async submissions(type, list) {
       if (!moduleEnabled(app, 'forms', project.id)) return []
       const anon = resolveAccess({ kind: 'anonymous' }, project.id, () => undefined)

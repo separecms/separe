@@ -31,9 +31,20 @@ const covered = (settings, type) => !settings.types.length || settings.types.inc
 
 // ------------------------------------------------------------------ routes and titles
 
-/** The caller's published routes: `{ sites, rows: [{ id, type, lang, url, site }], byUrl, byPath }`. */
+/**
+ * The caller's published routes: `{ sites, rows: [{ id, type, lang, url, site }], byUrl, byPath }`. Kept with the caller's
+ * view of the content until the next write (TES-1037): every list and the panel of every document ask for it. The address
+ * rules are part of the key. Callers read it and never change it.
+ */
 export function routeMap(ctx) {
   if (!ctx.routes) throw fail(400, 'bad_request', 'This request has no dataset', { hint: 'Pass ?dataset=<name> or use the project default dataset' })
+  if (!ctx.content?.memo) return readRoutes(ctx)
+  const s = ctx.project?.settings ?? {}
+  const rules = createHash('sha1').update(JSON.stringify([s.sites ?? null, s.i18n ?? null])).digest('base64url')
+  return ctx.content.memo(`routes:${rules}`, () => readRoutes(ctx), { perspective: 'published' })
+}
+
+function readRoutes(ctx) {
   const sites = ctx.routes.sites()
   const rows = []
   for (const s of sites) {

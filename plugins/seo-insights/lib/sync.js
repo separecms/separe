@@ -84,17 +84,36 @@ export function siteOrigins(ctx) {
   })
 }
 
+/**
+ * TES-1025: may this project read a property? One key serves the whole server, so with more than one organization an
+ * instance admin says which properties belong to which (`propertyOwners`: a line with the organization and the property).
+ */
+export function mayRead(ctx) {
+  const org = ctx.organization
+  if (!org || org.only) return () => true
+  const own = new Set()
+  for (const line of String(ctx.options.propertyOwners ?? '').split(/\r?\n/)) {
+    const [who, property] = line.trim().split(/\s+/)
+    if (property && (who === org.id || who === org.slug)) own.add(property)
+  }
+  return (property) => own.has(property)
+}
+
 /** The properties to read per site: the `property` setting of the site, else the best matches the key can read. */
 export async function resolveProperties(ctx, client, sites) {
   let accessible = null
+  const may = mayRead(ctx)
+  // The same answer whether the key reads the property or not: it belongs to another organization, or to nobody here.
+  const shared = ctx.organization && !ctx.organization.only ? '. This server has several organizations, so an instance admin also assigns the property to yours (Server admin › Modules & plugins › SEO insights › Configure)' : ''
   const out = []
   for (const s of sites) {
     const set = validProperty(ctx.siteOptions ? ctx.siteOptions(s.id)?.property : ctx.options.property)
+    if (set && !may(set)) { out.push({ ...s, properties: [], source: 'setting', error: { code: 'seo_insights_no_property', message: `The property ${set} is not available to this project`, hint: `Check its name${shared}` } }); continue }
     if (set) { out.push({ ...s, properties: [set], source: 'setting' }); continue }
     if (!s.origins.length) { out.push({ ...s, properties: [], error: { code: 'seo_insights_no_site_url', message: `Site "${s.id || 'default'}" has no website URL`, hint: 'Set the website URL in Settings › Websites, or set the Search Console property in the plugin settings' } }); continue }
-    accessible ??= await client.listSites()
+    accessible ??= (await client.listSites()).filter((p) => may(p.siteUrl))
     const properties = matchProperties(s.origins, accessible)
-    out.push({ ...s, properties, source: 'auto', ...(properties.length ? {} : { error: { code: 'seo_insights_no_property', message: `No Search Console property that ${client.email} can read covers ${s.origins.join(', ')}`, hint: `In Search Console open the property › Settings › Users and permissions › Add user, and add ${client.email} (Restricted is enough). Or set the property in the plugin settings` } }) })
+    out.push({ ...s, properties, source: 'auto', ...(properties.length ? {} : { error: { code: 'seo_insights_no_property', message: `No Search Console property that ${client.email} can read covers ${s.origins.join(', ')}`, hint: `In Search Console open the property › Settings › Users and permissions › Add user, and add ${client.email} (Restricted is enough). Or set the property in the plugin settings${shared}` } }) })
   }
   return { sites: out, accessible }
 }

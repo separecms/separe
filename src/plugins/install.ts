@@ -110,6 +110,7 @@ export async function uninstallPlugin(app: App, name: string, o: { dryRun: boole
   if (o.dryRun) return { uninstalled: false, changed: false, dryRun: true, clean: willBeClean, restartRecommended: !willBeClean, typesInUse: used, reasons: willBeClean ? [] : ['its setup() returned no cleanup function'] }
   updatePluginSettings(app, name, (s) => ({ ...s, installed: false }))
   const r = await rt.unload(name)
+  rt.dropCachedFiles({ plugin: name })
   if (lp.def.schemaTypes?.length) revalidateAll(app)
   return { uninstalled: true, changed: true, clean: r.clean, restartRecommended: !r.clean, reasons: r.reasons, typesInUse: used }
 }

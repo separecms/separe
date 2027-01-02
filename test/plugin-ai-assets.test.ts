@@ -679,3 +679,34 @@ test('core: asset source keeps prompt and model', () => {
   const out = normalizeAssetFields({ source: { name: 'ai', prompt: '  A cat  ', model: 'gpt-image-2', bogus: 1 } })
   assert.deepEqual(out.source, { name: 'ai', prompt: 'A cat', model: 'gpt-image-2' })
 })
+
+test('TES-1030: images the provider was paid for count, also when they are refused', async () => {
+  const t = token(['content:read', 'assets:write'])
+  const used = async () => (await call('GET', plug('/status'))).json.usage.images
+  await configure({ provider: 'mock', maxImagesPerDay: 0, costPerImageUsd: null, maxDownloadMb: 1 })
+  const { PROVIDERS } = await imp('lib/providers/index.js').then((m: any) => ({ PROVIDERS: m.PROVIDERS ?? m.providers }))
+  const mock = PROVIDERS.mock ?? PROVIDERS.get?.('mock')
+  const generate = mock.generate
+  try {
+    const before = await used()
+    mock.generate = async () => ({ images: [{ bytes: new Uint8Array(2 * 1024 * 1024) }], model: 'mock' })
+    assert.equal((await call('POST', plug('/generate'), { prompt: 'Too large' }, t)).json.error.code, 'ai_assets_result_too_large')
+    mock.generate = async () => ({ images: [{ bytes: new TextEncoder().encode('no picture') }], model: 'mock' })
+    assert.equal((await call('POST', plug('/generate'), { prompt: 'Broken' }, t)).json.error.code, 'ai_assets_bad_response')
+    assert.equal(await used(), before + 2)
+  } finally { mock.generate = generate; await configure({ provider: 'mock', maxImagesPerDay: 0, costPerImageUsd: null, maxDownloadMb: null }) }
+})
+
+test('TES-1035: images that wait to be saved make room within the project that holds the most', async () => {
+  const { candidates, sweep } = await imp('lib/service.js') as { candidates: Map<string, any>; sweep: () => void }
+  const kept = new Map(candidates)
+  candidates.clear()
+  try {
+    const put = (id: string, projectId: string, bytes: number) => { candidates.set(id, { at: Date.now(), projectId, bytes }); sweep() }
+    put('quiet', 'p-quiet', 1000)
+    for (let i = 0; i < 70; i++) put(`busy-${i}`, 'p-busy', 1000)
+    assert.ok(candidates.has('quiet') && !candidates.has('busy-0') && candidates.has('busy-69'))
+    for (let i = 0; i < 5; i++) put(`large-${i}`, 'p-large', 80 * 1024 * 1024)
+    assert.ok(candidates.has('quiet') && candidates.has('large-4') && !candidates.has('large-0'))
+  } finally { candidates.clear(); for (const [k, v] of kept) candidates.set(k, v) }
+})

@@ -32,12 +32,6 @@ const drawing = (handler) => async (c) => {
 }
 
 /** The body of a write: a JSON object. */
-async function bodyOf(c) {
-  const b = await c.req.json().catch(() => null)
-  if (!b || typeof b !== 'object' || Array.isArray(b)) throw new SeoError(400, 'bad_request', 'Body must be a JSON object')
-  return b
-}
-
 const bool = (v) => v === '1' || v === 'true'
 
 export function routes(router, api) {
@@ -103,21 +97,20 @@ export function routes(router, api) {
   router.get('/:pid/cards/templates', async (c) => c.json(await overview(api.context(c, { permission: 'content:read' }))))
 
   // A new address for the cards of pages, a type or a website; { dryRun: true } says how many pages change.
-  router.post('/:pid/cards/regenerate', async (c) => c.json(await regenerate(api.context(c, { permission: 'content:publish' }), await bodyOf(c))))
+  router.post('/:pid/cards/regenerate', async (c) => c.json(await regenerate(api.context(c, { permission: 'content:publish' }), await api.body(c))))
 
   // Templates made in the Studio (admin), one at a time.
-  router.put('/:pid/cards/templates/:name', async (c) => { const ctx = api.context(c, { permission: 'admin' }); return c.json(saveTemplate(ctx, { ...await bodyOf(c), name: c.req.param('name') })) })
+  router.put('/:pid/cards/templates/:name', async (c) => { const ctx = api.context(c, { permission: 'admin' }); return c.json(saveTemplate(ctx, { ...await api.body(c), name: c.req.param('name') })) })
   router.delete('/:pid/cards/templates/:name', (c) => c.json(deleteTemplate(api.context(c, { permission: 'admin' }), { name: c.req.param('name'), revision: c.req.query('revision') || undefined, dryRun: bool(c.req.query('dryRun')) })))
 
   // The one save of the Share images page (admin): every setting that changed, on the project and its websites.
-  router.put('/:pid/cards/settings', async (c) => { const ctx = api.context(c, { permission: 'admin' }); return c.json(saveCards(ctx, await bodyOf(c))) })
+  router.put('/:pid/cards/settings', async (c) => { const ctx = api.context(c, { permission: 'admin' }); return c.json(saveCards(ctx, await api.body(c))) })
 
   // Install a Google font (admin): download its 400 and 700 files into the dataset's media library; `use` saves it as
   // the heading and/or body font. Only fonts.googleapis.com and fonts.gstatic.com are contacted.
   router.post('/:pid/cards/fonts/google', async (c) => {
     const ctx = api.context(c, { permission: 'admin' })
-    const body = await c.req.json().catch(() => ({}))
-    return c.json(await installFont(ctx, body ?? {}))
+    return c.json(await installFont(ctx, await api.body(c)))
   })
 
 }

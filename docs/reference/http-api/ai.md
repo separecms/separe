@@ -1009,12 +1009,12 @@ Eval cases and the trace export (`/v1/instance/ai/telemetry`) are Studio only fo
 |---|---|---|---|---|
 | POST | `/v1/projects/:pid/ai/feedback` | S, T | `content:read`; your answers, runs you may read | Rate an answer or a run. |
 | GET | `/v1/projects/:pid/ai/feedback` | S, T | `admin` (`?thread=`: `content:read`) | The project's ratings, or yours in a thread. |
-| GET, POST | `/v1/projects/:pid/ai/evals/cases` | S, T | read: `content:read`; write: `admin` | Eval cases (`?agent=`). |
-| GET, PUT, DELETE | `/v1/projects/:pid/ai/evals/cases/:id` | S, T | read: `content:read`; write: `admin` | One case. |
+| GET, POST | `/v1/projects/:pid/ai/evals/cases` | S, T | `admin` | Eval cases (`?agent=`). |
+| GET, PUT, DELETE | `/v1/projects/:pid/ai/evals/cases/:id` | S, T | `admin` | One case. |
 | POST | `/v1/projects/:pid/ai/evals/cases/from-run` | S, T | `admin` | `{ runId }`: a draft case from a custom agent's run or your own assistant turn (nothing is saved). |
 | POST | `/v1/projects/:pid/ai/evals/run` | S, T | `admin` + `ai:use` | Start an eval run (`dryRun`: the estimate; else `confirm: true`). |
-| GET | `/v1/projects/:pid/ai/evals/runs` | S, T | `content:read` | Recent eval runs, newest first. |
-| GET | `/v1/projects/:pid/ai/evals/runs/:id` | S, T | `content:read` | One eval run with its results. |
+| GET | `/v1/projects/:pid/ai/evals/runs` | S, T | `admin` | Recent eval runs, newest first. |
+| GET | `/v1/projects/:pid/ai/evals/runs/:id` | S, T | `admin` | One eval run with its results. |
 | POST | `/v1/projects/:pid/ai/evals/runs/:id/cancel` | S, T | `admin` | Cancel a running eval run. |
 | GET | `/v1/projects/:pid/ai/usage/agents` | S, T | `admin` or `analytics:read` | Cost and cache per agent. |
 | GET, PUT | `/v1/instance/ai/telemetry` | S | instance admin | The OTLP trace export. |

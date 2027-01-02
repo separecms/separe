@@ -322,6 +322,9 @@ export const ROUTE_RULES: RouteRule[] = [
   ['PUT', '/plugins/seo/:pid/cards/settings', ({ body }) => (dry(body) ? AGENT : approval('plugins'))],
   ['PUT', '/plugins/seo/:pid/cards/templates/:name', ({ body }) => (dry(body) ? AGENT : approval('plugins'))],
   ['DELETE', '/plugins/seo/:pid/cards/templates/:name', approval('plugins')],
+  ['POST', '/plugins/seo/:pid/cards/fonts/google', ({ body }) => (dry(body) ? AGENT : approval('plugins'))],
+  ['PUT', '/plugins/seo/:pid/llms/config', ({ body }) => (dry(body) ? AGENT : approval('plugins'))],
+  ['POST', '/plugins/seo/:pid/llms/history/:id/restore', ({ body }) => (dry(body) ? AGENT : approval('plugins'))],
   [W, '/plugins/:name/:pid/**', A], // plugin routes (each checks its own permission)
 ]
 

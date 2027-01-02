@@ -105,7 +105,7 @@ Repeat this for every property the project uses: one per website, or one domain 
 
 ### 5. Paste the key in Separe
 
-The key belongs to the server: one service account serves every project. An instance admin pastes it.
+The key belongs to the server: one service account serves every project. An instance admin pastes it. With more than one organization on the server, say next [which property belongs to which](#several-organizations-on-one-server).
 
 1. Open the **Plugins** tab of **Server admin › Modules & plugins** and choose **Configure** on the SEO insights row.
 2. Paste the whole JSON file into **Google service account key (JSON)**.
@@ -274,13 +274,31 @@ The result is cached until the next publish.
 
 ## Common recipes
 
+### Several organizations on one server
+
+The service account reads the properties of all of them, so an instance admin says which organization reads which:
+
+1. Open **Server admin › Modules & plugins › Plugins** and choose **Configure** on the SEO insights row.
+2. Write one line per property in **Properties per organization**: the organization's slug, a space, and the property.
+
+   ```text
+   acme sc-domain:acme.com
+   acme https://shop.acme.com/
+   globex sc-domain:globex.com
+   ```
+
+3. Save. Each project uses its organization's properties from the next refresh.
+
+A project cannot use a property without a line for its organization, not even by naming it. Its test does not show the others. Search data it stored before is deleted with the next refresh. A server with one organization needs no lines.
+
 ### Add a new website
 
 The server's service account reads every project's property. For a new website:
 
 1. Add the service account's email as a user of the website's Search Console property ([step 4](#4-add-the-service-account-to-search-console)).
-2. Turn SEO insights on in the project (**Settings › Modules & plugins**).
-3. Run **SEO › Search insights › Test connection**.
+2. On a server with several organizations, [assign the property](#several-organizations-on-one-server).
+3. Turn SEO insights on in the project (**Settings › Modules & plugins**).
+4. Run **SEO › Search insights › Test connection**.
 
 ### Fix a wrong property
 

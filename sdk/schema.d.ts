@@ -768,6 +768,8 @@ export interface PluginContext<O = Record<string, unknown>> {
     /** v2: which optional modules are on in the project. */
     readonly modules: Record<string, boolean>
   }
+  /** The project's organization. `only`: the server has no other one, so nothing it shares needs a border. */
+  readonly organization: { id: string; slug: string | null; name: string | null; only: boolean }
   /** `null` where a plugin runs for the project and not for one dataset. */
   dataset: { name: string; visibility: 'public' | 'private' } | null
   /**
@@ -1033,6 +1035,8 @@ export interface PluginRouteApi<O = Record<string, unknown>> {
    * client cannot pick its own address. For rate limits on open and website-facing routes.
    */
   clientIp(c: Context): string
+  /** The JSON object of the request body. Anything else is `400 bad_request`; with `optional`, a request without a body is `{}`. */
+  body(c: Context, opts?: { optional?: boolean }): Promise<Record<string, unknown>>
 }
 
 export interface PluginSetupApi {

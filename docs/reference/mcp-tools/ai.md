@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-24
+updated: 2027-01-02
 ---
 
 # MCP: AI tools
@@ -152,9 +152,9 @@ The tools of [proposed instructions](../../guides/ai-instructions.md#proposed-in
 | `delete_my_ai_preference` (confirm) | a person's credential | destructive, idempotent | `id` |
 | `add_ai_feedback` | `content:read` | idempotent | `runId` or `messageId`, `rating`, `comment?` |
 | `list_ai_feedback` | `admin` | read-only | `rating?`, `agent?`, `page?`, `pageSize?` |
-| `list_ai_eval_cases` | `content:read` | read-only | `agent?` |
+| `list_ai_eval_cases` | `admin` | read-only | `agent?` |
 | `run_ai_evals` (confirm) | `admin` + `ai:use` | write, open-world | `agent?`, `cases?`, `judge?`, `compare?`, `dryRun?` |
-| `get_ai_eval_run` | `content:read` | read-only | `id?` |
+| `get_ai_eval_run` | `admin` | read-only | `id?` |
 
 - **`propose_instruction`**: an instruction that waits as `pending` until a person accepts it. It expires after 30 days.
   - `level: "user"` proposes a preference of the person the credential acts for, accepted in Account › AI.

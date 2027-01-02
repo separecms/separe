@@ -16,11 +16,6 @@ export const manifest = JSON.parse(readFileSync(new URL('./manifest.json', impor
 /** The options schema lives in manifest.json (a marketplace reads it without running code); the Studio renders it. */
 export const options = manifest.options
 
-const readBody = async (c) => {
-  try { const b = await c.req.json(); if (b && typeof b === 'object' && !Array.isArray(b)) return b } catch { /* fall through */ }
-  throw fail(400, 'bad_request', 'Send a JSON object body')
-}
-
 const ds = { type: 'string', description: 'Dataset (default: the project default dataset)' }
 const dryRun = { type: 'boolean', description: 'Check permissions, options and the daily limit and estimate the cost without calling the provider or writing anything' }
 
@@ -96,9 +91,9 @@ export function routes(router, api) {
   const read = (c) => api.context(c) // content:read
   const write = (c) => api.context(c, { permission: 'assets:write' })
   router.get('/:pid/status', (c) => c.json(status(read(c))))
-  router.post('/:pid/generate', async (c) => { const ctx = write(c); return c.json(await generate(ctx, await readBody(c))) })
-  router.post('/:pid/save', async (c) => { const ctx = write(c); return c.json(await saveCandidate(ctx, await readBody(c))) })
-  router.post('/:pid/edit', async (c) => { const ctx = write(c); return c.json(await edit(ctx, await readBody(c))) })
+  router.post('/:pid/generate', async (c) => { const ctx = write(c); return c.json(await generate(ctx, await api.body(c))) })
+  router.post('/:pid/save', async (c) => { const ctx = write(c); return c.json(await saveCandidate(ctx, await api.body(c))) })
+  router.post('/:pid/edit', async (c) => { const ctx = write(c); return c.json(await edit(ctx, await api.body(c))) })
 }
 
 export default {

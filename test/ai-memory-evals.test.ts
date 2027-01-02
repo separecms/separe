@@ -322,14 +322,17 @@ test('feedback on runs and answers: the starter or an admin rates a run; a membe
   assert.equal((await call('GET', `${P}/feedback`, as(editor))).status, 403)
 })
 
-test('eval cases: admins write, members read; validation; a case from a run', async () => {
+test('eval cases: admins only; validation; a case from a run', async () => {
   const body = { agent: agentSlug, title: 'Reads the post', input: { task: 'Check p1' }, checks: [{ kind: 'tool_called', tool: 'get_document', args: { id: 'p1' } }, { kind: 'no_writes' }, { kind: 'contains', text: 'draft answer' }, { kind: 'judge', rubric: 'Polite.' }] }
   assert.equal((await call('POST', `${P}/evals/cases`, { body, ...as(editor) })).status, 403)
   assert.equal((await call('POST', `${P}/evals/cases`, { body: { ...body, checks: [{ kind: 'nope' }] } })).json.error.code, 'invalid_ai_eval_case')
   assert.equal((await call('POST', `${P}/evals/cases`, { body: { ...body, agent: 'actions' } })).json.error.code, 'ai_eval_agent_not_custom')
   const c = await call('POST', `${P}/evals/cases`, { body })
   assert.equal(c.status, 201, c.text)
-  assert.equal((await call('GET', `${P}/evals/cases`, as(editor))).json.cases.length, 1)
+  assert.equal((await call('GET', `${P}/evals/cases`)).json.cases.length, 1)
+  // TES-1028: tasks and answers of an admin's run can hold what came from private documents.
+  for (const path of ['cases', `cases/${c.json.case.id}`, 'runs', 'runs/aer_x']) assert.equal((await call('GET', `${P}/evals/${path}`, as(editor))).status, 403, path)
+  assert.equal((await call('GET', `${P}/evals/cases`, { token: await h.token(['content:read']) })).status, 403)
   const fr = await call('POST', `${P}/evals/cases/from-run`, { body: { runId: firstRun } })
   assert.equal(fr.json.case.input.task, 'Check p1')
   assert.ok(fr.json.case.checks.some((x: any) => x.kind === 'tool_not_called' && x.tool === 'publish'))
@@ -349,7 +352,7 @@ test('eval runs: the estimate first, confirm to run; deterministic checks; the j
   const go = await call('POST', `${P}/evals/run`, { body: { confirm: true } })
   assert.equal(go.status, 202, go.text)
   await evalDone(go.json.run.id)
-  const r = (await call('GET', `${P}/evals/runs/${go.json.run.id}`, as(editor))).json.run
+  const r = (await call('GET', `${P}/evals/runs/${go.json.run.id}`)).json.run
   assert.equal(r.status, 'succeeded', JSON.stringify(r))
   const res = r.results[0]
   assert.equal(res.status, 'failed')

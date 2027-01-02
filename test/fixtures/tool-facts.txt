@@ -50,7 +50,7 @@ export_csv  tier=agent group=content.read perm=content:read toolset=pages read
 export_dataset  tier=agent group=content.read perm=content:read toolset=data read
 geocode_address  tier=agent group=content.read perm=content:read toolset=content read
 get_activity_event  tier=agent group=admin.audit perm=activity:read toolset=admin read
-get_ai_eval_run  module=agents tier=agent group=evals perm=content:read toolset=ai read
+get_ai_eval_run  module=agents tier=agent group=evals perm=admin toolset=ai read
 get_ai_usage  module=ai tier=agent group=ai perm=analytics:read toolset=ai read
 get_analytics_overview  module=analytics tier=agent group=analytics perm=analytics:read toolset=analytics read
 get_analytics_usage  module=analytics tier=agent group=analytics perm=analytics:read toolset=analytics read
@@ -98,7 +98,7 @@ list_activity  tier=agent group=admin.audit perm=content:read toolset=admin read
 list_ai_actions  module=ai tier=agent group=content.read perm=content:read toolset=ai read
 list_ai_agents  module=ai tier=agent group=ai perm=content:read toolset=ai read
 list_ai_calls  module=ai tier=agent group=ai perm=activity:read toolset=ai read
-list_ai_eval_cases  module=agents tier=agent group=evals perm=content:read toolset=ai read
+list_ai_eval_cases  module=agents tier=agent group=evals perm=admin toolset=ai read
 list_ai_feedback  module=ai tier=agent group=ai perm=admin toolset=ai read
 list_ai_goals  module=agents tier=agent group=ai perm=admin toolset=ai read
 list_ai_instructions  module=ai tier=agent group=ai perm=content:read toolset=ai read

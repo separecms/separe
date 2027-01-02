@@ -1,4 +1,5 @@
 // WS-I: server-side captcha verification (Cloudflare Turnstile, hCaptcha, Google reCAPTCHA v2/v3) via fetch.
+import { OWN_ENV } from './settings.ts'
 import type { CaptchaProvider } from './types.ts'
 import { processEnvironment } from '../config.ts'
 
@@ -20,7 +21,7 @@ type CaptchaResult = { ok: true } | { ok: false; reason: 'missing_token' | 'not_
 
 export async function verifyCaptcha(cfg: { provider: CaptchaProvider; secretEnv: string; minScore?: number }, token: string | undefined, remoteIp: string | null,
   fetchImpl: typeof fetch = globalThis.fetch): Promise<CaptchaResult> {
-  const secret = processEnvironment()[cfg.secretEnv] // the variable the form's captcha settings name
+  const secret = OWN_ENV(cfg.secretEnv) ? undefined : processEnvironment()[cfg.secretEnv] // the variable the form's captcha settings name
   // Fail closed: a form configured for captcha never accepts submissions while the secret is missing.
   if (!secret) return { ok: false, reason: 'not_configured' }
   if (!token || token.length > 4096) return { ok: false, reason: 'missing_token' }
