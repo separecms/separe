@@ -65,7 +65,16 @@ export function routes(router, api) {
     bot(c, ctx, 'llms')
     const hit = fresh(c, ctx)
     if (hit) return hit
-    return send(c, (await buildLlms(ctx, params(c))).text, 'text/plain; charset=utf-8')
+    // TES-1029: one text per website and language until the next publish, whatever else the address asks. Not with an
+    // origin, which only a website without a URL needs.
+    const { site, lang, origin } = params(c)
+    const text = async () => (await buildLlms(ctx, { site, lang, origin })).text
+    const anonymous = (ctx.actor?.kind ?? 'anonymous') === 'anonymous'
+    if (!anonymous || origin) return send(c, await text(), 'text/plain; charset=utf-8')
+    const key = `llms.txt:${ctx.dataset?.name}:${site ?? ''}:${lang ?? ''}`.slice(0, 200)
+    let out = ctx.cache.get(key)
+    if (out === undefined) { out = await text(); if (out.length < 60_000) ctx.cache.set(key, out, { ttl: 60 }) } // a cached value holds up to 256 KB
+    return send(c, out, 'text/plain; charset=utf-8')
   }))
 
   router.get('/:pid/llms-full.txt', handle(async (c) => {
@@ -107,24 +116,20 @@ export function routes(router, api) {
 
   // ---------------------------------------------------------------------------------------------- managing llms.txt
 
-  const body = async (c) => {
-    if (!/json/i.test(c.req.header('content-type') ?? '')) return {}
-    try { const b = await c.req.json(); return b && typeof b === 'object' && !Array.isArray(b) ? b : {} } catch { throw new SeoError(400, 'bad_request', 'Body must be a JSON object') }
-  }
   /** Writes need admin; a dry run only reads (content:read). */
   const writer = (c, dryRun) => api.context(c, { permission: dryRun ? 'content:read' : 'admin' })
 
   router.get('/:pid/llms/config', handle(async (c) => c.json(await getConfig(api.context(c), params(c)))))
 
   router.put('/:pid/llms/config', handle(async (c) => {
-    const b = await body(c)
+    const b = await api.body(c)
     const ctx = writer(c, b.dryRun === true)
     return c.json(await updateConfig(ctx, b, { site: b.site, lang: b.lang }))
   }))
 
   router.post('/:pid/llms/preview', handle(async (c) => {
     const ctx0 = api.context(c)
-    const b = await body(c)
+    const b = await api.body(c, { optional: true })
     const ref = { site: b.site || undefined, lang: b.lang || undefined }
     const ctx = b.options || b.header || b.custom ? withOptions(ctx0, nextOptions(ctx0, { options: b.options, header: b.header, custom: b.custom })) : ctx0
     const llms = await buildLlms(ctx, ref, { force: true })
@@ -134,21 +139,21 @@ export function routes(router, api) {
 
   router.post('/:pid/llms/section-test', handle(async (c) => {
     const ctx = api.context(c)
-    const b = await body(c)
+    const b = await api.body(c, { optional: true })
     return c.json(testSection(ctx, { site: b.site || undefined, lang: b.lang || undefined }, b.section))
   }))
 
   router.get('/:pid/llms/history', handle((c) => c.json({ history: historyList(api.context(c)) })))
 
   router.post('/:pid/llms/history/:id/restore', handle(async (c) => {
-    const b = await body(c)
+    const b = await api.body(c, { optional: true })
     const ctx = writer(c, b.dryRun === true)
     return c.json(await restoreConfig(ctx, c.req.param('id'), { dryRun: b.dryRun === true }, { site: b.site, lang: b.lang }))
   }))
 
   router.post('/:pid/llms/exclude', handle(async (c) => {
     const ctx = api.context(c, { permission: 'content:write' })
-    const b = await body(c)
+    const b = await api.body(c, { optional: true })
     return c.json(setExcluded(ctx, { id: b.id, exclude: b.exclude !== false }))
   }))
 

@@ -17,6 +17,7 @@ import { Switch } from '@/components/ui/switch'
 import { Notice } from '@/components/app/Notice'
 import { EmptyState, ErrorState } from '@/components/app/common'
 import { confirmDialog } from '@/components/app/confirm'
+import { useRevokeToken } from '@/components/access/TokenParts'
 import { SettingsHeader } from '@/screens/settings/shared'
 import { toastError } from '@/lib/toast'
 import { useOrg } from './context'
@@ -47,12 +48,10 @@ export function OrgAgentAccess() {
     setSaving(true)
     try { await orgAgentApi.setAllowed(oid, allowed); toast.success(allowed ? 'Personal agent access allowed' : 'Personal agent access turned off'); await refresh() } catch (e) { toastError(e) } finally { setSaving(false) }
   }
-  const revoke = async (c: OrgAgentConnection) => {
-    const who = c.user.name ?? c.user.email
-    if (!(await confirmDialog({ title: `Revoke ${c.client ?? c.label} of ${who}?`, confirmLabel: 'Revoke here', destructive: true,
-      description: c.kind === 'project_grant' ? 'The app is disconnected from its project.' : `It stops working in ${org.name}. In ${who}'s other organizations it keeps working.` }))) return
-    try { await orgAgentApi.revoke(oid, c.id); toast.success('Connection revoked'); await refresh() } catch (e) { toastError(e) }
-  }
+  const whoOf = (c: OrgAgentConnection) => c.user.name ?? c.user.email
+  const revoke = useRevokeToken<OrgAgentConnection>({ revoke: (c, derived) => orgAgentApi.revoke(oid, c.id, derived), derived: (c) => orgAgentApi.derived(oid, c.id), keys: [key, orgKeys.detail(oid)],
+    effect: (c) => (c.kind === 'project_grant' ? 'The app is disconnected from its project.' : `It stops working in ${org.name}. In ${whoOf(c)}'s other organizations it keeps working.`),
+    words: (c) => ({ title: `Revoke ${c.client ?? c.label} of ${whoOf(c)}?`, confirmLabel: 'Revoke here', done: 'Connection revoked' }) })
   const allowed = q.data?.personalAgentAccess ?? org.settings.personalAgentAccess !== false
   return (
     <>
@@ -95,7 +94,7 @@ export function OrgAgentAccess() {
                     </div>
                   </div>
                   {canTakeAway && c.status !== 'revoked' && (
-                    <Button size="sm" variant="outline" className="shrink-0" onClick={() => revoke(c)} aria-label={`Revoke ${c.client ?? c.label} of ${c.user.email}`}><Unplug />Revoke</Button>
+                    <Button size="sm" variant="outline" className="shrink-0" onClick={() => void revoke(c)} aria-label={`Revoke ${c.client ?? c.label} of ${c.user.email}`}><Unplug />Revoke</Button>
                   )}
                 </li>
               )

@@ -431,3 +431,14 @@ test('the two-factor policy of the organization: met by the provider only when i
   assert.equal((await b.req('GET', '/v1/auth/two-factor')).json.required, false)
   assert.equal((await b.req('GET', `/v1/organizations/${A.id}`)).status, 200)
 })
+
+test('the account says what a limited session may not change, and the routes refuse exactly that', async () => {
+  const closed = async (b: Browser) => (await b.req('GET', '/v1/auth/account')).json.closed
+  assert.equal(await closed(await h.signIn(ben.email)), null, 'a session of their own changes everything')
+  const b = await signIn('ben') // Ben is in both organizations
+  assert.deepEqual(await closed(b), { password: true, twoFactorSetup: true })
+  for (const [m, p, body] of [['PATCH', '/v1/auth/me', { password: 'another-password-1' }], ['POST', '/v1/auth/2fa/setup', {}]] as const) {
+    const r = await b.req(m, p, { ...body, currentPassword: PASSWORD })
+    assert.deepEqual([r.status, r.json.error?.code], [403, 'sso_session_limited'], r.text)
+  }
+})

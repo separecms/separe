@@ -299,16 +299,21 @@ test('MCP: create_form (dry run, then save), get_form, update_form, send_test_su
   assert.deepEqual(upd.out.fields.map((f: any) => f.name), ['email', 'company', 'size'])
   assert.equal(typeof upd.out.endpoint, 'string')
   // TES-324: the notification flags are tool arguments too.
+  // TES-1032: a person adds the addresses; an agent's new one waits for approval (test/agent-boundaries.test.ts).
+  const held = await mcp(tok, 'update_form', { type: 'demoRequests', notify: ['demo@site.test'] })
+  assert.equal(held.out.status, 'approval_required', JSON.stringify(held.out))
+  const added = await call('PATCH', `/v1/projects/${pid}/forms/demoRequests`, { body: { notify: ['demo@site.test'] } })
+  assert.equal(added.status, 200, JSON.stringify(added.json))
   const flags = await mcp(tok, 'update_form', { type: 'demoRequests', notify: ['demo@site.test'], notifyIncludeData: false, notifyWebhook: false })
   assert.equal(flags.isError, false, JSON.stringify(flags.out))
   assert.deepEqual(app.project(pid).settings.forms!.demoRequests.notify, { emails: ['demo@site.test'], includeData: false, webhook: false })
   // TES-532 (owner): notify also takes the shape get_form returns ({ emails, includeData?, webhook? }), over MCP and HTTP.
   const current = (await mcp(tok, 'get_form', { type: 'demoRequests' })).out.settings.notify
   assert.deepEqual(current, { emails: ['demo@site.test'], includeData: false, webhook: false })
-  const round = await mcp(tok, 'update_form', { type: 'demoRequests', notify: { ...current, emails: ['sales@site.test', 'demo@site.test'] } })
+  const round = await mcp(tok, 'update_form', { type: 'demoRequests', notify: { ...current } })
   assert.equal(round.isError, false, JSON.stringify(round.out))
-  assert.deepEqual(app.project(pid).settings.forms!.demoRequests.notify, { emails: ['sales@site.test', 'demo@site.test'], includeData: false, webhook: false })
-  const viaHttp = await call('PATCH', `/v1/projects/${pid}/forms/demoRequests`, { token: tok, body: { notify: { emails: ['ops@site.test'], includeData: true } } })
+  assert.deepEqual(app.project(pid).settings.forms!.demoRequests.notify, { emails: ['demo@site.test'], includeData: false, webhook: false })
+  const viaHttp = await call('PATCH', `/v1/projects/${pid}/forms/demoRequests`, { body: { notify: { emails: ['ops@site.test'], includeData: true } } })
   assert.equal(viaHttp.status, 200, JSON.stringify(viaHttp.json))
   assert.deepEqual(app.project(pid).settings.forms!.demoRequests.notify, { emails: ['ops@site.test'], webhook: false }, 'includeData: true is the default; webhook kept')
   const both = await call('PATCH', `/v1/projects/${pid}/forms/demoRequests`, { token: tok, body: { notify: { emails: ['ops@site.test'], webhook: false }, notifyWebhook: true } })
@@ -319,7 +324,7 @@ test('MCP: create_form (dry run, then save), get_form, update_form, send_test_su
   const cleared = await mcp(tok, 'update_form', { type: 'demoRequests', notify: [], notifyWebhook: false })
   assert.equal(cleared.isError, false, JSON.stringify(cleared.out))
   assert.deepEqual(app.project(pid).settings.forms!.demoRequests.notify, { webhook: false })
-  assert.equal((await call('PATCH', `/v1/projects/${pid}/forms/demoRequests`, { token: tok, body: { notify: { emails: ['ops@site.test'] } } })).status, 200)
+  assert.equal((await call('PATCH', `/v1/projects/${pid}/forms/demoRequests`, { body: { notify: { emails: ['ops@site.test'] } } })).status, 200)
   const nulled = await call('PATCH', `/v1/projects/${pid}/forms/demoRequests`, { token: tok, body: { notify: null } })
   assert.equal(nulled.status, 200, JSON.stringify(nulled.json))
   assert.deepEqual(app.project(pid).settings.forms!.demoRequests.notify, { webhook: false }, 'null removes the addresses, as the guide says')

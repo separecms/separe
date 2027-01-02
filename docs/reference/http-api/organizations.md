@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-31
+updated: 2027-01-02
 ---
 
 # HTTP API: organizations and dashboards
@@ -52,7 +52,7 @@ In the **Who** column, "superadmin" is an instance admin, and "member" means any
 | PATCH | `/v1/organizations/:oid/tokens/:id` | administrator (a person) | `{ policy?, rateLimit? }` → `{ token }`: set the token's agent policy and/or rate limit, `null` removes either; a key left out keeps its value. Any other field: `400 bad_request`. Agents: `403 studio_only`. |
 | DELETE | `/v1/organizations/:oid/tokens/:id?dryRun=&derived=` | administrator (a person) | `204`. The token stops working at once. `dryRun=true` changes nothing and answers the [project tokens it created](#project-tokens-a-token-created); `derived=true` revokes them too. |
 | GET | `/v1/organizations/:oid/agent-connections` | administrator | Every personal agent connection of people that reaches the organization ([Connections](../../guides/organizations.md#connections)). |
-| DELETE | `/v1/organizations/:oid/agent-connections/:id` | administrator | Revoke one in this organization → `{ ok, connection }`. It keeps working in the person's other organizations. `409 already_revoked`. |
+| DELETE | `/v1/organizations/:oid/agent-connections/:id?dryRun=&derived=` | administrator | Revoke one in this organization → `{ ok, connection }`. It keeps working in the person's other organizations. `409 already_revoked`. |
 | GET | `/v1/organizations/:oid/overview` | member | The organization home in one read. |
 | PATCH | `/v1/organizations/:oid/modules` | administrator | `{ modules: { "<module>": false } }` → `{ modules, stored }`. |
 | PATCH | `/v1/organizations/:oid/plugins` | administrator | `{ plugins: { "<name>": false } }` → `{ plugins, stored }`. |
@@ -266,11 +266,11 @@ Administrators in a Studio session. Agents read the state with `get_settings` (`
     personalAgentAccess }
   ```
 
-- **DELETE `/v1/organizations/:oid/agent-connections/:id`**: `404 not_found` for a connection that does not reach the organization.
+- **DELETE `/v1/organizations/:oid/agent-connections/:id`**: `404 not_found` for a connection that does not reach the organization. `dryRun` and `derived` cover the [project tokens it created](#project-tokens-a-token-created) in this organization; nothing is said about others.
 
 #### Project tokens a token created
 
-`DELETE /v1/organizations/:oid/tokens/:id` and `DELETE /v1/auth/agent-tokens/:id` take two query parameters ([guide](../../guides/access-control/tokens.md#project-tokens-a-token-created)):
+`DELETE` of an organization token, a personal agent token, a connected app (`/v1/auth/agent-grants/:id`, `/v1/projects/:pid/oauth/grants/:id`) and a connection of the organization (`/v1/organizations/:oid/agent-connections/:id`) takes two query parameters ([guide](../../guides/access-control/tokens.md#project-tokens-a-token-created)):
 
 - `dryRun=true` revokes nothing. It answers `200` with `dryRun: true` and the live project tokens that came from the token, directly or through one of them.
 - `derived=true` revokes them with the token and answers `200` with `ok: true` and the same list. Without it they stay.

@@ -33,7 +33,7 @@ import { PageHeader, type Crumb } from '@/components/app/layout'
 import { CollapsibleSidebar, SidebarHeading, SidebarNav, type SidebarGroup } from '@/components/app/SidebarLayout'
 import { confirmDialog } from '@/components/app/confirm'
 import { OwnSingleSignOn } from '@/components/identity/OwnSingleSignOn' // TES-582
-import { ClosedInSession } from '@/components/identity/SsoNotice'
+import { ClosedInSession, SignInAnotherWay } from '@/components/identity/SsoNotice'
 import { RecoveryCodes, TwoFactorSetupDialog } from '@/components/identity/TwoFactorSetup' // TES-835
 import { InstanceShell, Section } from './Shell'
 import { forgetStepUp, stepUpKey, useStepUp, useStepUpFields } from '@/components/identity/StepUp' // TES-537, TES-693
@@ -95,8 +95,13 @@ export function AccountPage() {
         if (!info.hasPassword && !signIn.magicLink) return <><Section title="Sign-in" description="You sign in without a password on this server (single sign-on): there is nothing to change here." /><OwnSingleSignOn /></>
         return <>
           <SecurityStatus info={info} />
-          {info.hasPassword && signIn.password && <PasswordForm />}
-          {(!info.hasPassword || !signIn.password) && (
+          {info.closed?.password && signIn.password && only && (
+            <Section title="Password" description={`You signed in with the single sign-on of ${only.name}. Your password opens your whole account, so it is changed after a sign-in of your own.`} actions={<SignInAnotherWay />}>
+              <p className="text-sm text-muted-foreground" data-testid="account-password-closed">{info.hasPassword ? 'Your account has a password.' : 'Your account has no password.'}</p>
+            </Section>
+          )}
+          {info.hasPassword && signIn.password && !info.closed?.password && <PasswordForm />}
+          {(!info.hasPassword || !signIn.password) && !(info.closed?.password && signIn.password) && (
             <Section title="Password" description={signIn.password ? 'You sign in with a link sent to your email address. You can still choose a password.' : 'This server signs people in with a link sent by email.'}>
               <p className="text-sm text-muted-foreground" data-testid="account-password-note">{!signIn.password
                 ? (info.hasPassword ? 'Password sign-in is off on this server. Your password is kept: it works again when an administrator turns password sign-in back on, and it confirms sensitive changes meanwhile.' : 'Your account has no password, and none is needed.')
@@ -511,7 +516,7 @@ function TwoFactorSection({ info }: { info: AccountInfo }) {
     <Section title={<span className="flex items-center gap-2"><Smartphone className="size-4 text-muted-foreground" aria-hidden />Two-factor authentication <ToneBadge tone={tf.enabled ? 'ok' : 'warn'}>{tf.enabled ? 'On' : 'Off'}</ToneBadge></span>}
       description="After your password or a sign-in link, enter a code from an authenticator app (1Password, Google Authenticator, Authy…)."
       actions={tf.enabled ? <><Button variant="outline" size="sm" onClick={() => setDialog('regen')}>Make new codes</Button><Button variant="outline" size="sm" onClick={() => setDialog('disable')}><ShieldOff />Turn off</Button></>
-        : <Button size="sm" onClick={() => setDialog('enable')}><ShieldCheck />Set up</Button>}>
+        : info.closed?.twoFactorSetup ? <SignInAnotherWay /> : <Button size="sm" onClick={() => setDialog('enable')}><ShieldCheck />Set up</Button>}>
       {tf.enabled ? (
         <div className="grid max-w-2xl gap-4 sm:grid-cols-2" data-testid="account-2fa-on">
           <div className="space-y-1">
@@ -526,7 +531,7 @@ function TwoFactorSection({ info }: { info: AccountInfo }) {
         </div>
       ) : (
         <div className="space-y-4" data-testid="account-2fa-off">
-          <p className="text-sm text-muted-foreground">Off: your account is protected by your password only. Setting it up takes a minute and signs out your other sessions.</p>
+          <p className="text-sm text-muted-foreground">{info.closed?.twoFactorSetup ? 'Off. It protects your whole account, not only this organization, so set it up after a sign-in of your own.' : 'Off: your account is protected by your password only. Setting it up takes a minute and signs out your other sessions.'}</p>
           <ol className="grid gap-3 sm:grid-cols-3">
             {SETUP_STEPS.map((step, i) => (
               <li key={i} className="flex min-w-0 items-start gap-3 rounded-lg border bg-muted/30 p-3">

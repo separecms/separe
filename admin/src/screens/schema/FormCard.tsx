@@ -6,6 +6,7 @@ import { Link } from 'react-router'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { toast } from 'sonner'
 import { Blocks, Code2, Inbox, Loader2, Pencil, Plus, Trash2 } from 'lucide-react'
+import { useAuth } from '@/lib/auth'
 import { useProject } from '@/lib/project'
 import { api, ApiError } from '@/lib/api'
 import { qk } from '@/lib/queries'
@@ -210,6 +211,7 @@ export function FormSettingsSheet({ open, onOpenChange, detail }: { open: boolea
   const [statuses, setStatuses] = useState<FormStatus[]>(() => statusesOf({ form: f } as TypeDef).map((s) => ({ ...s, title: label(s.title, p.defaultLocale, s.value) })))
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<unknown>(null)
+  const namesSecret = !!useAuth().me?.user.isInstanceAdmin // TES-1027: the secret is a variable of the server
 
   const body = () => {
     const b: Record<string, unknown> = {}
@@ -283,7 +285,7 @@ export function FormSettingsSheet({ open, onOpenChange, detail }: { open: boolea
           <div className="space-y-1.5">
             <Label htmlFor="fs-captcha">Captcha</Label>
             <div className="flex flex-col gap-2 sm:flex-row">
-              <Select value={captcha} onValueChange={setCaptcha}>
+              <Select value={captcha} onValueChange={setCaptcha} disabled={!namesSecret && !f.captcha}>
                 <SelectTrigger id="fs-captcha" className="sm:w-44"><SelectValue /></SelectTrigger>
                 <SelectContent>
                   <SelectItem value="none">None</SelectItem>
@@ -292,9 +294,10 @@ export function FormSettingsSheet({ open, onOpenChange, detail }: { open: boolea
                   <SelectItem value="recaptcha">reCAPTCHA</SelectItem>
                 </SelectContent>
               </Select>
-              {captcha !== 'none' && <Input aria-label="Environment variable with the captcha secret" value={secretEnv} onChange={(e) => setSecretEnv(e.target.value.toUpperCase())} placeholder="TURNSTILE_SECRET" />}
+              {captcha !== 'none' && <Input aria-label="Environment variable with the captcha secret" disabled={!namesSecret} value={secretEnv} onChange={(e) => setSecretEnv(e.target.value.toUpperCase())} placeholder="TURNSTILE_SECRET" />}
             </div>
-            {captcha !== 'none' && <p className="text-xs text-muted-foreground">The name of the server's environment variable that holds the secret, never the secret itself.</p>}
+            {!namesSecret ? <p className="text-xs text-muted-foreground">{f.captcha ? 'An instance admin changes where the secret is kept.' : 'An instance admin sets up the captcha: its secret is kept on the server.'}</p>
+              : captcha !== 'none' && <p className="text-xs text-muted-foreground">The name of the server's environment variable that holds the secret, never the secret itself.</p>}
           </div>
           <fieldset className="space-y-2">
             <legend className="text-sm font-medium">Statuses</legend>

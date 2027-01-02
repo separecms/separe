@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-31
+updated: 2027-01-02
 ---
 
 # SEO: sitemaps and robots.txt
@@ -63,6 +63,8 @@ The SEO plugin applies the **SEO › Sitemap** settings to all three, through th
 Core always leaves out private types, private documents, fallback pages, previous paths, disabled languages, and types outside a custom role's read scope. When a translation is left out, the other languages drop it from their `hreflang` alternates.
 
 The per-type keys of the routing settings (`permalinks.<type>.sitemap`) apply too. SEO settings win.
+
+After a publish, the next request builds the sitemap again. It reads only the pages that changed, in short steps, so a large site answers other requests meanwhile.
 
 **Caching:** Separe computes a sitemap once per change. Every file of the index, the JSON form and the file list read that one result. Publishing new content, or changing the routing, the schema, the redirects or the plugin settings, computes it again.
 

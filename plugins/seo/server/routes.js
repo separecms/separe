@@ -4,7 +4,8 @@ import { SeoError } from './error.js'
 import { newsSitemapXml } from '../studio/lib/sitemap.js'
 import { analyzeDocument, appliesOf, auditSite, newsSitemap, pageMeta, panelContext, settingsCheck, siteMeta, sitemapCheck } from './service.js'
 import { REASONS } from '../studio/lib/applies.js'
-import { keyphrases } from './data.js'
+import { keyphraseUses, keyphrases } from './data.js'
+import { checkNow, linkReport } from './links.js'
 import { cardStamp } from '../cards/stamp.js'
 import { resolveSettings } from '../studio/lib/settings.js'
 
@@ -74,13 +75,23 @@ export function routes(router, api) {
   }))
   router.get('/:pid/keyphrases', handle((c) => {
     const ctx = api.context(c)
-    return c.json({ keyphrases: keyphrases(ctx, resolveSettings(ctx.options).seoField, appliesOf(ctx).applies) })
+    const q = c.req.query()
+    const { seoField } = resolveSettings(ctx.options)
+    const { applies } = appliesOf(ctx)
+    // With ?keyphrase=: the documents that use it (without the one of ?id=). Without it: the whole list.
+    return c.json({ keyphrases: q.keyphrase !== undefined ? keyphraseUses(ctx, seoField, applies, { id: String(q.id ?? '').replace(/^drafts\./, ''), wanted: [q.keyphrase] }) : keyphrases(ctx, seoField, applies) })
   }))
   router.get('/:pid/audit', handle(async (c) => {
     const ctx = api.context(c)
     const q = c.req.query()
     return c.json(await auditSite(ctx, { type: q.type, site: q.site, lang: q.lang || undefined, limit: num(q.limit, 200) }))
   }))
+  router.get('/:pid/links', handle(async (c) => {
+    const ctx = api.context(c)
+    const q = c.req.query()
+    return c.json(await linkReport(ctx, { site: q.site, code: q.code || undefined, page: q.page, pageSize: q.pageSize }))
+  }))
+  router.post('/:pid/links/check', handle((c) => c.json(checkNow(api.context(c, { permission: 'content:write' })), 202)))
   router.get('/:pid/sitemap/check', handle((c) => {
     const ctx = api.context(c)
     const q = c.req.query()

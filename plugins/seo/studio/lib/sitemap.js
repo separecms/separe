@@ -21,6 +21,28 @@ export function extractMemo() {
   }
 }
 
+const ROBOTS = [0, 1, 2, 3, 4, 5, 6, 7].map((n) => Object.freeze({ noIndex: !!(n & 1), excludeFromSitemap: !!(n & 2), noImageIndex: !!(n & 4) }))
+
+/**
+ * What the sitemap rules read of a document (`robots`, `canonical`, `images`), kept between two sitemaps: `kept` is a Map
+ * the caller holds, for one set of options (the SEO field, the default language and the fallbacks). A document is read
+ * again when its `_rev` is another one. One with an item that shows or hides at a time is read again for every sitemap.
+ */
+export function keptExtract(kept) {
+  const now = new Map() // the documents whose result depends on the time
+  return (doc, opts) => {
+    const lang = opts.locale ?? ''
+    let e = now.get(doc._id) ?? kept.get(doc._id)
+    if (e?.rev !== doc._rev) { e = { rev: doc._rev, by: {} }; kept.set(doc._id, e) }
+    if (!e.by[lang]) {
+      const x = extract(doc, { ...opts, text: false })
+      e.by[lang] = { robots: ROBOTS[(x.robots.noIndex ? 1 : 0) + (x.robots.excludeFromSitemap ? 2 : 0) + (x.robots.noImageIndex ? 4 : 0)], canonical: x.canonical, images: x.images.map((i) => ({ ref: i.ref })) }
+      if (x.timed) { kept.delete(doc._id); now.set(doc._id, e) }
+    }
+    return e.by[lang]
+  }
+}
+
 /**
  * Why a sitemap entry is left out, or null when it stays. Reasons: `seo_off` (SEO does not apply to the type: the
  * applies-to list), `type_excluded` (sitemap.types[].exclude, or options.seo.sitemap: false in the schema), `noindex`,

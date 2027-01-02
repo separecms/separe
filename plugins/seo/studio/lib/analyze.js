@@ -9,6 +9,7 @@
 //
 // status: "good" | "improve" | "problem" (traffic lights). English gets the language-specific readability checks
 // (transition words, passive voice, Flesch reading ease); other languages get the language-neutral ones.
+import { issuesIn } from './links.js'
 import { extract, textPath } from './extract.js'
 
 export { textPath }
@@ -114,6 +115,13 @@ export function analyze(doc, ctx = {}) {
       const followed = external.filter((l) => !l.nofollow)
       if (followed.length) add('seo', 'links-nofollow', 'improve', `${followed.length} outbound link${followed.length === 1 ? ' is' : 's are'} followed; this project asks for rel="nofollow".`, { fix: 'Mark outbound links nofollow.', path: followed[0].path })
     }
+  }
+  // TES-563: links that lead nowhere or go through a redirect (the server's findings, for the links still on the page).
+  if (ctx.linkIssues?.length) {
+    const { dead, redirected } = issuesIn(doc, ctx.linkIssues, { seoField: settings.seoField })
+    const names = (list) => [...new Set(list.map((i) => i.at.text || i.href || i.ref))].slice(0, 3).map((t) => `“${t}”`).join(', ')
+    if (dead.length) add('seo', 'links-broken', 'problem', `${dead.length} link${dead.length === 1 ? ' leads' : 's lead'} nowhere: ${names(dead)}.`, { fix: 'Link to a page that exists, or remove the link. SEO › Links says what is wrong with each.', path: dead[0].at.path })
+    if (redirected.length) add('seo', 'links-redirected', 'improve', `${redirected.length} link${redirected.length === 1 ? ' goes' : 's go'} through a redirect: ${names(redirected)}.`, { fix: 'Link to the new address.', path: redirected[0].at.path })
   }
   const alts = ctx.assetAlts ?? {}
   const images = x.images.map((i) => ({ ...i, alt: i.alt || alts[i.ref] || '' }))

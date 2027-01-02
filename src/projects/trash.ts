@@ -300,6 +300,7 @@ export async function dropProject(app: App, p: TrashedProject) {
     app.dictionary.dropProject(id)
     dropProjectEmbedSettings(app, id) // the sealed Meta token
     await deleteFiles(app, id)
+    app.plugins.dropCachedFiles({ projectId: id }) // TES-1033: rendered share cards
     app.admin.deleteProject(id) // with its rows and the hooks of other modules (app.admin.deletion.project)
   } catch (e) {
     throw new SepareError(502, 'project_delete_unfinished', `Deleting "${p.name}" for good began and could not finish: ${(e as Error).message}`, { hint: 'The server tries again every hour until everything is gone; nothing else to do' })

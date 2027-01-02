@@ -91,28 +91,45 @@ export function similarity(a, b) {
 export const sharedWords = (a, b, limit = 4) => [...a.keys()].filter((w) => b.has(w)).sort((x, y) => a.get(y) * b.get(y) - a.get(x) * b.get(x)).slice(0, limit)
 
 /**
- * Build the corpus from documents `[{ id, type, lang, url, site, home, doc }]`: per document its counts, vector and outgoing
- * links (`hrefToId(href, site)`), plus how many documents link to each one.
+ * A corpus being built from documents `{ id, type, lang, url, site, title, home, doc }`, one `add()` at a time: per document
+ * its outgoing links (`hrefToId(href, site)`) and, for the first `compare` of them, its words. `done()` answers the corpus:
+ * the vectors of the compared documents (the others have none), and how many documents link to each one.
  */
-export function buildCorpus(entries, { locales = [], hrefToId } = {}) {
+export function corpusBuilder({ locales = [], hrefToId, compare = Infinity } = {}) {
   const docs = new Map()
   const df = new Map()
-  for (const e of entries) {
-    const counts = termCounts(e.doc, { lang: e.lang, locales })
-    for (const w of counts.keys()) df.set(w, (df.get(w) ?? 0) + 1)
-    docs.set(e.id, { id: e.id, type: e.type, lang: e.lang, url: e.url, site: e.site, title: e.title, home: e.home === true, counts, links: outgoingLinks(e.doc, hrefToId && ((href) => hrefToId(href, e.site))) })
+  let compared = 0
+  return {
+    add(e) {
+      const counts = compared < compare ? termCounts(e.doc, { lang: e.lang, locales }) : null
+      if (counts) { compared++; for (const w of counts.keys()) df.set(w, (df.get(w) ?? 0) + 1) }
+      const links = outgoingLinks(e.doc, hrefToId && ((href) => hrefToId(href, e.site)))
+      docs.set(e.id, { id: e.id, type: e.type, lang: e.lang, url: e.url, site: e.site, title: e.title, home: e.home === true, counts, links: links.size ? links : NO_LINKS })
+    },
+    done: () => finish(docs, df, compared),
   }
-  const n = docs.size || 1
+}
+const NO_LINKS = new Set()
+
+/** The corpus of `entries` at once (corpusBuilder()). */
+export function buildCorpus(entries, opts) {
+  const b = corpusBuilder(opts)
+  for (const e of entries) b.add(e)
+  return b.done()
+}
+
+function finish(docs, df, compared) {
+  const n = compared || 1
   const idf = new Map([...df.entries()].map(([w, d]) => [w, Math.log(1 + n / d)]))
   const inbound = new Map()
   for (const d of docs.values()) {
-    d.vector = vectorOf(d.counts, idf)
+    if (d.counts) d.vector = vectorOf(d.counts, idf)
     // TES-471: the full term counts are only needed for the vector; a cached corpus keeps the 25-term vector only
     // (measured: 3,000 documents of 800 words, 143 MB with the counts, 9 MB without).
     delete d.counts
     for (const to of d.links) if (to !== d.id && docs.has(to)) inbound.set(to, (inbound.get(to) ?? 0) + 1)
   }
-  return { docs, idf, inbound, size: docs.size }
+  return { docs, idf, inbound, size: docs.size, compared }
 }
 
 const MIN_SIMILARITY = 0.08
@@ -127,7 +144,7 @@ export function linkSuggestions(corpus, doc, { id, lang, locales = [], hrefToId,
   const links = outgoingLinks(doc, hrefToId)
   const scored = []
   for (const d of corpus.docs.values()) {
-    if (d.id === id || (lang && d.lang && d.lang !== lang)) continue
+    if (!d.vector || d.id === id || (lang && d.lang && d.lang !== lang)) continue
     const score = similarity(vector, d.vector)
     if (score >= MIN_SIMILARITY) scored.push({ d, score })
   }
@@ -142,7 +159,7 @@ export function linkSuggestions(corpus, doc, { id, lang, locales = [], hrefToId,
     inbound: inboundIds.length,
     inboundFrom: inboundIds.slice(0, 10),
     outbound: [...links].filter((x) => corpus.docs.has(x)).length,
-    corpusSize: corpus.size,
+    corpusSize: corpus.compared,
   }
 }
 

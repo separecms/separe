@@ -4,6 +4,7 @@
 import './all-modules.ts' // optional modules are off by default; this file runs with every module on
 import { test, after } from 'node:test'
 import assert from 'node:assert/strict'
+import { createHash, randomBytes } from 'node:crypto'
 import { securityHarness, type CallOpts } from './security-helpers.ts'
 import { quickPasswordHash } from './password-helpers.ts'
 
@@ -139,4 +140,73 @@ test('what an agent creates today: the run-as credential of an automation it ena
     assert.equal((await call('DELETE', `${path}?derived=true`, boss)).status, 200)
     assert.match((await call('POST', `/v1/projects/${pid}/automations/${name}/run`, { body: {} })).text, /run_as_missing/)
   }
+})
+
+const REDIRECT = 'http://127.0.0.1:43110/callback'
+/** Connects an OAuth app as `who`; answers its grant as the account lists it. */
+async function connect(who: CallOpts, name: string, choice: Record<string, unknown>): Promise<{ id: string; personalTokenId: string | null }> {
+  const clientId = (await call('POST', '/oauth/register', { anonymous: true, body: { client_name: name, redirect_uris: [REDIRECT], token_endpoint_auth_method: 'none' } })).json.client_id as string
+  const verifier = randomBytes(32).toString('base64url')
+  const q = new URLSearchParams({ response_type: 'code', client_id: clientId, redirect_uri: REDIRECT, code_challenge: createHash('sha256').update(verifier).digest('base64url'), code_challenge_method: 'S256', scope: 'content:read content:write', resource: 'http://cms.test/mcp' })
+  const a = await call('GET', `/oauth/authorize?${q}`, { anonymous: true })
+  const request = new URL(a.headers.get('location')!, 'http://cms.test').searchParams.get('request')!
+  const ok = await call('POST', `/v1/oauth/requests/${encodeURIComponent(request)}/approve`, { ...who, body: { permissions: ['content:read', 'content:write'], currentPassword: PW, ...choice } })
+  assert.equal(ok.status, 200, ok.text)
+  const t = await call('POST', '/oauth/token', { anonymous: true, headers: { 'content-type': 'application/x-www-form-urlencoded' },
+    raw: new URLSearchParams({ grant_type: 'authorization_code', code: new URL(ok.json.redirectTo).searchParams.get('code')!, code_verifier: verifier, redirect_uri: REDIRECT, client_id: clientId, resource: 'http://cms.test/mcp' }).toString() })
+  assert.equal(t.status, 200, t.text)
+  return (await call('GET', '/v1/auth/agent-access', who)).json.grants.find((g: any) => g.client.name === name)
+}
+
+test('disconnecting an app names and revokes the project tokens it created, in the account and in the project', async () => {
+  const g = await connect(boss, 'Account app', { organizations: '*' })
+  const by = { kind: 'personal' as const, id: g.personalTokenId!, label: 'Account app' }
+  const kept = from(by, 'App token')
+  const path = `/v1/auth/agent-grants/${g.id}`
+  assert.deepEqual((await call('DELETE', `${path}?dryRun=true`, boss)).json.derivedTokens.map((x: any) => x.id), [kept.id])
+  assert.equal((await call('DELETE', `${path}?dryRun=true`, member)).status, 404, 'somebody else\'s app')
+  assert.equal((await call('DELETE', `${path}?dryRun=true`, { anonymous: true })).status, 401)
+  const r = await call('DELETE', `${path}?derived=true`, boss)
+  assert.deepEqual([r.status, r.json.derivedTokens.length, works(pid, kept.id)], [200, 1, false], r.text)
+  assert.deepEqual((await events(pid, kept.id))[0].details.revokedWith, { type: 'oauth_grant', id: g.personalTokenId, label: 'Account app' })
+})
+
+test('a one-project app: an admin of the project disconnects it with its tokens, and it is in the activity log', async () => {
+  // A grant from a client that asked for one project: its credential is a project token.
+  const backing = app.admin.createToken({ projectId: pid, label: 'Legacy (OAuth)', permissions: ['content:read'] }).token
+  const clientId = (await call('POST', '/oauth/register', { anonymous: true, body: { client_name: 'Legacy', redirect_uris: [REDIRECT], token_endpoint_auth_method: 'none' } })).json.client_id as string
+  const grant = (id: string, tokenId: string) => app.admin.db.prepare('INSERT INTO oauth_grants (id,client_id,user_id,project_id,api_token_id,resource,created_at) VALUES (?,?,?,?,?,?,?)').run(id, clientId, boss.id, pid, tokenId, 'http://cms.test/mcp', new Date().toISOString())
+  grant('grt_one', backing.id)
+  const child = from({ kind: 'token', id: backing.id, label: 'Legacy' }, 'Made by Legacy')
+  const path = `/v1/projects/${pid}/oauth/grants/grt_one`
+  for (const q of ['?dryRun=true', '?derived=true']) {
+    assert.equal((await call('DELETE', path + q, member)).status, 404, 'not a member of the project')
+    assert.equal((await call('DELETE', path + q, { anonymous: true })).status, 401)
+  }
+  assert.deepEqual((await call('DELETE', `${path}?dryRun=true`)).json.derivedTokens.map((x: any) => x.id), [child.id])
+  assert.equal((await call('DELETE', path)).status, 200)
+  assert.deepEqual([works(pid, backing.id), works(pid, child.id)], [false, true], 'without the parameter its token stays')
+  const logged = (await call('GET', `/v1/projects/${pid}/activity?action=oauth.grant_revoked&pageSize=100`)).json.events
+  assert.ok(logged.some((e: any) => e.target?.id === 'grt_one' && e.details.client === 'Legacy'))
+
+  // The same kind of app, disconnected by the organization.
+  const again = app.admin.createToken({ projectId: pid, label: 'Legacy 2 (OAuth)', permissions: ['content:read'] }).token
+  grant('grt_two', again.id)
+  const second2 = from({ kind: 'token', id: again.id, label: 'Legacy' }, 'Made by Legacy 2')
+  const r = await call('DELETE', `/v1/organizations/${org}/agent-connections/grt_two?derived=true`, boss)
+  assert.deepEqual([r.status, r.json.derivedTokens.map((x: any) => x.id), works(pid, second2.id)], [200, [second2.id], false], r.text)
+})
+
+test('revoking a connection in an organization takes its tokens there, and says nothing about another organization', async () => {
+  const made = (await call('POST', '/v1/auth/agent-tokens', { body: { label: 'Owner agent', currentPassword: OWNER_PW } })).json
+  const by = { kind: 'personal' as const, id: made.token.id as string, label: 'Owner agent' }
+  const here = from(by, 'Here'), there = from(by, 'There', otherProject)
+  const path = `/v1/organizations/${org}/agent-connections/${by.id}`
+  const dry = await call('DELETE', `${path}?dryRun=true`, boss)
+  assert.deepEqual([dry.json.derivedTokens.map((x: any) => x.id), dry.json.otherDerivedTokens], [[here.id], 0], dry.text)
+  assert.equal((await call('DELETE', `${path}?dryRun=true`, member)).status, 403)
+  const r = await call('DELETE', `${path}?derived=true`, boss)
+  assert.deepEqual([r.status, r.json.ok, r.json.connection.status, r.json.derivedTokens.length], [200, true, 'revoked', 1], r.text)
+  assert.deepEqual([works(pid, here.id), works(otherProject, there.id)], [false, true])
+  assert.equal((await call('DELETE', `${path}?derived=true`, boss)).json.error.code, 'already_revoked')
 })

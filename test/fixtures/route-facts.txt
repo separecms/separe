@@ -255,7 +255,7 @@ POST /v1/auth/accept-invite  tier=studio:account anonymous=400:invalid_ticket
 POST /v1/auth/accept-invite/check  tier=studio:account anonymous=404:invalid_ticket
 GET /v1/auth/account  tier=open anonymous=401:unauthorized
 GET /v1/auth/agent-access  tier=open anonymous=401:unauthorized
-DELETE /v1/auth/agent-grants/:id  tier=studio:tokens anonymous=401:unauthorized
+DELETE /v1/auth/agent-grants/:id  tier=studio:tokens dry anonymous=401:unauthorized
 PATCH /v1/auth/agent-grants/:id  tier=studio:tokens anonymous=401:unauthorized
 POST /v1/auth/agent-tokens  tier=studio:tokens anonymous=401:unauthorized
 DELETE /v1/auth/agent-tokens/:id  tier=studio:tokens dry anonymous=401:unauthorized
@@ -592,7 +592,7 @@ GET /v1/organizations/:oid/activity/live  tier=open anonymous=401:unauthorized
 GET /v1/organizations/:oid/activity/settings  tier=open anonymous=401:unauthorized
 PATCH /v1/organizations/:oid/activity/settings  tier=agent anonymous=401:unauthorized
 GET /v1/organizations/:oid/agent-connections  tier=open anonymous=401:unauthorized
-DELETE /v1/organizations/:oid/agent-connections/:id  tier=studio:tokens whileArchived anonymous=401:unauthorized
+DELETE /v1/organizations/:oid/agent-connections/:id  tier=studio:tokens dry whileArchived anonymous=401:unauthorized
 DELETE /v1/organizations/:oid/ai  module=ai tier=studio:ai-providers anonymous=401:unauthorized
 GET /v1/organizations/:oid/ai  module=ai tier=open anonymous=401:unauthorized
 PATCH /v1/organizations/:oid/ai  module=ai tier=studio:ai-providers dry anonymous=401:unauthorized
@@ -766,15 +766,15 @@ PUT /v1/projects/:pid/ai/agents/pause  module=ai tier=agent|studio:ai-resume ano
 GET /v1/projects/:pid/ai/calls  module=ai tier=open anonymous=403:forbidden reader=403:forbidden
 GET /v1/projects/:pid/ai/calls/:id  module=ai tier=open anonymous=403:forbidden reader=403:forbidden
 GET /v1/projects/:pid/ai/calls/facets  module=ai tier=open anonymous=403:forbidden reader=403:forbidden
-GET /v1/projects/:pid/ai/evals/cases  module=ai tier=open anonymous=401:unauthorized reader=ok
+GET /v1/projects/:pid/ai/evals/cases  module=ai tier=open anonymous=401:unauthorized reader=403:forbidden
 POST /v1/projects/:pid/ai/evals/cases  module=ai tier=studio:ai-agents dry anonymous=401:unauthorized reader=403:studio_only
 DELETE /v1/projects/:pid/ai/evals/cases/:id  module=ai tier=studio:ai-agents dry anonymous=401:unauthorized reader=403:studio_only
-GET /v1/projects/:pid/ai/evals/cases/:id  module=ai tier=open anonymous=401:unauthorized reader=404:ai_eval_case_not_found
+GET /v1/projects/:pid/ai/evals/cases/:id  module=ai tier=open anonymous=401:unauthorized reader=403:forbidden
 PUT /v1/projects/:pid/ai/evals/cases/:id  module=ai tier=studio:ai-agents dry anonymous=401:unauthorized reader=403:studio_only
 POST /v1/projects/:pid/ai/evals/cases/from-run  module=ai tier=studio:ai-agents anonymous=401:unauthorized reader=403:studio_only
 POST /v1/projects/:pid/ai/evals/run  module=ai tier=agent dry anonymous=401:unauthorized reader=403:forbidden
-GET /v1/projects/:pid/ai/evals/runs  module=ai tier=open anonymous=401:unauthorized reader=ok
-GET /v1/projects/:pid/ai/evals/runs/:id  module=ai tier=open anonymous=401:unauthorized reader=404:ai_eval_run_not_found
+GET /v1/projects/:pid/ai/evals/runs  module=ai tier=open anonymous=401:unauthorized reader=403:forbidden
+GET /v1/projects/:pid/ai/evals/runs/:id  module=ai tier=open anonymous=401:unauthorized reader=403:forbidden
 POST /v1/projects/:pid/ai/evals/runs/:id/cancel  module=ai tier=agent anonymous=401:unauthorized reader=403:forbidden
 GET /v1/projects/:pid/ai/feedback  module=ai tier=open anonymous=401:unauthorized reader=403:forbidden
 POST /v1/projects/:pid/ai/feedback  module=ai tier=agent anonymous=401:unauthorized reader=400:bad_request
@@ -1053,7 +1053,7 @@ DELETE /v1/projects/:pid/notification-rules/:id  module=notifications tier=agent
 PATCH /v1/projects/:pid/notification-rules/:id  module=notifications tier=agent dry anonymous=401:unauthorized reader=403:forbidden
 GET /v1/projects/:pid/notification-rules/actions  module=notifications tier=open anonymous=401:unauthorized reader=403:forbidden
 GET /v1/projects/:pid/oauth/grants  tier=open anonymous=401:unauthorized reader=403:forbidden
-DELETE /v1/projects/:pid/oauth/grants/:id  tier=studio:tokens whileArchived anonymous=401:unauthorized reader=403:studio_only
+DELETE /v1/projects/:pid/oauth/grants/:id  tier=studio:tokens dry whileArchived anonymous=401:unauthorized reader=403:studio_only
 GET /v1/projects/:pid/onboarding  tier=open anonymous=401:unauthorized reader=ok
 PUT /v1/projects/:pid/onboarding  tier=agent anonymous=401:unauthorized reader=400:onboarding_needs_user
 GET /v1/projects/:pid/plugin-settings  tier=open anonymous=401:unauthorized reader=ok

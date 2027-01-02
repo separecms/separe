@@ -485,3 +485,26 @@ test('Account › Security: a password change revokes my agent tokens; Sign out 
     await context.close()
   }
 })
+
+test('Revoking a connection in the organization names the project tokens it created there', async ({ page, api }) => {
+  const label = uid('My agent '), automation = uid('derived-')
+  const org = (await (await api.get(`/v1/projects/${PID}`)).json()).project.organizationId
+  const made = await (await api.post('/v1/auth/agent-tokens', { data: { label, currentPassword: seeded.admin!.password } })).json()
+  const definition = { id: automation, title: 'Connection weekly', trigger: { type: 'manual' }, steps: [{ id: 's', type: 'set', with: { a: 1 } }] }
+  for (const [name, args] of [['upsert_automation', { definition }], ['set_automation_enabled', { id: automation, enabled: true }]] as const) {
+    const r = await fetch(`${seeded.url}/mcp?toolsets=all`, { method: 'POST', headers: { authorization: `Bearer ${made.secret}`, 'content-type': 'application/json', accept: 'application/json, text/event-stream' }, body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name, arguments: { project: PID, ...args } } }) })
+    expect(r.status, await r.text()).toBe(200)
+  }
+  await page.goto(`/admin/organizations/${org}/settings/tokens`)
+  await page.getByTestId('org-agent-connection').filter({ hasText: label }).getByRole('button', { name: /^Revoke / }).click()
+  const dialog = page.getByRole('alertdialog')
+  await expect(dialog).toContainText('In ')
+  await expect(dialog.getByTestId('derived-tokens')).toContainText('Automation: Connection weekly in Demo site')
+  await dialog.getByRole('checkbox', { name: /Also revoke this project token/ }).click()
+  await dialog.getByRole('button', { name: 'Revoke here' }).click()
+  await expect(page.getByText('Connection revoked, its project tokens revoked')).toBeVisible()
+  const left = (await (await api.get(`/v1/projects/${PID}/tokens?pageSize=200`)).json()).tokens
+  expect(left.some((t: { label: string }) => t.label === 'Automation: Connection weekly')).toBe(false)
+  await api.delete(`/v1/projects/${PID}/automations/${automation}`)
+  await api.delete(`/v1/auth/agent-tokens/${made.token.id}`)
+})

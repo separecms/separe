@@ -11,7 +11,8 @@ import { DEFAULT_STATUSES } from './types.ts'
 import { SepareError } from '../lib/errors.ts'
 import { formSnippets, type FormSnippets } from './snippets.ts'
 import { checkFieldSpecs, fieldFromSpec, specFromField, formPreview, HONEYPOTS } from './spec.ts'
-import { checkFormSettings, FORM_SETTING_KEYS, formSettings, saveFormSettings, type FormSettings } from './settings.ts' // 0.17
+import { envReferenceForbidden } from '../lib/env-refs.ts' // TES-1027
+import { checkFormSettings, FORM_SETTING_KEYS, formSettings, namesCaptchaSecret, saveFormSettings, type FormSettings } from './settings.ts' // 0.17
 import { checkReferenceSpecs } from './references.ts' // TES-566
 
 /** One form field as the website's form defines it; validation mirrors the frontend's rules. */
@@ -199,7 +200,7 @@ function warningsFor(app: App, projectId: string, settings: FormSettings[]): Add
 }
 
 /** Adds the form types to the project's schema through the normal schema write path (validation, history, events). */
-export async function addForms(app: App, projectId: string, forms: FormInput[], opts: { userId: string | null; dataset?: string; dryRun?: boolean; via?: 'live' | 'system' }): Promise<AddFormsResult> {
+export async function addForms(app: App, projectId: string, forms: FormInput[], opts: { userId: string | null; dataset?: string; dryRun?: boolean; via?: 'live' | 'system'; /** May the caller name a variable of the server (an instance admin)? */ envRefs?: boolean }): Promise<AddFormsResult> {
   if (!Array.isArray(forms) || forms.length === 0 || forms.length > 10) {
     throw new SepareError(400, 'bad_request', 'forms must be a non-empty array of up to 10 { fields, title?, typeName?, notify?, notifyIncludeData?, notifyWebhook?, origins?, retentionDays? }', {
       hint: 'Each form: the website form\'s fields, e.g. { "title": "Contact", "fields": [{ "name": "email", "type": "email", "required": true }] }' })
@@ -231,8 +232,9 @@ export async function addForms(app: App, projectId: string, forms: FormInput[], 
   // Validate the settings before the schema saves (a bad email address must not leave a form without its settings).
   const settingIssues = settings.flatMap((s, i) => checkFormSettings(s, forms.length > 1 ? `forms[${i}]` : 'form'))
   if (settingIssues.length) throw new SepareError(400, 'invalid_form_settings', `The form settings have ${settingIssues.length} problem(s)`, { details: settingIssues, hint: 'notify: email addresses; notifyIncludeData and notifyWebhook: true or false; origins: https://example.com' })
+  if (!opts.envRefs) settings.forEach((s, i) => { if (namesCaptchaSecret(undefined, s)) throw envReferenceForbidden([`forms.${types[i].name}.captcha.secretEnv`]) })
   const saved = app.schemas.save(projectId, { types: [...schema.def.types, ...types] }, { author: opts.userId ?? 'system', dryRun: !!opts.dryRun, via: opts.via ?? 'live' })
-  if (saved.saved) types.forEach((t, i) => saveFormSettings(app, projectId, t.name, settings[i]))
+  if (saved.saved) types.forEach((t, i) => saveFormSettings(app, projectId, t.name, settings[i], { envRefs: !!opts.envRefs }))
   const base = `${app.config.publicUrl}/p/${projectId}/v1/forms/${ds.name}`
   return {
     types, settings: Object.fromEntries(types.map((t, i) => [t.name, settings[i]])), dryRun: !!opts.dryRun, saved: saved.saved, version: saved.version, changes: saved.changes,
@@ -305,7 +307,7 @@ const STRUCTURAL = ['fields', 'title', 'enabled', 'studioCreate'] as const
  * and 0.17 the schema owner: 409 schema_managed_in_code while the code owns the schema). The operational settings
  * (notify, origins, retentionDays, statuses, captcha, rateLimit, redirects) are project settings and can always change.
  */
-export function updateForm(app: App, projectId: string, typeName: string, u: FormUpdate, opts: { userId: string | null; dataset?: string; dryRun?: boolean; force?: boolean }): FormUpdateResult {
+export function updateForm(app: App, projectId: string, typeName: string, u: FormUpdate, opts: { userId: string | null; dataset?: string; dryRun?: boolean; force?: boolean; /** May the caller name a variable of the server (an instance admin)? */ envRefs?: boolean }): FormUpdateResult {
   const schema = app.schemas.get(projectId)
   const cur = schema.def.types.find((t) => t.name === typeName)
   if (!cur || cur.type !== 'document' || cur.visibility !== 'private' || !cur.form) {
@@ -359,10 +361,10 @@ export function updateForm(app: App, projectId: string, typeName: string, u: For
     if (!cur.preview) { const p = previewOf(fields); if (p) next.preview = p }
     else if (cur.preview.select && Object.values(cur.preview.select).some((n) => !fields.some((f) => f.name === n))) { const p = previewOf(fields); if (p) next.preview = p }
     const saved = app.schemas.upsertType(projectId, next, { author: opts.userId ?? 'system', dryRun: true, force: !!opts.force })
-    saveFormSettings(app, projectId, typeName, patch, { dryRun: true }) // validate the settings before the schema saves
+    saveFormSettings(app, projectId, typeName, patch, { dryRun: true, envRefs: !!opts.envRefs }) // validate the settings before the schema saves
     r = opts.dryRun ? saved : app.schemas.upsertType(projectId, next, { author: opts.userId ?? 'system', force: !!opts.force })
   }
-  const settings = saveFormSettings(app, projectId, typeName, patch, { dryRun: !!opts.dryRun })
+  const settings = saveFormSettings(app, projectId, typeName, patch, { dryRun: !!opts.dryRun, envRefs: !!opts.envRefs })
   const ds = app.dataset(app.project(projectId), opts.dataset)
   const url = `${app.config.publicUrl}/p/${projectId}/v1/forms/${ds.name}/${typeName}`
   const shown: TypeDef = { ...next, form: { ...next.form!, ...settings } }

@@ -67,7 +67,7 @@ export interface PluginManifest {
   compatibility: { separe: string; pluginApi: number | number[]; node?: string }
   extensionPoints?: string[]
   provides?: Obj
-  network?: { outbound?: boolean; hosts?: string[]; optionHosts?: string[]; /** 0.33: the hosts of the project's own site URLs (Settings › Websites) */ siteHosts?: boolean; note?: string; /** 0.21: what each host (or URL option) is for. */ purposes?: Record<string, string> }
+  network?: { outbound?: boolean; hosts?: string[]; optionHosts?: string[]; /** 0.33: the hosts of the project's own site URLs (Settings › Websites) */ siteHosts?: boolean; /** TES-563: any public host, only while this boolean option is on */ anyHostWith?: string; note?: string; /** 0.21: what each host (or URL option) is for. */ purposes?: Record<string, string> }
   permissions?: string[] | Record<string, string>
   options?: FieldDef[]
   /** 0.21: human titles and descriptions of the MCP tools, by tool name (the catalog lists these instead of raw names). */
@@ -250,6 +250,7 @@ export function checkManifest(m: unknown, def?: Obj, env?: { separe?: string; no
     else {
       if (n.outbound !== undefined && typeof n.outbound !== 'boolean') errors.push('network.outbound must be true or false')
       if (n.siteHosts !== undefined && typeof n.siteHosts !== 'boolean') errors.push('network.siteHosts must be true or false')
+      if (n.anyHostWith !== undefined && !(Array.isArray(m.options) && (m.options as { name?: unknown; type?: unknown; initialValue?: unknown }[]).some((o) => o?.name === n.anyHostWith && o.type === 'boolean' && o.initialValue !== true))) errors.push('network.anyHostWith must name a boolean option of the plugin that is off by default')
       if (n.hosts !== undefined) {
         if (!Array.isArray(n.hosts) || n.hosts.some((h) => typeof h !== 'string')) errors.push('network.hosts must be an array of host names')
         else {
@@ -270,12 +271,12 @@ export function checkManifest(m: unknown, def?: Obj, env?: { separe?: string; no
       if (n.purposes !== undefined) {
         if (!isObj(n.purposes) || Object.values(n.purposes).some((v) => typeof v !== 'string' || !v.trim() || v.length > 200)) errors.push('network.purposes must map hosts (or URL option names) to a short text (up to 200 characters)')
         else {
-          const known = new Set([...(Array.isArray(n.hosts) ? n.hosts as string[] : []), ...(Array.isArray(n.optionHosts) ? n.optionHosts as string[] : []), ...(n.siteHosts === true ? ['siteHosts'] : [])])
+          const known = new Set([...(Array.isArray(n.hosts) ? n.hosts as string[] : []), ...(Array.isArray(n.optionHosts) ? n.optionHosts as string[] : []), ...(n.siteHosts === true ? ['siteHosts'] : []), ...(typeof n.anyHostWith === 'string' ? [n.anyHostWith] : [])])
           const extra = Object.keys(n.purposes).filter((k) => !known.has(k))
           if (extra.length) warnings.push(`network.purposes names ${extra.join(', ')}, which ${extra.length > 1 ? 'are' : 'is'} not in network.hosts or network.optionHosts`)
         }
       }
-      if (n.outbound === true && !(Array.isArray(n.hosts) && n.hosts.length) && !(Array.isArray(n.optionHosts) && n.optionHosts.length) && n.siteHosts !== true) warnings.push('network.outbound is true but no hosts are declared, so ctx.fetch refuses every URL')
+      if (n.outbound === true && !(Array.isArray(n.hosts) && n.hosts.length) && !(Array.isArray(n.optionHosts) && n.optionHosts.length) && n.siteHosts !== true && !n.anyHostWith) warnings.push('network.outbound is true but no hosts are declared, so ctx.fetch refuses every URL')
     }
   }
   // Permissions
@@ -358,10 +359,12 @@ export function checkManifest(m: unknown, def?: Obj, env?: { separe?: string; no
 
 /**
  * Hosts a plugin may call with ctx.fetch: manifest `network.hosts` plus the hosts of URL options in `optionHosts`,
- * and (0.33, `network.siteHosts`) the hosts of the project's own site URLs, passed as `siteUrls`.
+ * and (0.33, `network.siteHosts`) the hosts of the project's own site URLs, passed as `siteUrls`. Any public host while the
+ * option that `network.anyHostWith` names is on.
  */
 export function allowedHosts(m: PluginManifest | null | undefined, options: Obj, siteUrls: unknown[] = []): string[] {
   const out = new Set<string>()
+  if (m?.network?.anyHostWith && options[m.network.anyHostWith] === true) out.add('*')
   for (const h of m?.network?.hosts ?? []) out.add(h.toLowerCase())
   if (m?.network?.siteHosts === true) {
     for (const u of siteUrls) {

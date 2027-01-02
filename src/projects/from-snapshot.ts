@@ -236,7 +236,7 @@ const FORM_BROUGHT = ['statuses', 'retentionDays', 'rateLimit', 'captcha']
 /** `sites[].url` cannot be empty; example.com belongs to nobody (RFC 2606). */
 const placeholder = (siteId: string) => `https://${siteId.toLowerCase().replace(/[^a-z0-9-]/g, '-')}.example.com`
 
-function withoutAddresses(settings: Obj): { settings: Obj; websites: number; forms: number } {
+function withoutAddresses(settings: Obj, captchaSecrets: Set<string>): { settings: Obj; websites: number; forms: number } {
   const s: Obj = {}
   for (const k of BROUGHT) if (settings[k] !== undefined && settings[k] !== null) s[k] = structuredClone(settings[k])
   const routing = (i: unknown) => { if (isObj(i) && isObj(i.routing)) delete i.routing.domains }
@@ -250,9 +250,11 @@ function withoutAddresses(settings: Obj): { settings: Obj; websites: number; for
     routing(site.i18n)
   }
   if (isObj(s.feeds)) delete s.feeds.hub // WebSub: a publish would tell the hub
+  // TES-1027: a captcha names a variable of the server. It comes along when a project here names it already.
+  const brought = (k: string, v: unknown) => FORM_BROUGHT.includes(k) && (k !== 'captcha' || (isObj(v) && captchaSecrets.has(String(v.secretEnv))))
   if (isObj(s.forms)) s.forms = Object.fromEntries(Object.entries(s.forms).filter(([, f]) => isObj(f)).map(([type, f]) => {
-    if (Object.keys(f as Obj).some((k) => !FORM_BROUGHT.includes(k))) forms++
-    return [type, Object.fromEntries(Object.entries(f as Obj).filter(([k]) => FORM_BROUGHT.includes(k)))]
+    if (Object.entries(f as Obj).some(([k, v]) => !brought(k, v))) forms++
+    return [type, Object.fromEntries(Object.entries(f as Obj).filter(([k, v]) => brought(k, v)))]
   }))
   if (isObj(s.plugins)) s.plugins = foldFormerSettings(s.plugins) // TES-892: a snapshot of an older server
   s.modules = { ...(isObj(s.modules) ? s.modules : {}), automations: false } // the owner's rule: a restored project starts with them off
@@ -268,8 +270,9 @@ const CHECKS: Partial<Record<(typeof BROUGHT)[number], (v: unknown) => void>> = 
 }
 
 /** The settings as the new project gets them, each checked like a change of it; one that does not pass stays behind with a warning. */
-function settingsOf(manifest: SnapshotManifest, defaultDataset: string): { settings: Obj; websites: number; forms: number; warnings: string[] } {
-  const pruned = withoutAddresses(isObj(manifest.settings) ? manifest.settings : {})
+function settingsOf(app: App, manifest: SnapshotManifest, defaultDataset: string): { settings: Obj; websites: number; forms: number; warnings: string[] } {
+  const captchaSecrets = new Set(app.admin.storedProjects().flatMap((p) => Object.values(p.settings.forms ?? {}).map((f) => f.captcha?.secretEnv ?? '')).filter(Boolean))
+  const pruned = withoutAddresses(isObj(manifest.settings) ? manifest.settings : {}, captchaSecrets)
   const warnings: string[] = []
   let current: Obj = { ...structuredClone(DEFAULT_SETTINGS) as unknown as Obj, defaultDataset }
   const settings: Obj = {}
@@ -340,7 +343,7 @@ async function make(app: App, by: Asker, o: NewProjectOptions): Promise<NewProje
 
   const wanted = isObj(manifest.settings) ? manifest.settings.defaultDataset : undefined
   const dataset = [wanted, 'production'].find((n): n is string => typeof n === 'string' && docs.has(n)) ?? manifest.datasets[0].name
-  const { settings, websites, forms, warnings } = settingsOf(manifest, dataset)
+  const { settings, websites, forms, warnings } = settingsOf(app, manifest, dataset)
   const all = [...docs.values()].flat()
   const commentFiles = manifest.assets.filter((a) => a.path.startsWith('comment-files/')).reduce((n, a) => n + (Number(a.size) > 0 ? Number(a.size) : 0), 0)
   const bytes = assetBytes(all) + commentFiles

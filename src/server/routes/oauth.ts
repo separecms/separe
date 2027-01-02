@@ -8,6 +8,7 @@ import type { AgentService } from '../../agent/index.ts'
 import { OAuthError, type ApproveChoice } from '../../agent/oauth.ts'
 import { SepareError, forbidden, unauthorized } from '../../lib/errors.ts'
 import { metByProvider } from '../../auth/sso/reach.ts' // TES-582
+import { derivedTokens, revocationOptions, revokeDerivedTokens } from '../../auth/derived-tokens.ts' // TES-976
 import type { Env, Http, Helpers } from './shared.ts'
 import { clientIp } from '../../identity/request.ts'
 import { networkKey } from '../../lib/rate-limit.ts' // TES-598: IPv6 by /64
@@ -181,14 +182,20 @@ export function registerOauth(http: Http, app: App, h: Helpers, svc: AgentServic
     const a = access(c, c.req.param('pid')); need(a, 'admin')
     return c.json({ grants: oauth.grants(a.projectId) })
   })
-  http.delete('/v1/projects/:pid/oauth/grants/:id', { whileReadOnly: true }, (c) => {
+  http.delete('/v1/projects/:pid/oauth/grants/:id', { whileReadOnly: true, dryRun: true }, (c) => {
     const a = access(c, c.req.param('pid'))
     if (a.principal.kind === 'anonymous') throw unauthorized() // before the lookup: a 404 must not tell anonymous callers which grant ids exist
     const g = oauth.grantProject(c.req.param('id'))
     if (!g || g.projectId !== a.projectId) throw new SepareError(404, 'not_found', 'Grant not found')
     const own = a.principal.kind === 'user' && a.principal.user.id === g.userId
     if (!own && !a.perms.has('admin')) throw forbidden('admin')
-    oauth.revokeGrant(c.req.param('id'))
-    return c.json({ ok: true })
+    // TES-976: the project tokens the app left behind, as for a token.
+    const grant = oauth.grants(a.projectId).find((x) => x.id === c.req.param('id'))!
+    const { dryRun, derived } = revocationOptions(c)
+    if (dryRun) return c.json({ dryRun: true, ...derivedTokens(app, a.principal, grant.tokenId) })
+    const revoked = derived ? revokeDerivedTokens(app, a.principal, { type: 'oauth_grant', id: grant.tokenId, label: grant.client.name }) : null
+    oauth.revokeGrant(grant.id)
+    app.activity.record({ action: 'oauth.grant_revoked', projectId: a.projectId, actor: a, target: { type: 'oauth_grant', id: grant.id }, details: { client: grant.client.name, ...(revoked ? { derivedTokens: revoked.derivedTokens.map((t) => t.id) } : {}) } })
+    return c.json({ ok: true, ...revoked })
   })
 }

@@ -14,6 +14,13 @@ import { StatePanel } from '@/components/app/StateScreen'
 const KEY = 'separe.ssoNotice.closed'
 const read = (): string[] => { try { return JSON.parse(sessionStorage.getItem(KEY) ?? '[]') as string[] } catch { return [] } }
 
+/** Signs out to sign in with the person's own account; they come back to this page. */
+export function SignInAnotherWay() {
+  const { logout } = useAuth()
+  const at = useLocation()
+  return <Button size="sm" variant="outline" onClick={() => void logout({ returnTo: at.pathname + at.search })}>Sign in another way</Button>
+}
+
 export function ClosedInSession({ label, organization }: { label: string; organization: string }) {
   const { logout } = useAuth()
   const at = useLocation()

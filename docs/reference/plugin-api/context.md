@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-31
+updated: 2027-01-02
 ---
 
 # Plugin API: the plugin context, jobs and widgets
@@ -23,6 +23,7 @@ Identity and settings:
 
 - **`plugin`**: `{ name, version, apiVersion }`.
 - **`project`**: `{ id, name, settings, locales, defaultLocale, modules }`. `modules` says which [optional modules](../../self-hosting/modules.md) are on.
+- **`organization`**: `{ id, slug, name, only }`, the project's organization. `only` is `true` while the server has no other one. A plugin with one credential for the whole server checks it, so an organization never reads another's data.
 - **`dataset`**: `{ name, visibility }`, or `null` where the plugin runs for the project and not for one dataset.
 - **`options`**: effective options, secrets included. `image` options carry their asset's `url`, `width`, `height` and `alt`.
 - **`siteOptions(site?)`**: the options of one site, its [per-site values](options-and-hooks.md#per-site-options) over the project-wide ones. Without a site, the project-wide options.
@@ -311,7 +312,8 @@ export default definePlugin({
 - **Host pinning.** Only these hosts are allowed:
   - the hosts the [manifest](../plugin-catalog.md#the-manifest) declares in `network.hosts`: `api.example.com`, `*.example.com`, or `*` for any public host;
   - the host of each URL option named in `network.optionHosts` (an admin-set base URL);
-  - with `network.siteHosts: true`, the hosts of the project's own site URLs (Settings › Websites).
+  - with `network.siteHosts: true`, the hosts of the project's own site URLs (Settings › Websites);
+  - any public host while the option named in `network.anyHostWith` is on.
 
   `init.allowedHosts` narrows the list further for one call. Other hosts fail with `403 plugin_host_not_allowed` and the allowed list. A plugin without a manifest, or without `network.hosts`, cannot call out.
 - **SSRF guard.** Private, loopback and link-local addresses are refused at connect time (`private_address`, DNS rebinding included). Only `http` and `https`, no credentials in URLs, no redirects.

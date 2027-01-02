@@ -84,17 +84,36 @@ export function siteOrigins(ctx) {
   })
 }
 
+/**
+ * TES-1025: may this project read a property? One key serves the whole server, so with more than one organization an
+ * instance admin says which properties belong to which (`propertyOwners`: a line with the organization and the property).
+ */
+export function mayRead(ctx) {
+  const org = ctx.organization
+  if (!org || org.only) return () => true
+  const own = new Set()
+  for (const line of String(ctx.options.propertyOwners ?? '').split(/\r?\n/)) {
+    const [who, property] = line.trim().split(/\s+/)
+    if (property && (who === org.id || who === org.slug)) own.add(property)
+  }
+  return (property) => own.has(property)
+}
+
 /** The properties to read per site: the `property` setting of the site, else the best matches the key can read. */
 export async function resolveProperties(ctx, client, sites) {
   let accessible = null
+  const may = mayRead(ctx)
+  // The same answer whether the key reads the property or not: it belongs to another organization, or to nobody here.
+  const shared = ctx.organization && !ctx.organization.only ? '. This server has several organizations, so an instance admin also assigns the property to yours (Server admin › Modules & plugins › SEO insights › Configure)' : ''
   const out = []
   for (const s of sites) {
     const set = validProperty(ctx.siteOptions ? ctx.siteOptions(s.id)?.property : ctx.options.property)
+    if (set && !may(set)) { out.push({ ...s, properties: [], source: 'setting', error: { code: 'seo_insights_no_property', message: `The property ${set} is not available to this project`, hint: `Check its name${shared}` } }); continue }
     if (set) { out.push({ ...s, properties: [set], source: 'setting' }); continue }
     if (!s.origins.length) { out.push({ ...s, properties: [], error: { code: 'seo_insights_no_site_url', message: `Site "${s.id || 'default'}" has no website URL`, hint: 'Set the website URL in Settings › Websites, or set the Search Console property in the plugin settings' } }); continue }
-    accessible ??= await client.listSites()
+    accessible ??= (await client.listSites()).filter((p) => may(p.siteUrl))
     const properties = matchProperties(s.origins, accessible)
-    out.push({ ...s, properties, source: 'auto', ...(properties.length ? {} : { error: { code: 'seo_insights_no_property', message: `No Search Console property that ${client.email} can read covers ${s.origins.join(', ')}`, hint: `In Search Console open the property › Settings › Users and permissions › Add user, and add ${client.email} (Restricted is enough). Or set the property in the plugin settings` } }) })
+    out.push({ ...s, properties, source: 'auto', ...(properties.length ? {} : { error: { code: 'seo_insights_no_property', message: `No Search Console property that ${client.email} can read covers ${s.origins.join(', ')}`, hint: `In Search Console open the property › Settings › Users and permissions › Add user, and add ${client.email} (Restricted is enough). Or set the property in the plugin settings${shared}` } }) })
   }
   return { sites: out, accessible }
 }
@@ -202,6 +221,13 @@ export function dropData(ctx, sid) {
   for (const prefix of sid ? [`pages:${sid}:`] : ['pages:', 'site:']) for (const e of ctx.store.list(prefix)) ctx.store.delete(e.key)
 }
 
+/** Remove the stored data of sites the project no longer has (deleted, or their id changed). */
+function dropDeletedSites(ctx, sites) {
+  if (!ctx.routes) return
+  const own = new Set(sites.map((s) => siteKey(s.id)))
+  for (const e of ctx.store.list('site:')) { const sid = e.key.slice('site:'.length); if (!own.has(sid)) dropData(ctx, sid) }
+}
+
 const running = new Map()
 
 /** The sync now running for a project, if any. */
@@ -222,7 +248,9 @@ export function sync(ctx, { reason = 'manual', now = Date.now } = {}) {
       if (!key) throw notConnected()
       const client = clientFor(ctx, key)
       const win = windows(now())
-      const { sites } = await resolveProperties(ctx, client, siteOrigins(ctx))
+      const own = siteOrigins(ctx)
+      dropDeletedSites(ctx, own)
+      const { sites } = await resolveProperties(ctx, client, own)
       const results = []
       for (const s of sites) {
         if (!s.properties.length) { dropData(ctx, siteKey(s.id)); results.push({ site: s.id, url: s.url, properties: [], source: s.source, pages: 0, error: s.error ?? null }); continue }

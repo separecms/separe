@@ -9,7 +9,10 @@ const overflowX = (page: Page) => page.evaluate(() => document.documentElement.s
 
 test.beforeAll(async ({ api }) => {
   // TES-517 (C12): the service account key is the server's (Server admin › Plugin settings); the project turns the plugin on.
-  const key = await api.put('/v1/instance/plugins/seo-insights/settings/connection', { data: { values: { serviceAccountKey: 'mock' } } })
+  // TES-1025: the shared server has more organizations, so the demo's properties are assigned to its own.
+  const org = (await (await api.get(`/v1/projects/${PID}`)).json()).project.organizationId
+  const owners = ['localhost', 'blog.localhost'].map((host) => `${org} sc-domain:${host}`).join('\n')
+  const key = await api.put('/v1/instance/plugins/seo-insights/settings/connection', { data: { values: { serviceAccountKey: 'mock', propertyOwners: owners } } })
   expect(key.status(), await key.text()).toBe(200)
   const put = await api.patch(`/v1/projects/${PID}/plugins`, { data: { plugins: { 'seo-insights': true } } })
   expect(put.status()).toBe(200)

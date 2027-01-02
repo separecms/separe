@@ -18,11 +18,9 @@ import { Badge } from '@/components/ui/badge'
 import { Skeleton } from '@/components/ui/skeleton'
 import { DataTable, type Column } from '@/components/app/data-table'
 import { EmptyState, ErrorState } from '@/components/app/common'
-import { confirmDialog } from '@/components/app/confirm'
 import { cn } from '@/lib/utils'
-import { toastError } from '@/lib/toast'
 import { TimeAgo } from '@/components/app/TimeAgo'
-import { RateLimitField, TokenDialog, useRateLimit, type StepUpRun } from '@/components/access/TokenParts'
+import { RateLimitField, TokenDialog, useRateLimit, useRevokeToken, type StepUpRun } from '@/components/access/TokenParts'
 import { useAgentList } from '@/lib/ai-agents'
 import { AgentLinkField } from './AgentLinkField' // TES-551: the custom agent a token acts as
 
@@ -59,16 +57,13 @@ export function AiAssistStatus() {
 
 export function ConnectedApps() {
   const p = useProject()
-  const qc = useQueryClient()
+  const revoke = useRevokeToken<{ id: string; label: string }>({ revoke: (g, derived) => agentApi(p.papi).revokeGrant(g.id, derived), derived: (g) => agentApi(p.papi).grantDerived(g.id), keys: [agentKeys.grants(p.pid), agentKeys.tokens(p.pid), ['tokens', p.pid]],
+    effect: 'Its access and refresh tokens stop working immediately. The app has to be connected again.', words: (g) => ({ title: `Disconnect ${g.label}?`, confirmLabel: 'Disconnect', done: `${g.label} disconnected` }) })
   const q = useQuery({ queryKey: agentKeys.grants(p.pid), queryFn: () => agentApi(p.papi).grants(), enabled: p.canTakeAway('admin') })
   if (!p.canTakeAway('admin')) return <p className="text-sm text-muted-foreground">Only project admins can see connected apps.</p>
   if (q.error) return <ErrorState error={q.error} onRetry={() => q.refetch()} />
   if (q.isLoading) return <Skeleton className="h-20 rounded-lg" />
   if (!q.data!.length) return <EmptyState icon={Link2} title="No connected apps" variant="card" size="compact">Apps connected with OAuth (claude.ai connectors, Claude Desktop) appear here.</EmptyState>
-  const revoke = async (id: string, name: string) => {
-    if (!(await confirmDialog({ title: `Disconnect ${name}?`, description: 'Its access and refresh tokens stop working immediately. The app has to be connected again.', confirmLabel: 'Disconnect', destructive: true }))) return
-    try { await agentApi(p.papi).revokeGrant(id); toast.success(`${name} disconnected`); qc.invalidateQueries({ queryKey: agentKeys.grants(p.pid) }); qc.invalidateQueries({ queryKey: agentKeys.tokens(p.pid) }); qc.invalidateQueries({ queryKey: ['tokens', p.pid] }) } catch (e) { toastError(e) }
-  }
   return (
     <ul className="divide-y rounded-lg border">
       {q.data!.map((g) => (
@@ -79,7 +74,7 @@ export function ConnectedApps() {
             <div className="text-xs text-muted-foreground">by {g.user.name || g.user.email}{g.datasets ? ` · datasets: ${g.datasets.join(', ')}` : ''} · <TimeAgo date={g.lastUsedAt} prefix="used " fallback="never used" /></div>
             <PermissionBadges perms={g.permissions} className="mt-1" />
           </div>
-          <Button variant="outline" size="sm" onClick={() => revoke(g.id, g.client.name)}><Unplug />Disconnect</Button>
+          <Button variant="outline" size="sm" onClick={() => void revoke({ id: g.id, label: g.client.name })}><Unplug />Disconnect</Button>
         </li>
       ))}
     </ul>

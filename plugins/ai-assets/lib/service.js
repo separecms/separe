@@ -186,15 +186,22 @@ function estimate(p, o, req, op) {
   return null
 }
 
-const candidates = new Map()
-function sweep() {
+/** Exported for tests, with sweep(). */
+export const candidates = new Map()
+export function sweep() {
   const now = Date.now()
   for (const [id, c] of candidates) if (now - c.at > CANDIDATE_TTL_MS) candidates.delete(id)
   let bytes = 0
   for (const c of candidates.values()) bytes += c.bytes
-  // The oldest sets go first; the newest always stays.
+  // Over the limit, the project that holds the most gives up its oldest set, so a busy project never takes another's paid
+  // results. The newest set always stays.
   while (candidates.size > 1 && (candidates.size > MAX_CANDIDATE_SETS || bytes > MAX_CANDIDATE_BYTES)) {
-    const [id, c] = candidates.entries().next().value
+    const held = new Map()
+    for (const c of candidates.values()) { const h = held.get(c.projectId) ?? { bytes: 0, sets: 0 }; h.bytes += c.bytes; h.sets++; held.set(c.projectId, h) }
+    const by = bytes > MAX_CANDIDATE_BYTES ? 'bytes' : 'sets'
+    const [most] = [...held].sort((a, b) => b[1][by] - a[1][by])[0]
+    const newest = [...candidates.keys()].at(-1)
+    const [id, c] = [...candidates].find(([k, v]) => v.projectId === most && k !== newest) ?? candidates.entries().next().value
     candidates.delete(id)
     bytes -= c.bytes
   }
@@ -234,18 +241,21 @@ async function runProvider(pctx, kind, n, call, auditBase) {
     report(pctx, { kind, provider: auditBase.provider, model: auditBase.model, status: 'error', errorCode: e?.code ?? 'error', count: 0 })
     throw e
   }
+  // The provider answered, so it is paid: the images and the cost count first, also when a result is refused below.
   const s = settings(pctx.options)
+  const made = (result.images ?? []).slice(0, n)
+  const costUsd = s.costPerImageUsd !== null ? round(s.costPerImageUsd * made.length) : result.costUsd ?? null
+  record(pctx, { images: made.length, costUsd: costUsd ?? 0, calls: 1 })
+  report(pctx, { kind, provider: auditBase.provider, model: result.model, costUsd, count: made.length })
+  release()
   const images = []
-  for (const img of (result.images ?? []).slice(0, n)) {
-    if (!img?.bytes || img.bytes.byteLength > s.maxBytes) { release(); throw fail(413, 'ai_assets_result_too_large', `A result is larger than ${Math.round(s.maxBytes / MB)} MB`) }
+  const refuse = (e) => { audit(core, `plugin.ai-assets.${kind}`, { ...auditBase, outcome: 'error', error: e.code, images: made.length, costUsd }); throw e }
+  for (const img of made) {
+    if (!img?.bytes || img.bytes.byteLength > s.maxBytes) refuse(fail(413, 'ai_assets_result_too_large', `A result is larger than ${Math.round(s.maxBytes / MB)} MB`))
     const dims = await probe(Buffer.from(img.bytes)).catch(() => null)
-    if (!dims) { release(); throw fail(502, 'ai_assets_bad_response', 'The provider returned an image that cannot be decoded') }
+    if (!dims) refuse(fail(502, 'ai_assets_bad_response', 'The provider returned an image that cannot be decoded'))
     images.push({ ...img, ...dims })
   }
-  const costUsd = s.costPerImageUsd !== null ? round(s.costPerImageUsd * images.length) : result.costUsd ?? null
-  record(pctx, { images: images.length, costUsd: costUsd ?? 0, calls: 1 })
-  report(pctx, { kind, provider: auditBase.provider, model: result.model, costUsd, count: images.length })
-  release()
   audit(core, `plugin.ai-assets.${kind}`, { ...auditBase, outcome: 'ok', model: result.model, images: images.length, costUsd, costKnown: costUsd !== null, usage: result.usage })
   return { core, result, images, costUsd }
 }

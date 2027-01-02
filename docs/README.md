@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-31
+updated: 2027-01-02
 ---
 
 # Separe documentation
@@ -221,6 +221,7 @@ For the people who write, check and publish. Short pages, one task each, no code
 | [SEO: Next.js helpers](guides/seo/nextjs.md) | Metadata for the root layout and `generateMetadata`. |
 | [SEO: structured data (JSON-LD)](guides/seo/structured-data.md) | WebSite, Organization, the presets, breadcrumbs, news, paywalls and products. |
 | [SEO: sitemaps and robots.txt](guides/seo/sitemaps.md) | The sitemap, robots.txt and the Google News sitemap. |
+| [SEO: broken links](guides/seo/links.md) | Links that lead nowhere or redirect, and the check of links to other websites. |
 | [SEO: settings, agents and HTTP routes](guides/seo/settings-and-agents.md) | The plugin's settings, MCP tools and HTTP routes. |
 | [Menus](guides/menus.md) | The built-in Menus plugin: menu documents with nested items, locations per site, the tree editor, deleted and unpublished pages, the website helper, MCP tools. |
 | [Share images](guides/share-images.md) | Share images, a part of the SEO plugin: which types get cards, generated og:image cards from templates in code and the Studio, previews, caching, MCP tools. |

@@ -8,6 +8,8 @@ import type { App } from '../server/context.ts'
 import type { FormOptions } from './types.ts'
 import { SepareError } from '../lib/errors.ts'
 import { isObj } from '../lib/json.ts'
+import { ENV, OTHER_ENV } from '../config.ts'
+import { envReferenceForbidden } from '../lib/env-refs.ts'
 
 /** TES-450: notification recipients per form (the email pipeline refuses more than 50 per message, MAX_EMAIL_RECIPIENTS in src/email/mailer.ts). */
 const MAX_EMAIL_RECIPIENTS = 50
@@ -24,6 +26,12 @@ interface SettingIssue { path: string; message: string }
 
 const STATUS_RE = /^[a-z][a-z0-9_-]{0,31}$/
 const ENV_RE = /^[A-Z_][A-Z0-9_]{0,63}$/
+
+/** TES-1027: never a captcha's secret: the server's own variables, whose values would go to the captcha provider. */
+export const OWN_ENV = (name: string) => name.startsWith('SEPARE_') || name in ENV || name in OTHER_ENV
+
+/** Does `next` name another variable for the captcha secret than `prev`? Only an instance admin may (it names a variable of the server). */
+export const namesCaptchaSecret = (prev: FormSettings | undefined, next: FormSettings | undefined): boolean => !!next?.captcha?.secretEnv && next.captcha.secretEnv !== prev?.captcha?.secretEnv
 
 /** Problems of one form's settings, with paths like `forms.lead.retentionDays`. */
 export function checkFormSettings(v: unknown, p: string): SettingIssue[] {
@@ -45,6 +53,7 @@ export function checkFormSettings(v: unknown, p: string): SettingIssue[] {
     const c = v.captcha as any
     if (!isObj(c) || typeof c.provider !== 'string' || !['turnstile', 'hcaptcha', 'recaptcha'].includes(c.provider)) issues.push({ path: `${p}.captcha.provider`, message: 'captcha.provider must be turnstile, hcaptcha or recaptcha' })
     if (!isObj(c) || typeof c.secretEnv !== 'string' || !ENV_RE.test(c.secretEnv)) issues.push({ path: `${p}.captcha.secretEnv`, message: 'captcha.secretEnv must name an environment variable holding the secret (e.g. "TURNSTILE_SECRET"); never store the secret itself' })
+    else if (OWN_ENV(c.secretEnv)) issues.push({ path: `${p}.captcha.secretEnv`, message: `${c.secretEnv} is a variable of Separe itself: its value would be sent to the captcha provider. Name the variable that holds the captcha secret` })
     if (isObj(c) && c.minScore !== undefined && (typeof c.minScore !== 'number' || c.minScore < 0 || c.minScore > 1)) issues.push({ path: `${p}.captcha.minScore`, message: 'minScore must be between 0 and 1' })
   }
   if (v.rateLimit !== undefined) {
@@ -85,8 +94,9 @@ export function formSettings(app: App, projectId: string, type: string): FormSet
  * Applies a settings patch to one form: a key set to a value replaces it, `null` removes it, `undefined` keeps it.
  * Validated; nothing is saved on a dry run. Returns the settings after the change.
  */
-export function saveFormSettings(app: App, projectId: string, type: string, patch: Partial<Record<FormSettingKey, unknown>>, opts: { dryRun?: boolean } = {}): FormSettings {
-  const next: Record<string, unknown> = formSettings(app, projectId, type)
+export function saveFormSettings(app: App, projectId: string, type: string, patch: Partial<Record<FormSettingKey, unknown>>, opts: { dryRun?: boolean; /** May the caller name a variable of the server (an instance admin)? */ envRefs?: boolean } = {}): FormSettings {
+  const prev = formSettings(app, projectId, type)
+  const next: Record<string, unknown> = { ...prev }
   for (const k of FORM_SETTING_KEYS) {
     if (!(k in patch) || patch[k] === undefined) continue
     if (patch[k] === null) delete next[k]
@@ -94,6 +104,7 @@ export function saveFormSettings(app: App, projectId: string, type: string, patc
   }
   const issues = checkFormSettings(next, `forms.${type}`)
   if (issues.length) throw new SepareError(400, 'invalid_form_settings', `The form settings have ${issues.length} problem(s)`, { details: issues, hint: `Settings: ${FORM_SETTING_KEYS.join(', ')}; null removes one` })
+  if (!opts.envRefs && namesCaptchaSecret(prev, next as FormSettings)) throw envReferenceForbidden([`forms.${type}.captcha.secretEnv`])
   if (!opts.dryRun) {
     const all = { ...(app.admin.project(projectId)!.settings.forms ?? {}) }
     if (Object.keys(next).length) all[type] = next as FormSettings

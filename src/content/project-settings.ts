@@ -75,7 +75,11 @@ const ENV_VALUE = /^env:[A-Za-z_][A-Za-z0-9_]*$/
  * Review of 0.76: the env: references in `next` that `prev` does not have at the same place. Only instance admins may
  * add or change them (a project's settings send their values to URLs the project chooses).
  */
+/** TES-1027: an object that names a variable of the server (a form's captcha: `{ provider, secretEnv }`) another way than before. */
+const namesVariable = (prev: unknown, next: unknown): next is Record<string, unknown> => isObj(next) && typeof next.secretEnv === 'string' && (!isObj(prev) || prev.secretEnv !== next.secretEnv)
+
 export function addedEnvRefs(prev: unknown, next: unknown, path = 'settings'): string[] {
+  if (namesVariable(prev, next)) return [`${path}.secretEnv`]
   if (typeof next === 'string') return ENV_VALUE.test(next) && prev !== next ? [path] : []
   if (Array.isArray(next)) return next.flatMap((v, i) => addedEnvRefs(Array.isArray(prev) ? prev[i] : undefined, v, `${path}[${i}]`))
   if (isObj(next)) return Object.entries(next).flatMap(([k, v]) => addedEnvRefs(isObj(prev) ? prev[k] : undefined, v, `${path}.${k}`))
@@ -84,15 +88,14 @@ export function addedEnvRefs(prev: unknown, next: unknown, path = 'settings'): s
 
 /** The same settings without the env: references `prev` does not have (imports and restores never bring new ones). */
 export function withoutAddedEnvRefs(prev: unknown, next: unknown): unknown {
+  if (namesVariable(prev, next)) return undefined
   if (typeof next === 'string') return ENV_VALUE.test(next) && prev !== next ? undefined : next
   if (Array.isArray(next)) return next.map((v, i) => withoutAddedEnvRefs(Array.isArray(prev) ? prev[i] : undefined, v))
   if (isObj(next)) return Object.fromEntries(Object.entries(next).map(([k, v]) => [k, withoutAddedEnvRefs(isObj(prev) ? prev[k] : undefined, v)]).filter(([, v]) => v !== undefined))
   return next
 }
 
-export const envReferenceForbidden = (paths: string[]) => new SepareError(403, 'env_reference_forbidden', `Only an instance admin may set environment references (${paths.slice(0, 5).join(', ')})`, {
-  details: { paths }, hint: 'Ask an instance admin to set them (they name variables of the server, whose values the project then sends out). Leave them as they are, or out of the change, to save the rest',
-})
+export { envReferenceForbidden } from '../lib/env-refs.ts'
 
 /** Is this principal an instance admin, signed in as themselves? */
 export const isInstanceAdminPrincipal = (p: { kind: string; user?: { isInstanceAdmin?: boolean }; seeAs?: unknown; agent?: unknown }): boolean =>

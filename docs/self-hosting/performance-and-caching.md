@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-24
+updated: 2027-01-02
 ---
 
 # Performance and caching
@@ -675,6 +675,7 @@ The limits of writes, files and live connections are on [Known limits](known-lim
 | Evaluation budget | `SEPARE_QUERY_BUDGET`, 20,000,000 steps | `422 query_too_expensive` |
 | Result size | `SEPARE_QUERY_MAX_RESULT_MB`, 256 | `422 query_too_expensive` |
 | Anonymous evaluation time | 10 s per network, then 100 ms a second | `429 query_rate_limited` |
+| Anonymous plugin answers | 10 s per network, then 100 ms a second | `429 rate_limited` |
 
 - **`identity`** is refused because the server binds `$identity` itself.
 - **The anonymous budget** is per network: an IPv4 address or an IPv6 /64, across the server. Only queries the cache does not answer, and the check of a new GraphQL operation, spend it, by the time they take (at least 2 ms), so a website whose queries repeat never reaches it. Anonymous results are cached in their own segment (at most a quarter of the entries and bytes) and never push out the results stored for tokens and sessions. Tokens and sessions that read the dataset are not limited. A website that renders on its server should query with a read token and `visibility: "public"` (the Next.js helpers do): without one, its visitors share the server's one address ([Anonymous query budget](../reference/http-api/querying.md#querying)).

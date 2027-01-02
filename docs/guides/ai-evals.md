@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-17
+updated: 2027-01-02
 ---
 
 # AI feedback, evals and traces
@@ -80,7 +80,7 @@ A case of the assistant is a message to it, with the same checks.
 - **The task** is the message. `input.documentId` opens a document, like asking from its editor.
 - **It runs as a turn of the person** who starts the eval run, with their access. A token cannot run it: the case ends with the error `ai_eval_needs_person`.
 - **Nothing changes.** The assistant never writes without a click: its proposals and held calls are discarded after the case, and the conversation is deleted.
-- **The result** keeps the start of the answer, so you can read what it said. Members read the cases and their results; project admins write them.
+- **The result** keeps the start of the answer, so you can read what it said. Only project admins read the cases and their results: both can hold what came from private documents.
 
 ## Run evals
 

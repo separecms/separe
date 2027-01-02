@@ -284,11 +284,13 @@ export function registerPlugins(http: Http, app: App, h: Helpers) {
   const dispatch = async (c: Context<Env>) => {
     let name = c.req.param('name')!
     let request = c.req.raw
+    // TES-1026: the agent boundary read the body to decide (a dry run or not): the plugin gets the same text again.
+    if (request.bodyUsed) request = new Request(request.url, { method: request.method, headers: request.headers, body: await c.req.text() })
     if (!rt.plugins.has(name)) {
       const kept = keptAddress(c.req.url) // TES-892: addresses of plugins that joined another one
       if (!kept || !rt.plugins.has('seo')) throw pluginNotFound(name)
       name = 'seo'
-      request = new Request(kept, c.req.raw)
+      request = new Request(kept, request)
     }
     const routes = rt.routeApp(name)
     if (routes) {

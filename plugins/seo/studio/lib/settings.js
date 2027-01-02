@@ -11,6 +11,7 @@ export const DEFAULTS = Object.freeze({
   readability: 'auto',
   keyphrase: true,
   externalNofollow: false,
+  externalLinks: false,
   scoreThreshold: 50,
   minWords: 300,
 })

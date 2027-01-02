@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-24
+updated: 2027-01-02
 ---
 
 # HTTP API: accounts and users
@@ -472,7 +472,7 @@ Session only (`S`): API tokens cannot use these. Actions that change credentials
 
 | Method | Path | Description |
 |---|---|---|
-| GET | `/v1/auth/account` | `{ user, hasPassword, twoFactor: { enabled, enabledAt, recoveryCodesLeft }, sessions }`. |
+| GET | `/v1/auth/account` | `{ user, hasPassword, twoFactor: { enabled, enabledAt, recoveryCodesLeft }, sessions, closed }`. `closed` is `null`, or in a session of single sign-on what it may not change here: `{ password, twoFactorSetup }`. |
 | GET | `/v1/auth/sign-ins` | Your own [sign-in history](#sign-in-history), newest first. Query: `page`, `pageSize` (default 20, max 100). |
 | POST | `/v1/auth/reset-password/check` | `{ ticket }` → `{ valid }`: whether a reset link can still be used (no session needed). It uses nothing up. |
 | POST | `/v1/auth/email` | Instance admins only: `{ email }` with a step-up confirmation sends a confirmation link to the new address → `{ ok, emailSent }`. `403 instance_admin_required` for everyone else (an instance admin changes their address with `PATCH /v1/instance/users/:id`). `409 email_taken`. |

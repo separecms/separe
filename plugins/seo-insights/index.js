@@ -8,17 +8,12 @@
 // project turns it on and names its Search Console property (or lets the plugin match it). Guide: docs/guides/seo-insights.md.
 import { readFileSync } from 'node:fs'
 import { fail, notConnected } from './lib/errors.js'
-import { clientFor, dropData, keyOf, resolveProperties, runningSync, siteOrigins, sync, scheduleDailySync, runSyncJob, SYNC_JOB, SYNC_JOB_DEF, MIN_SYNC_GAP_MS } from './lib/sync.js'
+import { clientFor, dropData, keyOf, mayRead, resolveProperties, runningSync, siteOrigins, sync, scheduleDailySync, runSyncJob, SYNC_JOB, SYNC_JOB_DEF, MIN_SYNC_GAP_MS } from './lib/sync.js'
 import { documentLinks, documentPerformance, languagesOf, opportunityList, orphanList, pageList, seoTitleIn, siteOverview, status, textIn } from './lib/data.js'
 import { OPPORTUNITY_KINDS } from './lib/insights.js'
 import { validProperty } from './lib/urls.js'
 
 export const manifest = JSON.parse(readFileSync(new URL('./manifest.json', import.meta.url), 'utf8'))
-
-const readBody = async (c) => {
-  try { const b = await c.req.json(); if (b && typeof b === 'object' && !Array.isArray(b)) return b } catch { /* empty or not JSON */ }
-  return {}
-}
 
 /** Test the key and the properties: what the service account can read and what each site uses. */
 async function testConnection(ctx) {
@@ -26,7 +21,8 @@ async function testConnection(ctx) {
   const client = clientFor(ctx, key)
   await client.token()
   const { sites, accessible } = await resolveProperties(ctx, client, siteOrigins(ctx))
-  const list = accessible ?? await client.listSites()
+  const may = mayRead(ctx)
+  const list = accessible ?? (await client.listSites()).filter((p) => may(p.siteUrl))
   for (const s of sites) {
     for (const p of s.properties) {
       if (s.source === 'setting' && !list.some((x) => x.siteUrl === p)) s.error ??= { code: 'seo_insights_no_access', message: `The service account cannot read the property ${p}`, hint: `Add ${client.email} as a user of ${p} in Search Console › Settings › Users and permissions, or check the spelling (a domain property is sc-domain:example.com)` }
@@ -97,15 +93,15 @@ export function routes(router, api) {
     return c.json({ deleted: true })
   })
   router.get('/:pid/documents/:id', (c) => c.json(documentPerformance(withRefresh(read(c)), c.req.param('id'))))
-  router.get('/:pid/documents/:id/links', (c) => c.json(documentLinks(read(c), c.req.param('id'), { limit: c.req.query('limit') })))
-  router.post('/:pid/documents/:id/title-suggestions', async (c) => c.json(await titleSuggestions(write(c), c.req.param('id'), await readBody(c))))
+  router.get('/:pid/documents/:id/links', async (c) => c.json(await documentLinks(read(c), c.req.param('id'), { limit: c.req.query('limit') })))
+  router.post('/:pid/documents/:id/title-suggestions', async (c) => c.json(await titleSuggestions(write(c), c.req.param('id'), await api.body(c, { optional: true }))))
   router.get('/:pid/site', (c) => c.json(siteOverview(withRefresh(read(c)), { site: c.req.query('site') })))
   router.get('/:pid/pages', (c) => c.json(pageList(read(c), {
     site: c.req.query('site'), sort: c.req.query('sort') || 'clicks', order: c.req.query('order') || 'desc', q: c.req.query('q'),
     page: c.req.query('page'), pageSize: c.req.query('pageSize'), unmapped: c.req.query('unmapped') === undefined ? undefined : c.req.query('unmapped') === 'true',
   })))
   router.get('/:pid/opportunities', (c) => c.json(opportunityList(read(c), { site: c.req.query('site'), kind: str(c.req.query('kind')), page: c.req.query('page'), pageSize: c.req.query('pageSize') })))
-  router.get('/:pid/orphans', (c) => c.json(orphanList(read(c), { site: c.req.query('site'), page: c.req.query('page'), pageSize: c.req.query('pageSize') })))
+  router.get('/:pid/orphans', async (c) => c.json(await orphanList(read(c), { site: c.req.query('site'), page: c.req.query('page'), pageSize: c.req.query('pageSize') })))
 }
 
 const id = { type: 'string', description: 'Document id (drafts. prefix optional)' }

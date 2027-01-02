@@ -1,4 +1,6 @@
 // TES-531: the section "forms" of a project's settings file: the settings of each form, by form type.
+import type { Principal } from '../auth/permissions.ts'
+import { isInstanceAdminPrincipal } from '../content/project-settings.ts'
 import type { App } from '../server/context.ts'
 import { clone, isObj, type Obj } from '../lib/json.ts'
 import { moduleEnabled } from '../modules.ts'
@@ -20,7 +22,7 @@ function exportableForms(app: App, projectId: string, o: { anyModule?: boolean }
 const withNotifyDefaults = (cur: Obj, want: Obj): Obj => (isObj(want.notify) ? { ...cur, notify: { webhook: true, includeData: true, ...(isObj(cur.notify) ? cur.notify : {}) } } : cur)
 
 /** Form settings, by form type: merged into each form's settings, sent whole per setting (PATCH …/forms/:type). */
-function planForms(app: App, projectId: string, file: unknown, base: string, mods: Mods, out: PlanOut) {
+function planForms(app: App, projectId: string, file: unknown, base: string, principal: Principal | undefined, mods: Mods, out: PlanOut) {
   if (file === undefined || !isObj(file)) return
   const current = exportableForms(app, projectId, { anyModule: true })!
   const steps: PlanOut['steps'] = []
@@ -41,7 +43,7 @@ function planForms(app: App, projectId: string, file: unknown, base: string, mod
     // PATCH …/forms/:type replaces each setting it is sent: send the merged value of each changed one (null removes it).
     const merged = deepMerge(cur, v)
     const patch = Object.fromEntries([...new Set(leaf.map((c) => c.parts[0]))].map((k) => [k, k in merged ? merged[k] : null]))
-    try { updateForm(app, projectId, type, patch as never, { userId: null, dryRun: true }) } catch (e) { fail(out.problems, at, e); continue }
+    try { updateForm(app, projectId, type, patch as never, { userId: null, dryRun: true, envRefs: !principal || isInstanceAdminPrincipal(principal as never) }) } catch (e) { fail(out.problems, at, e); continue }
     steps.push({ label: at, method: 'PATCH', path: `${base}/forms/${encodeURIComponent(type)}`, body: patch })
   }
   if (!changes.length) return
@@ -53,5 +55,5 @@ function planForms(app: App, projectId: string, file: unknown, base: string, mod
 export const FORMS_FILE_SECTION: SettingsFileSection = {
   key: 'forms', is: 'object', before: 'retention',
   export: (app, projectId) => exportableForms(app, projectId),
-  plan: ({ app, projectId, value, base, mods, out }) => planForms(app, projectId, value, base, mods, out),
+  plan: ({ app, projectId, value, base, principal, mods, out }) => planForms(app, projectId, value, base, principal, mods, out),
 }

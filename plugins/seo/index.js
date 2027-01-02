@@ -22,6 +22,7 @@ import { routes as shareRoutes } from './server/share.js'
 import { mcpTools as searchTools } from './server/tools.js'
 import { dashboardWidgets as searchWidgets } from './server/widgets.js'
 import { sitemapHook } from './server/service.js'
+import { LINK_JOB, LINK_JOB_DEF, runLinkJob } from './server/links.js'
 import { schemaTypes as answerTypes, validators as answerValidators } from './ai/schema.js'
 import { routes as aiRoutes } from './ai/routes.js'
 import { tools as aiTools } from './ai/tools.js'
@@ -56,6 +57,8 @@ export default {
     /** Render the cards of newly published documents, so the first share does not wait for a render. */
     async onPublish({ ctx, documents }) { if (ctx.parts.images) await warm(ctx, documents) },
   },
+  /** TES-563: the daily check of links to other websites, where the project turned it on. */
+  jobs: { [LINK_JOB]: { ...LINK_JOB_DEF, run: runLinkJob } },
   studio: { entry: new URL('./studio/index.js', import.meta.url) },
   /** Agent skills (plugin API 2): served at /v1/skills and as MCP resources where the plugin is on. */
   skills: new URL('./skills/', import.meta.url),

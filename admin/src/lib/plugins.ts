@@ -14,7 +14,7 @@ export interface PluginLoadError {
   at: string
 }
 
-export interface PluginNetwork { outbound: boolean; hosts: string[]; optionHosts: string[]; /** 0.33: the project's own site URLs (Settings › Websites) */ siteHosts?: boolean; /** 0.21: what each host (or URL option) is for */ purposes?: Record<string, string> }
+export interface PluginNetwork { outbound: boolean; hosts: string[]; optionHosts: string[]; /** 0.33: the project's own site URLs (Settings › Websites) */ siteHosts?: boolean; /** The option that lets it call any public host while it is on */ anyHostWith?: string; /** 0.21: what each host (or URL option) is for */ purposes?: Record<string, string> }
 export interface PluginAuthor { name: string; url?: string; email?: string }
 
 /** What a plugin adds. The catalog merges the manifest's `provides` (lists) with the runtime's (booleans for routes and MCP tools). */

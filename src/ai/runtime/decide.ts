@@ -36,7 +36,7 @@ export function judgeCall(app: App | undefined, tool: Tool, args: Record<string,
   const held = !!app && !!rules.projectId && holdingRules(app, projectPlace(rules.projectId), 'agent',
     { ...facts, readOnly: facts.readOnly && !egress, args }, { boundary: false, kind: 'ai_call' }).length > 0
   const decision = decideCall(rules.autonomy, {
-    approval: toolBoundary(tool.name, args, app).tier === 'approval', name: tool.name, group: facts.group, annotations: callAnnotations(tool, facts), also: facts.also, egress,
+    approval: toolBoundary(tool.name, args, app, rules.projectId).tier === 'approval', name: tool.name, group: facts.group, annotations: callAnnotations(tool, facts), also: facts.also, egress,
     untrustedOutput: tool.untrustedOutput, proposes: tool.proposes, destroys: effects.destroys, exposes: effects.exposes, publishes: publishes(facts), launches: effects.launches,
   }, runFacts(rules.taint), [...(rules.requireApproval ?? []), ...(held ? [tool.name] : [])], { trust: rules.trust })
   return { decision, facts, effects, egress, denied: deniedBy(rules.deny, { name: tool.name, group: facts.group, readOnly: facts.readOnly, also: facts.also }) }

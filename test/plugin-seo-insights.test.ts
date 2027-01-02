@@ -243,6 +243,11 @@ test('content: text, prominent words, links, related pages both ways and orphans
   assert.deepEqual(content.orphans(corpus).map((d: any) => d.id).sort(), ['c', 'd']) // the homepage is never an orphan
   // TES-471: a cached corpus keeps each document's 25-term vector, not its full term counts.
   for (const d of corpus.docs.values()) { assert.equal(d.counts, undefined); assert.ok(d.vector.size <= 25) }
+  // TES-1021: words are compared for the first pages only, links are read from all of them.
+  const large = content.buildCorpus(entries, { locales: ['en', 'sk'], hrefToId: (h: string) => (h === '/blog/beans' ? 'b' : null), compare: 2 })
+  assert.deepEqual([large.size, large.compared, [...large.docs.values()].filter((d: any) => d.vector).length], [5, 2, 2])
+  assert.deepEqual([large.inbound.get('a'), content.orphans(large).map((d: any) => d.id).sort()], [1, ['c', 'd']], 'c is past the limit and its link to a counts')
+  assert.equal(content.linkSuggestions(large, doc, { id: 'a', lang: 'en', locales: ['en', 'sk'] }).inbound, 1)
 })
 
 // ---------------------------------------------------------------- the plugin on a server (mock transport)
@@ -462,6 +467,18 @@ test('server: site overview, page list, opportunities and the scoped token', asy
   const unknown = await call('GET', P('/site?site=nope'), { token: reader })
   assert.equal(unknown.status, 404)
   assert.match(unknown.json.error.hint, /main/)
+})
+
+test('server: a sync removes the stored data of a site the project no longer has', async () => {
+  const ctx = app.plugins.context(app.plugins.plugins.get('seo-insights')!, app.project(pid), app.dataset(app.project(pid)), app.identity.access({ kind: 'user', user: app.admin.userByEmail('o@test.dev')! } as never, pid))
+  const kept = ctx.store.list('').map((e: any) => e.key).sort()
+  ctx.store.set('site:gone', { site: 'gone', gen: 'g', chunks: 1 })
+  ctx.store.set('pages:gone:g:0', [])
+  const { sync } = await import('../plugins/seo-insights/lib/sync.js' as string)
+  await sync(ctx, { reason: 'manual' })
+  const after = ctx.store.list('').map((e: any) => e.key)
+  assert.ok(!after.some((k: string) => k.includes('gone')), after.join())
+  assert.deepEqual(after.filter((k: string) => k.startsWith('site:')), kept.filter((k: string) => k.startsWith('site:')))
 })
 
 test('server: link suggestions and orphans from the published content', async () => {

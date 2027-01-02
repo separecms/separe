@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-31
+updated: 2027-01-02
 ---
 
 # Single sign-on
@@ -176,7 +176,7 @@ A session that came from the provider opens **that organization only**. Other or
 
 Of the server, such a session reads one thing: which modules exist and which are on, for **Modules & plugins** of the organization. It changes none of the server's.
 
-In such a session **Account** leaves out what is about the whole person: **AI**, **Chat accounts**, **Digests** under Notifications and the sign-in history. Their addresses say so and have **Sign in another way**, which brings the person back to the page.
+In such a session **Account** leaves out what is about the whole person: **AI**, **Chat accounts**, **Digests** under Notifications and the sign-in history. Their addresses say so and have **Sign in another way**, which brings the person back to the page. **Security** has the same button in place of the password form, and of the two-factor setup for somebody who is also in another organization.
 
 For one company on its own server, an instance admin can choose **Opens the whole account** in **Server admin › Sign-in methods**. Whoever controls the provider can then open everything its people can open on the server. Server admin still asks for the person's own second factor in Separe.
 

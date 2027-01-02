@@ -16,6 +16,7 @@
 //   POST   /v1/projects/:pid/forms                           create a form from fields (dryRun)        (schema:write)
 //   GET    /v1/projects/:pid/forms/:type                     a form as a field list, endpoint, snippets (content:read)
 //   PATCH  /v1/projects/:pid/forms/:type                     change fields (schema owner) and settings (dryRun) (schema:write)
+import { isInstanceAdminPrincipal } from '../../content/project-settings.ts'
 import type { Context } from 'hono'
 import { isIP } from 'node:net'
 import { extname } from 'node:path'
@@ -177,7 +178,7 @@ export function registerForms(http: Http, app: App, h: Helpers) {
       return { ...rest, fields: parsed.fields }
     }
     const forms = Array.isArray(b.forms) ? b.forms.map(one) : [one(b)]
-    const r = await addForms(app, a.projectId, forms, { userId: a.author, dataset, dryRun })
+    const r = await addForms(app, a.projectId, forms, { userId: a.author, dataset, dryRun, envRefs: isInstanceAdminPrincipal(a.principal as never) })
     if (r.saved) app.activity.record({ action: 'form.created', projectId: a.projectId, actor: a, target: { type: 'form', id: r.types[0]?.name ?? null, label: r.types[0]?.title ?? null }, details: { forms: r.types.length, types: r.types.map((t) => t.name) } })
     return c.json({ ...r, ...(notes ? { notes } : {}) }, r.saved ? 201 : 200)
   })
@@ -212,6 +213,7 @@ export function registerForms(http: Http, app: App, h: Helpers) {
     const { dryRun: d, force: f, dataset, ...update } = b ?? {}
     const r = updateForm(app, a.projectId, c.req.param('type'), update, {
       userId: a.author, dataset: c.req.query('dataset') ?? dataset, dryRun: bool(c.req.query('dryRun')) || d === true, force: bool(c.req.query('force')) || f === true,
+      envRefs: isInstanceAdminPrincipal(a.principal as never), // TES-1027
     })
     // Field names of the change only: settings such as notification addresses stay out of the log.
     if (r.saved) app.activity.record({ action: 'form.updated', projectId: a.projectId, actor: a, target: { type: 'form', id: c.req.param('type'), label: r.type.title ?? null }, details: { fields: Object.keys(update) } })

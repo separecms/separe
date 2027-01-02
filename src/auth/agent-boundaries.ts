@@ -82,6 +82,7 @@ const AREAS = {
   'copy-to-server': { label: 'Copying a project to another server', project: 'settings/data/transfer' },
   'preview-sharing': { label: 'Who can share preview links', project: 'settings/preview-links/settings' }, // TES-888
   'serve-probe': { label: 'Answering other servers\' checks from outside', instance: 'site' }, // TES-888
+  'form-recipients': { label: 'Who gets form submissions by email', project: 'submissions' }, // TES-1032
   'client-details': { label: 'Recording client details', project: 'settings/client-details', organization: 'settings/client-details', instance: 'client-details' }, // TES-888
 } satisfies Record<string, { label: string; project?: string; organization?: string; instance?: string; account?: string; reads?: false }>
 export type AreaId = keyof typeof AREAS
@@ -103,11 +104,13 @@ const has = (v: unknown, ...keys: string[]) => isObj(v) && keys.some((k) => v[k]
 const EMAIL_TRANSPORT_KEYS = ['provider', 'kind', 'from', 'fromName', 'fromAddress', 'replyTo', 'smtp', 'postmark', 'ses', 'mailgun', 'sendgrid', 'resend', 'brevo', 'secrets', 'password', 'apiKey', 'serverToken', 'secretAccessKey', 'branding', 'domain', 'organizations']
 const emailBoundary = (v: unknown): Boundary => (has(v, ...EMAIL_TRANSPORT_KEYS) ? studio('email-transport') : AGENT)
 /** A project's name, brand, preview secret and who sees members' emails (Studio only); its other settings stay with agents. */
-function projectBoundary(v: unknown): Boundary {
+function projectBoundary(v: unknown, app?: App, pid?: string): Boundary {
   if (!isObj(v)) return AGENT
   if (v.name !== undefined || has(v.settings, 'brand')) return studio('brand')
   if (has(v.settings, 'members')) return studio('members') // TES-865: people's personal data is a person's decision
   if (isObj(v.settings) && has(v.settings.preview, 'secret')) return studio('plugin-secrets')
+  const forms = isObj(v.settings) && isObj(v.settings.forms) ? Object.entries(v.settings.forms) : []
+  for (const [type, form] of forms) { const b = formRecipientsBoundary(app, pid, type, form); if (b.tier !== 'agent') return b }
   return AGENT
 }
 /** An organization's name, slug and settings (agent access, the default role, the brand): Studio only. */
@@ -116,6 +119,22 @@ const organizationBoundary = (v: unknown): Boundary => (has(v, 'name', 'slug', '
 const projectAiBoundary = (v: unknown): Boundary => (has(v, 'enabled', 'models', 'connection', 'budget', 'roles') ? studio('ai-governance') : AGENT)
 /** TES-888: who may share preview links: "nobody" is the safe direction (an agent may); opening sharing up waits for a person. */
 const previewSharingBoundary = (v: unknown): Boundary => (isObj(v) && v.share !== undefined && v.share !== 'nobody' ? approval('preview-sharing') : AGENT)
+/**
+ * TES-1032: an email address that gets a form's submissions from now on waits for a person: a text in a submission could
+ * talk an agent into sending the others out. Taking addresses away, and everything else of a form, is agent work.
+ */
+function formRecipientsBoundary(app: App | undefined, pid: string | undefined, type: string | null, body: unknown): Boundary {
+  if (dry(body)) return AGENT
+  const addresses = (v: unknown): string[] => {
+    const notify = isObj(v) ? v.notify : undefined
+    const list = isObj(notify) ? notify.emails : notify
+    return Array.isArray(list) ? list.filter((e): e is string => typeof e === 'string').map((e) => e.trim().toLowerCase()).filter(Boolean) : []
+  }
+  const project = pid ? app?.admin.project(pid) : undefined
+  const stored = new Set(addresses(type ? project?.settings.forms?.[type] : undefined))
+  const wanted = [body, ...(isObj(body) && Array.isArray(body.forms) ? body.forms : [])].flatMap(addresses)
+  return wanted.some((e) => !stored.has(e)) ? approval('form-recipients') : AGENT
+}
 /** TES-888: client details: turning an area off (false) is the safe direction (an agent may); recording more (true, or null to follow the level above again) waits for a person. */
 const clientDetailsBoundary = (v: unknown): Boundary => (isObj(v) && ['forms', 'security'].some((k) => v[k] !== undefined && v[k] !== false) ? approval('client-details') : AGENT)
 /** TES-1012: turning an MCP server off is the safe direction (an agent may); making or changing one waits for a person. */
@@ -255,7 +274,7 @@ export const ROUTE_RULES: RouteRule[] = [
   ['PATCH', `${O}/client-details`, ({ body }) => clientDetailsBoundary(body)], // TES-888
   ...each(A, O, 'projects', 'activity/**', 'client-details', 'digests/**', 'notification-rules/**', 'notification-deliveries/**'),
   // ---- projects: identity, access, transfers and deletion
-  ['PATCH', P, ({ body }) => projectBoundary(body)],
+  ['PATCH', P, ({ body, params, app }) => projectBoundary(body, app, params.pid)],
   ['DELETE', P, studio('project-delete')],
   [W, `${P}/brand/**`, studio('brand')],
   // TES-1012: custom MCP servers: an agent proposes one and turns one off; their tokens, connections and deleting one are a person's.
@@ -305,6 +324,8 @@ export const ROUTE_RULES: RouteRule[] = [
   ['DELETE', `${P}/digests/:id`, ({ params, app }) => digestBoundary(app, { pid: params.pid }, params.id, undefined, true)],
   ['PATCH', `${P}/preview-links/settings`, ({ body }) => previewSharingBoundary(body)], // TES-888
   ['PATCH', `${P}/client-details`, ({ body }) => clientDetailsBoundary(body)], // TES-888
+  ['POST', `${P}/forms`, ({ body, params, app }) => formRecipientsBoundary(app, params.pid, null, body)], // TES-1032
+  ['PATCH', `${P}/forms/:type`, ({ body, params, app }) => formRecipientsBoundary(app, params.pid, params.type, body)],
   // ---- everything else of a project is agent work: content, schema, data, settings, automations, email, media, …
   // Content, schema, data, settings, automations, email, media, collaboration and AI work: agents (role and policy).
   ...each(A, P, 'activity/**', 'analytics/**', 'archive', 'automation-alerts/**', 'automation-runs/**', 'automations/**', 'backup/schedules/**',
@@ -322,6 +343,9 @@ export const ROUTE_RULES: RouteRule[] = [
   ['PUT', '/plugins/seo/:pid/cards/settings', ({ body }) => (dry(body) ? AGENT : approval('plugins'))],
   ['PUT', '/plugins/seo/:pid/cards/templates/:name', ({ body }) => (dry(body) ? AGENT : approval('plugins'))],
   ['DELETE', '/plugins/seo/:pid/cards/templates/:name', approval('plugins')],
+  ['POST', '/plugins/seo/:pid/cards/fonts/google', ({ body }) => (dry(body) ? AGENT : approval('plugins'))],
+  ['PUT', '/plugins/seo/:pid/llms/config', ({ body }) => (dry(body) ? AGENT : approval('plugins'))],
+  ['POST', '/plugins/seo/:pid/llms/history/:id/restore', ({ body }) => (dry(body) ? AGENT : approval('plugins'))],
   [W, '/plugins/:name/:pid/**', A], // plugin routes (each checks its own permission)
 ]
 
@@ -404,6 +428,8 @@ const BY_CALL: Record<string, (args: Obj, app?: App) => Boundary> = {
   update_plugin_settings: (a, app) => pluginSettingsBoundary(app, typeof a.plugin === 'string' ? a.plugin : undefined, a.values),
   set_ai_agents_paused: (a) => pauseBoundary(a),
   upsert_mcp_server: (a) => mcpServerBoundary(a), // TES-1012
+  create_form: (a, app) => formRecipientsBoundary(app, typeof a.project === 'string' ? a.project : undefined, null, a), // TES-1032
+  update_form: (a, app) => formRecipientsBoundary(app, typeof a.project === 'string' ? a.project : undefined, typeof a.type === 'string' ? a.type : null, a),
   call_api: (a, app) => {
     const path = routePathOf(a.path)
     const method = typeof a.method === 'string' ? a.method.toUpperCase() : 'GET'
@@ -444,7 +470,7 @@ export const AGENT_TOOLS: ReadonlySet<string> = new Set([
   'list_assets', 'get_asset', 'get_media_stats', 'list_asset_folders', 'list_similar_assets', 'upload_asset', 'update_assets', 'update_asset_folder', 'delete_assets', 'replace_asset',
   'transcribe_asset', 'list_other_files', 'copy_file_to_library', 'clean_up_orphaned_files',
   // schema and structure
-  'upsert_type', 'delete_type', 'add_field_member', 'rename_field', 'set_schema_owner', 'set_type_locked', 'create_form', 'update_form', 'get_structure', 'update_structure',
+  'upsert_type', 'delete_type', 'add_field_member', 'rename_field', 'set_schema_owner', 'set_type_locked', 'get_structure', 'update_structure',
   // i18n
   'get_translation_status', 'get_translation_work', 'submit_translations', 'start_translation_job', 'list_translation_jobs', 'list_translation_reviews', 'review_translation',
   'copy_locale_values', 'set_translation_sync', 'get_dictionary', 'set_dictionary_entries', 'register_dictionary_keys',
@@ -485,12 +511,13 @@ export const toolHasTier = (name: string): boolean => AGENT_TOOLS.has(name) || n
 
 /**
  * The boundary of one tool call. Without arguments (listing) a call-dependent tool counts as an agent tool. A tool that
- * is not in the table (a third-party plugin's tool, the agent runtime's own) runs by role and policy.
+ * is not in the table (a third-party plugin's tool, the agent runtime's own) runs by role and policy. `projectId`: the
+ * project of a call that names none (the default of the MCP address, the project of an agent's run).
  */
-export function toolBoundary(name: string, args?: Obj, app?: App): Boundary {
+export function toolBoundary(name: string, args?: Obj, app?: App, projectId?: string | null): Boundary {
   if (name in APPROVAL_TOOLS) return approval(APPROVAL_TOOLS[name])
   const f = BY_CALL[name]
-  return args && f ? f(args, app) : AGENT
+  return args && f ? f(projectId && args.project === undefined ? { ...args, project: projectId } : args, app) : AGENT
 }
 
 // ---------------------------------------------------------------- callers and approvals

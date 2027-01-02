@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-31
+updated: 2027-01-02
 ---
 
 # HTTP API: meta, docs and MCP
@@ -88,7 +88,7 @@ Remote MCP clients such as claude.ai connectors and Claude Desktop connect with 
 | POST | `/v1/oauth/requests/:id/approve` | S | Approve the request with its scope. |
 | POST | `/v1/oauth/requests/:id/deny` | S | Deny the request. |
 | GET | `/v1/projects/:projectId/oauth/grants` | S, T (`admin`) | `{ grants }`: the OAuth apps connected to the project. |
-| DELETE | `/v1/projects/:projectId/oauth/grants/:id` | S, T (`admin`, or the person who approved the grant) | Disconnect an app → `{ ok }`. |
+| DELETE | `/v1/projects/:projectId/oauth/grants/:id?dryRun=&derived=` | S, T (`admin`, or the person who approved the grant) | Disconnect an app → `{ ok }`, with the [project tokens it created](organizations.md#project-tokens-a-token-created) when asked. |
 
 - **POST `/v1/oauth/requests/:id/approve`**: the body names the scope:
   - `{ projectId }` for one project;

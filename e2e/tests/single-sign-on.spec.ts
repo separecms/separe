@@ -122,6 +122,11 @@ test('an administrator sets it up from nothing, and a new person joins with it',
     await expect(other.getByTestId('closed-in-session')).toContainText(`Sign in with your own account to open ${label}`)
     await expect(other.getByTestId('closed-in-session')).toContainText(name)
   }
+  // Security: she has no password and needs none.
+  await other.goto('/admin/account/security')
+  await expect(other.getByRole('heading', { name: 'Sign-in' })).toBeVisible()
+  await expect(other.getByTestId('account-password-form')).toHaveCount(0)
+  await expect(other.getByTestId('account-set-password-form')).toHaveCount(0)
   await other.goto('/admin/account/sessions')
   await expect(other.getByRole('heading', { name: 'Active sessions' })).toBeVisible()
   await expect(other.getByRole('heading', { name: 'Sign-in history' })).toHaveCount(0)
@@ -219,7 +224,22 @@ test('required: a password opens it after the account is connected; a refusal ha
   await choose(stranger, `stranger@${domain}`)
   await expect(stranger.getByTestId('sso-error')).toHaveAttribute('data-code', 'not_allowed')
   await expect(stranger.getByTestId('sso-reference')).not.toBeEmpty()
-  await Promise.all([page, member.page, stranger].map((p) => p.context().close()))
+
+  // The member signs in with the provider alone: her password and the second factor of her whole account are not changed there.
+  const limited = await visitor(browser)
+  await limited.goto('/admin/login?sso=1')
+  await limited.getByTestId('sso-form').getByRole('textbox').fill(mila.email)
+  await limited.keyboard.press('Enter')
+  await choose(limited, mila.email)
+  await expect(limited.getByTestId('sso-session-notice')).toContainText(name)
+  await limited.goto('/admin/account/security')
+  await expect(limited.getByTestId('account-password-closed')).toHaveText('Your account has a password.')
+  await expect(limited.getByTestId('account-password-form')).toHaveCount(0)
+  await expect(limited.getByTestId('account-2fa-off')).toContainText('after a sign-in of your own')
+  await expect(limited.getByRole('button', { name: 'Set up', exact: true })).toHaveCount(0)
+  await limited.getByTestId('account-page').getByRole('button', { name: 'Sign in another way' }).first().click()
+  await expect(limited.getByRole('button', { name: 'Sign in', exact: true })).toBeVisible()
+  await Promise.all([page, member.page, stranger, limited].map((p) => p.context().close()))
 })
 
 // The provider that does not vouch for an address. The server's side, the mail included, is test/sso-addresses.test.ts;

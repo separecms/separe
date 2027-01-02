@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-31
+updated: 2027-01-02
 ---
 
 # Plugin API: routes, MCP tools and automation steps
@@ -61,6 +61,8 @@ Two values open a route to callers without the permission:
 - Cookie-authenticated `POST`/`PUT`/`PATCH`/`DELETE` requests need the `X-CSRF-Token` header, like the rest of the API. The Studio's `usePluginApi` sends it.
 - Plugin routes have no CORS headers, so other origins cannot call them from a browser.
 - A thrown [`PluginError`](packaging.md#errors-pluginerror) answers with its status, code and hint. Any other error becomes a `500 plugin_error` naming the plugin.
+- Anonymous callers of a `public` route share a time budget per network for answers that are built. Call `api.cache(c, ctx)` first: an answer the caller already has is free. A route that limits its own work, with a queue for example, passes `ownLimit: true` and spends nothing.
+- `await api.body(c, { optional? })` is the JSON object of the request body. Anything else answers `400 bad_request`. With `optional`, a request without a body is `{}`.
 - `api.clientIp(c)` is the caller's IP address as the core sees it. `X-Forwarded-For` counts only from the proxies in [`SEPARE_TRUSTED_PROXIES`](../configuration.md), so a client cannot choose its own address. Use it to rate-limit open and website-facing routes.
 
 ### HTTP caching for routes

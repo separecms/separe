@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-24
+updated: 2027-01-02
 ---
 
 # Forms and private data
@@ -260,7 +260,7 @@ For example:
 
 The settings:
 
-- **`notify`** (default: nobody emailed): the email addresses notified of each submission, at most 50. `[]` or `null` removes them.
+- **`notify`** (default: nobody emailed): the email addresses notified of each submission, at most 50. `[]` or `null` removes them. A new address that an agent adds [waits for a person's approval](../reference/permissions.md#always-approval); a person in the Studio adds it at once.
 - **`notifyIncludeData`** (default `true`): `false` sends notification emails with only a link to the submission, never its field values. That keeps less personal data in mailboxes. Studio: **Include the submission in emails**.
 - **`notifyWebhook`** (default `true`): `false` stops this form from sending the [`submitted` webhook event](forms/submissions.md#notifications-email-and-webhooks). The project's webhooks still get the other events. Studio: **Send the "submitted" webhook event**.
 - **`origins`** (default: the project's CORS origins): browser origins that may post. Each is a scheme and a host, without a path.
@@ -693,7 +693,7 @@ Forward the visitor to Separe in two headers. Both are trusted only from tokens:
 ## Captcha per provider
 
 1. Put the provider's secret key in an environment variable on the Separe server.
-2. Set the `captcha` [setting](#form-settings): `provider`, and `secretEnv` with the **name** of that variable. Anything that looks like an inline secret is rejected.
+2. Set the `captcha` [setting](#form-settings): `provider`, and `secretEnv` with the **name** of that variable. Only an instance admin names it (`403 env_reference_forbidden` for everybody else), because its value goes to the captcha provider. Anything that looks like an inline secret is rejected, and so is a variable of Separe itself (`SEPARE_…`).
 3. Add the provider's widget to the form, as below.
 
 Separe verifies the token server-side with `fetch`, passing the visitor's IP.

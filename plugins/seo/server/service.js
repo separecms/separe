@@ -1,17 +1,19 @@
 // What the routes, the MCP tools and the sitemap hook share. Every function takes the plugin context (`ctx`), so
 // it runs with the caller's permissions.
+import { createHash } from 'node:crypto'
 import { SeoError } from './error.js'
 import { analyze, authorFacts, ratingOf, effectiveTitle, effectiveDescription } from '../studio/lib/analyze.js'
-import { extract, seoPerLanguage } from '../studio/lib/extract.js'
+import { extract, keyphraseOf, seoPerLanguage } from '../studio/lib/extract.js'
 import { localized } from '../studio/lib/text.js'
 import { ARTICLE_PRESETS, applyCard, featuredImageField, identityJsonLd, imageOf, imageRefs, ogLocale, ogLocales, primaryField, resolvePage, siteJsonLd, withAccess, withAiSource, withCorrections } from '../studio/lib/meta.js'
 import { checkOptions, codeRulesOf, resolveSettings, sitemapOverrides } from '../studio/lib/settings.js'
 import { REASONS, appliesOption, appliesRows, withTypes } from '../studio/lib/applies.js'
 import { HOME_TEMPLATE, applyTemplate, checkSite, pageOf, siteImageRefs, sourceLabel } from '../studio/lib/site.js'
-import { NEWS_LIMIT, NEWS_WINDOW_MS, applySitemap, exclusionReason, extractMemo, newsEntries, newsSitemapUrlsFor, publishedOf, robotsFor, sitemapUrlOf, sitemapUrlsFor } from '../studio/lib/sitemap.js'
-import { coreRows, currentDoc, answerJsonLd, keyphrases, loadAssets, loadDocs, noPicture, originOf, pageCard, shareCard, sitesOf, typeCards } from './data.js'
+import { NEWS_LIMIT, NEWS_WINDOW_MS, applySitemap, exclusionReason, extractMemo, keptExtract, newsEntries, newsSitemapUrlsFor, publishedOf, robotsFor, sitemapUrlOf, sitemapUrlsFor } from '../studio/lib/sitemap.js'
+import { coreRows, currentDoc, answerJsonLd, keyphraseUses, keyphrases, loadAssets, loadDocs, noPicture, originOf, pageCard, shareCard, sitesOf, typeCards } from './data.js'
 import { sharePictures } from './picture.js'
 import { markdownUrl } from '../ai/engine.js'
+import { documentLinkIssues, linkIssues } from './links.js'
 import { langsFor, loadSiteDefaults, settingsDocId, settingsTypeOf } from './site.js'
 
 const isObj = (v) => !!v && typeof v === 'object' && !Array.isArray(v)
@@ -179,18 +181,52 @@ export function cmsSitemapUrl(ctx, site, host) {
   return `${ctx.publicUrl ?? ''}/p/${encodeURIComponent(ctx.project.id)}/v1/routes/${encodeURIComponent(ctx.dataset?.name ?? 'production')}/sitemap.xml${q.size ? `?${q}` : ''}`
 }
 
+/** Documents and images the sitemap hook reads in one step. */
+const SITEMAP_STEP = 1000
+/** A wait that lets other requests in, once the work since the last one took 20 ms. */
+function pauses() {
+  let t = performance.now()
+  return async () => { if (performance.now() - t > 20) { await new Promise((r) => setImmediate(r)); t = performance.now() } }
+}
+
 /** The plugin's `sitemap` hook: SEO › Sitemap settings applied to the core sitemap rows. */
-export function sitemapHook({ ctx, site, entries }) {
+export async function sitemapHook({ ctx, site, entries }) {
   const settings = resolveSettings(ctx.options, site)
-  const ids = entries.map((e) => e.id).filter(Boolean)
-  const docs = loadDocs(ctx, ids, 'published')
-  const extractOf = extractMemo() // one extract() per document and options, shared with applySitemap()
-  const refs = settings.sitemap.images ? [...docs.values()].flatMap((d) => extractOf(d, { seoField: settings.seoField }).images.map((i) => i.ref)) : []
-  const assets = loadAssets(ctx, refs)
-  const assetUrls = new Map(Object.entries(assets).map(([k, a]) => [k, a.url]))
+  const i18n = textOpts(ctx, null)
+  // TES-1020: what the rules read of each document is kept with the caller's view of the content, so a publish reads the
+  // changed documents again and not the whole site. A large site is read in steps: other requests go on in between.
+  const key = createHash('sha1').update(JSON.stringify([settings.seoField, i18n.defaultLocale ?? null, i18n.fallbacks ?? null])).digest('base64url')
+  const kept = ctx.content.memo(`sitemap:${key}`, (prev) => {
+    for (const id of prev?.changed ?? []) prev.value.delete(id)
+    return prev?.value ?? new Map()
+  }, { perspective: 'published' })
+  const extractOf = keptExtract(kept)
+  const docs = new Map()
+  const refs = new Set()
+  const pause = pauses()
+  const ids = [...new Set(entries.map((e) => e.id).filter(Boolean))]
+  for (let i = 0; i < ids.length; i += SITEMAP_STEP) {
+    for (const [id, d] of loadDocs(ctx, ids.slice(i, i + SITEMAP_STEP), 'published')) {
+      docs.set(id, d)
+      const x = extractOf(d, { seoField: settings.seoField })
+      if (settings.sitemap.images) for (const im of x.images) refs.add(im.ref)
+    }
+    await pause()
+  }
+  for (const e of entries) {
+    const d = e.id ? docs.get(e.id) : null
+    if (d) extractOf(d, { seoField: settings.seoField, locale: e.lang, defaultLocale: i18n.defaultLocale, fallbacks: i18n.fallbacks })
+    await pause()
+  }
+  const assetUrls = new Map()
+  const images = [...refs]
+  for (let i = 0; i < images.length; i += SITEMAP_STEP) {
+    for (const [k, a] of Object.entries(loadAssets(ctx, images.slice(i, i + SITEMAP_STEP)))) assetUrls.set(k, a.url)
+    await pause()
+  }
   const { applies, codeRules } = appliesOf(ctx)
   const own = withSiteDefaults(ctx, settings, site, entries)
-  const r = applySitemap(own.rows, { settings, docs, assetUrls, noIndexUrls: own.noIndexUrls, typeNoIndexUrls: own.typeNoIndexUrls, i18n: textOpts(ctx, null), applies, codeRules, extractOf })
+  const r = applySitemap(own.rows, { settings, docs, assetUrls, noIndexUrls: own.noIndexUrls, typeNoIndexUrls: own.typeNoIndexUrls, i18n, applies, codeRules, extractOf })
   return { entries: r.entries, pageSize: r.pageSize, servedFrom: r.servedFrom }
 }
 
@@ -654,11 +690,13 @@ export function newsSitemap(ctx, { site, lang, now = Date.now() } = {}) {
   const types = news.types.filter((t) => applies(t))
   const extractOf = extractMemo()
   const i18n = textOpts(ctx, null)
+  const dates = new Map(types.map((t) => [t, datesOf(ctx, t)?.published]))
   const rows = types.length ? coreRows(ctx, { site, origin: originOf(ctx, site) }).filter((r) => r.id && types.includes(r.type) && (!lang || r.lang === lang)) : []
   const docs = loadDocs(ctx, rows.map((r) => r.id), 'published')
   const hidden = hiddenTypes(ctx, loadSiteDefaults(ctx, settings, { site: effSite, perspective: 'published' }), effSite)
-  const kept = rows.filter((r) => { if (hidden.page(r.type, r.id)) return false; const why = exclusionReason(r, docs.get(r.id), settings, i18n, { extractOf }); return !why || why === 'type_excluded' })
-  const dates = new Map(types.map((t) => [t, datesOf(ctx, t)?.published]))
+  // The date first: an archive has many pages and few of the last two days, and only those are read in full.
+  const recent = (r) => { const at = Date.parse(publishedOf(docs.get(r.id), dates.get(r.type), r.lang) ?? ''); return at >= now - NEWS_WINDOW_MS && at <= now }
+  const kept = rows.filter((r) => { if (!recent(r) || hidden.page(r.type, r.id)) return false; const why = exclusionReason(r, docs.get(r.id), settings, i18n, { extractOf }); return !why || why === 'type_excluded' })
   const entries = newsEntries(kept, {
     types, docs, now,
     info: (r, doc) => ({ title: extract(doc, { seoField: settings.seoField, locale: r.lang, ...textOpts(ctx, doc, settings) }).title.value, published: publishedOf(doc, dates.get(r.type), r.lang) }),
@@ -871,6 +909,7 @@ export async function panelContext(ctx, { id, locale, site }) {
   const assets = loadAssets(ctx, [...refs, ...siteImageRefs(sd.site)], lang)
   const field = sd.info.field
   const type = doc?._type ?? route?.type ?? null
+  const own = doc ? keyphraseOf(doc, { seoField: settings.seoField, locale, ...textOpts(ctx, null) }) : ''
   return {
     url: route?.url ?? null, alternates: languagesOf(route), siteHosts: hostsOf(ctx), sites: sitesOf(ctx),
     route: route ? { kind: route.kind, isHome: isHomeRoute(route), site: route.site, lang: route.lang, tag: route.tag, url: route.url, canonical: route.canonical } : null,
@@ -883,7 +922,10 @@ export async function panelContext(ctx, { id, locale, site }) {
     typeTitle: typeTitleOf(ctx, type),
     // 0.44 (TES-421): how the Studio reads the per-language SEO texts (as on the website).
     i18n: { defaultLocale: textOpts(ctx, null).defaultLocale ?? null, fallbacks: textOpts(ctx, null).fallbacks ?? {}, titleField: (type && ctx.schema?.titleField?.(type)) || null },
-    otherKeyphrases: settings.keyphrase ? keyphrases(ctx, settings.seoField, appliesOf(ctx).applies).filter((k) => k.id !== base) : [],
+    // TES-1020: only the documents that compete with this one; the Studio asks for a keyphrase typed since (GET /keyphrases?keyphrase=).
+    keyphrase: own, otherKeyphrases: settings.keyphrase && own ? keyphraseUses(ctx, settings.seoField, appliesOf(ctx).applies, { id: base, wanted: [own] }) : [],
+    // TES-563: what is wrong with the links of the stored document; the analysis counts those the editor still shows.
+    linkIssues: documentLinkIssues(ctx, doc, { site: siteId, settings }),
     // TES-742: the Share images card for the type ({ prefer, template }), or null: the analysis counts it.
     card: doc ? typeCards(ctx, [doc]).get(doc._type) ?? null : null,
     ...(noPicture(ctx) ? { noPicture: noPicture(ctx) } : {}),
@@ -940,7 +982,7 @@ export async function analyzeDocument(ctx, { id, locale, site }) {
   const sc = siteContext(ctx, settings, site)(lang)
   const card = typeCards(ctx, [doc]).get(doc._type) ?? null // TES-742: the generated share card counts
   return {
-    ...analyze(doc, { settings, locale: lang, ...lo, url: row?.url, otherKeyphrases: settings.keyphrase ? keyphrases(ctx, settings.seoField, applies) : undefined, siteHosts: hostsOf(ctx), assetAlts, site: sc.site, isHome: sc.homeId === x.id, featuredImage: featuredOf(ctx, doc._type), card, noPicture: !!noPicture(ctx), authorship: authorshipReader(ctx)(doc), dates: datesOf(ctx, doc._type) }),
+    ...analyze(doc, { settings, locale: lang, ...lo, url: row?.url, otherKeyphrases: settings.keyphrase ? keyphrases(ctx, settings.seoField, applies) : undefined, linkIssues: documentLinkIssues(ctx, doc, { site: row?.site ?? site, settings }), siteHosts: hostsOf(ctx), assetAlts, site: sc.site, isHome: sc.homeId === x.id, featuredImage: featuredOf(ctx, doc._type), card, noPicture: !!noPicture(ctx), authorship: authorshipReader(ctx)(doc), dates: datesOf(ctx, doc._type) }),
     url: row?.url ?? null, isDraft: String(doc._id).startsWith('drafts.'), isHome: sc.homeId === x.id,
   }
 }
@@ -992,6 +1034,10 @@ export async function auditSite(ctx, { type, site, lang, limit = 200 } = {}) {
   // TES-688: E-E-A-T. Only types with authors (a byline or an author reference); each document's `author` check names the field.
   group('missing_author', 'warning', 'Documents that name no author (types with a byline or an author field).', 'Add a person with the role Author to each one; seo_audit names the field in the author check\'s path.', results.filter((r) => r.missingAuthor).map((r) => r.id))
   group('low_score', 'warning', `Documents with an SEO score below ${settings.scoreThreshold}.`, 'Open the SEO analysis tab or run seo_audit on each.', results.filter((r) => r.score < settings.scoreThreshold).map((r) => r.id))
+  // TES-563: links that lead nowhere, on the pages of this audit (the whole list: GET …/links).
+  const audited = new Set(results.map((r) => r.id))
+  const dead = (await linkIssues(ctx, { site })).issues.filter((i) => i.severity !== 'info')
+  group('broken_links', 'error', 'Documents with links that lead nowhere.', 'Open SEO › Links (agents: seo_audit { links: true }): it names each link, the pages it is on and, for a page that moved, the redirect to add.', [...new Set(dead.flatMap((i) => i.pages.map((p) => p.id)))].filter((id) => audited.has(id)))
   const sm = sitemapCheck(ctx, { site, limit: 0 })
   for (const w of sm.warnings.filter((x) => x.severity !== 'info')) issues.push({ code: w.code, severity: 'warning', message: w.message, fix: w.fix, count: 1, documents: [w.id] })
   results.sort((a, b) => a.score - b.score)

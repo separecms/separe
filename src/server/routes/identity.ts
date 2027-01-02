@@ -32,7 +32,7 @@ import { putSessionSettings, resetSessionSettings, resolveSessionSettings, sessi
 import { SESSION_DEFAULTS } from '../../auth/sessions.ts'
 import { endRemembered } from '../../auth/step-up-remember.ts' // TES-693
 import { passwordSignInEnabled, requirePasswordSignIn } from '../../auth/sign-in-methods.ts' // TES-537
-import { assertOwnAccount } from '../../auth/sso/reach.ts' // TES-582
+import { assertOwnAccount, belongsOnlyTo } from '../../auth/sso/reach.ts' // TES-582
 import { assertNotLastEmergency } from '../../auth/sso/emergency.ts' // TES-582
 import { requirementFor, twoFactorChanged, twoFactorDue } from '../../auth/two-factor-policy.ts' // TES-835
 import { forgetDevices, revokeMagicLinks } from '../../auth/magic-link.ts' // TES-537
@@ -176,6 +176,9 @@ export function registerIdentity(http: Http, app: App, h: Helpers) {
     return c.json({
       user: u, hasPassword: !!full?.passwordHash,
       twoFactor: { enabled: !!t?.enabledAt, enabledAt: t?.enabledAt ?? null, recoveryCodesLeft: t?.enabledAt ? store.recoveryCodesLeft(u.id) : 0 },
+      // TES-1008: what this session may not change (the routes refuse it): a session of single sign-on sets no password, and
+      // no second factor while the account reaches further than that organization.
+      closed: reachOf(u)?.only ? { password: true, twoFactorSetup: !belongsOnlyTo(app, u.id, reachOf(u)!.only!) } : null,
       // TES-582: a session limited to one organization shows itself, not where else the person is signed in.
       sessions: sessionsOut(app, u.id, getCookie(c, cookieName(c, 'separe_session')), false).filter((s) => s.current || !reachOf(u)?.only),
     })

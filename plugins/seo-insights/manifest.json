@@ -84,7 +84,8 @@
       "description": "The Google service account Separe reads Search Console with. Add its email address as a user of each website's property; each project then names its property.",
       "icon": "Link",
       "fields": [
-        "serviceAccountKey"
+        "serviceAccountKey",
+        "propertyOwners"
       ]
     },
     {
@@ -110,7 +111,8 @@
     }
   ],
   "instanceOnlyOptions": [
-    "serviceAccountKey"
+    "serviceAccountKey",
+    "propertyOwners"
   ],
   "options": [
     {
@@ -122,6 +124,21 @@
       "options": {
         "secret": true,
         "docsAnchor": "connect-google-search-console"
+      }
+    },
+    {
+      "name": "propertyOwners",
+      "type": "text",
+      "title": "Properties per organization",
+      "description": "Needed on a server with more than one organization: which organization reads which property. One line each: the organization's slug, a space, the property. Without a line, nobody reads the property.",
+      "rows": 4,
+      "validation": {
+        "regex": "^(?:[A-Za-z0-9_-]+[ \\t]+(?:sc-domain:|https?://)[^\\s]+[ \\t]*(?:\\r?\\n|$)|[ \\t]*\\r?\\n)*$",
+        "regexName": "one line per property, such as: acme sc-domain:example.com"
+      },
+      "options": {
+        "example": "acme sc-domain:example.com",
+        "docsAnchor": "several-organizations-on-one-server"
       }
     },
     {

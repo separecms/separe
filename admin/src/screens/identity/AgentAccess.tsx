@@ -21,12 +21,10 @@ import { Skeleton } from '@/components/ui/skeleton'
 import { RadioGroup } from '@/components/ui/radio-group'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { EmptyState, ErrorState } from '@/components/app/common'
-import { confirmDialog } from '@/components/app/confirm'
 import { PolicyEditor } from '@/components/agent/PolicyEditor'
 import { ConnectAgentCard, mcpUrl } from '@/components/agent/ConnectAgentDialog' // TES-517 (B13); TES-824: the compact card
 import { ChoiceOption, PERMISSION_IDS, PermissionBadges, PermissionList, ReachChooser, reachAll, reachInput, reachProjects, reachValid, type Reach } from '@/components/agent/AccessChooser' // TES-758: the consent screen's choosers
 import { Section } from './Shell'
-import { toastError } from '@/lib/toast'
 import { TimeAgo } from '@/components/app/TimeAgo'
 import { ToneBadge, type Tone } from '@/components/app/ToneBadge'
 import { TokenCreatedView, TokenDialog, useRevokeToken, type StepUpRun } from '@/components/access/TokenParts'
@@ -109,17 +107,13 @@ function OrgLines({ token }: { token: PersonalToken }) {
 const limitText = (x: { writeScope?: UserGrant['writeScope'] }) => { const t = plainLimit(x.writeScope); return t && `Changes only ${t.replace(/^only /, '')}` }
 
 function AccessLists({ data, onEdit, onCreate }: { data: AgentAccess; onEdit: (t: PersonalToken) => void; onCreate: () => void }) {
-  const qc = useQueryClient()
   const blocked = !!useAgentCredentialsBlocked() // TES-846
   const pats = data.tokens.filter((t) => t.kind === 'pat')
   const byPersonal = new Map(data.tokens.filter((t) => t.kind === 'oauth').map((t) => [t.id, t]))
   const [limiting, setLimiting] = useState<UserGrant | null>(null) // TES-583
-  const refresh = () => qc.invalidateQueries({ queryKey: accessKeys.all })
   const revoke = useRevokeToken<PersonalToken>({ revoke: (t, derived) => agentAccessApi.revoke(t.id, derived), derived: (t) => agentAccessApi.derived(t.id), effect: 'Agents using this token stop working immediately, in every organization.', keys: [accessKeys.all] })
-  const disconnect = async (id: string, name: string) => {
-    if (!(await confirmDialog({ title: `Disconnect ${name}?`, description: 'Its access and refresh tokens stop working immediately, in every organization. The app has to be connected again.', confirmLabel: 'Disconnect', destructive: true }))) return
-    try { await agentAccessApi.disconnect(id); toast.success(`${name} disconnected`); refresh() } catch (e) { toastError(e) }
-  }
+  const disconnect = useRevokeToken<{ id: string; label: string }>({ revoke: (g, derived) => agentAccessApi.disconnect(g.id, derived), derived: (g) => agentAccessApi.disconnectDerived(g.id), keys: [accessKeys.all],
+    effect: 'Its access and refresh tokens stop working immediately, in every organization. The app has to be connected again.', words: (g) => ({ title: `Disconnect ${g.label}?`, confirmLabel: 'Disconnect', done: `${g.label} disconnected` }) })
   const grantScope = (g: UserGrant, backing?: PersonalToken) => g.scope.kind === 'project'
     ? <p className="flex items-center gap-2 text-xs"><Building2 className="size-3.5 text-muted-foreground" aria-hidden /><span className="min-w-0 truncate font-medium">{data.organizations.find((o) => g.scope.kind === 'project' && o.id === g.scope.organizationId)?.name ?? 'Project'}</span><span className="text-muted-foreground">{g.scope.projectName} only</span></p>
     : backing ? <OrgLines token={backing} /> : null
@@ -149,7 +143,7 @@ function AccessLists({ data, onEdit, onCreate }: { data: AgentAccess; onEdit: (t
                     <div className="flex shrink-0 gap-2">
                       {backing && <Button size="sm" variant="outline" onClick={() => onEdit(backing)} title="What this app asks you about first"><Pencil />Approvals</Button>}
                       <Button size="sm" variant="outline" onClick={() => setLimiting(g)} title="Which documents, fields and languages this app may change" data-testid="connected-app-limit-edit"><Lock />Limit</Button>
-                      <Button size="sm" variant="outline" onClick={() => disconnect(g.id, g.client.name)}><Unplug />Disconnect</Button>
+                      <Button size="sm" variant="outline" onClick={() => void disconnect({ id: g.id, label: g.client.name })}><Unplug />Disconnect</Button>
                     </div>
                   </div>
                   <dl className="grid gap-x-6 gap-y-3 p-3 text-sm sm:grid-cols-[8rem_minmax(0,1fr)]">

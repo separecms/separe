@@ -768,6 +768,8 @@ export interface PluginContext<O = Record<string, unknown>> {
     /** v2: which optional modules are on in the project. */
     readonly modules: Record<string, boolean>
   }
+  /** The project's organization. `only`: the server has no other one, so nothing it shares needs a border. */
+  readonly organization: { id: string; slug: string | null; name: string | null; only: boolean }
   /** `null` where a plugin runs for the project and not for one dataset. */
   dataset: { name: string; visibility: 'public' | 'private' } | null
   /**
@@ -1027,12 +1029,14 @@ export interface PluginRouteApi<O = Record<string, unknown>> {
    * `separe:` dropped), and returns a 304 response when the ETag matches. Otherwise it
    * sets `Cache-Control: private, no-store` and returns null. Usage: `return api.cache(c, ctx) ?? c.json(body)`.
    */
-  cache(c: Context, ctx: PluginContext<O>, opts?: { tags?: string[]; extra?: unknown }): Response | null
+  cache(c: Context, ctx: PluginContext<O>, opts?: { tags?: string[]; extra?: unknown; /** The route limits its own work (a queue), so it spends nothing of an anonymous caller's time. */ ownLimit?: boolean }): Response | null
   /**
    * 0.59: the caller's IP address as the core sees it: `X-Forwarded-For` only counts from `SEPARE_TRUSTED_PROXIES`, so a
    * client cannot pick its own address. For rate limits on open and website-facing routes.
    */
   clientIp(c: Context): string
+  /** The JSON object of the request body. Anything else is `400 bad_request`; with `optional`, a request without a body is `{}`. */
+  body(c: Context, opts?: { optional?: boolean }): Promise<Record<string, unknown>>
 }
 
 export interface PluginSetupApi {

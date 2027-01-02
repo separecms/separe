@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-31
+updated: 2027-01-02
 ---
 
 # SEO insights
@@ -105,7 +105,7 @@ Repeat this for every property the project uses: one per website, or one domain 
 
 ### 5. Paste the key in Separe
 
-The key belongs to the server: one service account serves every project. An instance admin pastes it.
+The key belongs to the server: one service account serves every project. An instance admin pastes it. With more than one organization on the server, say next [which property belongs to which](#several-organizations-on-one-server).
 
 1. Open the **Plugins** tab of **Server admin › Modules & plugins** and choose **Configure** on the SEO insights row.
 2. Paste the whole JSON file into **Google service account key (JSON)**.
@@ -260,7 +260,7 @@ Each opportunity has a **potential**: an estimate of the clicks a month the page
 
 ## Link suggestions
 
-The plugin reads the published documents with a URL that you may read, up to 3,000, the way a visitor sees them: private fields never count.
+The plugin reads the published documents with a URL that you may read, the way a visitor sees them: private fields never count.
 
 1. It takes each document's words without common words (English, Slovak, Czech and German lists), weights them by how rare they are on the site, and keeps the top 25.
 2. Two documents are related when they share strong words. Pages in another language are left out.
@@ -268,17 +268,37 @@ The plugin reads the published documents with a URL that you may read, up to 3,0
 
 A path such as `/about` in a page means that page's own website.
 
-The result is cached until the next publish. On a site with more than 3,000 pages the lists cover the first 3,000: **Unlinked pages** says so, because a page can have a link from a page that was not read.
+Links are read from every page, so **Unlinked pages** and the number of links to a page are complete. The words are compared for the first 3,000 pages: on a larger site the suggestions come from those, and the panel says so.
+
+The result is cached until the next publish.
 
 ## Common recipes
+
+### Several organizations on one server
+
+The service account reads the properties of all of them, so an instance admin says which organization reads which:
+
+1. Open **Server admin › Modules & plugins › Plugins** and choose **Configure** on the SEO insights row.
+2. Write one line per property in **Properties per organization**: the organization's slug, a space, and the property.
+
+   ```text
+   acme sc-domain:acme.com
+   acme https://shop.acme.com/
+   globex sc-domain:globex.com
+   ```
+
+3. Save. Each project uses its organization's properties from the next refresh.
+
+A project cannot use a property without a line for its organization, not even by naming it. Its test does not show the others. Search data it stored before is deleted with the next refresh. A server with one organization needs no lines.
 
 ### Add a new website
 
 The server's service account reads every project's property. For a new website:
 
 1. Add the service account's email as a user of the website's Search Console property ([step 4](#4-add-the-service-account-to-search-console)).
-2. Turn SEO insights on in the project (**Settings › Modules & plugins**).
-3. Run **SEO › Search insights › Test connection**.
+2. On a server with several organizations, [assign the property](#several-organizations-on-one-server).
+3. Turn SEO insights on in the project (**Settings › Modules & plugins**).
+4. Run **SEO › Search insights › Test connection**.
 
 ### Fix a wrong property
 

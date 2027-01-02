@@ -55,18 +55,21 @@ function DerivedTokensChoice({ found, onChange }: { found: DerivedTokens; onChan
 }
 
 /**
- * Revoke a token of any level: ask, revoke, say so and reload the lists (`keys`). `effect`: what stops working.
+ * Revoke a token of any level, or disconnect an app: ask, revoke, say so and reload the lists (`keys`). `effect`: what
+ * stops working. `words`: the question, the button and the message of a connection (a token has its own).
  * `derived`: a token that can have created project tokens (TES-976): the question names them and offers to revoke them too.
  */
-export function useRevokeToken<T extends { label: string }>({ revoke, derived, effect, keys }: { revoke: (t: T, derived: boolean) => Promise<unknown>; derived?: (t: T) => Promise<DerivedTokens>; effect: string; keys: QueryKey[] }) {
+export function useRevokeToken<T extends { label: string }>({ revoke, derived, effect, keys, words }: { revoke: (t: T, derived: boolean) => Promise<unknown>; derived?: (t: T) => Promise<DerivedTokens>; effect: string | ((t: T) => string); keys: QueryKey[]; words?: (t: T) => { title: string; confirmLabel: string; done: string } }) {
   const qc = useQueryClient()
   return async (t: T) => {
     let found: DerivedTokens | undefined
     try { found = await derived?.(t) } catch (e) { toastError(e); return }
     let also = false
-    const description = found && (found.derivedTokens.length || found.otherDerivedTokens) ? <div className="space-y-3"><p>{effect}</p><DerivedTokensChoice found={found} onChange={(v) => { also = v }} /></div> : effect
-    if (!(await confirmDialog({ title: `Revoke “${t.label}”?`, description, confirmLabel: 'Revoke token', destructive: true }))) return
-    try { await revoke(t, also); toast.success(also ? 'Tokens revoked' : 'Token revoked'); for (const queryKey of also ? [...keys, ['tokens']] : keys) qc.invalidateQueries({ queryKey }) } catch (e) { toastError(e) }
+    const text = typeof effect === 'function' ? effect(t) : effect
+    const w = words?.(t) ?? { title: `Revoke “${t.label}”?`, confirmLabel: 'Revoke token', done: '' }
+    const description = found && (found.derivedTokens.length || found.otherDerivedTokens) ? <div className="space-y-3"><p>{text}</p><DerivedTokensChoice found={found} onChange={(v) => { also = v }} /></div> : text
+    if (!(await confirmDialog({ title: w.title, description, confirmLabel: w.confirmLabel, destructive: true }))) return
+    try { await revoke(t, also); toast.success(w.done ? `${w.done}${also ? ', its project tokens revoked' : ''}` : also ? 'Tokens revoked' : 'Token revoked'); for (const queryKey of also ? [...keys, ['tokens']] : keys) qc.invalidateQueries({ queryKey }) } catch (e) { toastError(e) }
   }
 }
 
