@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-24
+updated: 2027-01-02
 ---
 
 # Titles, descriptions and share images

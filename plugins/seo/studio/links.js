@@ -13,7 +13,7 @@ const day = (at) => new Date(at).toLocaleString(undefined, { dateStyle: 'medium'
 
 /** What is wrong with the link, in a sentence. */
 function detail(i) {
-  if (i.code === 'missing_page') return i.suggestion ? `No page has this address. ${i.suggestion.redirect.to} looks like the page it meant.` : 'No page has this address. If your website serves it itself, add it to the pages of the site defaults.'
+  if (i.code === 'missing_page') return i.suggestion ? `No page has this address. ${i.suggestion.redirect.to} looks like the page it meant.` : 'No page has this address. If your website renders it itself, list it under App routes in the site defaults.'
   if (i.code === 'unpublished') return 'The linked document is not published, so visitors cannot open it.'
   if (i.code === 'redirected' || i.code === 'moved') return `Leads to ${i.to}`
   const why = i.status ? `It answered ${i.status}` : `It did not answer: ${i.reason}`
@@ -22,8 +22,8 @@ function detail(i) {
 
 const columns = ({ to, redirect, canRedirect }) => [
   { id: 'link', header: 'Link', primary: true, cell: (i) => h('div', { className: 'min-w-0 space-y-0.5' },
-    i.href ? h('p', { className: 'max-w-md truncate font-mono text-xs', title: i.href }, i.href) : h('p', { className: 'truncate text-sm' }, i.pages[0]?.text || i.ref),
-    h('p', { className: 'max-w-md text-xs whitespace-normal text-muted-foreground' }, detail(i))) },
+    i.href ? h('p', { className: 'max-w-2xl truncate font-mono text-xs', title: i.href }, i.href) : h('p', { className: 'truncate text-sm' }, i.pages[0]?.text || i.ref),
+    h('p', { className: 'max-w-2xl text-xs whitespace-normal text-muted-foreground' }, detail(i))) },
   { id: 'problem', header: 'Problem', cell: (i) => h(Badge, { variant: LINK_PROBLEMS[i.code].severity === 'error' ? 'destructive' : 'outline', className: 'font-normal' }, LINK_PROBLEMS[i.code].label) },
   { id: 'pages', header: 'On', cell: (i) => h('div', { className: 'min-w-0 space-y-0.5 text-sm' },
     i.pages.slice(0, 3).map((p) => h(Link, { key: p.id, to: to('content', p.type, p.id), className: 'block max-w-64 truncate hover:underline' }, p.title)),

@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-23
+updated: 2027-01-02
 ---
 
 # SEO: settings, agents and HTTP routes
