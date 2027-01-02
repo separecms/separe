@@ -202,6 +202,13 @@ export function dropData(ctx, sid) {
   for (const prefix of sid ? [`pages:${sid}:`] : ['pages:', 'site:']) for (const e of ctx.store.list(prefix)) ctx.store.delete(e.key)
 }
 
+/** Remove the stored data of sites the project no longer has (deleted, or their id changed). */
+function dropDeletedSites(ctx, sites) {
+  if (!ctx.routes) return
+  const own = new Set(sites.map((s) => siteKey(s.id)))
+  for (const e of ctx.store.list('site:')) { const sid = e.key.slice('site:'.length); if (!own.has(sid)) dropData(ctx, sid) }
+}
+
 const running = new Map()
 
 /** The sync now running for a project, if any. */
@@ -222,7 +229,9 @@ export function sync(ctx, { reason = 'manual', now = Date.now } = {}) {
       if (!key) throw notConnected()
       const client = clientFor(ctx, key)
       const win = windows(now())
-      const { sites } = await resolveProperties(ctx, client, siteOrigins(ctx))
+      const own = siteOrigins(ctx)
+      dropDeletedSites(ctx, own)
+      const { sites } = await resolveProperties(ctx, client, own)
       const results = []
       for (const s of sites) {
         if (!s.properties.length) { dropData(ctx, siteKey(s.id)); results.push({ site: s.id, url: s.url, properties: [], source: s.source, pages: 0, error: s.error ?? null }); continue }

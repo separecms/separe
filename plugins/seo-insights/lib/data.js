@@ -4,12 +4,15 @@
 import { createHash, randomUUID } from 'node:crypto'
 import { fail } from './errors.js'
 import { DEFAULTS, OPPORTUNITY_KINDS, addWeeks, metrics, opportunities, queryInTitle, summarize, change } from './insights.js'
-import { buildCorpus, linkSuggestions, orphans as findOrphans, outgoingLinks } from './content.js'
+import { corpusBuilder, linkSuggestions, orphans as findOrphans, outgoingLinks } from './content.js'
 import { normalizeUrl, originOf } from './urls.js'
 import { runningSync, siteKey, stale } from './sync.js'
 import { keyOf } from './sync.js'
 
+/** The pages whose words are compared for suggestions. Links are read from every page. */
 const MAX_CORPUS = 3000
+/** Documents read in one step; a large site is read in steps, with other requests in between. */
+const CORPUS_STEP = 500
 /** Routes are read in pages of the largest size the core gives (LIST_PAGES × LIST_SIZE per site). */
 const LIST_PAGES = 50
 const LIST_SIZE = 10_000
@@ -313,9 +316,13 @@ export function opportunityList(ctx, { site, kind, page, pageSize } = {}) {
 // ------------------------------------------------------------------ content corpus
 
 const corpusCache = new Map()
-/** TES-471: the documents all cached corpora may hold together (about 3 MB per 1,000), least recently used first out. */
+const building = new Map()
+/**
+ * TES-471: the documents all cached corpora may hold together (about 3 MB per 1,000), least recently used first out. A page
+ * read for its links only weighs an eighth of one with its words.
+ */
 export const MAX_CACHED_DOCUMENTS = 4 * MAX_CORPUS
-const cachedDocuments = () => { let n = 0; for (const c of corpusCache.values()) n += c.size; return n }
+const cachedDocuments = () => { let n = 0; for (const c of corpusCache.values()) n += c.compared + Math.ceil((c.size - c.compared) / 8); return n }
 /** For tests: what the corpus cache holds. */
 export const corpusCacheStats = () => ({ corpora: corpusCache.size, documents: cachedDocuments() })
 
@@ -325,7 +332,7 @@ export const corpusCacheStats = () => ({ corpora: corpusCache.size, documents: c
  * pages (`visibility: 'public'`): callers with other rights share it, so no private field may weigh in or show as a
  * shared word.
  */
-export function corpusFor(ctx, map = routeMap(ctx)) {
+export async function corpusFor(ctx, map = routeMap(ctx)) {
   const settings = settingsOf(ctx.options)
   const rows = map.rows.filter((r) => covered(settings, r.type))
   let gen = ctx.cache.get('corpus-gen')
@@ -334,20 +341,27 @@ export function corpusFor(ctx, map = routeMap(ctx)) {
   const key = `${ctx.project.id}\u0000${ctx.dataset?.name}\u0000${scope}\u0000${gen}`
   const hit = corpusCache.get(key)
   if (hit) { corpusCache.delete(key); corpusCache.set(key, hit); return hit } // most recently used last
+  // One build for the callers that ask at the same time.
+  let run = building.get(key)
+  if (!run) { run = readCorpus(ctx, map, rows, key, scope).finally(() => building.delete(key)); building.set(key, run) }
+  return run
+}
+
+async function readCorpus(ctx, map, rows, key, scope) {
   const byId = new Map()
   for (const r of rows) if (!byId.has(r.id)) byId.set(r.id, r)
-  const ids = [...byId.keys()].slice(0, MAX_CORPUS)
-  const entries = []
-  for (let i = 0; i < ids.length; i += 200) {
-    for (const doc of ctx.content.query('*[_id in $ids]', { ids: ids.slice(i, i + 200) }, 'published', { visibility: 'public' }) ?? []) {
-      const r = byId.get(doc._id)
-      entries.push({ id: doc._id, type: doc._type, lang: doc._lang ?? r.lang ?? null, url: r.url, site: r.site, title: labelOf(ctx, doc, r.lang), home: r.home, doc })
-    }
-  }
+  const ids = [...byId.keys()]
   // A path in a page ("/about") is a path of the page's own site.
   const resolvers = new Map(map.sites.map((s) => [s.id, hrefResolver(map, s.id)]))
-  const corpus = buildCorpus(entries, { locales: ctx.project.locales ?? [], hrefToId: (href, site) => resolvers.get(site)?.(href) ?? null })
-  corpus.truncated = byId.size > MAX_CORPUS
+  const builder = corpusBuilder({ locales: ctx.project.locales ?? [], hrefToId: (href, site) => resolvers.get(site)?.(href) ?? null, compare: MAX_CORPUS })
+  for (let i = 0; i < ids.length; i += CORPUS_STEP) {
+    for (const doc of ctx.content.query('*[_id in $ids]', { ids: ids.slice(i, i + CORPUS_STEP) }, 'published', { visibility: 'public' }) ?? []) {
+      const r = byId.get(doc._id)
+      builder.add({ id: doc._id, type: doc._type, lang: doc._lang ?? r.lang ?? null, url: r.url, site: r.site, title: labelOf(ctx, doc, r.lang), home: r.home, doc })
+    }
+    if (i + CORPUS_STEP < ids.length) await new Promise((r) => setImmediate(r))
+  }
+  const corpus = builder.done()
   // A page in a published menu (the Menus plugin) has a link from every page that shows the menu.
   corpus.inMenus = new Set(ctx.plugins?.enabled('menus') ? (ctx.content.query('*[_type == "menu" && count(locations) > 0]', {}, 'published') ?? []).flatMap((m) => [...outgoingLinks(m)]) : [])
   for (const k of corpusCache.keys()) if (k.startsWith(`${ctx.project.id}\u0000${ctx.dataset?.name}\u0000${scope}\u0000`)) corpusCache.delete(k)
@@ -358,12 +372,12 @@ export function corpusFor(ctx, map = routeMap(ctx)) {
 }
 
 /** Prominent words and link suggestions for a document (its draft when there is one). */
-export function documentLinks(ctx, id, { limit = 8 } = {}) {
+export async function documentLinks(ctx, id, { limit = 8 } = {}) {
   const base = String(id ?? '').replace(/^drafts\./, '')
   const doc = ctx.content.getDocument(`drafts.${base}`) ?? ctx.content.getDocument(base)
   if (!doc) throw fail(404, 'not_found', `No document ${base}`, { hint: 'Check the id; the caller needs content:read for its type' })
   const map = routeMap(ctx)
-  const corpus = corpusFor(ctx, map)
+  const corpus = await corpusFor(ctx, map)
   const own = map.rows.find((r) => r.id === base)
   const lang = doc._lang ?? own?.lang ?? null
   const r = linkSuggestions(corpus, doc, { id: base, lang, locales: ctx.project.locales ?? [], hrefToId: hrefResolver(map, own?.site ?? map.sites[0]?.id), limit: Math.min(20, Math.max(1, Number(limit) || 8)) })
@@ -372,16 +386,16 @@ export function documentLinks(ctx, id, { limit = 8 } = {}) {
     id: base, type: doc._type, published: !!own, url: own?.url ?? null,
     words: r.words, linkTo: r.linkTo, linkFrom: r.linkFrom, linked: r.linked,
     inMenu: corpus.inMenus.has(base), inbound: r.inbound, inboundFrom: r.inboundFrom.map((x) => ({ id: x, type: t.get(x)?.type ?? null, title: t.get(x)?.title ?? x })),
-    outbound: r.outbound, corpus: { documents: corpus.size, truncated: !!corpus.truncated },
+    outbound: r.outbound, corpus: { documents: corpus.compared, truncated: corpus.compared < corpus.size },
   }
 }
 
 /** Published pages of a site (default: the first, like the other views) that no other page and no menu links to. */
-export function orphanList(ctx, { site, page, pageSize } = {}) {
+export async function orphanList(ctx, { site, page, pageSize } = {}) {
   const map = routeMap(ctx)
   const s = pickSite(ctx, map, site)
-  const corpus = corpusFor(ctx, map)
+  const corpus = await corpusFor(ctx, map)
   const rows = findOrphans(corpus).filter((d) => !corpus.inMenus.has(d.id) && d.site === (s?.id ?? null)).map((d) => ({ id: d.id, type: d.type, title: d.title, url: d.url, lang: d.lang ?? null }))
   rows.sort((a, b) => String(a.title).localeCompare(String(b.title)))
-  return { ...paged(rows, page, pageSize), corpus: { documents: corpus.size, truncated: !!corpus.truncated } }
+  return { ...paged(rows, page, pageSize), corpus: { documents: corpus.size } }
 }

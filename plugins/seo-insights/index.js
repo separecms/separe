@@ -97,7 +97,7 @@ export function routes(router, api) {
     return c.json({ deleted: true })
   })
   router.get('/:pid/documents/:id', (c) => c.json(documentPerformance(withRefresh(read(c)), c.req.param('id'))))
-  router.get('/:pid/documents/:id/links', (c) => c.json(documentLinks(read(c), c.req.param('id'), { limit: c.req.query('limit') })))
+  router.get('/:pid/documents/:id/links', async (c) => c.json(await documentLinks(read(c), c.req.param('id'), { limit: c.req.query('limit') })))
   router.post('/:pid/documents/:id/title-suggestions', async (c) => c.json(await titleSuggestions(write(c), c.req.param('id'), await readBody(c))))
   router.get('/:pid/site', (c) => c.json(siteOverview(withRefresh(read(c)), { site: c.req.query('site') })))
   router.get('/:pid/pages', (c) => c.json(pageList(read(c), {
@@ -105,7 +105,7 @@ export function routes(router, api) {
     page: c.req.query('page'), pageSize: c.req.query('pageSize'), unmapped: c.req.query('unmapped') === undefined ? undefined : c.req.query('unmapped') === 'true',
   })))
   router.get('/:pid/opportunities', (c) => c.json(opportunityList(read(c), { site: c.req.query('site'), kind: str(c.req.query('kind')), page: c.req.query('page'), pageSize: c.req.query('pageSize') })))
-  router.get('/:pid/orphans', (c) => c.json(orphanList(read(c), { site: c.req.query('site'), page: c.req.query('page'), pageSize: c.req.query('pageSize') })))
+  router.get('/:pid/orphans', async (c) => c.json(await orphanList(read(c), { site: c.req.query('site'), page: c.req.query('page'), pageSize: c.req.query('pageSize') })))
 }
 
 const id = { type: 'string', description: 'Document id (drafts. prefix optional)' }

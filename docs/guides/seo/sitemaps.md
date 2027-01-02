@@ -64,6 +64,8 @@ Core always leaves out private types, private documents, fallback pages, previou
 
 The per-type keys of the routing settings (`permalinks.<type>.sitemap`) apply too. SEO settings win.
 
+After a publish, the next request builds the sitemap again. It reads only the pages that changed, in short steps, so a large site answers other requests meanwhile.
+
 **Caching:** Separe computes a sitemap once per change. Every file of the index, the JSON form and the file list read that one result. Publishing new content, or changing the routing, the schema, the redirects or the plugin settings, computes it again.
 
 ### Where the sitemap is served

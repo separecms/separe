@@ -18,7 +18,7 @@ import {
 } from '@separecms/studio'
 import { REASONS, appliesRows, appliesTo, codeSitemap, withTypes } from './lib/applies.js'
 import { analyze, authorFacts } from './lib/analyze.js'
-import { seoPerLanguage } from './lib/extract.js'
+import { keyphraseOf, seoPerLanguage } from './lib/extract.js'
 import { featuredImageField, resolvePage } from './lib/meta.js'
 import { CHANGEFREQ, VERIFICATION, mergeSitemap, resolveSettings, sitemapOf } from './lib/settings.js'
 import { DEFAULT_TEMPLATE, EMPTY_SITE, applyTemplate, siteDefaults, sourceLabel } from './lib/site.js'
@@ -109,6 +109,22 @@ function useSeoContext(id, locale) {
 }
 
 /**
+ * TES-1020: the other documents with the focus keyphrase the editor shows. The context names those of the stored one; for
+ * one typed since, the server is asked. undefined while it answers: the analysis leaves the check out until it knows.
+ */
+function useOtherKeyphrases(id, keyphrase, c, enabled) {
+  const { pid, ds } = useProject()
+  const pluginApi = usePluginApi(NAME)
+  const stored = !keyphrase || keyphrase === c?.keyphrase
+  const q = useQuery({
+    queryKey: ['plugin', NAME, pid, ds, 'keyphrase', id, keyphrase],
+    queryFn: () => pluginApi.get(`/keyphrases?id=${encodeURIComponent(id)}&keyphrase=${encodeURIComponent(keyphrase)}`, { tag: 'studio.seo.score' }),
+    enabled: !!c && enabled && !stored, staleTime: 30_000,
+  })
+  return stored ? c?.otherKeyphrases : q.data?.keyphrases
+}
+
+/**
  * The analysis and resolved meta of the document as the editor shows it (shared by the view, the badge and
  * the `seo` field). The site defaults come from the site settings document; the cascade runs here as the editor types.
  */
@@ -130,7 +146,9 @@ function useSeoAnalysis({ id, document, typeDef, locale }) {
     const at = authorshipField?.(typeDef)
     return at && authorsOf ? authorFacts({ field: at.field.name, title: at.field.title }, authorsOf(doc, typeDef)) : null
   }, [doc, typeDef])
-  const a = useMemo(() => analyze(doc, { settings, locale, ...i18n, url: c?.url ?? undefined, otherKeyphrases: c?.otherKeyphrases, siteHosts: c?.siteHosts, assetAlts, site, isHome, featuredImage, card: c?.card ?? null, noPicture: !!c?.noPicture, authorship }), [doc, settings, locale, i18n, c, assetAlts, site, isHome, featuredImage, authorship])
+  const keyphrase = useMemo(() => keyphraseOf(doc, { seoField: settings.seoField, locale, ...i18n }), [doc, settings, locale, i18n])
+  const otherKeyphrases = useOtherKeyphrases(id, keyphrase, c, settings.keyphrase)
+  const a = useMemo(() => analyze(doc, { settings, locale, ...i18n, url: c?.url ?? undefined, otherKeyphrases, siteHosts: c?.siteHosts, assetAlts, site, isHome, featuredImage, card: c?.card ?? null, noPicture: !!c?.noPicture, authorship }), [doc, settings, locale, i18n, c, otherKeyphrases, assetAlts, site, isHome, featuredImage, authorship])
   const assets = useMemo(() => {
     const out = {}
     for (const [k, v] of Object.entries(c?.assets ?? {})) out[k] = v

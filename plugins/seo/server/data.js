@@ -156,6 +156,18 @@ export function keyphrases(ctx, seoField, applies) {
   return out
 }
 
+/** How two keyphrases are compared: without case and the spaces around them. */
+const sameKeyphrase = (k) => k.trim().toLowerCase()
+
+/**
+ * TES-1020: the other documents whose focus keyphrase is one of `wanted` (the rows of keyphrases(), at most 200): what the
+ * analysis of one document needs, so the whole list stays on the server.
+ */
+export function keyphraseUses(ctx, seoField, applies, { id, wanted }) {
+  const asked = new Set(wanted.filter((k) => typeof k === 'string' && k.trim()).map(sameKeyphrase))
+  return asked.size ? keyphrases(ctx, seoField, applies).filter((k) => k.id !== id && asked.has(sameKeyphrase(k.keyphrase))).slice(0, 200) : []
+}
+
 /**
  * 0.44 (TES-414): the generated share card of a document (`{ covered, url, width, height, mimeType, alt, template,
  * prefer }`), or null when the images part is off, the type gets no card, the dataset is private or the document does

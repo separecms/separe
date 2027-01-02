@@ -28,7 +28,7 @@ AI is the `ai` [module](../../self-hosting/modules.md#ai-ai-on-by-default), on b
 | POST | `/v1/auth/agent-tokens` | S | Create a personal agent token. |
 | PATCH, DELETE | `/v1/auth/agent-tokens/:id` | S | Change or revoke one of your agent tokens (revoking an OAuth-backed one disconnects the app). |
 | PATCH | `/v1/auth/agent-grants/:id` | S | Limit what one of your OAuth apps may change. |
-| DELETE | `/v1/auth/agent-grants/:id` | S | Disconnect one of your OAuth apps. |
+| DELETE | `/v1/auth/agent-grants/:id?dryRun=&derived=` | S | Disconnect one of your OAuth apps, with the [project tokens it created](organizations.md#project-tokens-a-token-created) when asked. |
 
 - **GET `/v1/auth/agent-access`**:
   - your personal agent tokens and the personal credentials behind multi-project OAuth apps (`tokens`), each with `scope` and `organizations`;

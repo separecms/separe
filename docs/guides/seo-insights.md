@@ -260,7 +260,7 @@ Each opportunity has a **potential**: an estimate of the clicks a month the page
 
 ## Link suggestions
 
-The plugin reads the published documents with a URL that you may read, up to 3,000, the way a visitor sees them: private fields never count.
+The plugin reads the published documents with a URL that you may read, the way a visitor sees them: private fields never count.
 
 1. It takes each document's words without common words (English, Slovak, Czech and German lists), weights them by how rare they are on the site, and keeps the top 25.
 2. Two documents are related when they share strong words. Pages in another language are left out.
@@ -268,7 +268,9 @@ The plugin reads the published documents with a URL that you may read, up to 3,0
 
 A path such as `/about` in a page means that page's own website.
 
-The result is cached until the next publish. On a site with more than 3,000 pages the lists cover the first 3,000: **Unlinked pages** says so, because a page can have a link from a page that was not read.
+Links are read from every page, so **Unlinked pages** and the number of links to a page are complete. The words are compared for the first 3,000 pages: on a larger site the suggestions come from those, and the panel says so.
+
+The result is cached until the next publish.
 
 ## Common recipes
 

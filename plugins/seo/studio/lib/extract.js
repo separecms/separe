@@ -79,6 +79,12 @@ export function seoPerLanguage(typeDef, seoField = 'seo') {
   return f?.type === 'seo'
 }
 
+/** The focus keyphrase of a document in `locale`, as extract() reads it. */
+export function keyphraseOf(doc, { seoField = 'seo', locale = 'en', defaultLocale, fallbacks } = {}) {
+  const seo = seoOf(doc, seoField)
+  return str(seoText(seo.focusKeyphrase ?? seo.focusKeyword, { langs: [locale, ...(Array.isArray(fallbacks?.[locale]) ? fallbacks[locale] : [])], defaultLocale, oneLanguage: typeof doc?._lang === 'string' }))
+}
+
 /**
  * Everything the analysis reads. `locale` picks field-level localized values. Returns plain data (no functions) so
  * it can be logged or sent to agents.
@@ -93,10 +99,14 @@ export function seoPerLanguage(typeDef, seoField = 'seo') {
  * page-builder items that `separe::visible()` drops (`_hidden`, outside their `_visibleFrom`/`_visibleUntil` window at
  * `now`) are skipped. Without a `locale` every language is read (indexes of images and links across languages).
  *
+ * `text: false` leaves the texts of the body out (`paragraphs`, `headings`, `text`: most of the work) for a reader that
+ * only needs the settings, links and images of many documents. `timed`: an item with a visibility window was met, so the
+ * result holds for `now` only.
+ *
  * `titleField`: the type's title field by the core's rule (ctx.schema.titleField). A document without text in it takes the
  * usual title fields.
  */
-export function extract(doc, { seoField = 'seo', locale: askedLocale, defaultLocale, fallbacks, perLanguage, titleField, now = Date.now() } = {}) {
+export function extract(doc, { seoField = 'seo', locale: askedLocale, defaultLocale, fallbacks, perLanguage, titleField, text: withText = true, now = Date.now() } = {}) {
   const locale = askedLocale ?? 'en'
   const seo = seoOf(doc, seoField)
   const seoPath = seoPathOf(doc, seoField)
@@ -109,6 +119,7 @@ export function extract(doc, { seoField = 'seo', locale: askedLocale, defaultLoc
   const blocks = []
   const images = []
   const links = []
+  let timed = false
   const walk = (v, path, inSeo) => {
     // TES-497: one language of a field-level localized value (its key stays in the path: `body.de[0]`).
     if (bodyChain && isLocaleMap(v)) {
@@ -142,7 +153,7 @@ export function extract(doc, { seoField = 'seo', locale: askedLocale, defaultLoc
         })
         return
       }
-      v.forEach((x, i) => { if (visibleAt(x, now)) walk(x, `${path}[${i}]`, inSeo) }) // TES-497: hidden sections
+      v.forEach((x, i) => { if (x?._visibleFrom || x?._visibleUntil) timed = true; if (visibleAt(x, now)) walk(x, `${path}[${i}]`, inSeo) }) // TES-497: hidden sections
       return
     }
     if (!isObj(v)) return
@@ -154,18 +165,18 @@ export function extract(doc, { seoField = 'seo', locale: askedLocale, defaultLoc
     for (const [k, x] of Object.entries(v)) if (!SKIP.has(k)) walk(x, path ? `${path}.${k}` : k, inSeo || (!path && k === seoPath))
   }
   walk(doc ?? {}, '', false)
-  const paragraphs = blocks.map((b, order) => ({ b, order })).filter(({ b }) => !b.style || b.style === 'normal' || b.style === 'blockquote').map(({ b, order }) => ({ text: normalizeSpace(blockText(b)), path: b._path, list: !!b.listItem, order })).filter((p) => p.text)
-  const headings = blocks.map((b, order) => ({ b, order })).filter(({ b }) => /^h[1-6]$/.test(b.style ?? '')).map(({ b, order }) => ({ level: Number(b.style.slice(1)), text: normalizeSpace(blockText(b)), path: b._path, order }))
+  const paragraphs = !withText ? [] : blocks.map((b, order) => ({ b, order })).filter(({ b }) => !b.style || b.style === 'normal' || b.style === 'blockquote').map(({ b, order }) => ({ text: normalizeSpace(blockText(b)), path: b._path, list: !!b.listItem, order })).filter((p) => p.text)
+  const headings = !withText ? [] : blocks.map((b, order) => ({ b, order })).filter(({ b }) => /^h[1-6]$/.test(b.style ?? '')).map(({ b, order }) => ({ level: Number(b.style.slice(1)), text: normalizeSpace(blockText(b)), path: b._path, order }))
   const title = titleOf(doc, locale, titleField)
   const summary = firstString(doc, SUMMARY_KEYS, locale)
-  const text = blocks.map((b) => blockText(b)).join('\n')
+  const text = !withText ? '' : blocks.map((b) => blockText(b)).join('\n')
   return {
     id: String(doc?._id ?? '').replace(/^drafts\./, ''), type: doc?._type ?? '', seo, seoPath, title, summary, slug: slugOf(doc, locale),
     metaTitle: str(own(seo.metaTitle ?? seo.title)), metaDescription: str(own(seo.metaDescription ?? seo.description)),
-    keyphrase: str(own(seo.focusKeyphrase ?? seo.focusKeyword)), synonyms: (Array.isArray(own(seo.synonyms)) ? own(seo.synonyms) : []).map((s) => str(localized(s, locale))).filter(Boolean),
+    keyphrase: keyphraseOf(doc, { seoField, locale, defaultLocale, fallbacks }), synonyms: (Array.isArray(own(seo.synonyms)) ? own(seo.synonyms) : []).map((s) => str(localized(s, locale))).filter(Boolean),
     canonical: str(own(seo.canonical ?? seo.canonicalUrl)), ogTitle: str(own(seo.ogTitle)), ogDescription: str(own(seo.ogDescription)), robots: robotsOf(seo),
     seoLocale: per ? locale : null,
-    paragraphs, headings, links, images, text, hasBody: blocks.length > 0,
+    paragraphs, headings, links, images, text, hasBody: blocks.length > 0, timed,
   }
 }
 

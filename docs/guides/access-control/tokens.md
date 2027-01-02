@@ -79,14 +79,14 @@ An organization token waits for approval only when a person gives it an agent po
 
 ### Project tokens a token created
 
-An organization token or a personal agent token can leave project tokens behind. When an agent enables an automation, for example, Separe creates a project token that the automation runs as. Such a token keeps working when its creator is revoked.
+An organization token, a personal agent token or a connected app can leave project tokens behind. When an agent enables an automation, for example, Separe creates a project token that the automation runs as. Such a token keeps working when its creator is revoked.
 
-So **Revoke** in **Organization settings › API** and in **Account › Connections** names the project tokens that came from the token. Tick **Also revoke these project tokens** to end them too. Without the tick they stay.
+So **Revoke** in **Organization settings › API**, and **Revoke** and **Disconnect** in **Account › Connections** and a project's **Settings › API › Connections**, name the project tokens that came from the token or the app. Tick **Also revoke these project tokens** to end them too. Without the tick they stay.
 
 - An automation that runs as a revoked token fails (`run_as_missing`) until someone enables it again.
 - Only tokens of projects where you are an admin are named and revoked. For the others you see how many there are: ask an admin of those projects.
 - The credential of an AI agent is not in the list. It goes with its agent.
-- Each revoked project token is a `token.deleted` entry in the activity log of its project. `details.revokedWith` names the token it was revoked with.
+- Each revoked project token is a `token.deleted` entry in the activity log of its project. `details.revokedWith` names the token or the app it was revoked with.
 
 Over the API, in a Studio session:
 
@@ -95,7 +95,12 @@ DELETE /v1/organizations/:oid/tokens/:id?dryRun=true
 DELETE /v1/organizations/:oid/tokens/:id?derived=true
 ```
 
-The first changes nothing and lists them. The second revokes them with the token. `/v1/auth/agent-tokens/:id` takes the same parameters.
+The first changes nothing and lists them. The second revokes them with the token. The other addresses that take the same parameters:
+
+- `/v1/auth/agent-tokens/:id`: a personal agent token.
+- `/v1/auth/agent-grants/:id`: an app connected to your account.
+- `/v1/projects/:pid/oauth/grants/:id`: an app connected to one project.
+- `/v1/organizations/:oid/agent-connections/:id`: a person's connection, in this organization. Only project tokens of the organization are named and revoked.
 
 ## Instance tokens
 
