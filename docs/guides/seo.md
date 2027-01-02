@@ -53,6 +53,7 @@ It ships with the server and is **on for every project by default**, like Sanity
 - [SEO: Next.js helpers](seo/nextjs.md): the metadata helpers for the root layout and `generateMetadata`, the meta route and the site route.
 - [SEO: structured data (JSON-LD)](seo/structured-data.md): WebSite, Organization and the JSON-LD presets, breadcrumbs, authors, corrections, news articles and live blogs, paywalled content, product variants and ratings.
 - [SEO: sitemaps and robots.txt](seo/sitemaps.md): the sitemap, where it is served, its settings per site, preview and validation, robots.txt and the Google News sitemap.
+- [SEO: broken links](seo/links.md): links that lead nowhere or redirect, the check of links to other websites, and redirects for pages that moved.
 - [SEO: settings, agents and HTTP routes](seo/settings-and-agents.md): the plugin's settings at each level and as code, the MCP tools and a typical agent loop, and the HTTP routes.
 
 ## Settings explained on other pages
@@ -70,6 +71,10 @@ The robots rules of a site, as JSON for Next.js and as text: [SEO: sitemaps and 
 ### Google News sitemap
 
 The news sitemap of a publisher's recent articles, off until a site lists its news types: [SEO: sitemaps and robots.txt](seo/sitemaps.md#google-news-sitemap).
+
+### Links
+
+Links that lead nowhere, and what the daily check of links to other websites does: [SEO: broken links](seo/links.md#check-links-to-other-websites).
 
 ### Paywalled content
 
@@ -128,9 +133,10 @@ An agent does the same with `seo_settings_check`, `seo_meta { explain: true }`, 
 
 Each tab has its own address, so you can link to it and reload it. On a phone the tab strip scrolls sideways and fades at the edge where more tabs follow. Each part and the SEO insights plugin have a switch of their own in **Settings › Modules & plugins**. While Search is off in a project, the other tabs show as entries of their own in the Insights section.
 
-The **Audit** tab has four views:
+The **Audit** tab has five views:
 
 - **Pages**: the average score and every page, worst first.
+- **Links**: links on your pages that lead nowhere or redirect, and the pages they are on ([broken links](seo/links.md)).
 - **Site defaults**: the [site defaults](#in-the-studio) per site and language.
 - **Sitemap**: the URLs `sitemap.xml` lists, the pages left out and why. In a project with several sites, also the sitemap settings of all sites and of each site ([Sitemap settings per site](seo/sitemaps.md#sitemap-settings-per-site)).
 - **Robots**: the robots.txt your website serves.

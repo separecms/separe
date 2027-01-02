@@ -552,6 +552,9 @@ export const DEMO_SEO_SITES = [
   { site: 'blog', accent: '#c2410c', summary: 'The Separe Journal: short guides on structured content, AI agents and building websites that stay fast.', sitemap: { types: [{ type: 'post', priority: 0.9, changefreq: 'daily' }, { type: 'topic', exclude: true }] } },
 ]
 
+/** The example's documentation pages (app/[site]/[lang]/guide), in the site defaults of both sites. */
+const GUIDE_PAGE = { _key: 'guide', _type: 'seoSitePage', route: '/guide', title: { en: 'Guide', de: 'Anleitung' } }
+
 // WS-K: languages & URLs. A language added later (Settings › Languages & URLs) gets a /<lang> prefix.
 const DEMO_I18N = {
   languages: [
@@ -1198,7 +1201,7 @@ async function seedDemo(app: App, opts: { quiet?: boolean; previewSecret?: strin
     // TES-354: the site name and tagline above are also the SEO site name and tagline (seoSite falls back to them).
     { actionType: 'create', type: 'siteSettings', site: 'blog', attributes: {
       siteName: { en: 'Separe Journal' }, tagline: { en: 'Writing about content', de: 'Wir schreiben über Inhalte' }, logo: img(logo), contactEmail: 'journal@example.com',
-      ...(withSeo ? { seo: { separator: '·', kind: 'organization', description: { en: 'The Separe Journal: notes on structured content, AI agents and building websites that stay fast and easy to edit.' }, image: pic('notebook'), logo: img(logo) } } : {}),
+      ...(withSeo ? { seo: { separator: '·', kind: 'organization', pages: [GUIDE_PAGE], description: { en: 'The Separe Journal: notes on structured content, AI agents and building websites that stay fast and easy to edit.' }, image: pic('notebook'), logo: img(logo) } } : {}),
     } },
     { actionType: 'create', type: 'siteSettings', site: 'main', attributes: {
       siteName: { en: 'Separe Demo' }, tagline: { en: 'Structured content, big ideas', de: 'Strukturierte Inhalte, große Ideen' }, logo: img(logo), contactEmail: 'hello@example.com',
@@ -1208,8 +1211,10 @@ async function seedDemo(app: App, opts: { quiet?: boolean; previewSecret?: strin
         description: { en: 'Separe is an open-source content platform and headless CMS for teams and AI agents. This demo shows pages, a blog, forms, media and the SEO site defaults in action.' },
         image: img(hero, 'The Separe demo'), logo: img(logo),
         types: [{ _key: 'post', _type: 'seoSiteType', type: 'post', archiveTitle: { en: 'Blog' }, archiveDescription: { en: 'Posts about content, agents and building websites.' } }],
+        // TES-563: pages the example renders itself (/guide, /demo) are listed too, so links to them are not reported as broken.
         // TES-359: an app route of the Next.js example (app/[site]/[lang]/contact) with its own search title and description.
-        pages: [{ _key: 'contact', _type: 'seoSitePage', route: '/contact', title: { en: 'Contact us · Separe Demo' }, description: { en: 'Questions about the demo, a project or Separe itself? Send us a message and we answer within one working day.' } }],
+        pages: [{ _key: 'contact', _type: 'seoSitePage', route: '/contact', title: { en: 'Contact us · Separe Demo' }, description: { en: 'Questions about the demo, a project or Separe itself? Send us a message and we answer within one working day.' } }, GUIDE_PAGE,
+          { _key: 'demo', _type: 'seoSitePage', route: '/demo', title: { en: 'What this demo shows' } }],
       } } : {}),
     } },
   ]), { keepCreatedAt: true })

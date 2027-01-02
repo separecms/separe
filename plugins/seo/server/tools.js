@@ -2,6 +2,8 @@
 // sitemap (read-only, content:read; content writes go through the core edit tools, so permissions and history apply),
 // and switch the types SEO applies to (seo_configure, admin); other options are the core settings pages'.
 import { analyzeDocument, auditSite, configure, pageMeta, settingsCheck, sitemapCheck } from './service.js'
+import { linkReport } from './links.js'
+import { LINK_PROBLEMS } from '../studio/lib/links.js'
 import { JSONLD_PRESETS } from '../studio/lib/settings.js'
 
 // The plugin may call out (manifest network.outbound: the llms.txt site check and Google Fonts), so its tools count as
@@ -47,6 +49,16 @@ export function mcpTools(tc) {
         // `apply`: the suggestions as one edit_document `set`, ready to pass on.
         return a.suggestions.length ? { ...a, apply: { tool: 'edit_document', set: Object.fromEntries(a.suggestions.map((o) => [o.path, o.value])) } } : a
       },
+    },
+    {
+      name: 'seo_links',
+      egress: false,
+      untrustedOutput: true,
+      title: 'Broken links',
+      description: 'The links on a site\'s published pages that have a problem, worst first, one row per link with the pages it is on (`pages[].path` is the field): missing_page (no page has this address), unpublished (the linked document is not published), broken (404 or 410), unreachable (no answer twice in a row), redirected and moved (`to` is the new address). Links to other websites are checked once a day, only where the project turned that on (`external.enabled`). To fix: edit the link with edit_document, or for a page that moved pass `redirects` to update_redirects { upsert, dryRun: true }; each entry is a guess from the address, so check it first.',
+      inputSchema: props({ site, code: S('Only this problem', { enum: Object.keys(LINK_PROBLEMS) }), ...PAGING }),
+      permission: 'content:read',
+      run: ({ site: s, code, page, pageSize }, ctx) => linkReport(ctx, { site: s, code, page, pageSize }),
     },
     {
       name: 'seo_meta',

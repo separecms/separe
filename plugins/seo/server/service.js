@@ -13,6 +13,7 @@ import { NEWS_LIMIT, NEWS_WINDOW_MS, applySitemap, exclusionReason, extractMemo,
 import { coreRows, currentDoc, answerJsonLd, keyphraseUses, keyphrases, loadAssets, loadDocs, noPicture, originOf, pageCard, shareCard, sitesOf, typeCards } from './data.js'
 import { sharePictures } from './picture.js'
 import { markdownUrl } from '../ai/engine.js'
+import { documentLinkIssues, linkIssues } from './links.js'
 import { langsFor, loadSiteDefaults, settingsDocId, settingsTypeOf } from './site.js'
 
 const isObj = (v) => !!v && typeof v === 'object' && !Array.isArray(v)
@@ -923,6 +924,8 @@ export async function panelContext(ctx, { id, locale, site }) {
     i18n: { defaultLocale: textOpts(ctx, null).defaultLocale ?? null, fallbacks: textOpts(ctx, null).fallbacks ?? {}, titleField: (type && ctx.schema?.titleField?.(type)) || null },
     // TES-1020: only the documents that compete with this one; the Studio asks for a keyphrase typed since (GET /keyphrases?keyphrase=).
     keyphrase: own, otherKeyphrases: settings.keyphrase && own ? keyphraseUses(ctx, settings.seoField, appliesOf(ctx).applies, { id: base, wanted: [own] }) : [],
+    // TES-563: what is wrong with the links of the stored document; the analysis counts those the editor still shows.
+    linkIssues: documentLinkIssues(ctx, doc, { site: siteId, settings }),
     // TES-742: the Share images card for the type ({ prefer, template }), or null: the analysis counts it.
     card: doc ? typeCards(ctx, [doc]).get(doc._type) ?? null : null,
     ...(noPicture(ctx) ? { noPicture: noPicture(ctx) } : {}),
@@ -979,7 +982,7 @@ export async function analyzeDocument(ctx, { id, locale, site }) {
   const sc = siteContext(ctx, settings, site)(lang)
   const card = typeCards(ctx, [doc]).get(doc._type) ?? null // TES-742: the generated share card counts
   return {
-    ...analyze(doc, { settings, locale: lang, ...lo, url: row?.url, otherKeyphrases: settings.keyphrase ? keyphrases(ctx, settings.seoField, applies) : undefined, siteHosts: hostsOf(ctx), assetAlts, site: sc.site, isHome: sc.homeId === x.id, featuredImage: featuredOf(ctx, doc._type), card, noPicture: !!noPicture(ctx), authorship: authorshipReader(ctx)(doc), dates: datesOf(ctx, doc._type) }),
+    ...analyze(doc, { settings, locale: lang, ...lo, url: row?.url, otherKeyphrases: settings.keyphrase ? keyphrases(ctx, settings.seoField, applies) : undefined, linkIssues: documentLinkIssues(ctx, doc, { site: row?.site ?? site, settings }), siteHosts: hostsOf(ctx), assetAlts, site: sc.site, isHome: sc.homeId === x.id, featuredImage: featuredOf(ctx, doc._type), card, noPicture: !!noPicture(ctx), authorship: authorshipReader(ctx)(doc), dates: datesOf(ctx, doc._type) }),
     url: row?.url ?? null, isDraft: String(doc._id).startsWith('drafts.'), isHome: sc.homeId === x.id,
   }
 }
@@ -1031,6 +1034,10 @@ export async function auditSite(ctx, { type, site, lang, limit = 200 } = {}) {
   // TES-688: E-E-A-T. Only types with authors (a byline or an author reference); each document's `author` check names the field.
   group('missing_author', 'warning', 'Documents that name no author (types with a byline or an author field).', 'Add a person with the role Author to each one; seo_audit names the field in the author check\'s path.', results.filter((r) => r.missingAuthor).map((r) => r.id))
   group('low_score', 'warning', `Documents with an SEO score below ${settings.scoreThreshold}.`, 'Open the SEO analysis tab or run seo_audit on each.', results.filter((r) => r.score < settings.scoreThreshold).map((r) => r.id))
+  // TES-563: links that lead nowhere, on the pages of this audit (the whole list is GET …/links and seo_links).
+  const audited = new Set(results.map((r) => r.id))
+  const dead = (await linkIssues(ctx, { site })).issues.filter((i) => i.severity !== 'info')
+  group('broken_links', 'error', 'Documents with links that lead nowhere.', 'Open SEO › Links (agents: seo_links): it names each link, the pages it is on and, for a page that moved, the redirect to add.', [...new Set(dead.flatMap((i) => i.pages.map((p) => p.id)))].filter((id) => audited.has(id)))
   const sm = sitemapCheck(ctx, { site, limit: 0 })
   for (const w of sm.warnings.filter((x) => x.severity !== 'info')) issues.push({ code: w.code, severity: 'warning', message: w.message, fix: w.fix, count: 1, documents: [w.id] })
   results.sort((a, b) => a.score - b.score)

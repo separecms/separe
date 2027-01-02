@@ -1701,6 +1701,15 @@ test('TES-1000: Craft is on, with one conversation: its plan, the draft page it 
   assert.deepEqual(page.sections, ['hero', 'steps', 'faq'])
 })
 
+test('TES-563: the links of the demo work, apart from the one that shows the check', async () => {
+  const { linkIssues } = await import('../plugins/seo/server/links.js' as string)
+  const user = { kind: 'user', user: app.admin.userByEmail(DEMO_ADMIN.email)! } as never
+  const pctx = app.plugins.context(app.plugins.plugins.get('seo')!, app.project(pid), app.dataset(app.project(pid)), app.identity.access(user, pid))
+  const found = async (site: string) => (await linkIssues(pctx, { site })).issues.map((i: any) => `${i.code} ${i.href ?? i.ref}`)
+  assert.deepEqual(await found('main'), [])
+  assert.deepEqual(await found('blog'), ['missing_page /events/content-summit-2026'])
+})
+
 test('the journal has its own sitemap settings; the main site uses the project\'s', async () => {
   const http = createHttpApp(app)
   const sitemap = async (site: string) => (await (await http.request(`http://localhost:4400/p/${pid}/v1/routes/production/sitemap?site=${site}`)).json()) as { url: string; priority?: number; changeFrequency?: string }[]

@@ -122,6 +122,12 @@ test('an administrator sets it up from nothing, and a new person joins with it',
     await expect(other.getByTestId('closed-in-session')).toContainText(`Sign in with your own account to open ${label}`)
     await expect(other.getByTestId('closed-in-session')).toContainText(name)
   }
+  // Security: no password form the server would refuse, a way to sign in for it instead.
+  await other.goto('/admin/account/security')
+  await expect(other.getByTestId('account-password-closed')).toBeVisible()
+  await expect(other.getByRole('button', { name: 'Sign in another way' }).first()).toBeVisible()
+  await expect(other.getByTestId('account-password-form')).toHaveCount(0)
+  await expect(other.getByTestId('account-set-password-form')).toHaveCount(0)
   await other.goto('/admin/account/sessions')
   await expect(other.getByRole('heading', { name: 'Active sessions' })).toBeVisible()
   await expect(other.getByRole('heading', { name: 'Sign-in history' })).toHaveCount(0)

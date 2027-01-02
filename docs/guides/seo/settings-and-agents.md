@@ -128,6 +128,7 @@ Values are validated against the options schema (`422 invalid_options`). An **Ap
 - **`readability`** (default `auto`): `off` hides the readability checks.
 - **`keyphrase`** (default `true`): focus keyphrase checks.
 - **`externalNofollow`** (default `false`): outbound links must be `nofollow`.
+- **`externalLinks`** (default `false`): links to other websites are asked once a day whether they still answer ([broken links](links.md#check-links-to-other-websites)).
 - **`scoreThreshold`** (default 50): `seo.score` warns below it. 0 turns it off.
 - **`sitemap`**: `types[]`, `images`, `pageSize` (100 to 50,000) and `servedFrom` ([Sitemap](sitemaps.md#sitemap)).
 - **`robots`**: `disallow`, `rules[]`, `blockAll` and `sitemapUrls` ([robots.txt](sitemaps.md#robotstxt)).
@@ -167,7 +168,8 @@ The tools of the other parts are in the same toolset: [AI visibility](../geo.md#
 
 - **`seo_audit`**:
   - With `id`: one document (its draft). Score, checks with `fix` and `path`, and `suggestions`: `set` operations that fill empty SEO fields, joined in `apply.set` for `edit_document`. In field-level types they write the `locale` you pass (`seo.metaTitle.de`).
-  - Without `id`: every page with a URL. Average score, worst first, and grouped issues: missing or duplicate titles and descriptions, missing alt text, structured data problems (`structured_data`, the [checks of each preset](structured-data.md#structured-data-json-ld)), low scores, noindex pages still linked, canonical mismatches. `type` and `lang` narrow it; the rows come one page at a time (`page`, `pageSize`, default 20; `total`, `pages`), and `seo_audit { id }` gives a row's suggestions.
+  - Without `id`: every page with a URL. Average score, worst first, and grouped issues: missing or duplicate titles and descriptions, missing alt text, structured data problems (`structured_data`, the [checks of each preset](structured-data.md#structured-data-json-ld)), low scores, noindex pages still linked, canonical mismatches, links that lead nowhere (`broken_links`). `type` and `lang` narrow it; the rows come one page at a time (`page`, `pageSize`, default 20; `total`, `pages`), and `seo_audit { id }` gives a row's suggestions.
+- **`seo_links`**: the links on a site's published pages that have a problem, with the pages they are on and the redirects that would fix them ([broken links](links.md#agents-and-the-api)).
 - **`seo_meta`**: the resolved metadata of any page (`path` or `id`; `/` for the homepage). `explain: true` adds the source of every value.
 - **`seo_sitemap_check`**: the sitemap preview of a `site`, one page of its URLs (`page`, `pageSize`, default 20; `total`, `pages`), its warnings, and the sitemap `settings` in effect for it with the keys the site sets itself (`overridden`). `news` is the [Google News sitemap](sitemaps.md#google-news-sitemap) when the site has news types (else `null`): `types`, `publicationName`, `submitUrl`, `total`, the first 20 `urls`, or an `error`.
 - **`seo_settings_check`**: takes `{ site, lang }`. It returns where the site defaults live, their resolved values, the homepage's metadata, the project's app routes (`appRoutes`), each `pages[]` entry resolved (`pages`: `route`, `kind`, `url`, `meta` with sources), and issues with fixes. `types[]` is the applies-to list: each document type with `on`, `source` (`private`, `code`, `settings`, `default`) and `reason` (`private_type`, `off_in_code`, `on_in_code`, `turned_off`, `turned_on`, `has_url`, `no_url`).
@@ -251,6 +253,7 @@ Routes that need `content:read`:
 - **`GET /share`**: the picture networks get for a page and where it comes from ([reference](../../reference/share-images.md#http-routes)). Query: `?id=&lang=&site=&perspective=`.
 - **`GET /keyphrases`**: focus keyphrases in use. Query: `?keyphrase=&id=`: only the documents that have this keyphrase (at most 200), without the document `id`.
 - **`GET /audit`**: the site audit. Query: `?type=&site=&lang=&limit=` (`limit` defaults to 200 documents).
+- **`GET /links`**: links with a problem. Query: `?site=&code=&page=&pageSize=`. `POST /links/check` (`content:write`) starts the check of other websites ([broken links](links.md#agents-and-the-api)).
 - **`GET /sitemap/check`**: sitemap preview and warnings. Query: `?site=&offset=&limit=` (`limit` defaults to 200 URLs, at most 5,000).
 - **`GET /settings/check`**: site defaults, effective settings and problems. Query: `?site=&lang=`.
 - **`GET /types`**: the applies-to list (`types[]`) and what each reason means (`reasons`).

@@ -324,7 +324,7 @@ The Studio's navigation as data. Guide: [Structure](../../guides/structure.md).
 | DELETE | `/v1/projects/:projectId/plugins/:name/jobs/:id` | `admin` | Cancel a pending job (`409 conflict` for one that is not pending). A recurring job stops for good. Recorded as `project.plugin_job_cancelled`. |
 | any | `/plugins/<name>/…` | plugin-defined | Routes added by plugins. |
 | GET | `/plugins/seo/:projectId/{meta,robots,robots.txt}` | public for published content of public datasets | Built-in SEO plugin: page metadata and robots rules for websites. See [SEO: HTTP routes](../../guides/seo/settings-and-agents.md#http-routes). |
-| GET | `/plugins/seo/:projectId/{analyze,context,keyphrases,audit,sitemap/check,settings/check}` | `content:read` | Built-in SEO plugin: analysis, site audit, sitemap check and settings check. |
+| GET | `/plugins/seo/:projectId/{analyze,context,keyphrases,audit,links,sitemap/check,settings/check}` | `content:read` | Built-in SEO plugin: analysis, site audit, broken links, sitemap check and settings check. |
 | GET, POST | `/plugins/seo/:projectId/{llms.txt,llms-full.txt,md,jsonld,hits,…}` | public for published content of public datasets; `content:read` otherwise | [AI visibility](../../guides/geo.md#http-routes), a part of the SEO plugin. |
 | GET | `/plugins/seo/:projectId/{card/…,cards/…}` | public for published content of public datasets; `content:read` for previews | [Share images](../share-images.md#http-routes), a part of the SEO plugin. |
 | GET, POST | `/plugins/geo/:projectId/{llms.txt,llms-full.txt,md,jsonld,robots,hits}`, `/plugins/og/:projectId/{card/…,info}` | as the route they stand for | The same answers at the addresses websites and shared links may hold. |

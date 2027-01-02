@@ -56,6 +56,8 @@ Publish the post. Google needs some days to show the new title. It can also choo
 
 **The picture cuts off a face.** Open the main image, click **Focal point and crop** under it, and move the circle to the face ([Edit an image](edit-an-image.md)). Publish the page.
 
+**A link on a page does not work.** Open **SEO**, then **Links**. The list names every link that leads nowhere and the page it is on. Click the page, correct the link and publish.
+
 **I do not see the SEO tab.** This kind of content has no page of its own, or your project does not use SEO. Ask a developer.
 
 For developers and admins: [SEO](../guides/seo.md), [Share images](../guides/share-images.md).

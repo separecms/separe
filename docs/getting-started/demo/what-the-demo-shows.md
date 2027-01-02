@@ -373,6 +373,7 @@ Try it: open **Submissions › Quote requests**, pick **In progress**, then sear
   - three topics (*Hosting*, *Branding*, *Usability testing*) have no SEO texts yet
   - the front pages use the site name and tagline as their title
   - some slugs do not contain their keyphrase, and the legal pages are short and have no images
+- **A broken link:** **SEO › Audit › Links** lists `/events/content-summit-2026` when you pick *Separe Journal*. Two posts of the Journal link to the event as if it were on the same site, but only the main site has it ([Broken links](../../guides/seo/links.md)).
 - **Job posting structured data:** *About › Careers › Open positions* has a `JobPosting` item under **SEO › Structured data**: the content designer opening, fully remote, with a salary and a closing date 60 days after the demo was created. The audit finds it complete; change **Valid through** to a past date and the analysis reports an expired posting ([Structured data](../../guides/seo/structured-data.md#structured-data-json-ld)).
 - **News structured data:** two Journal posts from the day of Content Summit 2026, dated a few hours before the demo was created ([News articles and live blogs](../../guides/seo/structured-data.md#news-articles-and-live-blogs)):
   - *Members' briefing: what editors asked at the summit* is a `NewsArticle` by two authors. Its **Free to read** switch is off, so it is marked as paywalled, and the website wraps the members' part in `.paywall` ([Paywalled content](../../guides/seo/structured-data.md#paywalled-content)).

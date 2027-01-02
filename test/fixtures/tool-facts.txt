@@ -226,6 +226,7 @@ seo_insights_opportunities  tier=agent group=plugins.tools perm=content:read too
 seo_insights_site  tier=agent group=plugins.tools perm=content:read toolset=seo-insights read
 seo_insights_sync  tier=agent group=plugins.tools perm=content:write toolset=seo-insights
 seo_insights_test_connection  tier=agent group=plugins.tools perm=admin toolset=seo-insights
+seo_links  tier=agent group=plugins.tools perm=content:read toolset=seo read
 seo_llms_txt  tier=agent group=plugins.tools perm=content:read toolset=seo read
 seo_llms_txt_check  tier=agent group=plugins.tools perm=content:read toolset=seo read
 seo_llms_txt_update  tier=approval:plugins group=plugins.tools perm=admin toolset=seo dry

@@ -27,6 +27,7 @@ import { pixelWidth } from './lib/text.js'
 import { SerpPreview } from './serp.js'
 import { PictureNotes, SocialPreview, useNetworkPicture } from './social.js'
 import { AppRoutes } from './app-routes.js'
+import { LinksTab } from './links.js'
 import { SeoScoreWidget } from './widget.js'
 import { aiPart } from './ai/index.js'
 import { cardsPart } from './cards/index.js'
@@ -148,7 +149,7 @@ function useSeoAnalysis({ id, document, typeDef, locale }) {
   }, [doc, typeDef])
   const keyphrase = useMemo(() => keyphraseOf(doc, { seoField: settings.seoField, locale, ...i18n }), [doc, settings, locale, i18n])
   const otherKeyphrases = useOtherKeyphrases(id, keyphrase, c, settings.keyphrase)
-  const a = useMemo(() => analyze(doc, { settings, locale, ...i18n, url: c?.url ?? undefined, otherKeyphrases, siteHosts: c?.siteHosts, assetAlts, site, isHome, featuredImage, card: c?.card ?? null, noPicture: !!c?.noPicture, authorship }), [doc, settings, locale, i18n, c, otherKeyphrases, assetAlts, site, isHome, featuredImage, authorship])
+  const a = useMemo(() => analyze(doc, { settings, locale, ...i18n, url: c?.url ?? undefined, otherKeyphrases, linkIssues: c?.linkIssues, siteHosts: c?.siteHosts, assetAlts, site, isHome, featuredImage, card: c?.card ?? null, noPicture: !!c?.noPicture, authorship }), [doc, settings, locale, i18n, c, otherKeyphrases, assetAlts, site, isHome, featuredImage, authorship])
   const assets = useMemo(() => {
     const out = {}
     for (const [k, v] of Object.entries(c?.assets ?? {})) out[k] = v
@@ -826,7 +827,7 @@ function SeoTool() {
   const { project, to } = useProject()
   const sites = Array.isArray(project.settings?.sites) ? project.settings.sites : []
   const [site, setSite] = useState(sites[0]?.id)
-  const [tab, setTab] = useState(() => (typeof location === 'undefined' ? 'audit' : location.hash === '#site-defaults' ? 'site' : location.hash === '#sitemap' ? 'sitemap' : location.hash === '#robots' ? 'robots' : 'audit'))
+  const [tab, setTab] = useState(() => (typeof location === 'undefined' ? 'audit' : location.hash === '#site-defaults' ? 'site' : location.hash === '#links' ? 'links' : location.hash === '#sitemap' ? 'sitemap' : location.hash === '#robots' ? 'robots' : 'audit'))
   return h('div', { className: 'mx-auto w-full max-w-[110rem] space-y-6 px-4 py-6 sm:px-6 sm:py-8' },
     h(PageHeader, {
       title: 'SEO audit', icon: icons.Search,
@@ -835,8 +836,9 @@ function SeoTool() {
         h(Button, { variant: 'outline', size: 'sm', asChild: true }, h(Link, { to: to('settings', 'plugin-settings', NAME), 'data-testid': 'seo-settings' }, h(icons.Settings, { 'aria-hidden': true }), 'Settings'))),
     }),
     h(Tabs, { value: tab, onValueChange: setTab },
-      h('div', { className: '-mx-4 overflow-x-auto px-4 sm:mx-0 sm:px-0' }, h(TabsList, null, h(TabsTrigger, { value: 'audit' }, 'Pages'), h(TabsTrigger, { value: 'site' }, 'Site defaults'), h(TabsTrigger, { value: 'sitemap' }, 'Sitemap'), h(TabsTrigger, { value: 'robots' }, 'Robots'))),
+      h('div', { className: '-mx-4 overflow-x-auto px-4 sm:mx-0 sm:px-0' }, h(TabsList, null, h(TabsTrigger, { value: 'audit' }, 'Pages'), h(TabsTrigger, { value: 'links' }, 'Links'), h(TabsTrigger, { value: 'site' }, 'Site defaults'), h(TabsTrigger, { value: 'sitemap' }, 'Sitemap'), h(TabsTrigger, { value: 'robots' }, 'Robots'))),
       h(TabsContent, { value: 'audit', className: 'pt-4' }, tab === 'audit' ? h(AuditTab, { site }) : null),
+      h(TabsContent, { value: 'links', className: 'pt-4' }, tab === 'links' ? h(LinksTab, { site }) : null),
       h(TabsContent, { value: 'site', className: 'pt-4' }, tab === 'site' ? h(SiteDefaultsTab, { site }) : null),
       h(TabsContent, { value: 'sitemap', className: 'pt-4' }, tab === 'sitemap' ? h(SitemapTab, { site, sites, onSite: setSite }) : null),
       h(TabsContent, { value: 'robots', className: 'pt-4' }, tab === 'robots' ? h(RobotsTab, { site }) : null)))

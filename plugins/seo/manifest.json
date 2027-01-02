@@ -49,6 +49,7 @@
     "mcpTools",
     "hooks",
     "hooks.onPublish",
+    "jobs",
     "setup",
     "studio.fieldTypes",
     "studio.fieldComponents",
@@ -97,6 +98,8 @@
       "GET /plugins/seo/:pid/context",
       "GET /plugins/seo/:pid/keyphrases",
       "GET /plugins/seo/:pid/audit",
+      "GET /plugins/seo/:pid/links",
+      "POST /plugins/seo/:pid/links/check",
       "GET /plugins/seo/:pid/sitemap/check",
       "GET /plugins/seo/:pid/settings/check",
       "GET /plugins/seo/:pid/types",
@@ -129,6 +132,7 @@
     ],
     "mcpTools": [
       "seo_audit",
+      "seo_links",
       "seo_meta",
       "seo_sitemap_check",
       "seo_settings_check",
@@ -205,13 +209,15 @@
     "siteHosts": true,
     "hosts": [
       "fonts.googleapis.com",
-      "fonts.gstatic.com"
+      "fonts.gstatic.com",
+      "*"
     ],
-    "note": "Only for \"Check my site\": the server fetches /llms.txt and /llms-full.txt from the project's own site URLs (Settings › Websites), narrowed to that site's host on every call. Private and local addresses are refused by the core outbound guard. Only when an admin installs a Google font for share cards: the server asks the Google Fonts CSS API for a family's TTF files and downloads them once into the media library. Only the family name is sent. Rendering never goes online.",
+    "note": "Only where an admin turned on \"Check links to other websites\" (off by default): a daily background job asks the links on published, public pages whether they still answer (HEAD, else the first byte), each call narrowed to that link's host. Only for \"Check my site\": the server fetches /llms.txt and /llms-full.txt from the project's own site URLs (Settings › Websites), narrowed to that site's host on every call. Private and local addresses are refused by the core outbound guard. Only when an admin installs a Google font for share cards: the server asks the Google Fonts CSS API for a family's TTF files and downloads them once into the media library. Only the family name is sent. Rendering never goes online.",
     "purposes": {
       "siteHosts": "The llms.txt site check: the project's own websites",
       "fonts.googleapis.com": "Google Fonts CSS API: which files a family has",
-      "fonts.gstatic.com": "Google Fonts files (TTF), downloaded once per family"
+      "fonts.gstatic.com": "Google Fonts files (TTF), downloaded once per family",
+      "*": "The link check, off by default: whether the links on public pages still answer"
     }
   },
   "settings": [
@@ -256,7 +262,8 @@
             "descriptionMin",
             "descriptionMax",
             "minWords",
-            "externalNofollow"
+            "externalNofollow",
+            "externalLinks"
           ]
         }
       ]
@@ -657,6 +664,17 @@
       "initialValue": false,
       "options": {
         "advanced": true
+      }
+    },
+    {
+      "name": "externalLinks",
+      "type": "boolean",
+      "title": "Check links to other websites",
+      "description": "Once a day the server asks the links on your published pages whether they still answer, and lists the broken ones under SEO › Links. Links between your own pages are always checked, without a request.",
+      "initialValue": false,
+      "options": {
+        "details": "The server sends a short request to each linked website. Nothing about your project is sent.",
+        "docsAnchor": "links"
       }
     },
     {
