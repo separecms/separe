@@ -667,20 +667,28 @@ export function registerOrganizations(http: Http, app: App, h: Helpers) {
     const list = organizationConnections(app, caller.organization.id, svc.credentials, svc.oauth)
     return c.json({ connections: list, personalAgentAccess: caller.organization.settings.personalAgentAccess !== false })
   })
-  http.delete('/v1/organizations/:oid/agent-connections/:id', { whileReadOnly: true }, (c) => {
+  const alreadyRevoked = () => new SepareError(409, 'already_revoked', 'This connection is already revoked in this organization', { hint: 'Nothing to do; the person can connect again if your organization allows personal agent access' })
+  http.delete('/v1/organizations/:oid/agent-connections/:id', { whileReadOnly: true, dryRun: true }, (c) => {
     const p = P(c)
     const caller = orgCaller(app, p, c.req.param('oid'), 'administrator', { write: 'removes' })
     const svc = agents(app)
     const cid = c.req.param('id')
     const conn = organizationConnections(app, caller.organization.id, svc.credentials, svc.oauth).find((x) => x.id === cid)
     if (!conn) throw new SepareError(404, 'not_found', 'Agent connection not found in this organization', { hint: `GET /v1/organizations/${caller.organization.id}/agent-connections lists them` })
+    // TES-976: the project tokens it left behind in this organization; the ones elsewhere are none of its business.
+    const oid = caller.organization.id
+    const credential = conn.kind === 'project_grant' ? svc.oauth.userGrants(conn.user.id).find((g) => g.id === conn.id)?.tokenId ?? conn.id : conn.id
+    const { dryRun, derived } = revocationOptions(c)
+    if (dryRun) return c.json({ dryRun: true, ...derivedTokens(app, p, credential, oid) })
+    if (conn.status === 'revoked') throw alreadyRevoked()
+    const revoked = derived ? revokeDerivedTokens(app, p, { type: conn.kind === 'personal_token' ? 'agent_token' : 'oauth_grant', id: credential, label: conn.client ?? conn.label }, oid) : null
     // A one-project OAuth grant lives entirely in this organization: it is disconnected. A personal credential loses its
     // part here only; elsewhere it keeps working.
     if (conn.kind === 'project_grant') svc.oauth.revokeGrant(conn.id)
-    else if (!svc.credentials.revokePart(conn.id, caller.organization.id, caller.user?.id ?? null)) throw new SepareError(409, 'already_revoked', 'This connection is already revoked in this organization', { hint: 'Nothing to do; the person can connect again if your organization allows personal agent access' })
+    else if (!svc.credentials.revokePart(conn.id, caller.organization.id, caller.user?.id ?? null)) throw alreadyRevoked()
     app.activity.record({ action: 'agent_connection.revoked', organizationId: caller.organization.id, actor: p, target: { type: conn.kind === 'project_grant' ? 'oauth_grant' : 'agent_token', id: conn.id },
-      details: { kind: conn.kind, label: conn.label, client: conn.client, user: conn.user.email } })
-    return c.json({ ok: true, connection: { ...conn, status: 'revoked' as const, revokedAt: nowIso() } })
+      details: { kind: conn.kind, label: conn.label, client: conn.client, user: conn.user.email, ...(revoked ? { derivedTokens: revoked.derivedTokens.map((t) => t.id) } : {}) } })
+    return c.json({ ok: true, ...revoked, connection: { ...conn, status: 'revoked' as const, revokedAt: nowIso() } })
   })
 
   // ---------------------------------------------------------------- modules, audit

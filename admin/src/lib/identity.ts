@@ -135,7 +135,9 @@ export interface SignIn {
   method: string | null; reason: string | null; ip: string | null; userAgent: string | null; device: DeviceInfo; country: string | null; session: string | null
 }
 export interface SignInPage { signIns: SignIn[]; total: number; page: number; pageSize: number; pages: number }
-export interface AccountInfo { user: User; hasPassword: boolean; twoFactor: { enabled: boolean; enabledAt: string | null; recoveryCodesLeft: number }; sessions: SessionInfo[] }
+export interface AccountInfo { user: User; hasPassword: boolean; twoFactor: { enabled: boolean; enabledAt: string | null; recoveryCodesLeft: number }; sessions: SessionInfo[]
+  /** TES-1008: what a session limited to one organization may not change here; null in every other session. */
+  closed?: { password: boolean; twoFactorSetup: boolean } | null }
 
 export interface UserRow extends User { twoFactor: boolean; /** TES-835 */ twoFactorRequired?: { state: import('./two-factor').TwoFactorState; deadline: string | null }; projectCount: number; hasPassword: boolean
   /** TES-505: the organizations the person belongs to (sorted by name). */

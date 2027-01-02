@@ -402,13 +402,18 @@ export function registerAgentAccess(http: Http, app: App, h: Helpers) {
     app.activity.record({ action: 'oauth.grant_updated', projectId: g.scope.kind === 'project' ? g.scope.projectId : null, actor: c.get('principal'), target: { type: 'oauth_grant', id: g.id, label: g.client.name }, details: { client: g.client.name, writeScope, before: g.writeScope } })
     return c.json({ grant: ownGrant(u, g.id) })
   })
-  http.delete('/v1/auth/agent-grants/:id', (c) => {
+  http.delete('/v1/auth/agent-grants/:id', { dryRun: true }, (c) => {
     const u = human(c, 'Disconnecting an app')
     const g = ownGrant(u, c.req.param('id'))
     assertInside(u, grantBeyond(u, g)) // TES-582
+    // TES-976: the project tokens the app left behind, as for a token.
+    const credential = g.personalTokenId ?? g.tokenId
+    const { dryRun, derived } = revocationOptions(c)
+    if (dryRun) return c.json({ dryRun: true, ...derivedTokens(app, c.get('principal'), credential) })
+    const revoked = derived ? revokeDerivedTokens(app, c.get('principal'), { type: 'oauth_grant', id: credential, label: g.client.name }) : null
     svc.oauth.revokeGrant(g.id)
-    app.activity.record({ action: 'oauth.grant_revoked', projectId: g.scope.kind === 'project' ? g.scope.projectId : null, actor: c.get('principal'), target: { type: 'oauth_grant', id: g.id }, details: { client: g.client.name } })
-    return c.json({ ok: true })
+    app.activity.record({ action: 'oauth.grant_revoked', projectId: g.scope.kind === 'project' ? g.scope.projectId : null, actor: c.get('principal'), target: { type: 'oauth_grant', id: g.id }, details: { client: g.client.name, ...(revoked ? { derivedTokens: revoked.derivedTokens.map((t) => t.id) } : {}) } })
+    return c.json({ ok: true, ...revoked })
   })
 
 }

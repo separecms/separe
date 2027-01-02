@@ -139,7 +139,9 @@ export interface OrgAgentConnection {
 }
 export const orgAgentApi = {
   list: (oid: string) => api<{ connections: OrgAgentConnection[]; personalAgentAccess: boolean }>(`/v1/organizations/${encodeURIComponent(oid)}/agent-connections`),
-  revoke: (oid: string, id: string) => api(`/v1/organizations/${encodeURIComponent(oid)}/agent-connections/${encodeURIComponent(id)}`, { method: 'DELETE' }),
+  revoke: (oid: string, id: string, derived = false) => api(`/v1/organizations/${encodeURIComponent(oid)}/agent-connections/${encodeURIComponent(id)}${derived ? '?derived=true' : ''}`, { method: 'DELETE' }),
+  /** TES-976: the project tokens it created in this organization (a dry run of revoking it). */
+  derived: (oid: string, id: string) => api<DerivedTokens>(`/v1/organizations/${encodeURIComponent(oid)}/agent-connections/${encodeURIComponent(id)}?dryRun=true`, { method: 'DELETE' }),
   setAllowed: (oid: string, allowed: boolean) => api(`/v1/organizations/${encodeURIComponent(oid)}`, { method: 'PATCH', body: { settings: { personalAgentAccess: allowed } } }),
 }
 /** TES-1012: another MCP server than the whole one: a custom server's address and its name in a client's settings. */
@@ -274,7 +276,8 @@ export const agentAccessApi = {
   derived: (id: string) => api<DerivedTokens>(`/v1/auth/agent-tokens/${encodeURIComponent(id)}?dryRun=true`, { method: 'DELETE' }),
   /** TES-583: a limit of its own on a connected app (null: none). */
   limitApp: (id: string, writeScope: WriteScope | null, proof?: object) => api(`/v1/auth/agent-grants/${encodeURIComponent(id)}`, { method: 'PATCH', body: { writeScope, ...proof } }),
-  disconnect: (id: string) => api(`/v1/auth/agent-grants/${encodeURIComponent(id)}`, { method: 'DELETE' }),
+  disconnect: (id: string, derived = false) => api(`/v1/auth/agent-grants/${encodeURIComponent(id)}${derived ? '?derived=true' : ''}`, { method: 'DELETE' }),
+  disconnectDerived: (id: string) => api<DerivedTokens>(`/v1/auth/agent-grants/${encodeURIComponent(id)}?dryRun=true`, { method: 'DELETE' }),
   groups: () => api<{ groups: ToolGroup[]; toolsets: Toolset[]; presets: Record<string, PolicyPreset> }>('/v1/agent/tool-groups'),
 }
 
@@ -358,7 +361,8 @@ export function agentApi(papi: ProjectApi) {
     // 0.17: agent drafts are tasks of the Tasks queue (kind draft_review, ids review:<dataset>:<documentId>).
     reviews: (ds: string) => tasksApi(papi.pid).list({ kind: ['draft_review'], dataset: ds, limit: 500 }).then((r) => r.tasks.map((t): ReviewItem => ({ ...(t.details as unknown as ReviewDetails), task: t }))),
     grants: () => papi.get<{ grants: OAuthGrant[] }>('/oauth/grants').then((r) => r.grants),
-    revokeGrant: (id: string) => papi.send(`/oauth/grants/${id}`, { method: 'DELETE' }),
+    revokeGrant: (id: string, derived = false) => papi.send(`/oauth/grants/${id}${derived ? '?derived=true' : ''}`, { method: 'DELETE' }),
+    grantDerived: (id: string) => papi.send<DerivedTokens>(`/oauth/grants/${id}?dryRun=true`, { method: 'DELETE' }),
     tokens: () => papi.get<{ tokens: GovernedToken[]; defaults: { tokenRateLimit: number | null; oauthRateLimit: number | null; actionsPerMinute: number } }>('/tokens'),
     setGovernance: (tokenId: string, patch: { rateLimit?: number | null; types?: Partial<TypeScope>; writeScope?: WriteScope | null }) => papi.send(`/tokens/${tokenId}`, { method: 'PATCH', body: patch }),
     setPolicy: (tokenId: string, policy: AgentPolicy | null, proof: { currentPassword?: string; code?: string } = {}) => papi.send(`/tokens/${tokenId}`, { method: 'PATCH', body: { policy, ...proof } }), // TES-596: proof = the step-up
