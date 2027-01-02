@@ -58,7 +58,7 @@ export function routes(router, api) {
   }))
 
   async function send(c, ctx, plan) {
-    const notModified = api.cache(c, ctx, { tags: tagsOf(plan), extra: plan.key })
+    const notModified = api.cache(c, ctx, { tags: tagsOf(plan), extra: plan.key, ownLimit: true }) // the line of cards to draw (queue.js)
     if (notModified) return notModified
     const { bytes, cached, incomplete } = await publishedCard(ctx, plan)
     c.header('content-type', plan.format === 'png' ? 'image/png' : 'image/jpeg')

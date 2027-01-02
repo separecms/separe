@@ -1193,7 +1193,7 @@ export class PluginRuntime implements PluginStepHost {
       name: lp.name,
       context: (c: Context, opts: { project?: string; dataset?: string; permission?: Permission | 'public' | null } = {}) => this.#routeContext(lp, c, opts, part),
       // TES-323 (N2): Cache-Control from the project's cache settings, an ETag over the content version, Cache-Tag; 304 when it matches.
-      cache: (c: Context, pctx: PluginContext<any>, opts: { tags?: string[]; extra?: unknown } = {}) => this.#httpCache(lp, c, pctx, opts),
+      cache: (c: Context, pctx: PluginContext<any>, opts: { tags?: string[]; extra?: unknown; ownLimit?: boolean } = {}) => this.#httpCache(lp, c, pctx, opts),
       // TES-471: the caller's address as the core sees it (X-Forwarded-For only from SEPARE_TRUSTED_PROXIES), for rate limits.
       clientIp: (c: Context) => clientIp(c),
       // TES-1036: one way to read a JSON body, whatever the content type says; no body is {} only where the route allows it.
@@ -1210,7 +1210,7 @@ export class PluginRuntime implements PluginStepHost {
       if (!this.instanceEnabled(lp.name) || this.plugins.get(lp.name) !== lp) throw new SepareError(404, 'plugin_disabled', `Plugin "${lp.name}" is off for this instance`, { hint: 'An instance admin turns it on in Server admin › Modules & plugins (PATCH /v1/instance/plugins, MCP update_settings { scope: "instance", section: "plugins" })' })
       await next()
       const spend = this.#spending.get(c.req.raw)
-      // At most a second per answer: a card waits for its turn to be drawn, and that is not the caller's time.
+      // At most a second per answer: one that waits for something else is not the caller's time.
       if (spend && !spend.free) this.#anonymousTime.charge(spend.key, Math.min(1000, Math.max(ANONYMOUS_QUERY_BUDGET.minMissMs, performance.now() - spend.from)))
     })
     try {
@@ -1245,7 +1245,7 @@ export class PluginRuntime implements PluginStepHost {
     return app
   }
 
-  #httpCache(lp: LoadedPlugin, c: Context, pctx: PluginContext<any>, opts: { tags?: string[]; extra?: unknown }): Response | null {
+  #httpCache(lp: LoadedPlugin, c: Context, pctx: PluginContext<any>, opts: { tags?: string[]; extra?: unknown; ownLimit?: boolean }): Response | null {
     c.header('Vary', 'Authorization')
     const anonymous = ((c.get('principal') as { kind?: string } | undefined)?.kind ?? 'anonymous') === 'anonymous'
     const project = this.app.admin.project(pctx.project.id)
@@ -1264,8 +1264,10 @@ export class PluginRuntime implements PluginStepHost {
     c.header('Surrogate-Key', tags.join(' '))
     const spend = this.#spending.get(c.req.raw)
     if (c.req.header('if-none-match') === etag) { if (spend) spend.free = true; return c.body(null, 304) }
-    // TES-1029: the answer has to be built: a network that used up its time waits.
-    if (spend) { const left = this.#anonymousTime.check(spend.key); if (!left.ok) { spend.free = true; throw pluginRateLimited(left.retryAfter) } }
+    // TES-1029: the answer has to be built: a network that used up its time waits. Work with a limit of its own (share cards
+    // stand in a line to be drawn) is not measured here: the time in the line is not the caller's.
+    if (spend && opts.ownLimit) spend.free = true
+    else if (spend) { const left = this.#anonymousTime.check(spend.key); if (!left.ok) { spend.free = true; throw pluginRateLimited(left.retryAfter) } }
     return null
   }
 
@@ -1281,7 +1283,7 @@ export class PluginRuntime implements PluginStepHost {
   }
 
   /**
-   * TES-1029: the time anonymous callers may spend on a plugin's public answers (llms.txt, page metadata, share cards), per
+   * TES-1029: the time anonymous callers may spend on a plugin's public answers (llms.txt, page metadata), per
    * network across the server, like the time for uncached queries (src/server/routes/read-context.ts) and beside it. An
    * answer the caller has already (304) is free; signed-in callers and tokens are not limited.
    */

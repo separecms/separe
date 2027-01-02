@@ -1029,7 +1029,7 @@ export interface PluginRouteApi<O = Record<string, unknown>> {
    * `separe:` dropped), and returns a 304 response when the ETag matches. Otherwise it
    * sets `Cache-Control: private, no-store` and returns null. Usage: `return api.cache(c, ctx) ?? c.json(body)`.
    */
-  cache(c: Context, ctx: PluginContext<O>, opts?: { tags?: string[]; extra?: unknown }): Response | null
+  cache(c: Context, ctx: PluginContext<O>, opts?: { tags?: string[]; extra?: unknown; /** The route limits its own work (a queue), so it spends nothing of an anonymous caller's time. */ ownLimit?: boolean }): Response | null
   /**
    * 0.59: the caller's IP address as the core sees it: `X-Forwarded-For` only counts from `SEPARE_TRUSTED_PROXIES`, so a
    * client cannot pick its own address. For rate limits on open and website-facing routes.
