@@ -58,7 +58,7 @@ export interface CatalogEntry {
   /** Whether the plugin ships a manifest (plugins without one are listed from their definition). */
   manifest: boolean
   permissions: string[]
-  network: { outbound: boolean; hosts: string[]; optionHosts: string[]; /** 0.33 */ siteHosts: boolean; purposes: Record<string, string> }
+  network: { outbound: boolean; hosts: string[]; optionHosts: string[]; /** 0.33 */ siteHosts: boolean; /** The option that lets it call any public host while it is on. */ anyHostWith?: string; purposes: Record<string, string> }
   extensionPoints: string[]
   provides: Obj
   /** 0.21: MCP tools with their human titles (manifest `tools`), in the order `provides.mcpTools` lists them. */
@@ -136,7 +136,7 @@ export function fromManifest(m: Partial<PluginManifest> | null, fallback: { name
     version: str(m?.version) ?? fallback.version ?? null, icon: str(m?.icon), iconUrl: null as string | null, category: str(m?.category), author: authorOf(m?.author), license: str(m?.license),
     keywords: strList(m?.keywords), homepage: str(m?.homepage) ?? str(m?.repository), docs: str(m?.docs),
     compatibility: isObj(m?.compatibility) ? m!.compatibility as Obj : null, manifest: !!m, permissions: permsOf(m?.permissions),
-    network: { outbound: m?.network?.outbound === true, hosts: m?.network?.hosts ?? [], optionHosts: m?.network?.optionHosts ?? [], siteHosts: m?.network?.siteHosts === true, purposes },
+    network: { outbound: m?.network?.outbound === true, hosts: m?.network?.hosts ?? [], optionHosts: m?.network?.optionHosts ?? [], siteHosts: m?.network?.siteHosts === true, ...(m?.network?.anyHostWith ? { anyHostWith: m.network.anyHostWith } : {}), purposes },
     extensionPoints: strList(m?.extensionPoints),
     tools: names.map((n) => ({ name: n, title: str(toolInfo[n]?.title) ?? toolTitle(n), description: str(toolInfo[n]?.description) })),
     llm: m?.llm === 'required' || m?.llm === 'optional' ? m.llm : null,

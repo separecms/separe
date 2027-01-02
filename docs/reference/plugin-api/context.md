@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-31
+updated: 2027-01-02
 ---
 
 # Plugin API: the plugin context, jobs and widgets
@@ -311,7 +311,8 @@ export default definePlugin({
 - **Host pinning.** Only these hosts are allowed:
   - the hosts the [manifest](../plugin-catalog.md#the-manifest) declares in `network.hosts`: `api.example.com`, `*.example.com`, or `*` for any public host;
   - the host of each URL option named in `network.optionHosts` (an admin-set base URL);
-  - with `network.siteHosts: true`, the hosts of the project's own site URLs (Settings › Websites).
+  - with `network.siteHosts: true`, the hosts of the project's own site URLs (Settings › Websites);
+  - any public host while the option named in `network.anyHostWith` is on.
 
   `init.allowedHosts` narrows the list further for one call. Other hosts fail with `403 plugin_host_not_allowed` and the allowed list. A plugin without a manifest, or without `network.hosts`, cannot call out.
 - **SSRF guard.** Private, loopback and link-local addresses are refused at connect time (`private_address`, DNS rebinding included). Only `http` and `https`, no credentials in URLs, no redirects.

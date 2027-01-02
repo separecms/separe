@@ -1034,10 +1034,10 @@ export async function auditSite(ctx, { type, site, lang, limit = 200 } = {}) {
   // TES-688: E-E-A-T. Only types with authors (a byline or an author reference); each document's `author` check names the field.
   group('missing_author', 'warning', 'Documents that name no author (types with a byline or an author field).', 'Add a person with the role Author to each one; seo_audit names the field in the author check\'s path.', results.filter((r) => r.missingAuthor).map((r) => r.id))
   group('low_score', 'warning', `Documents with an SEO score below ${settings.scoreThreshold}.`, 'Open the SEO analysis tab or run seo_audit on each.', results.filter((r) => r.score < settings.scoreThreshold).map((r) => r.id))
-  // TES-563: links that lead nowhere, on the pages of this audit (the whole list is GET …/links and seo_links).
+  // TES-563: links that lead nowhere, on the pages of this audit (the whole list: GET …/links).
   const audited = new Set(results.map((r) => r.id))
   const dead = (await linkIssues(ctx, { site })).issues.filter((i) => i.severity !== 'info')
-  group('broken_links', 'error', 'Documents with links that lead nowhere.', 'Open SEO › Links (agents: seo_links): it names each link, the pages it is on and, for a page that moved, the redirect to add.', [...new Set(dead.flatMap((i) => i.pages.map((p) => p.id)))].filter((id) => audited.has(id)))
+  group('broken_links', 'error', 'Documents with links that lead nowhere.', 'Open SEO › Links (agents: seo_audit { links: true }): it names each link, the pages it is on and, for a page that moved, the redirect to add.', [...new Set(dead.flatMap((i) => i.pages.map((p) => p.id)))].filter((id) => audited.has(id)))
   const sm = sitemapCheck(ctx, { site, limit: 0 })
   for (const w of sm.warnings.filter((x) => x.severity !== 'info')) issues.push({ code: w.code, severity: 'warning', message: w.message, fix: w.fix, count: 1, documents: [w.id] })
   results.sort((a, b) => a.score - b.score)

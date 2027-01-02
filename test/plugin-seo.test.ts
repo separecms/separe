@@ -1550,7 +1550,7 @@ test('MCP: SEO tools are listed with read-only annotations, run with the caller\
   const list = await mcp(readToken, 'tools/list', {}, 'core,seo')
   assert.ok(list.result.tools.some((t: any) => t.name === 'query')) // core stays
   const tools = list.result.tools.filter((t: any) => t.name.startsWith('seo_'))
-  assert.deepEqual(tools.map((t: any) => t.name).sort(), ['seo_ai_audit', 'seo_ai_page', 'seo_audit', 'seo_crawler_hits', 'seo_links', 'seo_llms_txt', 'seo_llms_txt_check', 'seo_meta', 'seo_robots', 'seo_settings_check', 'seo_sitemap_check'])
+  assert.deepEqual(tools.map((t: any) => t.name).sort(), ['seo_ai_audit', 'seo_ai_page', 'seo_audit', 'seo_crawler_hits', 'seo_llms_txt', 'seo_llms_txt_check', 'seo_meta', 'seo_robots', 'seo_settings_check', 'seo_sitemap_check'])
   for (const t of tools) { assert.equal(t.annotations.readOnlyHint, true, t.name); assert.equal(t.annotations.destructiveHint, false); assert.ok(t.title) }
   const audit = (await mcp(readToken, 'tools/call', { name: 'seo_audit', arguments: { id: 'about', site: 'main' } })).result
   assert.ok(!audit.isError, JSON.stringify(audit))

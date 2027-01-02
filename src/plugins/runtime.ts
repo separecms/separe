@@ -666,7 +666,7 @@ export class PluginRuntime implements PluginStepHost {
       // 0.18 (TES-323): the instance switch (a project cannot turn on a plugin the instance has off) and listing data.
       instanceEnabled: this.instanceEnabled(lp.name),
       icon: lp.icon.icon, iconUrl: lp.icon.iconUrl, category: m?.category ?? null, author: m?.author ?? null, docs: m?.docs ?? m?.homepage ?? null,
-      permissions: m?.permissions ?? null, network: m?.network ? { outbound: m.network.outbound === true, hosts: m.network.hosts ?? [], optionHosts: m.network.optionHosts ?? [], siteHosts: m.network.siteHosts === true } : null,
+      permissions: m?.permissions ?? null, network: m?.network ? { outbound: m.network.outbound === true, hosts: m.network.hosts ?? [], optionHosts: m.network.optionHosts ?? [], siteHosts: m.network.siteHosts === true, ...(m.network.anyHostWith ? { anyHostWith: m.network.anyHostWith } : {}) } : null,
       options, secrets, optionsSchema: this.optionsSchema(project, lp),
       // 0.21 (WS-W): which options this project sets itself, and which only the instance sets.
       overrides: Object.keys(this.projectSettings(project, lp.name).options ?? {}).filter((k) => !this.instanceOnly(lp).includes(k)), instanceOnlyOptions: this.instanceOnly(lp),

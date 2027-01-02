@@ -273,6 +273,10 @@ export function NetworkCard({ p, optionTitles = {} }: { p: Pick<CatalogEntry, 'n
             <li className="min-w-0 text-sm"><span className="flex items-center gap-1.5"><Globe className="size-3.5 text-muted-foreground" aria-hidden />The project's own websites</span>
               <span className="block text-xs text-muted-foreground">{purposes.siteHosts ?? 'The hosts of the site URLs under Settings › Websites'}</span></li>
           )}
+          {n.anyHostWith && (
+            <li className="min-w-0 text-sm"><span className="flex items-center gap-1.5"><Globe className="size-3.5 text-muted-foreground" aria-hidden />Any public website, while “{optionTitles[n.anyHostWith] ?? n.anyHostWith}” is on</span>
+              {purposes[n.anyHostWith] && <span className="block text-xs text-muted-foreground">{purposes[n.anyHostWith]}</span>}</li>
+          )}
         </ul>
       )}
     </SectionCard>

@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-22
+updated: 2027-01-02
 ---
 
 # Plugin catalog format
@@ -159,6 +159,7 @@ Network keys (optional):
 - **`network.hosts`**: hosts `ctx.fetch` may call: `api.example.com`, `*.example.com` (any subdomain), or `*` (any public host, with a warning).
 - **`network.optionHosts`**: option names whose URL value adds its host (an admin-set base URL). Each must be an option in `options`.
 - **`network.siteHosts`**: `true` lets `ctx.fetch` also call the hosts of the project's own site URLs (Settings › Websites), and only those of the project it runs in. It is for checks of the project's website, such as the llms.txt site check of the SEO plugin.
+- **`network.anyHostWith`**: the name of a boolean option, off by default. While it is on in a project, `ctx.fetch` calls any public host there; otherwise only the hosts above. It is for a feature an admin turns on, such as the link check of the SEO plugin.
 - **`network.note`**: free text for the admin.
 - **`network.purposes`**: see [Listing fields](#listing-fields).
 

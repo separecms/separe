@@ -134,7 +134,7 @@ test('policies, waiting approvals and AI agents: the new tool names, and no agen
   assert.deepEqual(row('others').tools, { toolsets: ['core'] })
   // The names are real tools of the plugin. The migration is a released file, so tools that came after it are not in it;
   // seo_card_template always waits for a person's approval (src/auth/agent-boundaries.ts).
-  const later = ['seo_card_template', 'seo_links']
+  const later = ['seo_card_template']
   assert.deepEqual([...SEARCH, ...AI, ...CARDS, ...later].sort(), [...(app.plugins.plugins.get('seo')!.manifest!.provides as Any).mcpTools].sort())
 })
 

@@ -29,16 +29,19 @@ export function mcpTools(tc) {
       name: 'seo_audit',
       egress: false,
       title: 'SEO audit',
-      description: `With \`id\`: analyse one document (its draft when there is one) like Yoast: meta title width, description length, focus keyphrase placement and density, links, image alt texts, headings, readability, who wrote it (the \`author\` check's \`path\` names the field to fill) and the structured data of \`seo.jsonLd\` (each \`jsonld\` check names the \`seoJsonLd\` field to set: Google's required properties are problems, recommended ones improvements; expired jobs, invalid ratings, reviews and variant IDs), \`paywall\` (paywalled page, no section class set) and \`news-sitemap\` (news page without a publication date). Returns a 0–100 score, traffic-light checks with \`fix\` hints and field \`path\`s, and \`suggestions\`: set operations that fill empty meta title, description and share image (never overwriting a value); apply them with edit_document (dry run first). For AI-written texts use run_agent_action with action "seo". Without \`id\`: audit every document with a URL (up to 1000): average score, one page of documents worst first (page, pageSize), and grouped issues (missing or duplicate titles and descriptions, missing alt text, missing_author, structured data, low scores, linked noindex pages, canonical mismatches). ${APPLIES}${types}`,
+      description: `With \`id\`: analyse one document (its draft when there is one) like Yoast: meta title width, description length, focus keyphrase placement and density, links, image alt texts, headings, readability, who wrote it (the \`author\` check's \`path\` names the field to fill) and the structured data of \`seo.jsonLd\` (each \`jsonld\` check names the \`seoJsonLd\` field to set: Google's required properties are problems, recommended ones improvements; expired jobs, invalid ratings, reviews and variant IDs), \`paywall\` (paywalled page, no section class set) and \`news-sitemap\` (news page without a publication date). Returns a 0–100 score, traffic-light checks with \`fix\` hints and field \`path\`s, and \`suggestions\`: set operations that fill empty meta title, description and share image (never overwriting a value); apply them with edit_document (dry run first). For AI-written texts use run_agent_action with action "seo". Without \`id\`: audit every document with a URL (up to 1000): average score, one page of documents worst first (page, pageSize), and grouped issues (missing or duplicate titles and descriptions, missing alt text, missing_author, structured data, low scores, linked noindex pages, canonical mismatches, broken_links). With \`links: true\`: the links with a problem on a site's published pages, worst first, each with its pages and field (\`pages[].path\`); \`redirects\` are guesses for pages that moved: check them, then update_redirects { upsert, dryRun: true }. ${APPLIES}${types}`,
       inputSchema: props({
         id: S('Document id; omit to audit the site'),
         lang: S('One document: the language to analyse (field-level types: paths carry it, seo.metaTitle.sk); default: the document language, else the default one. Site audit: only this language; default: every language, each document once'),
         site,
         type: S('Site audit: only this document type'),
+        links: { type: 'boolean', description: 'List the broken and redirected links of the site instead' },
+        code: S('With links: only this problem', { enum: Object.keys(LINK_PROBLEMS) }),
         ...PAGING,
       }),
       permission: 'content:read',
-      run: async ({ id, site: s, type, lang, page, pageSize }, ctx) => {
+      run: async ({ id, site: s, type, lang, links, code, page, pageSize }, ctx) => {
+        if (links) return linkReport(ctx, { site: s, code, page, pageSize })
         if (!id) {
           // The site audit: every document (up to 1000) scored, one page of rows worst first; suggestions come with seo_audit { id }.
           const r = await auditSite(ctx, { type, site: s, lang, limit: 1000 })
@@ -49,16 +52,6 @@ export function mcpTools(tc) {
         // `apply`: the suggestions as one edit_document `set`, ready to pass on.
         return a.suggestions.length ? { ...a, apply: { tool: 'edit_document', set: Object.fromEntries(a.suggestions.map((o) => [o.path, o.value])) } } : a
       },
-    },
-    {
-      name: 'seo_links',
-      egress: false,
-      untrustedOutput: true,
-      title: 'Broken links',
-      description: 'The links on a site\'s published pages that have a problem, worst first, one row per link with the pages it is on (`pages[].path` is the field): missing_page (no page has this address), unpublished (the linked document is not published), broken (404 or 410), unreachable (no answer twice in a row), redirected and moved (`to` is the new address). Links to other websites are checked once a day, only where the project turned that on (`external.enabled`). To fix: edit the link with edit_document, or for a page that moved pass `redirects` to update_redirects { upsert, dryRun: true }; each entry is a guess from the address, so check it first.',
-      inputSchema: props({ site, code: S('Only this problem', { enum: Object.keys(LINK_PROBLEMS) }), ...PAGING }),
-      permission: 'content:read',
-      run: ({ site: s, code, page, pageSize }, ctx) => linkReport(ctx, { site: s, code, page, pageSize }),
     },
     {
       name: 'seo_meta',

@@ -70,7 +70,7 @@ A page that only the website's code knows, such as `/search`, has no document. L
 
 ## Agents and the API
 
-- **`seo_links`** `{ site?, code?, page?, pageSize? }` returns one page of the links with a problem. Each has `code`, `severity`, `href` or `ref`, `count`, and `pages` with the document and the field (`path`).
+- **`seo_audit`** `{ links: true, site?, code?, page?, pageSize? }` returns one page of the links with a problem. Each has `code`, `severity`, `href` or `ref`, `count`, and `pages` with the document and the field (`path`).
 - `to` is the new address of a redirected link. `suggestion` is the page a missing one most likely meant.
 - `redirects` has the proposed redirects of the rows, ready for a dry run:
 

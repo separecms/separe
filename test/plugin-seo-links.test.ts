@@ -9,6 +9,7 @@ import { join } from 'node:path'
 import { loadConfig } from '../src/config.ts'
 import { App } from '../src/server/context.ts'
 import { createHttpApp } from '../src/server/http.ts'
+import { allowedHosts } from '../src/plugins/manifest.ts'
 
 const lib = await import('../plugins/seo/studio/lib/links.js' as string)
 const links = await import('../plugins/seo/server/links.js' as string)
@@ -143,6 +144,11 @@ test('links to other websites: only when turned on, only of public pages, and a 
   assert.equal((await ok('GET', `${P}/context?id=a&locale=en`, { token: reader })).linkIssues.length, 6)
   assert.deepEqual((await ok('GET', `${P}/context?id=target&locale=en`, { token: reader })).linkIssues, [])
   assert.deepEqual((await ok('GET', `${P}/audit`, { token: reader })).issues.find((i: any) => i.code === 'broken_links').documents, ['a'])
+
+  // Agents: the same list from seo_audit, and only while the option is on may the plugin call any host.
+  const viaMcp = await call('POST', '/mcp?toolsets=seo', { token: reader, body: { jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name: 'seo_audit', arguments: { project: pid, links: true, code: 'broken' } } } })
+  assert.deepEqual(viaMcp.json.result.structuredContent.items.map((i: any) => [i.code, i.href]), [['broken', `${WEB}/gone`]], viaMcp.text.slice(0, 300))
+  assert.deepEqual([allowedHosts(lp.manifest, { externalLinks: true }).includes('*'), allowedHosts(lp.manifest, {}).includes('*')], [true, false])
 
   // Turned off again, the next run forgets what the web answered.
   await ok('PUT', `/v1/projects/${pid}/plugins/seo/settings/analysis`, { body: { values: { externalLinks: false } } })

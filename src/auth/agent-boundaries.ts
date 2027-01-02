@@ -476,7 +476,7 @@ export const AGENT_TOOLS: ReadonlySet<string> = new Set([
   'get_instance_status', 'get_server_backups', 'preview_server_backup_retention', 'run_server_backup', 'verify_server_backup', 'list_ai_models',
   // the bundled plugins' tools
   'seo_ai_audit', 'seo_crawler_hits', 'seo_llms_txt', 'seo_llms_txt_check', 'seo_ai_page', 'seo_robots', 'menus_location', 'menus_overview', 'seo_card_preview', 'seo_card_templates', 'seo_card_regenerate',
-  'seo_audit', 'seo_links', 'seo_meta', 'seo_settings_check', 'seo_sitemap_check', 'seo_insights_document', 'seo_insights_links', 'seo_insights_opportunities', 'seo_insights_site',
+  'seo_audit', 'seo_meta', 'seo_settings_check', 'seo_sitemap_check', 'seo_insights_document', 'seo_insights_links', 'seo_insights_opportunities', 'seo_insights_site',
   'seo_insights_test_connection', 'seo_insights_sync', 'ai_assets_edit_image', 'ai_assets_generate_image', 'ai_assets_status',
 ])
 
